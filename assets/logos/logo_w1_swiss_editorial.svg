@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- W1: Swiss Editorial Lockup (ETH / EPFL Style) -->
+  <rect x="8" y="8" width="104" height="104" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <!-- Architectural D -->
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M24 38 H40 C52 38 59 46 59 60 C59 74 52 82 40 82 H24 V38 Z M31.5 45 V75 H39.5 C47 75 51 69.5 51 60 C51 50.5 47 45 39.5 45 H31.5 Z" fill="#0f2537"/>
+  <!-- Architectural I -->
+  <rect x="65" y="38" width="7.5" height="44" fill="#0f2537"/>
+  <!-- Hairline divider -->
+  <line x1="81" y1="34" x2="81" y2="86" stroke="#cbd5e1" stroke-width="1.5"/>
+  <!-- Precision cobalt square anchor -->
+  <rect x="89" y="54" width="12" height="12" rx="1.5" fill="#005bac"/>
+</svg>

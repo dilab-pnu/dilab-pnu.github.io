@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- Concept F: Isometric 3D Crystal Unit Cell x DI -->
+  <!-- Subtle rear unit-cell edges -->
+  <line x1="60" y1="14" x2="60" y2="62" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 3"/>
+  <line x1="20" y1="84" x2="60" y2="62" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 3"/>
+  <line x1="100" y1="84" x2="60" y2="62" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 3"/>
+  <!-- Isometric faces -->
+  <polygon points="60,14 100,37 60,60 20,37" fill="#eff6ff"/>
+  <polygon points="20,37 60,60 60,106 20,84" fill="#f8fafc"/>
+  <polygon points="60,60 100,37 100,84 60,106" fill="#e2e8f0" fill-opacity="0.45"/>
+  <!-- Outer cube wireframe -->
+  <polygon points="60,14 100,37 100,84 60,106 20,84 20,37" stroke="#0f2942" stroke-width="3" stroke-linejoin="round"/>
+  <polyline points="20,37 60,60 100,37" stroke="#0f2942" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- Bold 'I' vertical pillar & 'D' accent facet -->
+  <line x1="60" y1="60" x2="60" y2="106" stroke="#005bac" stroke-width="4" stroke-linecap="round"/>
+  <path d="M29 50 V76 L49 66 V59 Z" fill="#0f2942"/>
+  <!-- Lattice corner atoms & central B-site -->
+  <circle cx="60" cy="14" r="4.5" fill="#0f2942"/>
+  <circle cx="100" cy="37" r="4.5" fill="#0f2942"/>
+  <circle cx="20" cy="37" r="4.5" fill="#0f2942"/>
+  <circle cx="60" cy="60" r="6.8" fill="#005bac" stroke="#ffffff" stroke-width="1.8"/>
+  <circle cx="60" cy="106" r="4.5" fill="#005bac"/>
+</svg>

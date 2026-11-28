@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- W4: Bauhaus Pure Geometry (D | I) -->
+  <!-- Solid geometric semicircle 'D' -->
+  <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
+  <!-- Balanced cobalt vertical pill 'I' -->
+  <rect x="86" y="24" width="14" height="72" rx="7" fill="#005bac"/>
+</svg>

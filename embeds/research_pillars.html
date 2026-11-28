@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    color: #1e293b;
+    background: transparent;
+    line-height: 1.6;
+  }
+  .wrap {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 26px;
+  }
+  .top-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .top-row h2 {
+    font-size: 22px;
+    font-weight: 800;
+    color: #0a2540;
+  }
+  .app-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .app-badge {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #005bac;
+    background: #e0f2fe;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: #ffffff;
+    border: 1px solid #dbe4f0;
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: 0 4px 14px rgba(10, 37, 64, 0.04);
+  }
+  .card-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #ffffff;
+    background: #005bac;
+    padding: 2px 9px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+  }
+  .card h3 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0a2540;
+    margin-bottom: 8px;
+  }
+  .card p {
+    font-size: 13.5px;
+    color: #475569;
+    margin-bottom: 10px;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .tag {
+    font-size: 11.5px;
+    color: #334155;
+    background: #f1f5f9;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-weight: 600;
+  }
+  @media (max-width: 720px) {
+    .grid { grid-template-columns: 1fr; }
+    .wrap { padding: 18px; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top-row">
+      <h2>4 Core Research Pillars</h2>
+      <div class="app-badges">
+        <span class="app-badge">Secondary Batteries</span>
+        <span class="app-badge">Catalytic Systems</span>
+        <span class="app-badge">Gas Sensors</span>
+        <span class="app-badge">Artificial Synapses</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-tag">01 · Full-Cycle Workflow</div>
+        <h3>A Holistic Process for Data-Driven Materials Discovery</h3>
+        <p>End-to-end integration of LLM-based literature extraction, ontology-structured materials databases, structure–property AI prediction, and synthesis simulation.</p>
+        <div class="tags">
+          <span class="tag">LLMs &amp; Literature Mining</span>
+          <span class="tag">Materials Ontology</span>
+          <span class="tag">High-Throughput Screening</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-tag">02 · Generative Exploration</div>
+        <h3>AI-Driven Materials Generation and Inverse Design</h3>
+        <p>Graph-based crystal representation paired with diffusion models and flow matching to discover Stable, Unique, and Novel (S.U.N.) functional materials.</p>
+        <div class="tags">
+          <span class="tag">Diffusion &amp; Flow Matching</span>
+          <span class="tag">Crystalline Polymers</span>
+          <span class="tag">Electrolyte Solvation</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-tag">03 · Machine Learning Potentials</div>
+        <h3>Multiscale Simulations using ML Potentials</h3>
+        <p>Rapid, quantum-accurate fine-tuning of universal machine learning interatomic potentials for atomic-to-microscale property screening and synthesis dynamics.</p>
+        <div class="tags">
+          <span class="tag">CHGNet_0.4.0</span>
+          <span class="tag">MACE-MPA-0</span>
+          <span class="tag">NequIP &amp; Allegro</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-tag">04 · Quantum Mechanics</div>
+        <h3>DFT and Physicochemical-Based Mechanism Analysis</h3>
+        <p>First-principles density functional theory calculations to elucidate reaction thermodynamics, ion/electron kinetics, electrochemical stability, and electronic structures.</p>
+        <div class="tags">
+          <span class="tag">First-Principles DFT</span>
+          <span class="tag">Thermodynamics &amp; Kinetics</span>
+          <span class="tag">Electronic Structure</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

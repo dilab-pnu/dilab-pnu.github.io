@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    color: #1e293b;
+    background: transparent;
+    line-height: 1.6;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .box {
+    background: #ffffff;
+    border: 1px solid #dbe4f0;
+    border-radius: 14px;
+    padding: 24px;
+    box-shadow: 0 6px 18px rgba(10, 37, 64, 0.05);
+  }
+  .box.join {
+    background: linear-gradient(135deg, #0a2540 0%, #005bac 100%);
+    color: #ffffff;
+    border: none;
+  }
+  .label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: #005bac;
+    margin-bottom: 6px;
+  }
+  .box.join .label { color: #93c5fd; }
+  h3 {
+    font-size: 19px;
+    font-weight: 800;
+    color: #0a2540;
+    margin-bottom: 12px;
+  }
+  .box.join h3 { color: #ffffff; }
+  .item {
+    margin-bottom: 12px;
+    font-size: 13.5px;
+  }
+  .item:last-child { margin-bottom: 0; }
+  .item strong {
+    display: block;
+    font-size: 12px;
+    color: #64748b;
+    margin-bottom: 2px;
+  }
+  .box.join p {
+    font-size: 13.5px;
+    color: #e2e8f0;
+    margin-bottom: 14px;
+    line-height: 1.65;
+  }
+  .tracks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .track {
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .contact-cta {
+    display: inline-block;
+    background: #ffffff;
+    color: #0a2540;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 8px 14px;
+    border-radius: 8px;
+  }
+  @media (max-width: 680px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <div class="box">
+      <div class="label">Lab Location &amp; Contact</div>
+      <h3>Data Intelligence Lab @ PNU</h3>
+      <div class="item">
+        <strong>Korean Address</strong>
+        부산광역시 금정구 부산대학로 63번길 2, 부산대학교 삼성산학협력관 101호
+      </div>
+      <div class="item">
+        <strong>English Address</strong>
+        Room 101, Samsung Industry-University Cooperation Building, Pusan National University, 2 Busandaehak-ro 63beon-gil, Geumjeong-gu, Busan 46241, Republic of Korea
+      </div>
+      <div class="item">
+        <strong>Principal Investigator Email</strong>
+        j.kang [at] pusan.ac.kr
+      </div>
+    </div>
+
+    <div class="box join">
+      <div class="label">Join DI Lab</div>
+      <h3>Open Positions</h3>
+      <p>
+        We welcome highly motivated students interested in interdisciplinary research combining renewable energy materials, first-principles DFT simulation, and AI/Machine Learning.
+      </p>
+      <div class="tracks">
+        <span class="track">Undergraduate Interns</span>
+        <span class="track">M.S. Candidates</span>
+        <span class="track">Integrated M.S./Ph.D.</span>
+        <span class="track">Ph.D. &amp; Postdocs</span>
+      </div>
+      <div class="contact-cta">Send CV &amp; Transcript to: j.kang [at] pusan.ac.kr</div>
+    </div>
+  </div>
+</body>
+</html>

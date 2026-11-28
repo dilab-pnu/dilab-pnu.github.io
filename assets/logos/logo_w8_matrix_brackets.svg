@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- W8: Bra-Ket / Matrix Frame ([ DI ]) -->
+  <!-- Left bracket -->
+  <path d="M30 28 H18 V92 H30" stroke="#005bac" stroke-width="3.4" stroke-linecap="square"/>
+  <!-- Right bracket -->
+  <path d="M90 28 H102 V92 H90" stroke="#005bac" stroke-width="3.4" stroke-linecap="square"/>
+  <!-- Clean DI typography centered -->
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M36 41 H51 C62.5 41 69 48.5 69 60 C69 71.5 62.5 79 51 79 H36 V41 Z M43 47.5 V72.5 H50.5 C57.5 72.5 61.5 67.5 61.5 60 C61.5 52.5 57.5 47.5 50.5 47.5 H43 Z" fill="#0f2537"/>
+  <rect x="76" y="41" width="7.2" height="38" fill="#0f2537"/>
+</svg>

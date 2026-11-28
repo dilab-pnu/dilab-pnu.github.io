@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- Concept G: Layered Intercalation & Ion Transport -->
+  <!-- Top 2D host slab -->
+  <polygon points="60,18 104,34 60,50 16,34" fill="#0f2942"/>
+  <polygon points="16,34 60,50 60,56 16,40" fill="#1e4268"/>
+  <polygon points="60,50 104,34 104,40 60,56" fill="#0a1c2e"/>
+  <!-- Interlayer ion diffusion channel -->
+  <path d="M26 62 C44 56, 76 68, 94 62" stroke="#93c5fd" stroke-width="2.2" stroke-dasharray="4 3"/>
+  <circle cx="34" cy="61" r="6" fill="#005bac"/>
+  <circle cx="60" cy="62" r="7.2" fill="#005bac" stroke="#ffffff" stroke-width="1.6"/>
+  <circle cx="86" cy="61" r="6" fill="#3b82f6"/>
+  <!-- Bottom 2D host slab -->
+  <polygon points="60,72 104,88 60,104 16,88" fill="#0f2942"/>
+  <polygon points="16,88 60,104 60,110 16,94" fill="#1e4268"/>
+  <polygon points="60,104 104,88 104,94 60,110" fill="#0a1c2e"/>
+</svg>

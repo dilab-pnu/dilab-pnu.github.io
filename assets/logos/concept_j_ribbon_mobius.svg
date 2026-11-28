@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- Concept J: Closed-Loop Multiscale Ribbon (Simulation <-> AI) -->
+  <!-- Continuous figure-eight closed loop -->
+  <path d="M36 40 C20 40, 16 60, 16 60 C16 60, 20 80, 36 80 C52 80, 68 40, 84 40 C100 40, 104 60, 104 60 C104 60, 100 80, 84 80 C68 80, 52 40, 36 40 Z" stroke="#0f2942" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Highlighted directional flow segment -->
+  <path d="M56 53 C64 44, 73 40, 84 40 C96 40, 102 50, 104 58" stroke="#005bac" stroke-width="8" stroke-linecap="round"/>
+  <!-- Left core (Atomistic Simulation) & Right core (AI Intelligence) -->
+  <circle cx="35" cy="60" r="8" fill="#0f2942"/>
+  <circle cx="35" cy="60" r="3" fill="#ffffff"/>
+  <circle cx="85" cy="60" r="8" fill="#005bac"/>
+  <circle cx="85" cy="60" r="3" fill="#ffffff"/>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- Concept I: Classic Academic Shield Crest -->
+  <path d="M22 18 H98 V56 C98 83 78 99 60 107 C42 99 22 83 22 56 V18 Z" fill="#0f2942"/>
+  <path d="M28 24 H92 V55 C92 78 75 92 60 99 C45 92 28 78 28 55 V24 Z" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+  <!-- Open literature/knowledge book bar at top -->
+  <path d="M40 37 C48 33 55 34 60 38 C65 34 72 33 80 37 V47 C72 44 65 45 60 49 C55 45 48 44 40 47 V37 Z" stroke="#93c5fd" stroke-width="2.4" stroke-linejoin="round" fill="none"/>
+  <!-- Divider -->
+  <line x1="38" y1="56" x2="82" y2="56" stroke="rgba(255,255,255,0.2)" stroke-width="1.4"/>
+  <!-- 4-point atomic lattice emblem -->
+  <line x1="60" y1="63" x2="46" y2="76" stroke="#ffffff" stroke-width="2.2"/>
+  <line x1="60" y1="63" x2="74" y2="76" stroke="#ffffff" stroke-width="2.2"/>
+  <line x1="46" y1="76" x2="60" y2="89" stroke="#ffffff" stroke-width="2.2"/>
+  <line x1="74" y1="76" x2="60" y2="89" stroke="#ffffff" stroke-width="2.2"/>
+  <circle cx="60" cy="63" r="4" fill="#60a5fa"/>
+  <circle cx="46" cy="76" r="4" fill="#ffffff"/>
+  <circle cx="74" cy="76" r="4" fill="#ffffff"/>
+  <circle cx="60" cy="89" r="4" fill="#60a5fa"/>
+</svg>

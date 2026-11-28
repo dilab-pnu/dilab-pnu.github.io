@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- Concept L: Circular Medallion & Tetrahedral Crystal Graph -->
+  <circle cx="60" cy="60" r="50" fill="#0f2942"/>
+  <circle cx="60" cy="60" r="44" stroke="rgba(255,255,255,0.18)" stroke-width="1.4"/>
+  <!-- Tetrahedral / bipartite crystal graph -->
+  <polygon points="60,24 91,78 29,78" stroke="#ffffff" stroke-width="2.8" stroke-linejoin="round"/>
+  <line x1="60" y1="24" x2="60" y2="60" stroke="#60a5fa" stroke-width="2.6"/>
+  <line x1="91" y1="78" x2="60" y2="60" stroke="#60a5fa" stroke-width="2.6"/>
+  <line x1="29" y1="78" x2="60" y2="60" stroke="#60a5fa" stroke-width="2.6"/>
+  <circle cx="60" cy="24" r="5.5" fill="#ffffff"/>
+  <circle cx="91" cy="78" r="5.5" fill="#ffffff"/>
+  <circle cx="29" cy="78" r="5.5" fill="#ffffff"/>
+  <circle cx="60" cy="60" r="7.5" fill="#60a5fa" stroke="#0f2942" stroke-width="2"/>
+</svg>

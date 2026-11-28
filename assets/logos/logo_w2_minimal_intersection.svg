@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- W2: Intersection Lens (Pentagram / Max Planck Style) -->
+  <!-- Pure geometric lens path (intersection of r=30 circles at x=46 and x=74) -->
+  <path d="M60 33.47 A30 30 0 0 1 60 86.53 A30 30 0 0 1 60 33.47 Z" fill="#005bac"/>
+  <circle cx="46" cy="60" r="30" stroke="#0f2537" stroke-width="2.6"/>
+  <circle cx="74" cy="60" r="30" stroke="#0f2537" stroke-width="2.6"/>
+</svg>

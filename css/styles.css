@@ -2060,10 +2060,34 @@ a:hover {
 }
 
 .metaverse-dpad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.metaverse-actions-group {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
+}
+
+.metaverse-arrow-pad {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dpad-btn.action-pill {
+  width: auto;
+  padding: 0 9px;
+}
+
+.dpad-btn.pressed {
+  background: var(--navy);
+  color: #ffffff;
+  transform: scale(0.96);
 }
 
 .pikmin-hud-badge {
@@ -2101,20 +2125,99 @@ a:hover {
 }
 
 .dpad-btn {
-  width: 28px;
-  height: 26px;
+  width: 30px;
+  height: 28px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: 5px;
   background: var(--bg-subtle);
   color: var(--navy);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .dpad-btn:hover {
   background: var(--navy);
   color: #ffffff;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .metaverse-hud {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .metaverse-hud > span {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .metaverse-dpad {
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .metaverse-actions-group {
+    flex: 1 1 190px;
+    gap: 7px;
+  }
+
+  .metaverse-actions-group .dpad-btn {
+    min-height: 44px;
+    padding: 0 13px;
+    font-size: 13.5px;
+    border-radius: 9px;
+  }
+
+  .pikmin-hud-badge {
+    height: 38px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .metaverse-arrow-pad {
+    display: grid;
+    grid-template-columns: repeat(3, 58px);
+    grid-template-rows: repeat(2, 50px);
+    gap: 6px;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .metaverse-arrow-pad .dpad-up {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .metaverse-arrow-pad .dpad-left {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .metaverse-arrow-pad .dpad-down {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .metaverse-arrow-pad .dpad-right {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .metaverse-arrow-pad .dpad-arrow {
+    width: 58px;
+    height: 50px;
+    font-size: 21px;
+    border-radius: 11px;
+    box-shadow: 0 2px 6px rgba(15, 41, 66, 0.10);
+  }
 }
 
 .metaverse-panel {
@@ -2926,4 +3029,35 @@ a:hover {
   height: 44px;
   object-fit: cover;
   border-radius: 3px;
+}
+
+.admin-oauth-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 8px;
+}
+
+.admin-gh-oauth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 13px 24px;
+  border-radius: 8px;
+  border: 1px solid #1f2328;
+  background: #24292f;
+  color: #ffffff;
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.admin-gh-oauth-btn:hover {
+  background: #0f2942;
+  transform: translateY(-1px);
 }

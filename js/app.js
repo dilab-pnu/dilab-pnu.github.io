@@ -440,9 +440,51 @@
   });
 
   const SCIENTIST_QUOTES = [
+    // I. Ontology, Epistemology & Philosophy of Science
     {
-      en: "There’s plenty of room at the bottom.",
-      ko: "바닥(원자의 세계)에는 아직도 무궁무진한 공간이 남아 있다.",
+      en: "For it is the same thing that can be thought and that can be.",
+      ko: "사유될 수 있는 것과 존재할 수 있는 것은 동일하다.",
+      author: "Parmenides"
+    },
+    {
+      en: "True opinions become knowledge when they are bound fast by causal reasoning.",
+      ko: "참된 의견은 인과적 추론이라는 사슬로 단단히 묶일 때 비로소 참된 지식(에피스테메)이 된다.",
+      author: "Plato"
+    },
+    {
+      en: "Divide things by classes where the natural joints are, and try not to splinter any part.",
+      ko: "자연의 마디가 놓인 결을 따라 사물을 부류별로 나누어야 하며, 어떤 부분도 억지로 쪼개지 말아야 한다.",
+      author: "Plato"
+    },
+    {
+      en: "There is a science which investigates being as being and the attributes which belong to this in virtue of its own nature.",
+      ko: "존재로서의 존재와, 그것에 본성상 속하는 속성들을 탐구하는 하나의 학문이 있다.",
+      author: "Aristotle"
+    },
+    {
+      en: "We do not have knowledge of a thing until we have grasped its why, that is to say, its cause.",
+      ko: "사물의 ‘왜 그런가’, 곧 그 근본 원인을 파악하기 전까지 우리는 그것을 진정으로 안다고 할 수 없다.",
+      author: "Aristotle"
+    },
+    {
+      en: "Thoughts without content are empty, intuitions without concepts are blind.",
+      ko: "내용 없는 사유는 공허하고, 개념 없는 직관은 맹목적이다.",
+      author: "Immanuel Kant"
+    },
+    {
+      en: "The world is the totality of facts, not of things.",
+      ko: "세계는 사물들의 총체가 아니라 사실들의 총체이다.",
+      author: "Ludwig Wittgenstein"
+    },
+    {
+      en: "Theories are nets cast to catch what we call ‘the world’: to rationalize, to explain, and to master it.",
+      ko: "이론이란 우리가 ‘세계’라 부르는 것을 포착하고, 설명하며, 이해하기 위해 던지는 그물이다.",
+      author: "Karl Popper"
+    },
+    // II. Quantum Mechanics Pioneers
+    {
+      en: "Nature isn’t classical, dammit, and if you want to make a simulation of nature, you’d better make it quantum mechanical.",
+      ko: "자연은 고전역학적이지 않다. 자연을 시뮬레이션하고 싶다면, 양자역학적으로 만들어야 한다.",
       author: "Richard P. Feynman"
     },
     {
@@ -451,29 +493,14 @@
       author: "Richard P. Feynman"
     },
     {
-      en: "If you want to make a simulation of nature, you’d better make it quantum mechanical.",
-      ko: "자연을 시뮬레이션하고 싶다면, 양자역학적으로 만들어야 한다.",
+      en: "There’s plenty of room at the bottom.",
+      ko: "바닥(원자의 세계)에는 아직도 무궁무진한 공간이 남아 있다.",
       author: "Richard P. Feynman"
     },
     {
-      en: "Nothing in life is to be feared, it is only to be understood.",
-      ko: "삶에서 두려워할 것은 아무것도 없으며, 오직 이해해야 할 대상만이 있을 뿐이다.",
-      author: "Marie Curie"
-    },
-    {
-      en: "Everything should be made as simple as possible, but not simpler.",
-      ko: "모든 것은 가능한 한 단순하게 만들어야 하지만, 그보다 더 단순해서는 안 된다.",
-      author: "Albert Einstein"
-    },
-    {
-      en: "An experiment is a question which science poses to Nature.",
-      ko: "실험이란 과학이 자연에게 던지는 하나의 질문이다.",
-      author: "Max Planck"
-    },
-    {
-      en: "Information is the resolution of uncertainty.",
-      ko: "정보란 불확실성의 해소이다.",
-      author: "Claude E. Shannon"
+      en: "The underlying physical laws necessary for the mathematical theory of a large part of physics and the whole of chemistry are thus completely known.",
+      ko: "물리학의 대부분과 화학 전체의 수학적 이론에 필요한 근본 물리 법칙은 이미 완전히 알려져 있다.",
+      author: "Paul A. M. Dirac"
     },
     {
       en: "What we observe is not nature itself, but nature exposed to our method of questioning.",
@@ -481,29 +508,19 @@
       author: "Werner Heisenberg"
     },
     {
-      en: "Chance favors only the prepared mind.",
-      ko: "기회는 오직 준비된 지성에게만 찾아온다.",
-      author: "Louis Pasteur"
-    },
-    {
-      en: "Nothing is too wonderful to be true, if it be consistent with the laws of nature.",
-      ko: "자연의 법칙에 부합한다면, 그 어떤 경이로움도 사실이 못 될 이유가 없다.",
-      author: "Michael Faraday"
-    },
-    {
-      en: "Prediction is very difficult, especially if it’s about the future.",
-      ko: "예측이란 참으로 어렵다. 특히 미래에 관한 것이라면 더욱 그렇다.",
+      en: "In our description of nature the purpose is not to disclose the real essence of the phenomena but only to track down relations between the manifold aspects of our experience.",
+      ko: "자연 기술의 목적은 현상의 숨은 본질을 폭로하는 것이 아니라, 우리의 다채로운 경험들 사이의 관계를 끝까지 추적하는 데 있다.",
       author: "Niels Bohr"
     },
     {
-      en: "Somewhere, something incredible is waiting to be known.",
-      ko: "어딘가에서, 경이로운 무언가가 알려지기를 기다리고 있다.",
-      author: "Carl Sagan"
+      en: "An experiment is a question which science poses to Nature, and a measurement is the recording of Nature’s answer.",
+      ko: "실험이란 과학이 자연에게 던지는 질문이며, 측정은 자연의 응답을 기록하는 것이다.",
+      author: "Max Planck"
     },
     {
-      en: "We can only see a short distance ahead, but we can see plenty there that needs to be done.",
-      ko: "앞날을 멀리 내다볼 수는 없지만, 그 안에서도 우리가 해야 할 일은 분명히 보인다.",
-      author: "Alan M. Turing"
+      en: "We have inherited from our forefathers the keen longing for unified, all-embracing knowledge.",
+      ko: "우리는 선조들로부터 모든 것을 아우르는 통합된 지식에 대한 강렬한 갈망을 물려받았다.",
+      author: "Erwin Schrödinger"
     }
   ];
 
@@ -1698,8 +1715,8 @@
           <div class="hero-figure">
             <div class="hero-quad-grid">
               <img src="assets/home_q3.png?v=li2mno3_v13" alt="Monoclinic Li2MnO3 layered cathode crystal structure" data-cover-img="assets/home_q3.png?v=li2mno3_v13" data-cover-title="Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)">
-              <img src="assets/home_sac.png?v=sac12" alt="Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)" data-cover-img="assets/home_sac.png?v=sac12" data-cover-title="Planar Co–N4 Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025">
               <img src="assets/home_argyrodite.png?v=arg12" alt="MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Electrolyte (Chem. Eng. J. 2026)" data-cover-img="assets/home_argyrodite.png?v=arg12" data-cover-title="MLIP Synthesis MD of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026">
+              <img src="assets/home_sac.png?v=sac12" alt="Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)" data-cover-img="assets/home_sac.png?v=sac12" data-cover-title="Planar Co–N4 Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025">
               <div class="hero-logo-tile">
                 ${activeLogo.svg}
                 <div class="hero-logo-tile-title">DI Lab</div>
@@ -2652,17 +2669,21 @@
                   : "V: 1st-Person Sync · Click Member: mugy · Right-Click/Space: Throw · R: Whistle · Drag: Look/Orbit"
               }</span>
               <div class="metaverse-dpad">
-                <button type="button" class="dpad-btn fp-btn" id="pg-fp-toggle" title="Toggle 1st-Person Neural Sync (V)">${ko ? "1인칭(V)" : "1st Person(V)"}</button>
-                <span class="pikmin-hud-badge" id="pg-pikmin-badge">${ko ? "🌱 mugy 0명" : "🌱 mugy: 0"}</span>
-                <button type="button" class="dpad-btn pikmin-btn" id="pg-whistle-btn" title="Whistle Gather (R)">${ko ? "호루라기(R)" : "Whistle(R)"}</button>
-                <button type="button" class="dpad-btn pikmin-btn" id="pg-throw-btn" title="Throw Held mugy (Space)">${ko ? "던지기(Space)" : "Throw"}</button>
-                <button type="button" class="dpad-btn" id="pg-drop-btn" style="width:auto;padding:0 8px;" title="Release All (Q)">${ko ? "내려놓기" : "Drop"}</button>
-                <button type="button" class="dpad-btn" id="pg-expand-toggle" style="width:auto;padding:0 9px;" title="Expand 3D Viewport">${ko ? "와이드뷰" : "Wide Stage"}</button>
-                <button type="button" class="dpad-btn" id="pg-cam-toggle" style="width:auto;padding:0 9px;margin-right:2px;" title="Toggle Overview Camera">${ko ? "전체뷰" : "Overview"}</button>
-                <button type="button" class="dpad-btn" data-dpad="-1,0" title="Left">&larr;</button>
-                <button type="button" class="dpad-btn" data-dpad="0,-1" title="Up">&uarr;</button>
-                <button type="button" class="dpad-btn" data-dpad="0,1" title="Down">&darr;</button>
-                <button type="button" class="dpad-btn" data-dpad="1,0" title="Right">&rarr;</button>
+                <div class="metaverse-actions-group">
+                  <button type="button" class="dpad-btn fp-btn" id="pg-fp-toggle" title="Toggle 1st-Person / 3rd-Person Overhead (V)">${ko ? "1인칭(V)" : "1st Person(V)"}</button>
+                  <span class="pikmin-hud-badge" id="pg-pikmin-badge">${ko ? "🌱 mugy 0명" : "🌱 mugy: 0"}</span>
+                  <button type="button" class="dpad-btn pikmin-btn" id="pg-whistle-btn" title="Whistle Gather (R)">${ko ? "호루라기(R)" : "Whistle(R)"}</button>
+                  <button type="button" class="dpad-btn pikmin-btn" id="pg-throw-btn" title="Throw Held mugy (Space)">${ko ? "던지기(Space)" : "Throw"}</button>
+                  <button type="button" class="dpad-btn action-pill" id="pg-drop-btn" title="Release All (Q)">${ko ? "내려놓기" : "Drop"}</button>
+                  <button type="button" class="dpad-btn action-pill" id="pg-expand-toggle" title="Expand 3D Viewport">${ko ? "와이드뷰" : "Wide Stage"}</button>
+                  <button type="button" class="dpad-btn action-pill" id="pg-cam-toggle" title="Reset Overhead Whole-Lab View">${ko ? "전체뷰" : "Overview"}</button>
+                </div>
+                <div class="metaverse-arrow-pad" role="group" aria-label="Directional Controls">
+                  <button type="button" class="dpad-btn dpad-arrow dpad-up" data-dpad="0,-1" title="Forward / Up">&uarr;</button>
+                  <button type="button" class="dpad-btn dpad-arrow dpad-left" data-dpad="-1,0" title="Left">&larr;</button>
+                  <button type="button" class="dpad-btn dpad-arrow dpad-down" data-dpad="0,1" title="Backward / Down">&darr;</button>
+                  <button type="button" class="dpad-btn dpad-arrow dpad-right" data-dpad="1,0" title="Right">&rarr;</button>
+                </div>
               </div>
             </div>
           </div>

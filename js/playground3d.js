@@ -766,6 +766,16 @@
         leaf.add(hBar);
       });
 
+      // Full-leaf raycast occluder (including glass window) so NPCs behind closed Hangar Door cannot be grabbed through the door!
+      const leafBlocker = new THREE.Mesh(
+        boxUnitGeo,
+        track(new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }))
+      );
+      leafBlocker.position.set(0, 1.825, 0);
+      leafBlocker.scale.set(2.34, 3.66, 0.22);
+      leaf.add(leafBlocker);
+      leaf.userData.blockerMesh = leafBlocker;
+
       leaf.position.set(sideSign * 1.155, 0, PARTITION_Z);
       return leaf;
     }
@@ -773,6 +783,13 @@
     const leftDoorLeaf = buildHangarSlidingLeaf(-1);
     const rightDoorLeaf = buildHangarSlidingLeaf(1);
     partitionGroup.add(leftDoorLeaf, rightDoorLeaf);
+    const wallOccluderMeshes = [
+      wingL,
+      wingR,
+      soffitMesh,
+      leftDoorLeaf.userData.blockerMesh,
+      rightDoorLeaf.userData.blockerMesh
+    ];
 
     const doorPromptSprite = makeBillboardSprite(
       "🔓 CLICK DOOR TO OPEN · 문을 클릭해 연구실 입장",
@@ -2418,11 +2435,12 @@
     // =========================================================================
     // Spawn 'me' inside the separated Alumni Hall of Fame Starting Foyer (z = +22.8), facing the Hangar Lab Door!
     const pPos = { x: 0.0, z: 22.8, tx: 0.0, tz: 22.8, facing: Math.PI };
+    const overviewFocus = { x: 0.0, z: -0.5 };
     let camYaw = 0.0;
-    let camPitch = 0.42;
+    let camPitch = 0.88;
     let fpPitch = -0.01;
-    let camDist = 9.4;
-    let overviewMode = false;
+    let camDist = 39.5;
+    let overviewMode = true;
     let firstPersonMode = true;
     let tourCleared = false;
     let labDoorOpen = false;
@@ -2637,19 +2655,18 @@
           camera.updateProjectionMatrix();
           playerAv.root.visible = false;
         } else {
-          if (mode === "clear_3p") {
-            pPos.facing = Math.PI;
-            camYaw = 0.26;
-            camPitch = 0.44;
-            camDist = 9.8;
-          } else {
-            pPos.facing = camYaw - Math.PI;
-            camPitch = 0.42;
-            camDist = 9.4;
-          }
-          camera.fov = 44;
+          // 3rd-Person Mode: hide 'me' avatar & rise to a panoramic bird's-eye view over the entire lab!
+          overviewMode = true;
+          overviewFocus.x = 0.0;
+          overviewFocus.z = -0.5;
+          pPos.facing = Math.PI;
+          camYaw = 0.48;
+          camPitch = 0.88;
+          camDist = 39.5;
+          camera.fov = 45;
           camera.updateProjectionMatrix();
-          playerAv.root.visible = true;
+          playerAv.root.visible = false;
+          targetRing.visible = false;
         }
         syncFpHudButton();
       }, 1180);
@@ -2818,6 +2835,11 @@
       throwPikminTo(tx, tz);
     }
 
+    function isBlockedByClosedPartition(wx, wz) {
+      if (labDoorOpen && doorSlide > 0.45) return false;
+      return (pPos.z >= PARTITION_Z) !== (wz >= PARTITION_Z);
+    }
+
     function whistleGather() {
       whistleAnim = 0.48;
       whistleRing.position.set(pPos.x, 0.024, pPos.z);
@@ -2825,6 +2847,7 @@
       let gathered = 0;
       npcObjs.forEach((no) => {
         if (no.mode === "held" || no.mode === "squad" || no.mode === "hop_to_hand") return;
+        if (firstPersonMode && isBlockedByClosedPartition(no.wx, no.wz)) return;
         const d = Math.hypot(no.wx - pPos.x, no.wz - pPos.z);
         if (d < 6.8) {
           if (!heldNpc) {
@@ -2850,8 +2873,9 @@
         let bestD = Infinity;
         npcObjs.forEach((no) => {
           if (no.mode === "idle") {
+            if (firstPersonMode && isBlockedByClosedPartition(no.wx, no.wz)) return;
             const d = Math.hypot(no.wx - pPos.x, no.wz - pPos.z);
-            if (d < bestD) {
+            if (d < bestD && (!firstPersonMode || d < 8.5)) {
               bestD = d;
               best = no;
             }
@@ -2970,6 +2994,24 @@
       ao.wiggleTimer = 0.85;
     }
 
+    function getWallOcclusionDist() {
+      // In 3rd-person whole-lab bird's-eye view, allow unobstructed overhead inspection & picking;
+      // in 1st-person view, strictly block raycasts at partition walls & closed Hangar Door leaves!
+      if (!firstPersonMode) return Infinity;
+      const occHits = raycaster.intersectObjects(wallOccluderMeshes, false);
+      return occHits.length > 0 ? occHits[0].distance : Infinity;
+    }
+
+    function filterValidNpcHits(rawHits, occDist) {
+      return rawHits.filter((h) => {
+        if (h.distance >= occDist) return false;
+        const no = npcObjs[h.object.userData.npcIdx];
+        if (!no) return false;
+        if (firstPersonMode && isBlockedByClosedPartition(no.wx, no.wz)) return false;
+        return true;
+      });
+    }
+
     function onPointerDown(e) {
       if (e.button === 2) return;
       dragging = true;
@@ -2981,13 +3023,18 @@
       cursorDraggingNpc = false;
 
       updateNdc(e.clientX, e.clientY);
-      const npcHits = raycaster.intersectObjects(npcHitMeshes, false);
+      const occDist = getWallOcclusionDist();
+      const npcHits = filterValidNpcHits(raycaster.intersectObjects(npcHitMeshes, false), occDist);
       if (npcHits.length > 0) {
         pointerDownNpc = npcObjs[npcHits[0].object.userData.npcIdx] || null;
       } else {
         const alumHits = raycaster
           .intersectObjects(alumniHitMeshes, false)
-          .filter((h) => !h.object.userData.parentWallGroup || h.object.userData.parentWallGroup.visible);
+          .filter(
+            (h) =>
+              h.distance < occDist &&
+              (!h.object.userData.parentWallGroup || h.object.userData.parentWallGroup.visible)
+          );
         if (alumHits.length > 0) {
           pointerDownAlum = alumniObjs[alumHits[0].object.userData.alumIdx] || null;
         }
@@ -3005,10 +3052,15 @@
           e.clientY <= rect.bottom
         ) {
           updateNdc(e.clientX, e.clientY);
-          const hoverHits = raycaster.intersectObjects(npcHitMeshes, false);
+          const occDist = getWallOcclusionDist();
+          const hoverHits = filterValidNpcHits(raycaster.intersectObjects(npcHitMeshes, false), occDist);
           const alumHover = raycaster
             .intersectObjects(alumniHitMeshes, false)
-            .filter((h) => !h.object.userData.parentWallGroup || h.object.userData.parentWallGroup.visible);
+            .filter(
+              (h) =>
+                h.distance < occDist &&
+                (!h.object.userData.parentWallGroup || h.object.userData.parentWallGroup.visible)
+            );
           const doorHover = !labDoorOpen ? raycaster.intersectObjects(doorHitMeshes, false) : [];
           canvas.style.cursor =
             hoverHits.length > 0 || alumHover.length > 0 || doorHover.length > 0 ? "pointer" : "grab";
@@ -3033,7 +3085,15 @@
           }
           updateNdc(e.clientX, e.clientY);
           if (raycaster.ray.intersectPlane(dragFloorPlane, dragHitVec)) {
-            const c = clampRoom(dragHitVec.x, dragHitVec.z);
+            let c;
+            if (firstPersonMode) {
+              c = clampRoom(dragHitVec.x, dragHitVec.z);
+            } else {
+              c = {
+                x: Math.max(-ROOM_W * 0.5 + 0.9, Math.min(ROOM_W * 0.5 - 0.9, dragHitVec.x)),
+                z: Math.max(-ROOM_D * 0.5 + 0.9, Math.min(ROOM_D * 0.5 - 0.9, dragHitVec.z))
+              };
+            }
             pointerDownNpc.wx = c.x;
             pointerDownNpc.wz = c.z;
             pointerDownNpc.wy = 1.42;
@@ -3050,7 +3110,7 @@
         fpPitch = Math.max(-0.82, Math.min(0.82, fpPitch - dy * 0.0050));
       } else {
         camYaw -= dx * 0.0072;
-        camPitch = Math.max(0.20, Math.min(1.22, camPitch + dy * 0.0062));
+        camPitch = Math.max(0.32, Math.min(1.38, camPitch + dy * 0.0062));
       }
     }
 
@@ -3123,22 +3183,36 @@
           }
         }
 
-        const stHits = raycaster.intersectObjects(stationHitMeshes, false);
+        const occDist = getWallOcclusionDist();
+        const stHits = raycaster.intersectObjects(stationHitMeshes, false).filter((h) => h.distance < occDist);
         if (stHits.length > 0) {
           const hitId = stHits[0].object.userData.stationId;
-          teleportToStation(hitId);
+          if (firstPersonMode) {
+            teleportToStation(hitId);
+          } else {
+            const stObj = stations.find((s) => s.id === hitId);
+            if (stObj) {
+              overviewFocus.x = gxToX(stObj.gx) * 0.35;
+              overviewFocus.z = gyToZ(stObj.gy);
+            }
+          }
           onSelectStation(hitId);
           return;
         }
 
-        const flHits = raycaster.intersectObject(floorMesh, false);
+        const flHits = raycaster.intersectObject(floorMesh, false).filter((h) => h.distance < occDist);
         if (flHits.length > 0) {
           const pt = flHits[0].point;
-          const c = clampRoom(pt.x, pt.z);
-          pPos.tx = c.x;
-          pPos.tz = c.z;
-          targetRing.position.set(c.x, 0.018, c.z);
-          targetRing.visible = true;
+          if (firstPersonMode) {
+            const c = clampRoom(pt.x, pt.z);
+            pPos.tx = c.x;
+            pPos.tz = c.z;
+            targetRing.position.set(c.x, 0.018, c.z);
+            targetRing.visible = true;
+          } else {
+            overviewFocus.x = Math.max(-5.5, Math.min(5.5, pt.x));
+            overviewFocus.z = Math.max(-22.0, Math.min(22.0, pt.z));
+          }
         }
       }
       pointerDownNpc = null;
@@ -3149,7 +3223,8 @@
       if (heldNpc || squadList.length > 0) {
         e.preventDefault();
         updateNdc(e.clientX, e.clientY);
-        const stHits = raycaster.intersectObjects(stationHitMeshes, false);
+        const occDist = getWallOcclusionDist();
+        const stHits = raycaster.intersectObjects(stationHitMeshes, false).filter((h) => h.distance < occDist);
         if (stHits.length > 0) {
           const hitId = stHits[0].object.userData.stationId;
           const st = stations.find((s) => s.id === hitId);
@@ -3158,7 +3233,7 @@
             return;
           }
         }
-        const flHits = raycaster.intersectObject(floorMesh, false);
+        const flHits = raycaster.intersectObject(floorMesh, false).filter((h) => h.distance < occDist);
         if (flHits.length > 0) {
           throwPikminTo(flHits[0].point.x, flHits[0].point.z);
         }
@@ -3167,7 +3242,7 @@
 
     function onWheel(e) {
       e.preventDefault();
-      camDist = Math.max(4.5, Math.min(38.0, camDist + e.deltaY * 0.008));
+      camDist = Math.max(6.5, Math.min(54.0, camDist + e.deltaY * 0.012));
     }
 
     function onKeyDown(e) {
@@ -3217,20 +3292,43 @@
     // Kick off automatic Matrix 1st-person neural connection screen right on launch!
     runMatrixSequence("intro_fp");
 
+    const dpadHold = { x: 0, y: 0 };
     document.querySelectorAll("[data-dpad]").forEach((btn) => {
+      const [dx, dy] = btn.getAttribute("data-dpad").split(",").map(Number);
+      const startHold = (ev) => {
+        ev.preventDefault();
+        dpadHold.x = dx;
+        dpadHold.y = dy;
+        btn.classList.add("pressed");
+      };
+      const stopHold = () => {
+        if (dpadHold.x === dx && dpadHold.y === dy) {
+          dpadHold.x = 0;
+          dpadHold.y = 0;
+        }
+        btn.classList.remove("pressed");
+      };
+      btn.addEventListener("pointerdown", startHold);
+      btn.addEventListener("pointerup", stopHold);
+      btn.addEventListener("pointerleave", stopHold);
+      btn.addEventListener("pointercancel", stopHold);
       btn.addEventListener("click", () => {
-        const [dx, dy] = btn.getAttribute("data-dpad").split(",").map(Number);
         const fwdX = -Math.sin(camYaw);
         const fwdZ = -Math.cos(camYaw);
         const rightX = Math.cos(camYaw);
         const rightZ = -Math.sin(camYaw);
         const stepX = (rightX * dx + fwdX * -dy) * 2.1;
         const stepZ = (rightZ * dx + fwdZ * -dy) * 2.1;
-        const c = clampRoom(pPos.x + stepX, pPos.z + stepZ);
-        pPos.tx = c.x;
-        pPos.tz = c.z;
-        targetRing.position.set(c.x, 0.018, c.z);
-        targetRing.visible = true;
+        if (firstPersonMode) {
+          const c = clampRoom(pPos.x + stepX, pPos.z + stepZ);
+          pPos.tx = c.x;
+          pPos.tz = c.z;
+          targetRing.position.set(c.x, 0.018, c.z);
+          targetRing.visible = true;
+        } else {
+          overviewFocus.x = Math.max(-5.5, Math.min(5.5, overviewFocus.x + stepX * 1.4));
+          overviewFocus.z = Math.max(-22.0, Math.min(22.0, overviewFocus.z + stepZ * 1.4));
+        }
       });
     });
 
@@ -3241,10 +3339,12 @@
           triggerMatrixFpToggle();
           return;
         }
-        overviewMode = !overviewMode;
-        camDist = overviewMode ? 37.5 : 9.4;
-        camPitch = overviewMode ? 0.84 : 0.42;
-        if (overviewMode) camYaw = 0.52;
+        overviewMode = true;
+        overviewFocus.x = 0.0;
+        overviewFocus.z = -0.5;
+        camDist = camDist > 30 ? 22.0 : 39.5;
+        camPitch = camDist > 30 ? 0.88 : 0.80;
+        camYaw = 0.48;
       });
     }
 
@@ -3274,8 +3374,8 @@
 
       playerRingMat.color.setHex(st.pgCoffeeBoost ? 0xf59e0b : 0x005a9c);
 
-      let inFwd = 0;
-      let inRight = 0;
+      let inFwd = -dpadHold.y;
+      let inRight = dpadHold.x;
       if (keysDown.has("w") || keysDown.has("arrowup")) inFwd += 1;
       if (keysDown.has("s") || keysDown.has("arrowdown")) inFwd -= 1;
       if (keysDown.has("d") || keysDown.has("arrowright")) inRight += 1;
@@ -3299,7 +3399,25 @@
         doorPromptSprite.position.y = 3.40 + Math.sin(tSec * 3.4) * 0.05;
       }
 
-      if (inFwd !== 0 || inRight !== 0) {
+      if (!firstPersonMode) {
+        // In 3rd-person overhead whole-lab mode, keep 'me' hidden and let directional input pan the overhead camera!
+        playerAv.root.visible = false;
+        targetRing.visible = false;
+        if (inFwd !== 0 || inRight !== 0) {
+          const fwdX = -Math.sin(camYaw);
+          const fwdZ = -Math.cos(camYaw);
+          const rightX = Math.cos(camYaw);
+          const rightZ = -Math.sin(camYaw);
+          let vx = fwdX * inFwd + rightX * inRight;
+          let vz = fwdZ * inFwd + rightZ * inRight;
+          const len = Math.hypot(vx, vz) || 1;
+          vx /= len;
+          vz /= len;
+          const panSpeed = 12.5;
+          overviewFocus.x = Math.max(-5.5, Math.min(5.5, overviewFocus.x + vx * panSpeed * dt));
+          overviewFocus.z = Math.max(-22.0, Math.min(22.0, overviewFocus.z + vz * panSpeed * dt));
+        }
+      } else if (inFwd !== 0 || inRight !== 0) {
         queuedStationAfterDoor = null;
         const fwdX = -Math.sin(camYaw);
         const fwdZ = -Math.cos(camYaw);
@@ -3653,9 +3771,10 @@
         });
       } else {
         ceilingGroup.visible = false;
-        const targetLookX = overviewMode ? 0 : pPos.x;
-        const targetLookZ = overviewMode ? 0 : pPos.z;
-        const targetLookY = overviewMode ? 0.9 : 1.08;
+        playerAv.root.visible = false;
+        const targetLookX = overviewFocus.x;
+        const targetLookZ = overviewFocus.z;
+        const targetLookY = 0.9;
         camLookCurrent.x += (targetLookX - camLookCurrent.x) * Math.min(1, dt * 8);
         camLookCurrent.y += (targetLookY - camLookCurrent.y) * Math.min(1, dt * 8);
         camLookCurrent.z += (targetLookZ - camLookCurrent.z) * Math.min(1, dt * 8);

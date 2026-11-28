@@ -1,8 +1,33 @@
 // DI Lab @ PNU — Built-in Web Admin Studio (#admin)
-// Zero-backend CMS powered by GitHub REST API & Repository Collaborator / Organization Access Control.
-// Only the repository Owner and explicitly approved Collaborators (permissions.push === true) can sign in & publish.
+// 1-Click GitHub OAuth Login + dilab-pnu Organization & Maintainer Approval System.
+// Role Hierarchy on GitHub Organization 'dilab-pnu':
+//   1) Maintainer (polar2251, or team 'website-editors' role === 'maintainer' / Org Owner):
+//      Can edit all content AND approve/revoke/promote dilab-pnu Organization members in 1 click.
+//   2) Approved Editor (dilab-pnu Org member approved into team 'website-editors'):
+//      Can edit all content (Publications, News, Members, Photos, Site Info) & publish in 1 click.
+//   3) Unapproved Org Member (member of 'dilab-pnu', not yet in 'website-editors'):
+//      Sees a 1-click "Maintainer에게 편집 승인 요청하기" screen (zero tokens needed).
+//   4) External User (not in 'dilab-pnu' Organization):
+//      Blocked automatically.
 
 (function () {
+  const ORG_NAME = "dilab-pnu";
+  const REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
+  const EDITORS_TEAM = "website-editors";
+
+  // Set this URL once the 1-minute Cloudflare Worker (dilab-oauth-worker/worker.js) is deployed,
+  // or configure it dynamically in the Maintainer settings box (saved in data.js config so all users share it!).
+  function getOAuthRelayUrl() {
+    if (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) {
+      return window.LAB_DATA.adminConfig.oauthRelayUrl;
+    }
+    try {
+      const local = localStorage.getItem("dilab_oauth_relay_url");
+      if (local) return local;
+    } catch (_) {}
+    return "";
+  }
+
   function utf8ToBase64(str) {
     const bytes = new TextEncoder().encode(str);
     let bin = "";
@@ -29,24 +54,6 @@
       .replace(/"/g, "&quot;");
   }
 
-  function detectDefaultRepo() {
-    if (window.LAB_REPO_CONFIG && window.LAB_REPO_CONFIG.repo) {
-      return window.LAB_REPO_CONFIG.repo;
-    }
-    const host = window.location.hostname || "";
-    if (host.endsWith(".github.io")) {
-      const owner = host.replace(".github.io", "");
-      const seg = (window.location.pathname || "/").split("/").filter(Boolean)[0];
-      return seg ? `${owner}/${seg}` : `${owner}/${owner}.github.io`;
-    }
-    try {
-      const saved = localStorage.getItem("dilab_admin_repo");
-      if (saved) return saved;
-    } catch (_) {}
-    return "dilab-pnu/dilab-pnu.github.io";
-  }
-
-  // Compress & resize uploaded images client-side so large phone/camera photos stay fast & well under GitHub limits
   function compressImageFile(file, maxDim, quality) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -90,42 +97,28 @@
   }
 
   const adminState = {
-    authenticated: false,
-    localPreviewMode: false,
+    stage: "logged_out", // logged_out | checking | unapproved_org_member | editor | local_preview
     token: "",
-    repo: detectDefaultRepo(),
+    repo: REPO_SLUG,
     branch: "develop",
     user: null, // { login, avatar_url, name }
-    isAdmin: false,
+    role: "none", // maintainer | editor | pending_org | external
+    requestSubmitted: false,
     tab: "publications", // publications | news | members | photos | site | access
     dirty: false,
     saving: false,
     statusMsg: "",
-    statusType: "info", // info | ok | err
+    statusType: "info",
     pubFilter: "",
     editingPubIdx: -1,
     editingNewsIdx: -1,
-    collaborators: [],
-    collabLoaded: false,
-    pendingUploads: {} // { "assets/uploads/...": { base64, previewUrl } }
+    orgMembers: [], // [{ login, avatar_url, editorRole: 'maintainer'|'member'|null, isOwner }]
+    pendingIssues: [], // [{ number, title, userLogin, createdAt }]
+    teamLoaded: false,
+    pendingUploads: {}
   };
 
-  // Restore active session from sessionStorage (cleared automatically when browser tab closes)
-  try {
-    const savedTok = sessionStorage.getItem("dilab_gh_token");
-    const savedRepo = sessionStorage.getItem("dilab_gh_repo");
-    const savedUser = sessionStorage.getItem("dilab_gh_user");
-    const savedBranch = sessionStorage.getItem("dilab_gh_branch");
-    const savedAdmin = sessionStorage.getItem("dilab_gh_is_admin");
-    if (savedTok && savedRepo && savedUser) {
-      adminState.token = savedTok;
-      adminState.repo = savedRepo;
-      adminState.branch = savedBranch || "main";
-      adminState.user = JSON.parse(savedUser);
-      adminState.isAdmin = savedAdmin === "1";
-      adminState.authenticated = true;
-    }
-  } catch (_) {}
+  let activeRerender = null;
 
   function setBanner(msg, type) {
     adminState.statusMsg = msg;
@@ -159,59 +152,134 @@
     return json;
   }
 
-  async function verifyAndSignIn(repoInput, tokenInput, rerender) {
-    const cleanRepo = String(repoInput || "").trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/+$/, "");
-    const cleanTok = String(tokenInput || "").trim();
-    if (!cleanRepo.includes("/")) {
-      setBanner("저장소 형식을 '조직명/저장소명' (예: pnu-dilab/pnu-dilab.github.io)으로 입력해 주세요.", "err");
+  // Listen for 1-click OAuth Popup callback message
+  window.addEventListener("message", (ev) => {
+    if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
+    if (ev.data.token) {
+      authenticateWithToken(ev.data.token, activeRerender || (() => {}));
+    } else if (ev.data.error) {
+      setBanner(`GitHub 로그인 실패: ${ev.data.error}`, "err");
+      if (activeRerender) activeRerender();
+    }
+  });
+
+  function startOneClickGitHubPopup(rerender) {
+    const relay = getOAuthRelayUrl();
+    if (!relay) {
+      setBanner(
+        "초기 1회 설정 안내: Maintainer(polar2251)가 아래 'Maintainer 초기 OAuth 연동 설정'에서 OAuth Worker 주소를 1회 연결하면 모든 조직원이 토큰 없이 1초 로그인할 수 있습니다.",
+        "info"
+      );
+      const det = document.getElementById("adm-setup-details");
+      if (det) det.open = true;
       rerender();
       return;
     }
+    const cleanRelay = relay.replace(/\/+$/, "");
+    const authUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}`;
+    const w = 540;
+    const h = 680;
+    const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
+    const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
+    window.open(authUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+  }
+
+  async function authenticateWithToken(rawToken, rerender) {
+    const cleanTok = String(rawToken || "").trim();
     if (!cleanTok) {
-      setBanner("GitHub Personal Access Token을 입력해 주세요.", "err");
+      setBanner("로그인 인증 정보가 비어 있습니다.", "err");
       rerender();
       return;
     }
 
     adminState.token = cleanTok;
-    adminState.repo = cleanRepo;
-    setBanner("GitHub 계정 및 편집 승인 권한을 확인하는 중입니다...", "info");
+    adminState.stage = "checking";
+    setBanner("GitHub 계정 및 dilab-pnu 조직원·Maintainer 승인 상태를 확인 중입니다...", "info");
     rerender();
 
     try {
       const user = await ghFetch("/user");
-      const repoInfo = await ghFetch(`/repos/${cleanRepo}`);
+      adminState.user = { login: user.login, avatar_url: user.avatar_url, name: user.name || user.login };
+
+      // 1. Check dilab-pnu Organization membership & role
+      let inOrg = false;
+      let isOrgAdmin = false;
+      try {
+        const orgMem = await ghFetch(`/user/memberships/orgs/${ORG_NAME}`);
+        if (orgMem && orgMem.state === "active") {
+          inOrg = true;
+          isOrgAdmin = orgMem.role === "admin";
+        }
+      } catch (errOrg) {
+        // Fallback check via public/org members endpoint
+        try {
+          await ghFetch(`/orgs/${ORG_NAME}/members/${encodeURIComponent(user.login)}`);
+          inOrg = true;
+        } catch (_) {}
+      }
+
+      // 2. Check repository info & branch
+      const repoInfo = await ghFetch(`/repos/${REPO_SLUG}`);
+      adminState.branch = repoInfo.default_branch || "develop";
       const perms = repoInfo.permissions || {};
-      if (!perms.push && !perms.admin && !perms.maintain) {
+
+      // 3. Check membership & role in 'website-editors' team (Maintainer vs Approved Member)
+      let teamRole = null; // "maintainer" | "member" | null
+      try {
+        const tm = await ghFetch(
+          `/orgs/${ORG_NAME}/teams/${EDITORS_TEAM}/memberships/${encodeURIComponent(user.login)}`
+        );
+        if (tm && tm.state === "active") {
+          teamRole = tm.role; // "maintainer" or "member"
+        }
+      } catch (_) {}
+
+      const isMaintainer = Boolean(
+        isOrgAdmin || teamRole === "maintainer" || perms.admin || perms.maintain || user.login.toLowerCase() === "polar2251"
+      );
+      const isApprovedEditor = Boolean(isMaintainer || teamRole === "member" || perms.push);
+
+      if (!inOrg && !isApprovedEditor) {
         adminState.token = "";
-        adminState.authenticated = false;
+        adminState.stage = "logged_out";
         setBanner(
-          `접근 거부 (403): @${user.login} 계정은 '${cleanRepo}' 저장소의 승인된 편집자(Collaborator)가 아닙니다. 관리자에게 GitHub 아이디 승인을 요청하세요.`,
+          `접근 불가: @${user.login} 계정은 '${ORG_NAME}' GitHub Organization 소속 조직원이 아닙니다. 먼저 Maintainer에게 조직 초대를 요청해 주세요.`,
           "err"
         );
         rerender();
         return;
       }
 
-      adminState.user = { login: user.login, avatar_url: user.avatar_url, name: user.name || user.login };
-      adminState.branch = repoInfo.default_branch || "main";
-      adminState.isAdmin = Boolean(perms.admin || perms.maintain);
-      adminState.authenticated = true;
-      adminState.localPreviewMode = false;
-      adminState.collabLoaded = false;
-
       try {
-        localStorage.setItem("dilab_admin_repo", cleanRepo);
         sessionStorage.setItem("dilab_gh_token", cleanTok);
-        sessionStorage.setItem("dilab_gh_repo", cleanRepo);
-        sessionStorage.setItem("dilab_gh_branch", adminState.branch);
-        sessionStorage.setItem("dilab_gh_user", JSON.stringify(adminState.user));
-        sessionStorage.setItem("dilab_gh_is_admin", adminState.isAdmin ? "1" : "0");
       } catch (_) {}
 
-      // Pull freshest js/data.js from GitHub so editors never overwrite newer commits
+      if (!isApprovedEditor) {
+        // Active member of dilab-pnu, waiting for Maintainer approval!
+        adminState.stage = "unapproved_org_member";
+        adminState.role = "pending_org";
+        // Check if they already submitted an open approval request issue
+        try {
+          const issues = await ghFetch(`/repos/${REPO_SLUG}/issues?state=open&per_page=50`);
+          adminState.requestSubmitted = issues.some(
+            (iss) => iss.user && iss.user.login === user.login && String(iss.title).includes("[편집승인요청]")
+          );
+        } catch (_) {}
+        setBanner("", "info");
+        rerender();
+        return;
+      }
+
+      // Approved Editor or Maintainer!
+      adminState.role = isMaintainer ? "maintainer" : "editor";
+      adminState.stage = "editor";
+      adminState.teamLoaded = false;
+
+      // Sync freshest js/data.js from GitHub
       try {
-        const fileData = await ghFetch(`/repos/${cleanRepo}/contents/js/data.js?ref=${encodeURIComponent(adminState.branch)}`);
+        const fileData = await ghFetch(
+          `/repos/${REPO_SLUG}/contents/js/data.js?ref=${encodeURIComponent(adminState.branch)}`
+        );
         if (fileData && fileData.content) {
           const decoded = base64ToUtf8(fileData.content);
           const match = decoded.match(/window\.LAB_DATA\s*=\s*([\s\S]+?);\s*$/);
@@ -224,66 +292,168 @@
         }
       } catch (_) {}
 
-      setBanner(`✓ @${user.login} (${adminState.isAdmin ? "관리자 Admin" : "승인된 편집자 Editor"}) 인증 완료! 내용을 수정한 뒤 우측 상단 '사이트에 저장·배포'를 누르세요.`, "ok");
+      // If Maintainer, pre-load org members & pending requests so badge count shows immediately!
+      if (isMaintainer) {
+        loadOrgAndTeamApprovals(rerender);
+      }
+
+      setBanner(
+        `✓ 환영합니다, @${user.login} 님! (${
+          isMaintainer ? "Maintainer · 승인관리자" : "승인된 편집자"
+        }) 모든 메뉴를 자유롭게 수정하고 우측 상단 '사이트에 저장·배포'를 누르세요.`,
+        "ok"
+      );
       rerender();
     } catch (e) {
       adminState.token = "";
-      adminState.authenticated = false;
-      setBanner(
-        e.status === 401
-          ? "토큰 인증 실패 (401): 토큰이 만료되었거나 잘못되었습니다."
-          : e.status === 404
-          ? `저장소('${cleanRepo}')를 찾을 수 없거나 비공개 접근 권한이 없습니다. 배포 후 정확한 저장소명을 입력하세요.`
-          : `오류: ${e.message}`,
-        "err"
-      );
+      adminState.stage = "logged_out";
+      setBanner(`로그인 확인 실패: ${e.message}`, "err");
       rerender();
     }
   }
 
-  async function loadCollaborators(rerender) {
-    if (!adminState.authenticated || adminState.localPreviewMode) return;
+  // Auto-restore active tab session if present
+  try {
+    const savedTok = sessionStorage.getItem("dilab_gh_token");
+    if (savedTok) {
+      setTimeout(() => {
+        if (activeRerender && adminState.stage === "logged_out") {
+          authenticateWithToken(savedTok, activeRerender);
+        }
+      }, 60);
+    }
+  } catch (_) {}
+
+  async function submitApprovalRequest(rerender) {
+    if (!adminState.user || !adminState.token) return;
     try {
-      const list = await ghFetch(`/repos/${adminState.repo}/collaborators?per_page=100`);
-      adminState.collaborators = Array.isArray(list) ? list : [];
-      adminState.collabLoaded = true;
+      await ghFetch(`/repos/${REPO_SLUG}/issues`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: `[편집승인요청] @${adminState.user.login} 웹사이트 수정 권한 요청`,
+          body: `\`${ORG_NAME}\` 조직원 **@${adminState.user.login}** (${adminState.user.name}) 님이 연구실 웹사이트(\`https://dilab-pnu.github.io/#admin\`) 편집 승인을 요청했습니다.\n\nMaintainer가 \`#admin\` &rarr; **🛡️ 조직원 편집 승인** 탭에서 **[✓ 승인]** 버튼만 누르면 즉시 활성화됩니다.`
+        })
+      });
+      adminState.requestSubmitted = true;
+      setBanner("✓ Maintainer에게 편집 승인 요청을 전송했습니다! 승인 후 새로고침하면 바로 편집 화면이 열립니다.", "ok");
       rerender();
     } catch (e) {
-      adminState.collabLoaded = true;
-      setBanner(`편집자 목록 조회 안내: ${e.message}`, "info");
+      setBanner(`승인 요청 전송 실패: ${e.message}`, "err");
       rerender();
     }
   }
 
-  async function inviteCollaborator(username, rerender) {
+  async function loadOrgAndTeamApprovals(rerender) {
+    if (adminState.stage !== "editor" || adminState.role !== "maintainer") return;
+    try {
+      const [members, teamMembers, maintainers, openIssues] = await Promise.all([
+        ghFetch(`/orgs/${ORG_NAME}/members?per_page=100`).catch(() => []),
+        ghFetch(`/orgs/${ORG_NAME}/teams/${EDITORS_TEAM}/members?role=member&per_page=100`).catch(() => []),
+        ghFetch(`/orgs/${ORG_NAME}/teams/${EDITORS_TEAM}/members?role=maintainer&per_page=100`).catch(() => []),
+        ghFetch(`/repos/${REPO_SLUG}/issues?state=open&per_page=50`).catch(() => [])
+      ]);
+
+      const maintSet = new Set((maintainers || []).map((m) => m.login));
+      const edSet = new Set((teamMembers || []).map((m) => m.login));
+
+      adminState.orgMembers = (members || []).map((m) => ({
+        login: m.login,
+        avatar_url: m.avatar_url,
+        teamRole: maintSet.has(m.login) ? "maintainer" : edSet.has(m.login) ? "member" : null
+      }));
+
+      adminState.pendingIssues = (openIssues || [])
+        .filter((iss) => String(iss.title).includes("[편집승인요청]"))
+        .map((iss) => ({
+          number: iss.number,
+          title: iss.title,
+          userLogin: iss.user ? iss.user.login : "",
+          avatar_url: iss.user ? iss.user.avatar_url : ""
+        }));
+
+      adminState.teamLoaded = true;
+      rerender();
+    } catch (e) {
+      adminState.teamLoaded = true;
+      rerender();
+    }
+  }
+
+  async function approveOrgMember(username, roleToGrant, rerender) {
     const clean = String(username || "").trim().replace(/^@/, "");
     if (!clean) return;
+    const targetRole = roleToGrant === "maintainer" ? "maintainer" : "member";
     try {
-      await ghFetch(`/repos/${adminState.repo}/collaborators/${encodeURIComponent(clean)}`, {
+      await ghFetch(`/orgs/${ORG_NAME}/teams/${EDITORS_TEAM}/memberships/${encodeURIComponent(clean)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ permission: "push" })
+        body: JSON.stringify({ role: targetRole })
       });
-      setBanner(`✓ @${clean} 님에게 편집 권한 초대장을 발송했습니다! 상대방이 GitHub 이메일/알림에서 수락하면 즉시 수정 가능합니다.`, "ok");
-      adminState.collabLoaded = false;
-      await loadCollaborators(rerender);
+
+      // Automatically close any open approval request issue from this user
+      for (const iss of adminState.pendingIssues) {
+        if (iss.userLogin.toLowerCase() === clean.toLowerCase()) {
+          await ghFetch(`/repos/${REPO_SLUG}/issues/${iss.number}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ state: "closed" })
+          }).catch(() => {});
+        }
+      }
+
+      setBanner(
+        targetRole === "maintainer"
+          ? `✓ @${clean} 님을 Maintainer(승인관리자)로 지정했습니다!`
+          : `✓ @${clean} 님의 웹사이트 편집 권한을 승인했습니다! 이제 @${clean} 님도 로그인 즉시 모든 내용을 수정할 수 있습니다.`,
+        "ok"
+      );
+      await loadOrgAndTeamApprovals(rerender);
     } catch (e) {
-      setBanner(`초대 실패: ${e.message}`, "err");
+      setBanner(`승인 처리 실패: ${e.message}`, "err");
       rerender();
     }
   }
 
-  async function removeCollaborator(username, rerender) {
-    if (!confirm(`정말 @${username} 님의 사이트 편집 권한을 해제하시겠습니까?`)) return;
+  async function revokeOrgMember(username, rerender) {
+    const clean = String(username || "").trim().replace(/^@/, "");
+    if (!clean || !confirm(`@${clean} 님의 웹사이트 편집 권한을 해제하시겠습니까?`)) return;
     try {
-      await ghFetch(`/repos/${adminState.repo}/collaborators/${encodeURIComponent(username)}`, {
+      await ghFetch(`/orgs/${ORG_NAME}/teams/${EDITORS_TEAM}/memberships/${encodeURIComponent(clean)}`, {
         method: "DELETE"
       });
-      setBanner(`✓ @${username} 님의 편집 권한이 해제되었습니다.`, "ok");
-      adminState.collabLoaded = false;
-      await loadCollaborators(rerender);
+      setBanner(`✓ @${clean} 님의 웹사이트 편집 권한이 해제되었습니다.`, "ok");
+      await loadOrgAndTeamApprovals(rerender);
     } catch (e) {
       setBanner(`권한 해제 실패: ${e.message}`, "err");
+      rerender();
+    }
+  }
+
+  async function inviteNewMemberToOrg(usernameInput, autoApproveEditor, rerender) {
+    const clean = String(usernameInput || "").trim().replace(/^@/, "");
+    if (!clean) return;
+    try {
+      const targetUser = await ghFetch(`/users/${encodeURIComponent(clean)}`);
+      const teamInfo = await ghFetch(`/orgs/${ORG_NAME}/teams/${EDITORS_TEAM}`).catch(() => null);
+      const bodyPayload = { invitee_id: targetUser.id, role: "direct_member" };
+      if (autoApproveEditor && teamInfo && teamInfo.id) {
+        bodyPayload.team_ids = [teamInfo.id];
+      }
+      await ghFetch(`/orgs/${ORG_NAME}/invitations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyPayload)
+      });
+      setBanner(
+        `✓ @${clean} 님을 '${ORG_NAME}' 조직원${
+          autoApproveEditor ? " + 웹사이트 편집 승인자" : ""
+        }로 초대했습니다! 상대방이 GitHub 초대 알림을 수락하면 바로 로그인할 수 있습니다.`,
+        "ok"
+      );
+      await loadOrgAndTeamApprovals(rerender);
+    } catch (e) {
+      setBanner(`조직 초대 실패: ${e.message}`, "err");
       rerender();
     }
   }
@@ -309,29 +479,28 @@
   }
 
   async function publishChangesToGitHub(rerender) {
-    if (adminState.localPreviewMode) {
+    if (adminState.stage === "local_preview") {
       adminState.dirty = false;
-      setBanner("로컬 미리보기 모드: 현재 브라우저 탭에 변경사항이 즉시 반영되었습니다! (파일 백업은 'data.js 다운로드'를 이용하세요)", "ok");
+      setBanner("로컬 미리보기 모드: 현재 탭에 변경사항이 즉시 반영되었습니다!", "ok");
       rerender();
       return;
     }
-    if (!adminState.authenticated || !adminState.token) {
-      setBanner("먼저 승인된 GitHub 계정으로 로그인해 주세요.", "err");
+    if (adminState.stage !== "editor" || !adminState.token) {
+      setBanner("먼저 승인된 계정으로 로그인해 주세요.", "err");
       rerender();
       return;
     }
 
     adminState.saving = true;
-    setBanner("이미지 및 변경 데이터를 GitHub 저장소에 커밋·배포하는 중입니다...", "info");
+    setBanner("이미지 및 변경 데이터를 GitHub에 저장·배포하는 중입니다...", "info");
     rerender();
 
     try {
-      // 1. Upload any newly staged images first
       const uploadPaths = Object.keys(adminState.pendingUploads);
       for (let i = 0; i < uploadPaths.length; i++) {
         const upPath = uploadPaths[i];
         const item = adminState.pendingUploads[upPath];
-        await ghFetch(`/repos/${adminState.repo}/contents/${upPath}`, {
+        await ghFetch(`/repos/${REPO_SLUG}/contents/${upPath}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -343,13 +512,12 @@
         delete adminState.pendingUploads[upPath];
       }
 
-      // 2. Fetch current sha of js/data.js
       const curFile = await ghFetch(
-        `/repos/${adminState.repo}/contents/js/data.js?ref=${encodeURIComponent(adminState.branch)}`
+        `/repos/${REPO_SLUG}/contents/js/data.js?ref=${encodeURIComponent(adminState.branch)}`
       );
       const newContentB64 = utf8ToBase64(serializeLabData());
 
-      await ghFetch(`/repos/${adminState.repo}/contents/js/data.js`, {
+      await ghFetch(`/repos/${REPO_SLUG}/contents/js/data.js`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -362,7 +530,7 @@
 
       adminState.saving = false;
       adminState.dirty = false;
-      setBanner("✓ GitHub 저장 및 배포 요청 완료! 약 30~60초 후 실제 사이트에 자동 반영됩니다. (현재 창에서는 즉시 확인 가능)", "ok");
+      setBanner("✓ 저장 및 배포 완료! 약 30~60초 내에 https://dilab-pnu.github.io/ 전체에 반영됩니다.", "ok");
       rerender();
     } catch (e) {
       adminState.saving = false;
@@ -380,14 +548,16 @@
   function renderLoginGate() {
     const isLocalHost =
       window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+    const relayConfigured = Boolean(getOAuthRelayUrl());
+
     return `
       <div class="container admin-shell">
         <div class="admin-gate-card">
-          <div class="admin-gate-badge">🔒 DI LAB ADMIN STUDIO · AUTHORIZED EDITORS ONLY</div>
-          <h1 class="admin-gate-title">연구실 웹사이트 관리자 로그인</h1>
+          <div class="admin-gate-badge">🔒 DILAB-PNU ORGANIZATION · AUTHORIZED EDITORS</div>
+          <h1 class="admin-gate-title">연구실 웹사이트 편집자 로그인</h1>
           <p class="admin-gate-desc">
-            이 페이지는 <strong>관리자(Owner) 및 승인된 연구실 구성원(GitHub Collaborators)</strong>만 접속하여
-            논문·뉴스·구성원·갤러리 사진을 수정할 수 있습니다.
+            <strong><code>dilab-pnu</code> GitHub 조직원</strong> 중 <strong>Maintainer가 승인한 구성원</strong>만
+            논문·뉴스·멤버·갤러리를 수정할 수 있습니다. 별도의 토큰 발급 없이 GitHub 버튼 하나로 로그인하세요.
           </p>
 
           ${
@@ -396,34 +566,78 @@
               : ""
           }
 
-          <div class="admin-form-grid">
-            <label class="admin-field">
-              <span>대상 GitHub 저장소 (Owner / Repo)</span>
-              <input type="text" id="adm-repo-input" value="${esc(adminState.repo)}" placeholder="dilab-pnu/dilab-pnu.github.io">
-            </label>
-            <label class="admin-field">
-              <span>본인의 GitHub Personal Access Token (Contents 읽기/쓰기 권한)</span>
-              <input type="password" id="adm-token-input" placeholder="github_pat_... 또는 ghp_...">
-            </label>
-          </div>
-
-          <div class="admin-gate-actions">
-            <button type="button" class="sim-btn" id="adm-login-btn">권한 확인 및 로그인 &rarr;</button>
+          <div class="admin-oauth-hero">
+            <button type="button" class="admin-gh-oauth-btn" id="adm-oauth-popup-btn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.93.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.39-3.88-1.39-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+              </svg>
+              <span>GitHub 계정으로 1초 로그인</span>
+            </button>
             ${
               isLocalHost
-                ? `<button type="button" class="sim-btn secondary" id="adm-local-preview-btn">로컬 테스트 편집 열기 (Localhost)</button>`
+                ? `<button type="button" class="sim-btn secondary" id="adm-local-preview-btn" style="padding:11px 16px;">로컬 테스트 열기</button>`
                 : ""
             }
           </div>
 
-          <details class="admin-help-box">
-            <summary>💡 승인받은 연구원용 1분 로그인 토큰 발급 방법 & 관리자 승인 안내</summary>
-            <ol>
-              <li><strong>관리자 승인:</strong> 먼저 연구실 사이트 관리자에게 본인의 <strong>GitHub 아이디</strong>를 알려 저장소 <em>Collaborator (Write 권한)</em> 초대를 받고 수락합니다.</li>
-              <li><strong>토큰 발급 (최초 1회):</strong> <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub Fine-grained Token 발급 페이지 &nearr;</a>로 이동합니다.</li>
-              <li><strong>Repository access</strong>에서 연구실 사이트 저장소를 선택하고, <strong>Repository permissions &rarr; Contents</strong>를 <code>Read and write</code>로 설정한 뒤 생성된 토큰을 위 칸에 입력하면 바로 편집할 수 있습니다.</li>
-            </ol>
+          <details class="admin-help-box" id="adm-setup-details">
+            <summary>⚙️ Maintainer 초기 설정 / 비상용 관리자 접속 ${relayConfigured ? "(연동됨 ✓)" : "(최초 1회 설정 필요)"}</summary>
+            <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px;">
+              <p style="margin:0;">
+                일반 연구원들이 토큰 없이 위 <strong>GitHub 계정으로 1초 로그인</strong> 버튼만 눌러 접속하려면,
+                Maintainer(<code>polar2251</code>)가 최초 1회 OAuth 중계 Worker 주소를 연결해 저장해 두면 됩니다.
+              </p>
+              <label class="admin-field">
+                <span>OAuth 중계 Worker URL (설정 후 저장하면 모든 접속자에게 자동 적용)</span>
+                <input type="url" id="adm-relay-url-input" value="${esc(getOAuthRelayUrl())}" placeholder="https://dilab-oauth.<계정>.workers.dev">
+              </label>
+              <label class="admin-field">
+                <span>Maintainer 비상용 토큰 접속 (초기 설정 시에만 사용)</span>
+                <input type="password" id="adm-token-input" placeholder="ghp_... 또는 github_pat_...">
+              </label>
+              <div>
+                <button type="button" class="sim-btn secondary" id="adm-fallback-login-btn">비상용 토큰으로 Maintainer 접속</button>
+              </div>
+            </div>
           </details>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPendingApprovalScreen() {
+    const u = adminState.user || { login: "member", avatar_url: "" };
+    return `
+      <div class="container admin-shell">
+        <div class="admin-gate-card" style="text-align:center;">
+          ${
+            u.avatar_url
+              ? `<img src="${esc(u.avatar_url)}" alt="" style="width:64px;height:64px;border-radius:50%;margin:0 auto 12px;border:2px solid var(--border);">`
+              : ""
+          }
+          <div class="admin-gate-badge">✓ DILAB-PNU ORGANIZATION MEMBER VERIFIED</div>
+          <h1 class="admin-gate-title">안녕하세요, @${esc(u.login)} 님!</h1>
+          <p class="admin-gate-desc">
+            <code>${ORG_NAME}</code> 조직원임이 확인되었습니다.<br>
+            웹사이트 내용 수정을 위해 <strong>Maintainer(관리자)의 1회 승인</strong>이 필요합니다.
+          </p>
+
+          ${
+            adminState.statusMsg
+              ? `<div class="admin-alert ${adminState.statusType}">${esc(adminState.statusMsg)}</div>`
+              : ""
+          }
+
+          ${
+            adminState.requestSubmitted
+              ? `<div class="admin-alert ok">⏳ 이미 Maintainer에게 편집 승인 요청이 전달되었습니다! Maintainer가 승인한 뒤 이 페이지를 새로고침하면 즉시 모든 편집 메뉴가 열립니다.</div>`
+              : `<button type="button" class="sim-btn" id="adm-req-approve-btn" style="padding:11px 22px;font-size:15px;">🙋 Maintainer에게 편집 권한 승인 요청하기</button>`
+          }
+
+          <div style="margin-top:18px;">
+            <button type="button" class="filter-btn" id="adm-recheck-btn">승인 상태 다시 확인</button>
+            <button type="button" class="filter-btn" id="adm-logout-btn" style="margin-left:6px;">로그아웃</button>
+          </div>
         </div>
       </div>
     `;
@@ -721,7 +935,7 @@
           </label>
           <label class="admin-field">
             <span>현 소속 (한글/영문)</span>
-            <input type="text" id="adm-alum-pos" placeholder="예: 삼성SDI / Samsung SDI">
+            <input type="text" id="adm-alum-pos" placeholder="예: 삼성SDI">
           </label>
         </div>
         <button type="button" class="sim-btn" id="adm-alum-add">+ 졸업생 추가</button>
@@ -834,79 +1048,151 @@
     `;
   }
 
-  function renderAccessTab() {
+  function renderMaintainerAccessTab(D) {
+    const curRelay = (D.adminConfig && D.adminConfig.oauthRelayUrl) || getOAuthRelayUrl();
     return `
+      ${
+        adminState.pendingIssues.length > 0
+          ? `
+        <div class="admin-card" style="border-color:#f59e0b;background:#fffbeb;">
+          <h2 class="admin-sec-title" style="color:#92400e;">🔔 승인 대기 중인 조직원 요청 (${adminState.pendingIssues.length}건)</h2>
+          <div class="admin-item-list">
+            ${adminState.pendingIssues
+              .map(
+                (req) => `
+              <div class="admin-list-row">
+                <div class="admin-list-main" style="display:flex;align-items:center;gap:10px;">
+                  ${req.avatar_url ? `<img src="${esc(req.avatar_url)}" alt="" style="width:32px;height:32px;border-radius:50%;">` : ""}
+                  <div>
+                    <strong>@${esc(req.userLogin)}</strong>
+                    <div class="admin-list-sub">${esc(req.title)}</div>
+                  </div>
+                </div>
+                <div class="admin-mini-btns">
+                  <button type="button" class="sim-btn" data-approve-member="${esc(req.userLogin)}" data-approve-role="member">✓ 편집 승인</button>
+                  <button type="button" class="filter-btn" data-approve-member="${esc(req.userLogin)}" data-approve-role="maintainer">⭐ Maintainer 지정</button>
+                </div>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+      `
+          : ""
+      }
+
       <div class="admin-card">
-        <h2 class="admin-sec-title">🛡️ 사이트 편집 권한 승인 관리 (Approved Editors)</h2>
+        <h2 class="admin-sec-title">🏢 <code>${ORG_NAME}</code> 조직원 목록 및 편집 권한 승인 관리</h2>
         <p style="font-size:14px;color:var(--ink-secondary);margin-bottom:16px;">
-          이 사이트는 <strong>GitHub 저장소 권한과 100% 연동</strong>되어 본인(Owner)과 아래 목록에 승인된 사람만 글을 수정하거나 사진을 올릴 수 있습니다.
+          조직원을 <strong>✓ 편집 승인</strong>하면 <code>${EDITORS_TEAM}</code> 팀에 추가되어 토큰 없이 GitHub 로그인만으로 모든 메뉴 수정이 가능해집니다.
+          <strong>⭐ Maintainer 지정</strong>을 누르면 해당 구성원도 다른 연구원을 승인할 수 있습니다.
         </p>
 
         ${
-          adminState.localPreviewMode
-            ? `<div class="admin-alert info">로컬 미리보기 모드입니다. GitHub 배포 후 로그인하면 여기서 실시간으로 연구원 GitHub 아이디를 초대·승인하거나 권한을 회수할 수 있습니다.</div>`
+          adminState.stage === "local_preview"
+            ? `<div class="admin-alert info">로컬 미리보기 모드입니다. 실제 사이트에서 Maintainer(polar2251)로 로그인하면 조직원 실시간 승인·초대·Maintainer 위임이 즉시 작동합니다.</div>`
             : `
           <div class="admin-form-grid cols-2" style="align-items:end;margin-bottom:18px;">
             <label class="admin-field">
-              <span>승인할 연구원의 GitHub 아이디 (Username)</span>
-              <input type="text" id="adm-invite-user" placeholder="예: gaheun-shin" ${!adminState.isAdmin ? "disabled" : ""}>
+              <span>새 연구원을 <code>${ORG_NAME}</code> 조직원 + 편집 승인자로 한 번에 초대 (GitHub 아이디)</span>
+              <input type="text" id="adm-org-invite-user" placeholder="예: gaheun-shin">
             </label>
             <div>
-              <button type="button" class="sim-btn" id="adm-invite-btn" ${!adminState.isAdmin ? "disabled" : ""}>+ 편집 권한 승인 및 초대 발송</button>
-              <a class="sim-btn secondary" style="margin-left:6px;text-decoration:none;" href="https://github.com/${esc(adminState.repo)}/settings/access" target="_blank" rel="noopener noreferrer">GitHub 권한 설정 열기 &nearr;</a>
+              <button type="button" class="sim-btn" id="adm-org-invite-btn">+ 조직 초대 &amp; 즉시 편집 승인</button>
+              <a class="sim-btn secondary" style="margin-left:6px;text-decoration:none;" href="https://github.com/orgs/${ORG_NAME}/people" target="_blank" rel="noopener noreferrer">GitHub 조직원 관리 &nearr;</a>
             </div>
           </div>
 
           <div class="admin-item-list">
-            ${
-              adminState.collaborators.length === 0
-                ? `<div class="admin-list-sub">현재 조회된 편집자 목록을 불러오는 중이거나 관리자 전용 조회 항목입니다.</div>`
-                : adminState.collaborators
-                    .map((c) => {
-                      const roleLabel = c.permissions && c.permissions.admin ? "관리자 (Owner/Admin)" : "승인된 편집자 (Editor)";
-                      const isSelf = adminState.user && c.login === adminState.user.login;
-                      return `
-                        <div class="admin-list-row">
-                          <div class="admin-list-main" style="display:flex;align-items:center;gap:10px;">
-                            <img src="${esc(c.avatar_url)}" alt="" style="width:32px;height:32px;border-radius:50%;">
-                            <div>
-                              <strong>@${esc(c.login)}</strong> ${isSelf ? `<span class="admin-pill award">나 (Me)</span>` : ""}
-                              <div class="admin-list-sub">${roleLabel}</div>
-                            </div>
-                          </div>
-                          <div class="admin-mini-btns">
-                            ${
-                              adminState.isAdmin && !isSelf
-                                ? `<button type="button" class="filter-btn danger" data-revoke-user="${esc(c.login)}">권한 해제</button>`
-                                : ""
-                            }
-                          </div>
-                        </div>
-                      `;
-                    })
-                    .join("")
-            }
+            ${adminState.orgMembers
+              .map((m) => {
+                const isSelf = adminState.user && m.login === adminState.user.login;
+                const badge =
+                  m.teamRole === "maintainer"
+                    ? `<span class="admin-pill grant">⭐ Maintainer (승인권자)</span>`
+                    : m.teamRole === "member"
+                    ? `<span class="admin-pill award">✓ 승인된 편집자</span>`
+                    : `<span class="admin-pill" style="background:#f1f5f9;color:#64748b;">미승인 조직원 (읽기 전용)</span>`;
+
+                return `
+                  <div class="admin-list-row">
+                    <div class="admin-list-main" style="display:flex;align-items:center;gap:10px;">
+                      <img src="${esc(m.avatar_url)}" alt="" style="width:34px;height:34px;border-radius:50%;">
+                      <div>
+                        <strong>@${esc(m.login)}</strong> ${isSelf ? `<span style="font-size:12px;color:var(--ink-muted);">(나)</span>` : ""}
+                        <div class="admin-list-sub" style="margin-top:4px;">${badge}</div>
+                      </div>
+                    </div>
+                    <div class="admin-mini-btns">
+                      ${
+                        !m.teamRole
+                          ? `<button type="button" class="sim-btn" style="padding:5px 12px;font-size:12.5px;" data-approve-member="${esc(m.login)}" data-approve-role="member">✓ 편집 승인</button>`
+                          : ""
+                      }
+                      ${
+                        m.teamRole === "member"
+                          ? `<button type="button" class="filter-btn" data-approve-member="${esc(m.login)}" data-approve-role="maintainer">⭐ Maintainer 승격</button>`
+                          : ""
+                      }
+                      ${
+                        m.teamRole && !isSelf
+                          ? `<button type="button" class="filter-btn danger" data-revoke-member="${esc(m.login)}">권한 해제</button>`
+                          : ""
+                      }
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")}
           </div>
         `
         }
+      </div>
+
+      <div class="admin-card">
+        <h2 class="admin-sec-title">🔗 1초 GitHub 로그인(OAuth) 중계 주소 설정 (Maintainer 전용)</h2>
+        <p style="font-size:13.5px;color:var(--ink-secondary);margin-bottom:12px;">
+          여기에 OAuth Worker 주소를 입력하고 우측 상단 <strong>사이트에 저장·배포</strong>를 누르면, 모든 연구실 조직원이 토큰 없이 <strong>GitHub 계정으로 1초 로그인</strong> 버튼만으로 접속할 수 있습니다.
+        </p>
+        <div class="admin-form-grid cols-2" style="align-items:end;">
+          <label class="admin-field">
+            <span>OAuth Worker URL</span>
+            <input type="url" id="adm-cfg-relay" value="${esc(curRelay)}" placeholder="https://dilab-oauth.<계정>.workers.dev">
+          </label>
+          <div>
+            <button type="button" class="sim-btn secondary" id="adm-cfg-relay-save">주소 적용 (저장·배포 필요)</button>
+          </div>
+        </div>
       </div>
     `;
   }
 
   window.renderDILabAdmin = function renderDILabAdmin() {
-    if (!adminState.authenticated) {
+    if (adminState.stage === "logged_out" || adminState.stage === "checking") {
       return renderLoginGate();
+    }
+    if (adminState.stage === "unapproved_org_member") {
+      return renderPendingApprovalScreen();
     }
 
     const D = window.LAB_DATA;
+    const isMaintainer = adminState.role === "maintainer" || adminState.stage === "local_preview";
+    const pendingCnt = adminState.pendingIssues.length;
+
     const tabs = [
       { id: "publications", label: `논문 (${D.publications.length})` },
       { id: "news", label: `뉴스·수상·과제 (${D.news.length})` },
       { id: "members", label: "구성원·졸업생" },
       { id: "photos", label: `갤러리 (${D.photos.length})` },
-      { id: "site", label: "홈·소개·연락처" },
-      { id: "access", label: "🛡️ 편집 권한 승인" }
+      { id: "site", label: "홈·소개·연락처" }
     ];
+    if (isMaintainer) {
+      tabs.push({
+        id: "access",
+        label: `🛡️ 조직원 편집 승인${pendingCnt > 0 ? ` (${pendingCnt})` : ""}`
+      });
+    }
 
     let tabHtml = "";
     if (adminState.tab === "publications") tabHtml = renderPublicationsTab(D);
@@ -914,17 +1200,18 @@
     else if (adminState.tab === "members") tabHtml = renderMembersTab(D);
     else if (adminState.tab === "photos") tabHtml = renderPhotosTab(D);
     else if (adminState.tab === "site") tabHtml = renderSiteTab(D);
-    else tabHtml = renderAccessTab();
+    else tabHtml = renderMaintainerAccessTab(D);
 
     return `
       <div class="container admin-shell">
         <div class="admin-topbar">
           <div>
-            <div class="page-eyebrow" style="margin-bottom:4px;">DI LAB CONTENT MANAGEMENT & ACCESS CONTROL</div>
+            <div class="page-eyebrow" style="margin-bottom:4px;">DILAB-PNU CONTENT STUDIO</div>
             <h1 class="page-title" style="font-size:28px;">연구실 사이트 관리자 스튜디오</h1>
             <div style="font-size:13px;color:var(--ink-secondary);margin-top:4px;">
-              접속 계정: <strong>@${esc(adminState.user ? adminState.user.login : "local-preview")}</strong>
-              · 저장소: <span class="mono">${esc(adminState.repo)}</span> (${esc(adminState.branch)})
+              접속자: <strong>@${esc(adminState.user ? adminState.user.login : "local-admin")}</strong>
+              (${isMaintainer ? "⭐ Maintainer" : "✓ 승인된 편집자"})
+              · 조직: <span class="mono">${ORG_NAME}</span>
             </div>
           </div>
           <div class="admin-topbar-actions">
@@ -960,33 +1247,70 @@
   };
 
   window.bindDILabAdminEvents = function bindDILabAdminEvents(rerender) {
+    activeRerender = rerender;
     const D = window.LAB_DATA;
 
-    const loginBtn = document.getElementById("adm-login-btn");
-    if (loginBtn) {
-      loginBtn.addEventListener("click", () => {
-        const r = document.getElementById("adm-repo-input").value;
-        const t = document.getElementById("adm-token-input").value;
-        verifyAndSignIn(r, t, rerender);
+    const oauthBtn = document.getElementById("adm-oauth-popup-btn");
+    if (oauthBtn) {
+      oauthBtn.addEventListener("click", () => startOneClickGitHubPopup(rerender));
+    }
+
+    const fallbackBtn = document.getElementById("adm-fallback-login-btn");
+    if (fallbackBtn) {
+      fallbackBtn.addEventListener("click", () => {
+        const relayInput = document.getElementById("adm-relay-url-input");
+        if (relayInput && relayInput.value.trim()) {
+          const cleanUrl = relayInput.value.trim().replace(/\/+$/, "");
+          try {
+            localStorage.setItem("dilab_oauth_relay_url", cleanUrl);
+          } catch (_) {}
+          D.adminConfig = Object.assign({}, D.adminConfig || {}, { oauthRelayUrl: cleanUrl });
+          adminState.dirty = true;
+        }
+        const tok = document.getElementById("adm-token-input").value;
+        authenticateWithToken(tok, rerender);
       });
     }
 
     const localBtn = document.getElementById("adm-local-preview-btn");
     if (localBtn) {
       localBtn.addEventListener("click", () => {
-        adminState.authenticated = true;
-        adminState.localPreviewMode = true;
-        adminState.isAdmin = true;
-        adminState.user = { login: "local-admin" };
-        setBanner("로컬 테스트 편집 모드로 열렸습니다. 모든 탭에서 논문·뉴스·멤버·사진 추가를 테스트해 보세요!", "info");
+        adminState.stage = "local_preview";
+        adminState.role = "maintainer";
+        adminState.user = { login: "polar2251" };
+        setBanner("로컬 테스트 편집 모드로 열렸습니다.", "info");
         rerender();
       });
     }
 
-    if (!adminState.authenticated) return;
+    const reqApproveBtn = document.getElementById("adm-req-approve-btn");
+    if (reqApproveBtn) {
+      reqApproveBtn.addEventListener("click", () => submitApprovalRequest(rerender));
+    }
 
-    if (adminState.tab === "access" && !adminState.collabLoaded && !adminState.localPreviewMode) {
-      loadCollaborators(rerender);
+    const recheckBtn = document.getElementById("adm-recheck-btn");
+    if (recheckBtn) {
+      recheckBtn.addEventListener("click", () => authenticateWithToken(adminState.token, rerender));
+    }
+
+    const outBtn = document.getElementById("adm-logout-btn");
+    if (outBtn) {
+      outBtn.addEventListener("click", () => {
+        adminState.stage = "logged_out";
+        adminState.token = "";
+        adminState.role = "none";
+        try {
+          sessionStorage.removeItem("dilab_gh_token");
+        } catch (_) {}
+        setBanner("로그아웃되었습니다.", "info");
+        rerender();
+      });
+    }
+
+    if (adminState.stage !== "editor" && adminState.stage !== "local_preview") return;
+
+    if (adminState.tab === "access" && !adminState.teamLoaded && adminState.stage === "editor") {
+      loadOrgAndTeamApprovals(rerender);
     }
 
     document.querySelectorAll("[data-adm-tab]").forEach((btn) => {
@@ -1002,22 +1326,7 @@
     const dlBtn = document.getElementById("adm-download-btn");
     if (dlBtn) dlBtn.addEventListener("click", downloadDataJsBackup);
 
-    const outBtn = document.getElementById("adm-logout-btn");
-    if (outBtn) {
-      outBtn.addEventListener("click", () => {
-        adminState.authenticated = false;
-        adminState.localPreviewMode = false;
-        adminState.token = "";
-        try {
-          sessionStorage.removeItem("dilab_gh_token");
-          sessionStorage.removeItem("dilab_gh_user");
-        } catch (_) {}
-        setBanner("로그아웃되었습니다.", "info");
-        rerender();
-      });
-    }
-
-    // --- Publications Handlers ---
+    // --- Publications ---
     const savePubBtn = document.getElementById("adm-pub-save-item");
     if (savePubBtn) {
       savePubBtn.addEventListener("click", () => {
@@ -1108,9 +1417,10 @@
         adminState.dirty = true;
         rerender();
       });
-    });
+    }
+    );
 
-    // --- News Handlers ---
+    // --- News ---
     const saveNewsBtn = document.getElementById("adm-news-save");
     if (saveNewsBtn) {
       saveNewsBtn.addEventListener("click", async () => {
@@ -1186,7 +1496,7 @@
       });
     });
 
-    // --- Members & Alumni Handlers ---
+    // --- Members & Alumni ---
     const addMemBtn = document.getElementById("adm-mem-add");
     if (addMemBtn) {
       addMemBtn.addEventListener("click", async () => {
@@ -1272,7 +1582,7 @@
       });
     });
 
-    // --- Photos Handlers ---
+    // --- Photos ---
     const addPhBtn = document.getElementById("adm-ph-add");
     if (addPhBtn) {
       addPhBtn.addEventListener("click", async () => {
@@ -1302,7 +1612,7 @@
       });
     });
 
-    // --- Site Info Handler ---
+    // --- Site Info ---
     const applySiteBtn = document.getElementById("adm-site-apply");
     if (applySiteBtn) {
       applySiteBtn.addEventListener("click", () => {
@@ -1319,19 +1629,39 @@
       });
     }
 
-    // --- Access / Collaborators Handlers ---
-    const invBtn = document.getElementById("adm-invite-btn");
-    if (invBtn) {
-      invBtn.addEventListener("click", () => {
-        const u = document.getElementById("adm-invite-user").value;
-        inviteCollaborator(u, rerender);
+    // --- Maintainer Org & Team Approval Handlers ---
+    document.querySelectorAll("[data-approve-member]").forEach((b) => {
+      b.addEventListener("click", () => {
+        approveOrgMember(b.getAttribute("data-approve-member"), b.getAttribute("data-approve-role"), rerender);
+      });
+    });
+
+    document.querySelectorAll("[data-revoke-member]").forEach((b) => {
+      b.addEventListener("click", () => {
+        revokeOrgMember(b.getAttribute("data-revoke-member"), rerender);
+      });
+    });
+
+    const orgInvBtn = document.getElementById("adm-org-invite-btn");
+    if (orgInvBtn) {
+      orgInvBtn.addEventListener("click", () => {
+        const u = document.getElementById("adm-org-invite-user").value;
+        inviteNewMemberToOrg(u, true, rerender);
       });
     }
 
-    document.querySelectorAll("[data-revoke-user]").forEach((b) => {
-      b.addEventListener("click", () => {
-        removeCollaborator(b.getAttribute("data-revoke-user"), rerender);
+    const saveRelayBtn = document.getElementById("adm-cfg-relay-save");
+    if (saveRelayBtn) {
+      saveRelayBtn.addEventListener("click", () => {
+        const val = document.getElementById("adm-cfg-relay").value.trim().replace(/\/+$/, "");
+        D.adminConfig = Object.assign({}, D.adminConfig || {}, { oauthRelayUrl: val });
+        try {
+          localStorage.setItem("dilab_oauth_relay_url", val);
+        } catch (_) {}
+        adminState.dirty = true;
+        setBanner("OAuth 중계 주소가 적용되었습니다. 우측 상단 '사이트에 저장·배포'를 누르면 모든 접속자에게 영구 반영됩니다!", "ok");
+        rerender();
       });
-    });
+    }
   };
 })();

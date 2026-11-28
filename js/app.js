@@ -2285,7 +2285,7 @@
       gy: 14.6,
       shortEn: "01 Knowledge Graph",
       shortKo: "01 지식그래프",
-      eyebrowEn: "Zone 01 · 신가흔 · 김보경 · 신현지 · 서혁진 · 석소현",
+      eyebrowEn: "Zone 01 · Gaheun · Bokyeong · Hyeon Ji · Hyeok Jin · Sohyun",
       eyebrowKo: "체험존 01 · 신가흔 · 김보경 · 신현지 · 서혁진 · 석소현",
       titleEn: "Materials Knowledge Graph & Ontology Hub",
       titleKo: "소재 지식그래프 & 온톨로지 체험존",
@@ -2299,7 +2299,7 @@
       gy: 12.6,
       shortEn: "02 Robot Arm",
       shortKo: "02 로봇팔",
-      eyebrowEn: "Zone 02 · 진채윤 (Chaeyun Jin)",
+      eyebrowEn: "Zone 02 · Chaeyun Jin",
       eyebrowKo: "체험존 02 · 진채윤",
       titleEn: "6-Axis Autonomous Synthesis Robotic Arm",
       titleKo: "6축 자율합성 로봇팔 체험존",
@@ -2313,7 +2313,7 @@
       gy: 11.2,
       shortEn: "03 AI Battery ML",
       shortKo: "03 AI 배터리성능예측",
-      eyebrowEn: "Zone 03 · 이성호 (Seongho Lee)",
+      eyebrowEn: "Zone 03 · Seongho Lee",
       eyebrowKo: "체험존 03 · 이성호",
       titleEn: "AI Battery Cycle-Life & Performance Predictor",
       titleKo: "AI 배터리 수명 · 성능 예측 체험존",
@@ -2327,7 +2327,7 @@
       gy: 9.2,
       shortEn: "04 Li-Metal Electrolyte",
       shortKo: "04 리튬메탈 액체전해질",
-      eyebrowEn: "Zone 04 · 이운환 (Un Hwan Lee)",
+      eyebrowEn: "Zone 04 · Un Hwan Lee",
       eyebrowKo: "체험존 04 · 이운환",
       titleEn: "Li-Metal Anode & Liquid Electrolyte Solvation Lab",
       titleKo: "리튬메탈 음극 · 액체 전해질 체험존",
@@ -2341,12 +2341,12 @@
       gy: 7.2,
       shortEn: "05 LMO Cathode",
       shortKo: "05 LMO 양극재",
-      eyebrowEn: "Zone 05 · 손무근 (Mu Geun Son)",
+      eyebrowEn: "Zone 05 · Mu Geun Son",
       eyebrowKo: "체험존 05 · 손무근",
       titleEn: "Monoclinic Li2MnO3 Layered Cathode Hologram",
-      titleKo: "리튬 과잉 LMO (Li2MnO3) 양극재 체험존",
+      titleKo: "리튬 과잉 LMO 양극재 체험존",
       descEn: "Investigates monoclinic C2/m honeycomb ordering, local MnO6 octahedral strain, and Li-ion hopping barriers in high-capacity Li-rich cathodes.",
-      descKo: "고용량 리튬 과잉 층상계 양극재(단사정계 Li2MnO3)의 국소 격자 변형에 따른 리튬 이온 확산 장벽과 산소 레독스 안정성을 3D 홀로그램으로 체험합니다.",
+      descKo: "고용량 리튬 과잉 층상계 양극재의 국소 격자 변형에 따른 리튬 이온 확산 장벽과 산소 레독스 안정성을 3D 홀로그램으로 체험합니다.",
       accent: "#4f46e5"
     },
     {
@@ -2355,12 +2355,12 @@
       gy: 4.4,
       shortEn: "06 SAC Catalyst",
       shortKo: "06 SAC 단원자촉매",
-      eyebrowEn: "Zone 06 · 이소윤 (Soyun Lee)",
+      eyebrowEn: "Zone 06 · Soyun Lee",
       eyebrowKo: "체험존 06 · 이소윤",
       titleEn: "M–N4 Single-Atom Catalyst Spin & Strain Lab",
-      titleKo: "단일원자 촉매 (SAC) 스핀·변형 체험존",
+      titleKo: "단일원자 촉매 스핀·변형 체험존",
       descEn: "Controls local graphene strain and 3d spin states on planar Co–N4 and Mn–N4 single-atom active centers to break OER/ORR scaling limits.",
-      descKo: "그래핀 지지체 위 Co–N4·Mn–N4 단일원자 활성점의 국소 변형과 3d 스핀 상태를 정밀 제어해 산소 환원·발생 과전압을 낮추는 촉매 체험 구역입니다.",
+      descKo: "그래핀 지지체 위 단일원자 활성점의 국소 변형과 스핀 상태를 정밀 제어해 산소 환원·발생 과전압을 낮추는 촉매 체험 구역입니다.",
       accent: "#7c3aed"
     },
     {
@@ -2368,13 +2368,13 @@
       gx: 6.0,
       gy: -0.2,
       shortEn: "07 PI Office",
-      shortKo: "07 교수실 (꿈 깨기)",
-      eyebrowEn: "Innermost Core · 강준희 교수님 (Prof. Joonhee Kang)",
-      eyebrowKo: "복도 최심부 · 강준희 교수님께 말 걸어 꿈에서 깨기",
-      titleEn: "Prof. Joonhee Kang's Office · Dream Exit",
-      titleKo: "강준희 교수 연구실 · 꿈의 출구",
-      descEn: "Walk up and talk to Prof. Kang at the end of the corridor! Answer 'Yes' when he asks if you want to wake up from the dream to enter the 3rd-person whole-lab view.",
-      descKo: "복도 가장 안쪽에서 강준희 교수님을 클릭해 말을 걸어 보세요! '정말 꿈에서 깨고 싶어?'라는 질문에 '네'를 선택하면 3인칭 상공 전체뷰로 깨어납니다.",
+      shortKo: "07 교수실",
+      eyebrowEn: "Innermost Core · Prof. Joonhee Kang",
+      eyebrowKo: "복도 최심부 · 강준희 교수님",
+      titleEn: "Prof. Joonhee Kang's Office",
+      titleKo: "강준희 교수 연구실",
+      descEn: "Walk up to Prof. Kang at the end of the corridor and click directly on him to talk and wake up from the dream.",
+      descKo: "복도 가장 안쪽으로 걸어가 강준희 교수님 캐릭터를 직접 클릭해 말을 걸면 꿈에서 깨어날지 선택할 수 있습니다.",
       accent: "#0f2942"
     }
   ];
@@ -2388,8 +2388,8 @@
       gy: 0.3,
       face: "assets/face_uv_01.jpg?v=orb27",
       color: "#0f2942",
-      quotesKo: ["어서 와! 클릭해서 말을 걸어 보렴 ✨", "정말 꿈에서 깨고 싶어? 💭", "연구실 체험존은 다 둘러봤니?"],
-      quotes: ["Click me to talk! ✨", "Do you really want to wake up? 💭", "Did you try all 6 research zones?"]
+      quotesKo: ["어서 와! 가까이 와서 말을 걸어 보렴 ✨", "연구실 체험존은 다 둘러봤니?", "꿈에서 깨어나고 싶다면 나에게 말을 걸어!"],
+      quotes: ["Welcome! Come closer and click me to talk ✨", "Did you explore all six research zones?", "Talk to me whenever you want to wake up!"]
     },
     // 01 Knowledge Graph (신가흔, 김보경, 신현지, 서혁진, 석소현)
     {
@@ -2400,7 +2400,7 @@
       gy: 15.6,
       face: "assets/face_uv_06.jpg?v=orb27",
       color: "#1d4ed8",
-      quotesKo: ["지식그래프 온톨로지 동기화 완료! 🕸️", "2만 편 논문에서 합성 경로 추출 중!"],
+      quotesKo: ["지식그래프 온톨로지 동기화 완료! 🕸️", "논문 이만 편에서 합성 경로 추출 중!"],
       quotes: ["Knowledge Graph ontology synced! 🕸️", "Mining synthesis routes from 24k papers!"]
     },
     {
@@ -2411,7 +2411,7 @@
       gy: 14.6,
       face: "assets/face_uv_10.jpg?v=orb27",
       color: "#0284c7",
-      quotesKo: ["소재-물성 지식그래프 트리플 검증 완료! 📚", "온톨로지 스키마 정확도 99%!"],
+      quotesKo: ["소재 물성 지식그래프 검증 완료! 📚", "온톨로지 스키마 정확도 구십구 퍼센트!"],
       quotes: ["Material-property KG triples verified! 📚", "Ontology schema precision 99%!"]
     },
     {
@@ -2422,7 +2422,7 @@
       gy: 13.6,
       face: "assets/face_uv_05.jpg?v=orb27",
       color: "#1d4ed8",
-      quotesKo: ["전고체 전해질 지식그래프 탐색 중! ✨", "조성별 이온전도도 관계가 한눈에!"],
+      quotesKo: ["전고체 전해질 지식그래프 탐색 중! ✨", "조성별 이온전도도 관계가 한눈에 보여요!"],
       quotes: ["Exploring solid-electrolyte KG nodes! ✨", "Conductivity correlations mapped!"]
     },
     {
@@ -2433,7 +2433,7 @@
       gy: 16.0,
       face: "assets/face_uv_13.jpg?v=orb27",
       color: "#0d9488",
-      quotesKo: ["문헌 텍스트 엔티티 자동 태깅 중! 🔍", "지식그래프 노드 12,400개 돌파!"],
+      quotesKo: ["문헌 텍스트 개체 자동 태깅 중! 🔍", "지식그래프 노드 만 이천 개 돌파!"],
       quotes: ["Auto-tagging crystal entities! 🔍", "Over 12,400 KG nodes connected!"]
     },
     {
@@ -2444,8 +2444,8 @@
       gy: 13.2,
       face: "assets/face_uv_12.jpg?v=orb27",
       color: "#0d9488",
-      quotesKo: ["지식그래프 체험존에 오신 걸 환영해요! 💡", "우측 패널에서 추론을 실행해 보세요!"],
-      quotes: ["Welcome to the Knowledge Graph hub! 💡", "Try running KG inference in the panel!"]
+      quotesKo: ["지식그래프 체험존에 오신 걸 환영해요! 💡", "우측 패널에서 그래프 탐색을 해보세요!"],
+      quotes: ["Welcome to the Knowledge Graph hub! 💡", "Try exploring triples in the side panel!"]
     },
     // 02 Robot Arm (진채윤)
     {
@@ -2456,7 +2456,7 @@
       gy: 12.6,
       face: "",
       color: "#ea580c",
-      quotesKo: ["6축 자율합성 로봇팔 가동 중! 🤖", "전구체 바이알 자동 배합 준비 완료!"],
+      quotesKo: ["육축 자율합성 로봇팔 가동 중! 🤖", "전구체 바이알 자동 배합 준비 완료!"],
       quotes: ["6-axis auto-synth cobot active! 🤖", "Precursor vial batch ready!"]
     },
     // 03 AI Battery Performance Prediction (이성호)
@@ -2468,8 +2468,8 @@
       gy: 11.2,
       face: "assets/face_uv_09.jpg?v=orb27",
       color: "#b45309",
-      quotesKo: ["AI 배터리 수명 예측 R² = 0.96! 🔋", "초기 사이클만으로 열화 곡선 예측해요!"],
-      quotes: ["AI battery life predictor R² = 0.96! 🔋", "Predicting SoH from early cycles!"]
+      quotesKo: ["배터리 수명 예측 모델 가동 중! 🔋", "초기 사이클만으로 열화 곡선을 예측해요!"],
+      quotes: ["AI battery life predictor running! 🔋", "Predicting SoH from early cycles!"]
     },
     // 04 Li-Metal Anode Liquid Electrolyte (이운환)
     {
@@ -2480,7 +2480,7 @@
       gy: 9.2,
       face: "assets/face_uv_07.jpg?v=orb27",
       color: "#0284c7",
-      quotesKo: ["리튬메탈 음극 LHCE 용매화 제어! 🧪", "무기물 풍부 LiF SEI로 덴드라이트 억제!"],
+      quotesKo: ["리튬메탈 음극 용매화 구조 제어 중! 🧪", "무기물 풍부 계면층으로 수지상 억제!"],
       quotes: ["Tuning LHCE Li+ solvation sheath! 🧪", "LiF-rich SEI suppresses dendrites!"]
     },
     // 05 LMO (손무근)
@@ -2492,7 +2492,7 @@
       gy: 7.2,
       face: "assets/face_uv_04.jpg?v=orb27",
       color: "#4f46e5",
-      quotesKo: ["단사정계 LMO(Li2MnO3) 격자변형 분석! 💎", "리튬 이온 확산 장벽 낮추는 중!"],
+      quotesKo: ["단사정계 양극재 격자변형 분석 중! 💎", "리튬 이온 확산 장벽을 낮추고 있어요!"],
       quotes: ["Analyzing C2/m Li2MnO3 lattice strain! 💎", "Lowering Li+ hopping barriers!"]
     },
     // 06 SAC (이소윤)
@@ -2504,42 +2504,20 @@
       gy: 4.4,
       face: "assets/face_uv_08.jpg?v=orb27",
       color: "#7c3aed",
-      quotesKo: ["Co–N4 단일원자 촉매 스핀 제어 성공! ⚛️", "그래핀 변형으로 과전압 대폭 감소!"],
+      quotesKo: ["단일원자 촉매 스핀 상태 제어 성공! ⚛️", "지지체 변형으로 과전압 대폭 감소!"],
       quotes: ["Co–N4 SAC spin-state tuned! ⚛️", "Strain engineering cuts overpotential!"]
     },
-    // West HPC & Multiscale DFT Cluster Researchers (김민경, 화영식, 이희열)
-    {
-      name: "Min Kyung",
-      nameKo: "김민경",
-      role: "Ph.D.",
-      gx: 3.0,
-      gy: 6.2,
-      face: "assets/face_uv_02.jpg?v=orb27",
-      color: "#2563eb",
-      quotesKo: ["KIER 건식 후막전극 전산모사 중! ⚡", "무불소 바인더 전극 구조 최적화!"],
-      quotes: ["Modeling dry thick electrodes (KIER)! ⚡", "PTFE-free binder tortuosity analyzed!"]
-    },
-    {
-      name: "Yeongsik",
-      nameKo: "화영식",
-      role: "Ph.D.",
-      gx: 3.0,
-      gy: 5.0,
-      face: "assets/face_uv_03.jpg?v=orb27",
-      color: "#2563eb",
-      quotesKo: ["KICET 칼코제나이드 가스센서 DFT 계산! 📡", "선택적 NO2 흡착 전하이동 규명!"],
-      quotes: ["Chalcogenide NO2 sensor DFT running! 📡", "Charge-transfer selectivity verified!"]
-    },
+    // West HPC Cluster Researcher (이희열)
     {
       name: "Huiyeol",
       nameKo: "이희열",
       role: "B.S./M.S.",
       gx: 3.0,
-      gy: 3.8,
+      gy: 4.8,
       face: "assets/face_uv_11.jpg?v=orb27",
       color: "#0369a1",
-      quotesKo: ["HPC GPU 클러스터 98% 가동 중! 💻", "KANG-D3 분산 보정 벤치마크 완료!"],
-      quotes: ["HPC GPU cluster running at 98%! 💻", "KANG-D3 dispersion benchmark clear!"]
+      quotesKo: ["슈퍼컴퓨터 클러스터 가동 중! 💻", "분산 보정 벤치마크 계산 완료!"],
+      quotes: ["HPC GPU cluster running at 98%! 💻", "Dispersion benchmark completed!"]
     }
   ];
 
@@ -2553,18 +2531,18 @@
     if (st.id === "pi") {
       bodyHtml = `
         <div class="sim-box">
-          <div class="sim-box-title">${ko ? "💭 꿈의 출구 · 강준희 교수님과 대화" : "💭 Dream Exit · Talk to Prof. Kang"}</div>
+          <div class="sim-box-title">${ko ? "강준희 교수 연구실 안내" : "PI Office Briefing"}</div>
           <div class="sim-output" style="margin-bottom:10px;">
-            <div><strong>PI:</strong> Prof. Joonhee Kang (강준희 교수)</div>
-            <div><strong>${ko ? "안내" : "Guide"}:</strong> ${
+            <div><strong>${ko ? "지도교수" : "PI"}:</strong> ${ko ? "강준희 교수" : "Prof. Joonhee Kang"}</div>
+            <div><strong>${ko ? "안내" : "How to Wake Up"}:</strong> ${
               ko
-                ? "3D 화면에서 교수님 캐릭터를 직접 클릭하거나 아래 버튼을 누르면 “정말 꿈에서 깨고 싶어?” 선택창이 열립니다."
-                : "Click Prof. Kang in the 3D lab or press the button below to answer “정말 꿈에서 깨고 싶어?” (Wake up to 3rd-person view)."
+                ? "교수실 앞으로 직접 걸어가 강준희 교수님 캐릭터를 클릭해 말을 걸어 보세요."
+                : "Walk directly up to Prof. Kang in the 3D lab and click on him to talk."
             }</div>
           </div>
           <div class="sim-actions">
-            <button type="button" class="sim-btn" id="pg-talk-pi-btn">${ko ? "💬 교수님께 말 걸기 (꿈에서 깨기)" : "💬 Talk to Prof. Kang (Wake Up)"}</button>
-            <a href="#members" class="sim-btn secondary">${ko ? "구성원 보기" : "Members"}</a>
+            <a href="#members" class="sim-btn">${ko ? "구성원 보기" : "View Members"} &rarr;</a>
+            <a href="#location" class="sim-btn secondary">${ko ? "오시는 길" : "Location"}</a>
           </div>
         </div>
       `;
@@ -2595,7 +2573,9 @@
             "(Ontology Graph) ──[GNN Screening]──▶ (Candidate Composition)",
             "(MLIP + DFT Check) ──[closedLoopTo]──▶ (Auto-Synth Recipe)"
           ],
-          stats: "Researchers: 신가흔 · 김보경 · 신현지 · 서혁진 · 석소현"
+          stats: ko
+            ? "연구진: 신가흔 · 김보경 · 신현지 · 서혁진 · 석소현"
+            : "Team: Gaheun · Bokyeong · Hyeon Ji · Hyeok Jin · Sohyun"
         }
       };
       const cur = kgMap[state.pgKgTopic] || kgMap.argyrodite;
@@ -2942,16 +2922,18 @@
               <div class="fp-crosshair active" id="pg-fp-crosshair" aria-hidden="true"></div>
               <div class="pg-dream-modal" id="pg-dream-modal" aria-hidden="true" role="dialog" aria-labelledby="pg-dream-question">
                 <div class="pg-dream-card">
-                  <div class="pg-dream-speaker" id="pg-dream-speaker">🎓 강준희 교수님 · Prof. Joonhee Kang</div>
-                  <div class="pg-dream-question" id="pg-dream-question">“정말 꿈에서 깨고 싶어?”</div>
+                  <div class="pg-dream-speaker" id="pg-dream-speaker">${ko ? "🎓 강준희 교수님" : "🎓 Prof. Joonhee Kang"}</div>
+                  <div class="pg-dream-question" id="pg-dream-question">${
+                    ko ? "“정말 꿈에서 깨고 싶어?”" : "“Do you really want to wake up from the dream?”"
+                  }</div>
                   <div class="pg-dream-sub" id="pg-dream-sub">${
                     ko
                       ? "‘네’를 선택하면 1인칭 꿈속 시점을 종료하고 3인칭 상공 전체뷰로 깨어납니다."
-                      : "Choose ‘네 (Yes)’ to wake up from the 1st-person dream into the 3rd-person overhead lab view."
+                      : "Choose ‘Yes’ to exit the 1st-person dream and wake up into the 3rd-person whole-lab view."
                   }</div>
                   <div class="pg-dream-actions">
-                    <button type="button" class="pg-dream-btn yes" id="pg-dream-yes">${ko ? "네 (꿈에서 깨기)" : "네 · Yes"}</button>
-                    <button type="button" class="pg-dream-btn no" id="pg-dream-no">${ko ? "아니오 (더 둘러보기)" : "아니오 · No"}</button>
+                    <button type="button" class="pg-dream-btn yes" id="pg-dream-yes">${ko ? "네" : "Yes"}</button>
+                    <button type="button" class="pg-dream-btn no" id="pg-dream-no">${ko ? "아니오" : "No"}</button>
                   </div>
                 </div>
               </div>
@@ -2963,18 +2945,18 @@
             <div class="metaverse-hud">
               <span>${
                 ko
-                  ? "교수님 클릭: 대화(‘정말 꿈에서 깨고 싶어?’) · 멤버 클릭: mugy 들기 · 우클릭/Space: 던지기 · R: 호루라기"
-                  : "Click Prof. Kang: Talk (‘정말 꿈에서 깨고 싶어?’) · Click Member: mugy · Space: Throw · R: Whistle"
+                  ? "강준희 교수님 클릭: 대화(꿈 깨기) · 멤버 클릭: 들기 · 우클릭: 던지기 · R: 호루라기"
+                  : "Click Prof. Kang: Talk (Wake Up) · Click Member: Pick Up · Right-Click/Space: Throw · R: Whistle"
               }</span>
               <div class="metaverse-dpad">
                 <div class="metaverse-actions-group">
-                  <button type="button" class="dpad-btn fp-btn" id="pg-fp-toggle" title="Toggle 1st-Person / 3rd-Person Overhead (V)">${ko ? "1인칭(V)" : "1st Person(V)"}</button>
-                  <span class="pikmin-hud-badge" id="pg-pikmin-badge">${ko ? "🌱 mugy 0명" : "🌱 mugy: 0"}</span>
-                  <button type="button" class="dpad-btn pikmin-btn" id="pg-whistle-btn" title="Whistle Gather (R)">${ko ? "호루라기(R)" : "Whistle(R)"}</button>
-                  <button type="button" class="dpad-btn pikmin-btn" id="pg-throw-btn" title="Throw Held mugy (Space)">${ko ? "던지기(Space)" : "Throw"}</button>
+                  <button type="button" class="dpad-btn fp-btn" id="pg-fp-toggle" style="display:none;" title="Re-enter 1st-Person Dream">${ko ? "꿈속 재접속" : "Re-enter Dream"}</button>
+                  <span class="pikmin-hud-badge" id="pg-pikmin-badge">${ko ? "🌱 동료 0명" : "🌱 Squad: 0"}</span>
+                  <button type="button" class="dpad-btn pikmin-btn" id="pg-whistle-btn" title="Whistle Gather (R)">${ko ? "호루라기" : "Whistle(R)"}</button>
+                  <button type="button" class="dpad-btn pikmin-btn" id="pg-throw-btn" title="Throw (Space)">${ko ? "던지기" : "Throw"}</button>
                   <button type="button" class="dpad-btn action-pill" id="pg-drop-btn" title="Release All (Q)">${ko ? "내려놓기" : "Drop"}</button>
                   <button type="button" class="dpad-btn action-pill" id="pg-expand-toggle" title="Expand 3D Viewport">${ko ? "와이드뷰" : "Wide Stage"}</button>
-                  <button type="button" class="dpad-btn action-pill" id="pg-cam-toggle" title="Reset Overhead Whole-Lab View">${ko ? "전체뷰" : "Overview"}</button>
+                  <button type="button" class="dpad-btn action-pill" id="pg-cam-toggle" style="display:none;" title="Reset Overhead Whole-Lab View">${ko ? "전체뷰" : "Overview"}</button>
                 </div>
                 <div class="metaverse-arrow-pad" role="group" aria-label="Directional Controls">
                   <button type="button" class="dpad-btn dpad-arrow dpad-up" data-dpad="0,-1" title="Forward / Up">&uarr;</button>
@@ -3060,14 +3042,6 @@
       toggleSacSpin.addEventListener("click", () => {
         state.pgSacSpinAnim = !state.pgSacSpinAnim;
         refreshPlaygroundPanelOnly();
-      });
-    }
-    const talkPiBtn = document.getElementById("pg-talk-pi-btn");
-    if (talkPiBtn) {
-      talkPiBtn.addEventListener("click", () => {
-        if (typeof window.__pgTalkToPI === "function") {
-          window.__pgTalkToPI();
-        }
       });
     }
     const coffeeBtn = document.getElementById("pg-coffee-btn");

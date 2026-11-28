@@ -792,12 +792,12 @@
     ];
 
     const doorPromptSprite = makeBillboardSprite(
-      "🔓 CLICK DOOR TO OPEN · 문을 클릭해 연구실 입장",
+      getState().lang === "ko" ? "🔓 문을 클릭해 연구실 입장" : "🔓 CLICK DOOR TO OPEN",
       "#0f2942",
       "#fde047",
-      22,
+      24,
       28,
-      0.26,
+      0.34,
       false
     );
     doorPromptSprite.position.set(0, 3.40, PARTITION_Z + 0.34);
@@ -812,7 +812,7 @@
     partitionGroup.add(doorHitBox);
     const doorHitMeshes = [doorHitBox];
 
-    // Front Partition Wing HoF Banners flanking the Hangar Door!
+    // Front Partition Wing HoF Banners flanking the Hangar Door (English only!)
     const hofWingBannerTex = track(
       makeCanvasTex(640, 96, (ctx, w, h) => {
         ctx.fillStyle = "#0f2942";
@@ -821,9 +821,9 @@
         ctx.lineWidth = 6;
         ctx.strokeRect(5, 5, w - 10, h - 10);
         ctx.fillStyle = "#fde047";
-        ctx.font = "700 28px Inter, 'Noto Sans KR', sans-serif";
+        ctx.font = "800 32px Inter, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("🎓 명예의 전당 · HALL OF FAME", w * 0.5, 58);
+        ctx.fillText("HALL OF FAME", w * 0.5, 59);
       })
     );
     const hofWingBannerMat = track(
@@ -1284,49 +1284,63 @@
 
     scene.add(roboStation);
 
+    // Fixed power-of-two 1024x128 CanvasTexture so WebGL texSubImage2D NEVER ghosts or overlaps old text!
     function makeBillboardSprite(text, bgHex, fgHex, fontSize, padX, worldHeight, alwaysOnTop) {
       const cv = document.createElement("canvas");
+      cv.width = 1024;
+      cv.height = 128;
       const ctx = cv.getContext("2d");
-      const fSize = (fontSize || 26) * 2;
-      const px = (padX || 30) * 2;
-      const worldH = worldHeight || 0.36;
+      const baseFSize = (fontSize || 26) * 2;
+      const px = (padX || 28) * 2;
+      const worldH = worldHeight || 0.38;
       const tex = track(new THREE.CanvasTexture(cv));
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
       if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
       const mat = track(
         new THREE.SpriteMaterial({
           map: tex,
           transparent: true,
+          alphaTest: 0.02,
           depthTest: !alwaysOnTop,
           depthWrite: false
         })
       );
       const sp = new THREE.Sprite(mat);
-      if (alwaysOnTop) sp.renderOrder = 10;
-      else sp.renderOrder = 7;
+      sp.renderOrder = alwaysOnTop ? 10 : 7;
+      const sx0 = (cv.width / cv.height) * worldH;
+      sp.userData.baseSX = sx0;
+      sp.userData.baseSY = worldH;
+      sp.scale.set(sx0, worldH, 1);
 
       function setLabel(nextText) {
-        ctx.font = `800 ${fSize}px 'Noto Sans KR', Inter, sans-serif`;
-        const tw = Math.ceil(ctx.measureText(nextText).width);
-        cv.width = Math.max(128, tw + px);
-        cv.height = fSize + 36;
         ctx.clearRect(0, 0, cv.width, cv.height);
+        let fSize = baseFSize;
         ctx.font = `800 ${fSize}px 'Noto Sans KR', Inter, sans-serif`;
-        ctx.fillStyle = bgHex || "rgba(10, 25, 47, 0.94)";
+        let tw = Math.ceil(ctx.measureText(nextText).width);
+        if (tw > cv.width - px - 24) {
+          fSize = Math.max(28, Math.floor(fSize * ((cv.width - px - 24) / tw)));
+          ctx.font = `800 ${fSize}px 'Noto Sans KR', Inter, sans-serif`;
+          tw = Math.ceil(ctx.measureText(nextText).width);
+        }
+        const pillW = Math.min(cv.width - 16, Math.max(132, tw + px));
+        const pillH = Math.min(112, fSize + 40);
+        const x0 = (cv.width - pillW) * 0.5;
+        const y0 = (cv.height - pillH) * 0.5;
+
+        ctx.fillStyle = bgHex || "rgba(10, 25, 47, 0.95)";
         ctx.beginPath();
-        ctx.roundRect(4, 4, cv.width - 8, cv.height - 8, 20);
+        ctx.roundRect(x0, y0, pillW, pillH, 22);
         ctx.fill();
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
         ctx.lineWidth = 4;
         ctx.stroke();
         ctx.fillStyle = fgHex || "#ffffff";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(nextText, cv.width / 2, cv.height / 2 + 2);
+        ctx.fillText(nextText, cv.width * 0.5, cv.height * 0.5 + 2);
         tex.needsUpdate = true;
-        const sx0 = (cv.width / cv.height) * worldH;
-        sp.userData.baseSX = sx0;
-        sp.userData.baseSY = worldH;
-        sp.scale.set(sx0, worldH, 1);
       }
 
       setLabel(text);
@@ -1449,9 +1463,21 @@
         scene.add(rGrp);
       });
 
-      const hpcSign = makeBillboardSprite("HPC 슈퍼컴퓨터 · DFT Cluster", "#0369a1", "#ffffff", 26, 30, 0.40, false);
+      const hpcSign = makeBillboardSprite(
+        getState().lang === "ko" ? "HPC 슈퍼컴퓨터 클러스터" : "HPC Supercomputer Cluster",
+        "#0369a1",
+        "#ffffff",
+        26,
+        30,
+        0.40,
+        false
+      );
       hpcSign.position.set(-5.2, 4.55, hpcZ);
       scene.add(hpcSign);
+      stationSigns.push({
+        sprite: hpcSign,
+        st: { shortKo: "HPC 슈퍼컴퓨터 클러스터", shortEn: "HPC Supercomputer Cluster" }
+      });
     })();
 
     stations.forEach((st) => {
@@ -1485,7 +1511,7 @@
 
       const initKo = getState().lang === "ko";
       const sign = makeBillboardSprite(
-        initKo ? st.shortKo : `${st.shortKo} · ${st.shortEn.replace(/^\d+\s*/, "")}`,
+        initKo ? st.shortKo : st.shortEn,
         st.accent,
         "#ffffff",
         26,
@@ -1822,28 +1848,52 @@
       return grp;
     }
 
+    // Fixed power-of-two 1024x128 CanvasTexture so speech bubbles NEVER ghost or stack previous lines!
     function createDynamicBubble(initialText, worldHeightOverride) {
       const cv = document.createElement("canvas");
-      cv.height = 112;
+      cv.width = 1024;
+      cv.height = 128;
       const ctx = cv.getContext("2d");
       const tex = track(new THREE.CanvasTexture(cv));
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
       if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
       const mat = track(
-        new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true, depthWrite: false })
+        new THREE.SpriteMaterial({
+          map: tex,
+          transparent: true,
+          alphaTest: 0.02,
+          depthTest: true,
+          depthWrite: false
+        })
       );
       const sp = new THREE.Sprite(mat);
       sp.renderOrder = 9;
-      const worldH = worldHeightOverride || 0.52;
+      const worldH = worldHeightOverride || 0.50;
+      const sx0 = (cv.width / cv.height) * worldH;
+      sp.userData.baseSX = sx0;
+      sp.userData.baseSY = worldH;
+      sp.scale.set(sx0, worldH, 1);
 
       function updateText(txt, accentBorder) {
-        ctx.font = "800 42px 'Noto Sans KR', Inter, sans-serif";
-        const measured = Math.ceil(ctx.measureText(txt).width);
-        cv.width = Math.max(280, Math.min(1340, measured + 84));
         ctx.clearRect(0, 0, cv.width, cv.height);
-        ctx.font = "800 42px 'Noto Sans KR', Inter, sans-serif";
+        let fSize = 42;
+        ctx.font = `800 ${fSize}px 'Noto Sans KR', Inter, sans-serif`;
+        let measured = Math.ceil(ctx.measureText(txt).width);
+        if (measured > cv.width - 92) {
+          fSize = Math.max(26, Math.floor(fSize * ((cv.width - 92) / measured)));
+          ctx.font = `800 ${fSize}px 'Noto Sans KR', Inter, sans-serif`;
+          measured = Math.ceil(ctx.measureText(txt).width);
+        }
+        const pillW = Math.min(cv.width - 16, Math.max(220, measured + 76));
+        const pillH = 108;
+        const x0 = (cv.width - pillW) * 0.5;
+        const y0 = (cv.height - pillH) * 0.5;
+
         ctx.fillStyle = "rgba(255, 255, 255, 0.98)";
         ctx.beginPath();
-        ctx.roundRect(6, 6, cv.width - 12, cv.height - 14, 24);
+        ctx.roundRect(x0, y0, pillW, pillH, 24);
         ctx.fill();
         ctx.strokeStyle = accentBorder || "#0284c7";
         ctx.lineWidth = 6.5;
@@ -1851,12 +1901,8 @@
         ctx.fillStyle = "#0f172a";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(txt, cv.width * 0.5, (cv.height - 8) * 0.5 + 2);
+        ctx.fillText(txt, cv.width * 0.5, cv.height * 0.5 + 2);
         tex.needsUpdate = true;
-        const sx0 = (cv.width / cv.height) * worldH;
-        sp.userData.baseSX = sx0;
-        sp.userData.baseSY = worldH;
-        sp.scale.set(sx0, worldH, 1);
       }
 
       updateText(initialText, "#0284c7");
@@ -2138,8 +2184,7 @@
     }
 
     function formatNpcLabel(n, ko) {
-      if (!n.nameKo) return n.name;
-      return ko ? n.nameKo : `${n.nameKo} · ${n.name}`;
+      return ko && n.nameKo ? n.nameKo : n.name;
     }
 
     const npcHitMeshes = [];
@@ -2401,16 +2446,16 @@
       const plaqueFrame = new THREE.Mesh(plaqueFrameGeo, matWalnut);
       mountGrp.add(plaqueFrame);
 
-      const plaqueFront = new THREE.Mesh(
-        planeUnitGeo,
-        track(
-          new THREE.MeshStandardMaterial({
-            map: makePlaqueSkin(al.nameKo, al.deg, al.orgKo),
-            roughness: 0.38,
-            metalness: 0.18
-          })
-        )
+      const plaqueTexKo = makePlaqueSkin(al.nameKo, al.deg === "M.S." ? "석사" : "학사", al.orgKo);
+      const plaqueTexEn = makePlaqueSkin(al.nameEn, al.deg, al.orgEn);
+      const plaqueMat = track(
+        new THREE.MeshStandardMaterial({
+          map: initLangKo ? plaqueTexKo : plaqueTexEn,
+          roughness: 0.38,
+          metalness: 0.18
+        })
       );
+      const plaqueFront = new THREE.Mesh(planeUnitGeo, plaqueMat);
       plaqueFront.position.z = 0.032;
       plaqueFront.scale.set(1.10, 2.10, 1);
       mountGrp.add(plaqueFront);
@@ -2528,7 +2573,10 @@
       tasselPivot.add(tasselCord, tasselFringe);
       figPivot.add(tasselPivot);
 
-      const alumBubble = createDynamicBubble(al.quotesKo[0], 0.52);
+      const alumBubble = createDynamicBubble(
+        initLangKo ? al.quotesKo[0] : al.quotesEn[0],
+        0.50
+      );
       alumBubble.sprite.material.depthTest = false;
       alumBubble.sprite.renderOrder = 15;
       alumBubble.sprite.position.set(0, 1.18, 0.48);
@@ -2551,6 +2599,9 @@
 
       return {
         data: al,
+        plaqueMat,
+        plaqueTexKo,
+        plaqueTexEn,
         figPivot,
         armR,
         tasselPivot,
@@ -2652,21 +2703,11 @@
       }
     }
 
-    // Golden Dream Portal Ring & Prompt in front of Prof. Kang (07 PI Office)
-    const goalRingMat = track(
-      new THREE.MeshBasicMaterial({ color: 0xeab308, side: THREE.DoubleSide, transparent: true, opacity: 0.80 })
-    );
-    const goalRing = new THREE.Mesh(track(new THREE.RingGeometry(1.18, 1.44, 48)), goalRingMat);
-    goalRing.rotation.x = -Math.PI / 2;
-    goalRing.position.set(0, 0.020, -17.8);
-    scene.add(goalRing);
-
-    const goalBadge = makeBillboardSprite("💭 교수님께 말 걸기 (클릭) · Talk to Prof. Kang", "#b45309", "#ffffff", 26, 30, 0.38, false);
-    goalBadge.position.set(0, 2.05, -17.8);
-    scene.add(goalBadge);
-
+    // Direct conversation with Prof. Kang ("정말 꿈에서 깨고 싶어?") — no floor portal ring!
     let queuedTalkToPI = false;
     const dreamModalEl = document.getElementById("pg-dream-modal");
+    const dreamSpeakerEl = document.getElementById("pg-dream-speaker");
+    const dreamQuestionEl = document.getElementById("pg-dream-question");
     const dreamYesBtn = document.getElementById("pg-dream-yes");
     const dreamNoBtn = document.getElementById("pg-dream-no");
     const dreamSubEl = document.getElementById("pg-dream-sub");
@@ -2677,17 +2718,28 @@
       const ko = getState().lang === "ko";
       if (piObj) {
         piObj.av.bodyPivot.rotation.y = Math.atan2(pPos.x - piObj.wx, pPos.z - piObj.wz);
-        piObj.setBubble("정말 꿈에서 깨고 싶어? 💭", "#eab308");
+        piObj.setBubble(
+          ko ? "정말 꿈에서 깨고 싶어? 💭" : "Do you really want to wake up from the dream? 💭",
+          "#eab308"
+        );
         piObj.bubbleTimer = 8.0;
       }
       onSelectStation("pi");
+      if (dreamSpeakerEl) {
+        dreamSpeakerEl.textContent = ko ? "🎓 강준희 교수님" : "🎓 Prof. Joonhee Kang";
+      }
+      if (dreamQuestionEl) {
+        dreamQuestionEl.textContent = ko
+          ? "“정말 꿈에서 깨고 싶어?”"
+          : "“Do you really want to wake up from the dream?”";
+      }
       if (dreamSubEl) {
         dreamSubEl.textContent = ko
           ? "‘네’를 선택하면 1인칭 꿈속 시점을 종료하고 3인칭 상공 전체뷰로 깨어납니다."
-          : "Choose ‘네 (Yes)’ to wake up from the 1st-person dream into the 3rd-person whole-lab view.";
+          : "Choose ‘Yes’ to exit the 1st-person dream and wake up into the 3rd-person whole-lab view.";
       }
-      if (dreamYesBtn) dreamYesBtn.textContent = ko ? "네 (꿈에서 깨기)" : "네 · Yes";
-      if (dreamNoBtn) dreamNoBtn.textContent = ko ? "아니오 (더 둘러보기)" : "아니오 · No";
+      if (dreamYesBtn) dreamYesBtn.textContent = ko ? "네" : "Yes";
+      if (dreamNoBtn) dreamNoBtn.textContent = ko ? "아니오" : "No";
       if (dreamModalEl) {
         dreamModalEl.classList.add("open");
         dreamModalEl.setAttribute("aria-hidden", "false");
@@ -2702,19 +2754,20 @@
     }
 
     function requestTalkToProfKang() {
-      if (!firstPersonMode) {
-        runMatrixSequence("enter_fp");
-        return;
-      }
+      if (!firstPersonMode) return;
       const piObj = npcObjs.find((n) => n.data.role === "PI");
-      if (!piObj) return;
+      if (!piObj || !labDoorOpen || pPos.z >= PARTITION_Z) return;
       const dist = Math.hypot(pPos.x - piObj.wx, pPos.z - piObj.wz);
-      if (labDoorOpen && pPos.z < PARTITION_Z && dist <= 6.2) {
+      if (dist <= 5.2) {
         openDreamWakeModal();
       } else {
+        // Walk directly up in front of Prof. Kang to talk face-to-face
+        const c = clampRoom(piObj.wx - 1.2, piObj.wz + 2.0);
+        pPos.tx = c.x;
+        pPos.tz = c.z;
+        targetRing.position.set(c.x, 0.018, c.z);
+        targetRing.visible = true;
         queuedTalkToPI = true;
-        onSelectStation("pi");
-        teleportToStation("pi");
       }
     }
 
@@ -2792,15 +2845,15 @@
 
     function syncFpHudButton() {
       const ko = getState().lang === "ko";
+      const camBtn = document.getElementById("pg-cam-toggle");
       if (fpToggleBtn) {
-        fpToggleBtn.classList.toggle("active", firstPersonMode);
-        fpToggleBtn.textContent = firstPersonMode
-          ? ko
-            ? "💭 교수님께 대화(꿈 깨기)"
-            : "💭 Talk to Prof. Kang"
-          : ko
-          ? "1인칭 꿈속 재접속(V)"
-          : "Re-enter Dream(V)";
+        // In 1st-person, hide the toggle so waking up ONLY happens by directly talking to Prof. Kang!
+        fpToggleBtn.style.display = firstPersonMode ? "none" : "";
+        fpToggleBtn.classList.toggle("active", !firstPersonMode);
+        fpToggleBtn.textContent = ko ? "꿈속 재접속" : "Re-enter Dream";
+      }
+      if (camBtn) {
+        camBtn.style.display = firstPersonMode ? "none" : "";
       }
       if (fpCrosshairEl) {
         fpCrosshairEl.classList.toggle("active", firstPersonMode);
@@ -2947,10 +3000,8 @@
     }
 
     function triggerMatrixFpToggle() {
-      // Returning from 1st-person to 3rd-person goes through talking to Prof. Kang ("정말 꿈에서 깨고 싶어?")!
-      if (firstPersonMode) {
-        requestTalkToProfKang();
-      } else {
+      // Only re-enter 1st-person from 3rd-person; exiting 1st-person requires directly talking to Prof. Kang!
+      if (!firstPersonMode) {
         runMatrixSequence("enter_fp");
       }
     }
@@ -2964,17 +3015,17 @@
     const dragHitVec = new THREE.Vector3();
 
     const PLUCK_LINES_KO = [
-      "으악! mugy 모드로 잡혔다! 🌱",
+      "으악! 손에 잡혔다! 🌱",
       "어디로 배치하시나요?!",
-      "잠깐만요 VASP 잡 확인만요!",
-      "둥실둥실~ mugy 출동!",
+      "잠깐만요 계산 확인만요!",
+      "둥실둥실~ 출동합니다!",
       "연구실 투어 출발~!"
     ];
     const PLUCK_LINES_EN = [
-      "Whoa! Plucked like a mugy! 🌱",
+      "Whoa! Picked up! 🌱",
       "Where are you deploying me?!",
-      "Hold on, my VASP job is running!",
-      "Wheee! mugy carry mode!",
+      "Hold on, my job is running!",
+      "Wheee! Ready to go!",
       "Ready for lab deployment!"
     ];
     const STATION_LAND_KO = {
@@ -3001,7 +3052,7 @@
       if (!badge) return;
       const total = (heldNpc ? 1 : 0) + squadList.length;
       const ko = getState().lang === "ko";
-      badge.textContent = ko ? `🌱 mugy ${total}명` : `🌱 mugy: ${total}`;
+      badge.textContent = ko ? `🌱 동료 ${total}명` : `🌱 Squad: ${total}`;
       badge.classList.toggle("active", total > 0);
     }
 
@@ -3659,18 +3710,25 @@
         const koNow = st.lang === "ko";
         syncPikminHudBadge();
         syncFpHudButton();
+        if (doorPromptSprite.userData.setLabel) {
+          doorPromptSprite.userData.setLabel(koNow ? "🔓 문을 클릭해 연구실 입장" : "🔓 CLICK DOOR TO OPEN");
+        }
         npcObjs.forEach((no) => {
           if (no.av.nameSprite.userData.setLabel) {
             no.av.nameSprite.userData.setLabel(formatNpcLabel(no.data, koNow));
           }
+          no.lastAutoQuoteIdx = -1;
           const lines = koNow && no.data.quotesKo ? no.data.quotesKo : no.data.quotes;
-          no.setBubble(lines[0], "#0284c7");
+          no.setBubble(lines[0], no.data.color || "#0284c7");
+        });
+        alumniObjs.forEach((ao) => {
+          ao.plaqueMat.map = koNow ? ao.plaqueTexKo : ao.plaqueTexEn;
+          ao.plaqueMat.needsUpdate = true;
+          ao.setBubble((koNow ? ao.data.quotesKo : ao.data.quotesEn)[0], "#eab308");
         });
         stationSigns.forEach(({ sprite, st: stDef }) => {
           if (sprite.userData.setLabel) {
-            sprite.userData.setLabel(
-              koNow ? stDef.shortKo : `${stDef.shortKo} · ${stDef.shortEn.replace(/^\d+\s*/, "")}`
-            );
+            sprite.userData.setLabel(koNow ? stDef.shortKo : stDef.shortEn);
           }
         });
       }
@@ -3823,14 +3881,10 @@
         onSelectStation(nearId);
       }
 
-      // Dream Exit Portal Ring pulse & queued walk-up talk to Prof. Kang!
-      goalRingMat.opacity = 0.55 + Math.sin(tSec * 4.5) * 0.25;
-      const gSc = 1.0 + Math.sin(tSec * 3.5) * 0.04;
-      goalRing.scale.set(gSc, gSc, 1);
-      goalBadge.position.y = 2.05 + Math.sin(tSec * 3.0) * 0.08;
+      // Queued face-to-face walk-up talk when user directly clicked Prof. Kang from further back in the room
       if (queuedTalkToPI && firstPersonMode && !matrixTransitioning && labDoorOpen && pPos.z < PARTITION_Z) {
         const piObj = npcObjs.find((n) => n.data.role === "PI");
-        if (piObj && Math.hypot(pPos.x - piObj.wx, pPos.z - piObj.wz) <= 5.2) {
+        if (piObj && Math.hypot(pPos.x - piObj.wx, pPos.z - piObj.wz) <= 4.2) {
           openDreamWakeModal();
         }
       }
@@ -3901,7 +3955,23 @@
       clawL.position.z = -gripOffset;
       clawR.position.z = gripOffset;
 
-      // Update all 14 Smooth 3D NPCs
+      // Find the SINGLE closest idle visible NPC so nearby researchers' speech bubbles NEVER overlap!
+      const refX = firstPersonMode ? pPos.x : overviewFocus.x;
+      const refZ = firstPersonMode ? pPos.z : overviewFocus.z;
+      const trigDist = firstPersonMode ? 5.6 : 7.8;
+      let closestIdleNpc = null;
+      let closestIdleDist = trigDist;
+      npcObjs.forEach((no) => {
+        if (no.mode !== "idle" || no.bubbleTimer > 0) return;
+        if (firstPersonMode && isBlockedByClosedPartition(no.wx, no.wz)) return;
+        const d = Math.hypot(refX - no.wx, refZ - no.wz);
+        if (d < closestIdleDist) {
+          closestIdleDist = d;
+          closestIdleNpc = no;
+        }
+      });
+
+      // Update all Smooth 3D NPCs
       npcObjs.forEach((no) => {
         const isPikminActive = no.mode !== "idle";
         const targetSp = isPikminActive ? 1.0 : 0.0;
@@ -4057,20 +4127,13 @@
             checkStationWorkReaction(no);
           }
         } else {
-          const refX = firstPersonMode ? pPos.x : overviewFocus.x;
-          const refZ = firstPersonMode ? pPos.z : overviewFocus.z;
-          const trigDist = firstPersonMode ? 6.4 : 9.5;
-          const dPlayer = Math.hypot(refX - no.wx, refZ - no.wz);
           if (no.bubbleTimer > 0) {
             no.bubble.visible = true;
           } else {
-            const canSee = !firstPersonMode || !isBlockedByClosedPartition(no.wx, no.wz);
-            const showNear = canSee && dPlayer < trigDist;
+            const showNear = no === closestIdleNpc;
             if (showNear) {
               const quotePool =
-                st.lang === "ko" && no.data.quotesKo
-                  ? no.data.quotesKo
-                  : no.data.quotes || no.data.quotesKo;
+                st.lang === "ko" && no.data.quotesKo ? no.data.quotesKo : no.data.quotes;
               const qIdx = Math.floor(tSec * 0.22 + no.idx) % quotePool.length;
               if (no.lastAutoQuoteIdx !== qIdx) {
                 no.lastAutoQuoteIdx = qIdx;
@@ -4087,17 +4150,29 @@
         }
       });
 
-      // Wall-Mounted Alumni Hall of Fame animation
+      // Wall-Mounted Alumni Hall of Fame animation (show only 1 closest idle plaque bubble to avoid overlap!)
+      let closestAlum = null;
+      let closestAlumDist = 2.9;
+      if (firstPersonMode && pPos.z >= PARTITION_Z) {
+        alumniObjs.forEach((ao) => {
+          if (ao.bubbleTimer > 0) return;
+          const d = Math.hypot(pPos.x - ao.worldX, pPos.z - ao.worldZ);
+          if (d < closestAlumDist) {
+            closestAlumDist = d;
+            closestAlum = ao;
+          }
+        });
+      }
       alumniObjs.forEach((ao, idx) => {
         if (ao.bubbleTimer > 0) {
           ao.bubbleTimer = Math.max(0, ao.bubbleTimer - dt);
         }
-        const dPlayer = Math.hypot(pPos.x - ao.worldX, pPos.z - ao.worldZ);
-        if (dPlayer < 2.6 && ao.bubbleTimer <= 0 && !ao.bubble.visible) {
-          const ko = getState().lang === "ko";
+        const showAlumNear = ao === closestAlum;
+        if (showAlumNear && !ao.bubble.visible) {
+          const ko = st.lang === "ko";
           ao.setBubble((ko ? ao.data.quotesKo : ao.data.quotesEn)[0], "#eab308");
         }
-        ao.bubble.visible = ao.bubbleTimer > 0 || dPlayer < 2.6;
+        ao.bubble.visible = ao.bubbleTimer > 0 || showAlumNear;
 
         if (ao.wiggleTimer > 0) {
           ao.wiggleTimer = Math.max(0, ao.wiggleTimer - dt);

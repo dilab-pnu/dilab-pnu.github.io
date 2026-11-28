@@ -5,13 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>DI Lab @ PNU | Data Intelligence Lab (Kang Group)</title>
   <meta name="description" content="Data Intelligence Lab (Kang Research Group), Department of Nanoenergy Engineering, Pusan National University. Data-driven energy materials modeling, machine learning potentials, generative design, and first-principles DFT.">
-  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_w4_bauhaus_di.svg?v=orb53">
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/logos/logo_w4_512.png?v=orb53">
-  <link rel="apple-touch-icon" href="assets/logos/logo_w4_512.png?v=orb53">
+  <meta name="theme-color" content="#0f2942">
+  <link rel="canonical" href="https://dilab-pnu.github.io/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DI Lab @ PNU">
+  <meta property="og:title" content="Data Intelligence Lab · Kang Group @ PNU">
+  <meta property="og:description" content="AI-driven materials discovery, machine learning interatomic potentials (MLIP), first-principles DFT, and interactive 3D digital-twin laboratory.">
+  <meta property="og:url" content="https://dilab-pnu.github.io/">
+  <meta property="og:image" content="https://dilab-pnu.github.io/assets/logos/logo_w4_512.png">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_w4_bauhaus_di.svg?v=orb54">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/logos/logo_w4_512.png?v=orb54">
+  <link rel="apple-touch-icon" href="assets/logos/logo_w4_512.png?v=orb54">
+  <link rel="preload" as="image" href="assets/home_q3.webp?v=li2mno3_v13">
+  <link rel="preload" as="image" href="assets/home_argyrodite.webp?v=arg12">
+  <link rel="preload" as="image" href="assets/home_sac.webp?v=sac12">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=orb53">
+  <link rel="stylesheet" href="css/styles.css?v=orb54">
 </head>
 <body>
   <header class="site-header">
@@ -67,21 +79,25 @@
   </footer>
 
   <!-- Lightbox Modal for Photos & Award Certificates -->
-  <div class="lightbox" id="lightbox" aria-hidden="true" role="dialog">
+  <div class="lightbox" id="lightbox" aria-hidden="true" role="dialog" aria-modal="true">
     <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close">&times;</button>
+    <button type="button" class="lightbox-nav prev" id="lightbox-prev" aria-label="Previous image">&lsaquo;</button>
+    <button type="button" class="lightbox-nav next" id="lightbox-next" aria-label="Next image">&rsaquo;</button>
     <div class="lightbox-inner">
       <img id="lightbox-img" src="" alt="" referrerpolicy="no-referrer">
       <div class="lightbox-caption">
-        <div id="lightbox-title" class="lightbox-title"></div>
-        <div id="lightbox-date" class="lightbox-date"></div>
+        <div>
+          <div id="lightbox-title" class="lightbox-title"></div>
+          <div id="lightbox-date" class="lightbox-date"></div>
+        </div>
+        <div id="lightbox-counter" class="lightbox-counter"></div>
       </div>
     </div>
   </div>
 
-  <script src="js/three.min.js?v=orb53"></script>
-  <script src="js/playground3d.js?v=orb53"></script>
-  <script src="js/data.js?v=orb53"></script>
-  <script src="js/admin.js?v=orb53"></script>
-  <script src="js/app.js?v=orb53"></script>
+  <!-- On initial load, only load lightweight content + UI router (~190 KB);
+       Three.js + Playground3D (754 KB) and Admin Studio (70 KB) load on demand. -->
+  <script src="js/data.js?v=orb54"></script>
+  <script src="js/app.js?v=orb54"></script>
 </body>
 </html>

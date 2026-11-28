@@ -29,7 +29,7 @@ window.LAB_DATA = {
     officeKo: "부산대학교 삼성산학협력관 101호",
     office: "Room 101, Samsung Industry-University Cooperation Bldg.",
     email: "j.kang@pusan.ac.kr",
-    photo: "assets/members_01.png?v=pi3"
+    photo: "assets/members_01.webp?v=pi3"
   },
 
   memberGroups: [
@@ -42,14 +42,14 @@ window.LAB_DATA = {
           nameKo: "김민경",
           role: "Ph.D. Student, Dept. of Nano Fusion Technology (with KIER)",
           roleKo: "박사과정, 나노융합기술학과 (한국에너지기술연구원 학연)",
-          photo: "assets/members_02.png?v=bg8"
+          photo: "assets/members_02.webp?v=bg8"
         },
         {
           name: "Yeongsik Hwa",
           nameKo: "화영식",
           role: "Ph.D. Student, Dept. of Nano Fusion Technology (with KICET)",
           roleKo: "박사과정, 나노융합기술학과 (한국세라믹기술원 학연)",
-          photo: "assets/members_03.jpg?v=bg8"
+          photo: "assets/members_03.webp?v=bg8"
         }
       ]
     },
@@ -62,28 +62,28 @@ window.LAB_DATA = {
           nameKo: "신가흔 (Lab Head)",
           role: "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
           roleKo: "석박사통합과정, 나노융합기술학과",
-          photo: "assets/members_06.png?v=bg8"
+          photo: "assets/members_06.webp?v=bg8"
         },
         {
           name: "Mu Geun Son",
           nameKo: "손무근",
           role: "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
           roleKo: "석박사통합과정, 나노융합기술학과",
-          photo: "assets/members_04.jpg?v=bg8"
+          photo: "assets/members_04.webp?v=bg8"
         },
         {
           name: "Hyeon Ji Shin",
           nameKo: "신현지",
           role: "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
           roleKo: "석박사통합과정, 나노융합기술학과",
-          photo: "assets/members_05.png?v=bg8"
+          photo: "assets/members_05.webp?v=bg8"
         },
         {
           name: "Un Hwan Lee",
           nameKo: "이운환",
           role: "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
           roleKo: "석박사통합과정, 나노융합기술학과",
-          photo: "assets/members_07.png?v=bg8"
+          photo: "assets/members_07.webp?v=bg8"
         }
       ]
     },
@@ -96,28 +96,28 @@ window.LAB_DATA = {
           nameKo: "이소윤",
           role: "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
           roleKo: "학석사연계과정, 나노융합기술학과",
-          photo: "assets/members_08.jpg?v=bg8"
+          photo: "assets/members_08.webp?v=bg8"
         },
         {
           name: "Seongho Lee",
           nameKo: "이성호",
           role: "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
           roleKo: "학석사연계과정, 나노융합기술학과",
-          photo: "assets/members_09.png?v=bg8"
+          photo: "assets/members_09.webp?v=bg8"
         },
         {
           name: "Bokyeong Kim",
           nameKo: "김보경",
           role: "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
           roleKo: "학석사연계과정, 나노융합기술학과",
-          photo: "assets/members_10.jpg?v=bg8"
+          photo: "assets/members_10.webp?v=bg8"
         },
         {
           name: "Huiyeol Lee",
           nameKo: "이희열",
           role: "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
           roleKo: "학석사연계과정, 나노융합기술학과",
-          photo: "assets/members_11.jpg?v=bg8"
+          photo: "assets/members_11.webp?v=bg8"
         }
       ]
     },
@@ -130,14 +130,14 @@ window.LAB_DATA = {
           nameKo: "석소현",
           role: "B.S. Student, School of Transdisciplinary Engineering",
           roleKo: "학사과정, 융합공학부",
-          photo: "assets/members_12.png?v=bg8"
+          photo: "assets/members_12.webp?v=bg8"
         },
         {
           name: "Hyeok Jin Seo",
           nameKo: "서혁진",
           role: "B.S. Student, School of Transdisciplinary Engineering",
           roleKo: "학사과정, 융합공학부",
-          photo: "assets/members_13.jpg?v=bg8"
+          photo: "assets/members_13.webp?v=bg8"
         },
         {
           name: "Chaeyun Jin",
@@ -168,7 +168,7 @@ window.LAB_DATA = {
         "Full-cycle data-AI materials design combining automated LLM literature extraction, ontology-based structuring, structure-property modeling, generative exploration, and ML potential synthesis simulation.",
       description:
         "Our research focuses on developing AI-driven methodologies for materials discovery and design. This includes (1) automated literature data collection using language models, (2) ontology-based structuring of materials data, (3) AI models for analyzing and predicting structure-property relationships, (4) generative AI-driven exploration of novel materials, and (5) machine learning potential-based simulations for material synthesis, integrating a full-cycle data-AI approach to materials design.",
-      image: "assets/research_01.png"
+      image: "assets/research_01.webp"
     },
     {
       num: "02",
@@ -177,11 +177,11 @@ window.LAB_DATA = {
         "Graph-based crystal structure recognition paired with LLMs, diffusion models, and flow matching to explore stable, unique, and novel (S.U.N.) materials.",
       description:
         "Our research focuses on graph-based recognition of crystal structures to enable AI-driven materials discovery. Leveraging large language models (LLMs) and generative AI techniques such as diffusion models and flow matching, we aim to explore stable, unique, and novel (S.U.N.) materials. By integrating graph representations with generative AI, we seek to accelerate the identification and design of breakthrough materials with enhanced stability and functionality.",
-      image: "assets/research_02.png",
+      image: "assets/research_02.webp",
       subFigures: [
-        { caption: "Crystalline Polymers", image: "assets/research_03.gif" },
-        { caption: "Synthesis Process", image: "assets/research_04.gif" },
-        { caption: "Electrolyte Solvation Structure Analysis", image: "assets/research_05.gif" }
+        { caption: "Crystalline Polymers", image: "assets/research_03.webp" },
+        { caption: "Synthesis Process", image: "assets/research_04.webp" },
+        { caption: "Electrolyte Solvation Structure Analysis", image: "assets/research_05.webp" }
       ]
     },
     {
@@ -200,20 +200,20 @@ window.LAB_DATA = {
         "First-principles density functional theory calculations elucidating reaction thermodynamics, kinetics, electrochemical stability, and electronic structure.",
       description:
         "We conduct research to elucidate reaction mechanisms and understand the principles of material property manifestation through in-depth, multi-faceted analyses—including thermodynamic, kinetic, electrochemical, and electronic structure investigations—based on first-principles density functional theory (DFT) calculations. Our study integrates computational materials science approaches to provide fundamental insights into material behavior and performance.",
-      image: "assets/research_06.png"
+      image: "assets/research_06.webp"
     }
   ],
 
   covers: [
-    { journal: "Advanced Energy Materials", year: "2025", image: "assets/publications_09.jpg" },
-    { journal: "ACS Sensors", year: "2025", image: "assets/publications_06.jpg" },
-    { journal: "Advanced Functional Materials", year: "2025", image: "assets/publications_05.png" },
-    { journal: "Advanced Energy Materials", year: "2025", image: "assets/publications_03.png" },
-    { journal: "J. Am. Chem. Soc. (JACS)", year: "2024", image: "assets/publications_02.jpg" },
-    { journal: "Advanced Science", year: "2024", image: "assets/publications_04.png" },
-    { journal: "PCCP", year: "2023", image: "assets/publications_08.png" },
-    { journal: "Energy & Environmental Science", year: "2022", image: "assets/publications_01.png" },
-    { journal: "J. Phys. Chem. Lett.", year: "2021", image: "assets/publications_07.png" }
+    { journal: "Advanced Energy Materials", year: "2025", image: "assets/publications_09.webp" },
+    { journal: "ACS Sensors", year: "2025", image: "assets/publications_06.webp" },
+    { journal: "Advanced Functional Materials", year: "2025", image: "assets/publications_05.webp" },
+    { journal: "Advanced Energy Materials", year: "2025", image: "assets/publications_03.webp" },
+    { journal: "J. Am. Chem. Soc. (JACS)", year: "2024", image: "assets/publications_02.webp" },
+    { journal: "Advanced Science", year: "2024", image: "assets/publications_04.webp" },
+    { journal: "PCCP", year: "2023", image: "assets/publications_08.webp" },
+    { journal: "Energy & Environmental Science", year: "2022", image: "assets/publications_01.webp" },
+    { journal: "J. Phys. Chem. Lett.", year: "2021", image: "assets/publications_07.webp" }
   ],
 
   publications: [
@@ -285,7 +285,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2026.10.28 ~ 2026.10.30",
       desc: "2026 대한금속 재료학회 추계학술대회에서 김보경 학생과 이운환 학생이 인공지능재료과학 분과와 전산재료과학 분과의 학생구두발표 우수상을 수상하였습니다.",
-      images: ["assets/news_01.png", "assets/news_02.png"],
+      images: ["assets/news_01.webp", "assets/news_02.webp"],
       links: []
     },
     {
@@ -294,7 +294,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2026.10.28 ~ 2026.10.30",
       desc: "2026 대한금속 재료학회 추계학술대회에서 신현지 학생과 진채윤 학생이 인공지능재료과학 분과와 학생세션(학부생 발표) 분과의 우수 포스터로 선정되어 수상하였습니다.",
-      images: ["assets/news_03.jpg", "assets/news_04.png"],
+      images: ["assets/news_03.jpg", "assets/news_04.webp"],
       links: []
     },
     {
@@ -312,7 +312,7 @@ window.LAB_DATA = {
       category: "grant",
       date: "2026.07 ~ 2030.12",
       desc: "\"질소계 유해가스 제거 및 고부가화를 위한 AI-전주기 데이터 연계형 고성능 복합 촉매 및 전극소재 HUB 구축\"",
-      images: ["assets/news_06.png"],
+      images: ["assets/news_06.webp"],
       links: []
     },
     {
@@ -321,7 +321,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2026.05.15",
       desc: "서울과학기술대학교 이은호 교수님과 함께 연구한 논문이 Advanced Science 저널에 Top Viewed Article로 선정되었습니다.",
-      images: ["assets/news_07.png"],
+      images: ["assets/news_07.webp"],
       links: []
     },
     {
@@ -330,7 +330,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2026.04.24",
       desc: "2026년 국내 첫 과학기술 AI 경진대회인 AI Co-Scientist Challenge Korea에서 우리 연구실(DIL)이 대상을 수상하였습니다.",
-      images: ["assets/news_08.png", "assets/news_09.png", "assets/news_10.png"],
+      images: ["assets/news_08.webp", "assets/news_09.webp", "assets/news_10.webp"],
       links: [
         { label: "KBS 뉴스", url: "https://news.kbs.co.kr/news/pc/view/view.do?ncd=8545160&ref=A" },
         { label: "연합뉴스", url: "https://www.yna.co.kr/view/AKR20260424063100017?input=1195m" },
@@ -343,7 +343,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2026.01.28",
       desc: "이운환 학생이 BK21 교육연구단 대학원생으로 참여하여 BK21 우수논문상 수상자로 선정되었습니다.",
-      images: ["assets/news_11.jpg"],
+      images: ["assets/news_11.webp"],
       links: []
     },
     {
@@ -361,7 +361,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2025.12.16",
       desc: "이운환 학생이 과학기술정보통신부·한국장학재단이 주관하는 2025년도 석사우수(이공계) 장학생으로 선발되었습니다.",
-      images: ["assets/news_13.jpg", "assets/news_14.jpg"],
+      images: ["assets/news_13.webp", "assets/news_14.webp"],
       links: []
     },
     {
@@ -370,7 +370,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2025.10.29 ~ 2025.10.31",
       desc: "2025 대한금속 재료학회 추계학술대회에서 박선혜 학생과 이성호 학생이 전산재료과학 분과와 인공지능재료과학 분과의 학생구두발표 우수상을 수상하였습니다.",
-      images: ["assets/news_15.jpg", "assets/news_16.png"],
+      images: ["assets/news_15.jpg", "assets/news_16.webp"],
       links: []
     },
     {
@@ -379,7 +379,7 @@ window.LAB_DATA = {
       category: "grant",
       date: "2025.09 ~ 2026.08",
       desc: "이성호 학생이 \"Self-attention 메커니즘을 활용한 데이터 기반 이차전지 건강 지표 예측 기술 연구\"의 주제로 석사과정생 연구장려금 지원사업에 선정되었습니다.",
-      images: ["assets/news_17.png"],
+      images: ["assets/news_17.webp"],
       links: []
     },
     {
@@ -388,7 +388,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2025.08.19 ~ 2025.08.22",
       desc: "2025 KRICT ChemDX Hackathon에서 박선혜, 이성호 학생이 속한 팀이 우승을 수상하였습니다.",
-      images: ["assets/news_18.png"],
+      images: ["assets/news_18.webp"],
       links: [{ label: "GitHub (MatSX)", url: "https://github.com/hspark1212/MatSX" }]
     },
     {
@@ -397,7 +397,7 @@ window.LAB_DATA = {
       category: "grant",
       date: "2025.07 ~ 2029.12",
       desc: "\"M3D 소자 구현을 위한 전주기 데이터 연계형 결정성 산화물 반도체 소재기술 허브 구축\"",
-      images: ["assets/news_17.png"],
+      images: ["assets/news_17.webp"],
       links: []
     },
     {
@@ -406,7 +406,7 @@ window.LAB_DATA = {
       category: "grant",
       date: "2025.07 ~ 2029.12",
       desc: "\"우주발사체용 초고온 내열 세라믹 소재를 위한 고속 고신뢰성 계산-실험 융합 기반 전주기 소재 데이터 HUB 개발 및 실증\"",
-      images: ["assets/news_17.png"],
+      images: ["assets/news_17.webp"],
       links: []
     },
     {
@@ -415,7 +415,7 @@ window.LAB_DATA = {
       category: "grant",
       date: "2025.06 ~ 2028.02",
       desc: "\"AI 기반 장수명 고안전성 이차전지 수명 신속 예측 디바이스 개발 및 실증\"",
-      images: ["assets/news_19.png"],
+      images: ["assets/news_19.webp"],
       links: []
     },
     {
@@ -424,7 +424,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2025.01.09 ~ 2025.01.11",
       desc: "전산재료과학 동계 촉매 심포지엄에서 최우수 포스터상을 수상하였습니다.",
-      images: ["assets/news_20.png"],
+      images: ["assets/news_20.webp"],
       links: []
     },
     {
@@ -433,7 +433,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2024.11.24 ~ 2024.11.27",
       desc: "2024 Electronic Materials and Nanotechnology for Green Environment (ENGE 2024)에서 Best Oral Presentation Award를 수상하였습니다.",
-      images: ["assets/news_21.jpg"],
+      images: ["assets/news_21.webp"],
       links: []
     },
     {
@@ -451,7 +451,7 @@ window.LAB_DATA = {
       category: "award",
       date: "2024.10.28 ~ 2024.10.30",
       desc: "2024 대한금속 재료학회 추계학술대회에서 우수 포스터상을 수상하였습니다.",
-      images: ["assets/news_23.png", "assets/news_24.png"],
+      images: ["assets/news_23.webp", "assets/news_24.webp"],
       links: []
     },
     {
@@ -460,7 +460,7 @@ window.LAB_DATA = {
       category: "grant",
       date: "2024.07 ~ 2028.12",
       desc: "\"인공지능 및 데이터를 활용한 수전해용 프로톤전도성 세라믹 전해질/전극 소재 HUB 구축\"",
-      images: ["assets/news_17.png"],
+      images: ["assets/news_17.webp"],
       links: []
     },
     {
@@ -469,7 +469,7 @@ window.LAB_DATA = {
       category: "grant",
       date: "2024.07 ~ 2026.07",
       desc: "과학기술정보통신부 2024년도 글로벌 기초연구실(BRL) 지원사업에 선정되었습니다.",
-      images: ["assets/news_17.png"],
+      images: ["assets/news_17.webp"],
       links: []
     },
     {
@@ -478,7 +478,7 @@ window.LAB_DATA = {
       category: "grant",
       date: "2023.06.01",
       desc: "2023년도 고분자 전해질 합성 관련 용역 과제에 선정되었습니다.",
-      images: ["assets/news_25.png"],
+      images: ["assets/news_25.webp"],
       links: []
     },
     {
@@ -487,7 +487,7 @@ window.LAB_DATA = {
       category: "grant",
       date: "2023.03.06",
       desc: "2023년도 재료 정보학 관련 산학 과제에 선정되었습니다.",
-      images: ["assets/news_26.png"],
+      images: ["assets/news_26.webp"],
       links: []
     },
     {
@@ -496,7 +496,7 @@ window.LAB_DATA = {
       category: "grant",
       date: "2022.09.29",
       desc: "2022년도 인공지능 데이터 관련 용역 과제에 선정되었습니다.",
-      images: ["assets/news_25.png"],
+      images: ["assets/news_25.webp"],
       links: []
     },
     {
@@ -505,44 +505,44 @@ window.LAB_DATA = {
       category: "grant",
       date: "2022.05.25",
       desc: "과학기술정보통신부 개인연구지원사업(기본연구) 신규과제에 선정되었습니다.",
-      images: ["assets/news_17.png"],
+      images: ["assets/news_17.webp"],
       links: []
     }
   ],
 
   photos: [
-    { year: 2026, title: "2026 대한금속 재료학회 추계학술대회", date: "2026.10.28 ~ 2026.10.30", image: "assets/event_02.jpg" },
-    { year: 2026, title: "2026 MSE Conference", date: "2026.09.29 ~ 2026.10.01", image: "assets/event_03.png" },
-    { year: 2026, title: "AI4Sci Korea 2026", date: "2026.09.27 ~ 2026.10.01", image: "assets/event_04.jpg" },
-    { year: 2026, title: "2026 International Congress on Ceramics", date: "2026.09.07 ~ 2026.09.10", image: "assets/event_05.jpg" },
-    { year: 2026, title: "2026 1학기 후기 학위수여식", date: "2026.08.21", image: "assets/event_06.jpg" },
-    { year: 2026, title: "2026 한국공업화학회 춘계학술대회 및 스승의 날 축하", date: "2026.05.13 ~ 2026.05.15", image: "assets/event_07.jpg" },
-    { year: 2026, title: "2026 MRS Spring (Aloha!)", date: "2026.04.26 ~ 2026.05.01", image: "assets/event_08.jpg" },
-    { year: 2026, title: "2026 AI Co-Scientist Challenge Korea", date: "2026.04.24", image: "assets/event_09.jpg" },
-    { year: 2026, title: "2026 대한금속 재료학회 전산재료과학 동계 심포지엄", date: "2026.01.22 ~ 2026.01.23", image: "assets/event_10.jpg" },
-    { year: 2025, title: "2025 KRICT R&D Forum", date: "2025.11.25", image: "assets/event_11.jpg" },
-    { year: 2025, title: "2025 대한금속 재료학회 추계학술대회", date: "2025.10.29 ~ 2025.10.31", image: "assets/event_12.jpg" },
+    { year: 2026, title: "2026 대한금속 재료학회 추계학술대회", date: "2026.10.28 ~ 2026.10.30", image: "assets/event_02.webp" },
+    { year: 2026, title: "2026 MSE Conference", date: "2026.09.29 ~ 2026.10.01", image: "assets/event_03.webp" },
+    { year: 2026, title: "AI4Sci Korea 2026", date: "2026.09.27 ~ 2026.10.01", image: "assets/event_04.webp" },
+    { year: 2026, title: "2026 International Congress on Ceramics", date: "2026.09.07 ~ 2026.09.10", image: "assets/event_05.webp" },
+    { year: 2026, title: "2026 1학기 후기 학위수여식", date: "2026.08.21", image: "assets/event_06.webp" },
+    { year: 2026, title: "2026 한국공업화학회 춘계학술대회 및 스승의 날 축하", date: "2026.05.13 ~ 2026.05.15", image: "assets/event_07.webp" },
+    { year: 2026, title: "2026 MRS Spring (Aloha!)", date: "2026.04.26 ~ 2026.05.01", image: "assets/event_08.webp" },
+    { year: 2026, title: "2026 AI Co-Scientist Challenge Korea", date: "2026.04.24", image: "assets/event_09.webp" },
+    { year: 2026, title: "2026 대한금속 재료학회 전산재료과학 동계 심포지엄", date: "2026.01.22 ~ 2026.01.23", image: "assets/event_10.webp" },
+    { year: 2025, title: "2025 KRICT R&D Forum", date: "2025.11.25", image: "assets/event_11.webp" },
+    { year: 2025, title: "2025 대한금속 재료학회 추계학술대회", date: "2025.10.29 ~ 2025.10.31", image: "assets/event_12.webp" },
     { year: 2025, title: "2025 Seminar by Dr. Hoje Chun", date: "2025.10.24", image: "assets/event_13.jpg" },
-    { year: 2025, title: "2025 Psi-k Conference", date: "2025.08.25 ~ 2025.08.28", image: "assets/event_14.jpg" },
+    { year: 2025, title: "2025 Psi-k Conference", date: "2025.08.25 ~ 2025.08.28", image: "assets/event_14.webp" },
     { year: 2025, title: "2025 KRICT ChemDX Hackathon", date: "2025.08.19 ~ 2025.08.22", image: "assets/event_15.jpg" },
-    { year: 2025, title: "2025 ALCHEM Lab (HYU) + DI Lab (PNU) Joint Workshop", date: "2025.08.04 ~ 2025.08.06", image: "assets/event_16.jpg" },
-    { year: 2025, title: "2025 한국공업화학회 춘계 국제 학술대회", date: "2025.06.02 ~ 2025.06.04", image: "assets/event_17.jpg" },
-    { year: 2025, title: "2025 한국전기화학회 춘계 학술발표회", date: "2025.04.02 ~ 2025.04.04", image: "assets/event_18.jpg" },
-    { year: 2025, title: "2025 Nature Conferences: Materials for AI, AI for Materials", date: "2025.02.05 ~ 2025.02.07", image: "assets/event_19.jpg" },
-    { year: 2025, title: "2025 대한금속 재료학회 전산재료과학 동계 촉매 심포지엄", date: "2025.01.09 ~ 2025.01.11", image: "assets/event_20.jpg" },
-    { year: 2024, title: "2024 ENGE with Prof. Anton Van der Ven & Dr. Hyunwook Jung", date: "2024.11.24 ~ 2024.11.27", image: "assets/event_21.jpg" },
-    { year: 2024, title: "2024 KRICT ChemDX Hackathon", date: "2024.11.06 ~ 2024.11.08", image: "assets/event_22.jpg" },
-    { year: 2024, title: "2024 대한금속 재료학회 추계학술대회", date: "2024.10.28 ~ 2024.10.30", image: "assets/event_23.jpg" },
-    { year: 2024, title: "연구실 여름 MT", date: "2024.08.05 ~ 2024.08.06", image: "assets/event_24.png" },
-    { year: 2024, title: "연구실 단체 사진", date: "2024.04.08", image: "assets/event_25.jpg" },
-    { year: 2024, title: "졸업생 방문 저녁 식사", date: "2024.04.01", image: "assets/event_26.jpg" },
-    { year: 2024, title: "연구실 저녁 식사", date: "2024.03.15", image: "assets/event_27.jpg" },
-    { year: 2023, title: "2023 MRS & MIT Campus Tours with Dr. Hoje Chun", date: "2023.11.26 ~ 2023.12.01", image: "assets/event_28.jpg" },
-    { year: 2023, title: "2023 추계 전기화학회", date: "2023.11.01 ~ 2023.11.03", image: "assets/event_29.jpg" },
-    { year: 2023, title: "연구실 단체 사진", date: "2023.05.31", image: "assets/event_30.jpg" },
+    { year: 2025, title: "2025 ALCHEM Lab (HYU) + DI Lab (PNU) Joint Workshop", date: "2025.08.04 ~ 2025.08.06", image: "assets/event_16.webp" },
+    { year: 2025, title: "2025 한국공업화학회 춘계 국제 학술대회", date: "2025.06.02 ~ 2025.06.04", image: "assets/event_17.webp" },
+    { year: 2025, title: "2025 한국전기화학회 춘계 학술발표회", date: "2025.04.02 ~ 2025.04.04", image: "assets/event_18.webp" },
+    { year: 2025, title: "2025 Nature Conferences: Materials for AI, AI for Materials", date: "2025.02.05 ~ 2025.02.07", image: "assets/event_19.webp" },
+    { year: 2025, title: "2025 대한금속 재료학회 전산재료과학 동계 촉매 심포지엄", date: "2025.01.09 ~ 2025.01.11", image: "assets/event_20.webp" },
+    { year: 2024, title: "2024 ENGE with Prof. Anton Van der Ven & Dr. Hyunwook Jung", date: "2024.11.24 ~ 2024.11.27", image: "assets/event_21.webp" },
+    { year: 2024, title: "2024 KRICT ChemDX Hackathon", date: "2024.11.06 ~ 2024.11.08", image: "assets/event_22.webp" },
+    { year: 2024, title: "2024 대한금속 재료학회 추계학술대회", date: "2024.10.28 ~ 2024.10.30", image: "assets/event_23.webp" },
+    { year: 2024, title: "연구실 여름 MT", date: "2024.08.05 ~ 2024.08.06", image: "assets/event_24.webp" },
+    { year: 2024, title: "연구실 단체 사진", date: "2024.04.08", image: "assets/event_25.webp" },
+    { year: 2024, title: "졸업생 방문 저녁 식사", date: "2024.04.01", image: "assets/event_26.webp" },
+    { year: 2024, title: "연구실 저녁 식사", date: "2024.03.15", image: "assets/event_27.webp" },
+    { year: 2023, title: "2023 MRS & MIT Campus Tours with Dr. Hoje Chun", date: "2023.11.26 ~ 2023.12.01", image: "assets/event_28.webp" },
+    { year: 2023, title: "2023 추계 전기화학회", date: "2023.11.01 ~ 2023.11.03", image: "assets/event_29.webp" },
+    { year: 2023, title: "연구실 단체 사진", date: "2023.05.31", image: "assets/event_30.webp" },
     { year: 2023, title: "스승의 날", date: "2023.05.12", image: "assets/event_31.jpg" },
     { year: 2023, title: "연구실 저녁 식사", date: "2023.03.14", image: "assets/event_32.jpg" },
-    { year: 2022, title: "연구실 저녁 식사", date: "2022.11.21", image: "assets/event_33.jpg" }
+    { year: 2022, title: "연구실 저녁 식사", date: "2022.11.21", image: "assets/event_33.webp" }
   ],
 
   location: {

@@ -5,365 +5,34 @@
   const navEl = document.getElementById("site-nav");
   const navToggle = document.getElementById("nav-toggle");
   const langBtn = document.getElementById("lang-toggle");
-  const logoStudioBtn = document.getElementById("logo-studio-toggle");
   const headerBrandSlot = document.getElementById("header-brand-mark");
 
-  const LOGO_CONCEPTS = [
-    {
-      id: "w4",
-      name: "W4 · Bauhaus Geometry (D | I)",
-      descEn: "Minimalist geometric reduction—balanced ink semicircle & cobalt bar.",
-      descKo: "불필요한 장식을 완전히 덜어낸 바우하우스 스타일의 기하학적 D | I",
-      file: "assets/logos/logo_w4_bauhaus_di.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
-        <rect x="86" y="24" width="14" height="72" rx="7" fill="#005bac"/>
-      </svg>`
-    },
-    {
-      id: "w1",
-      name: "W1 · Swiss Editorial (DI | ■)",
-      descEn: "ETH / EPFL-inspired clean typography with a hairline rule and cobalt anchor.",
-      descKo: "스위스 공대 스타일의 단정한 DI 타이포그래피와 코발트 포인트",
-      file: "assets/logos/logo_w1_swiss_editorial.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <rect x="8" y="8" width="104" height="104" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
-        <path fill-rule="evenodd" clip-rule="evenodd" d="M24 38 H40 C52 38 59 46 59 60 C59 74 52 82 40 82 H24 V38 Z M31.5 45 V75 H39.5 C47 75 51 69.5 51 60 C51 50.5 47 45 39.5 45 H31.5 Z" fill="#0f2537"/>
-        <rect x="65" y="38" width="7.5" height="44" fill="#0f2537"/>
-        <line x1="81" y1="34" x2="81" y2="86" stroke="#cbd5e1" stroke-width="1.5"/>
-        <rect x="89" y="54" width="12" height="12" rx="1.5" fill="#005bac"/>
-      </svg>`
-    },
-    {
-      id: "w2",
-      name: "W2 · Intersection Lens",
-      descEn: "Quiet Pentagram-style intersecting circles with understated proportion.",
-      descKo: "절제된 비례의 두 원이 교차하는 담백한 연구소 심볼",
-      file: "assets/logos/logo_w2_minimal_intersection.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <path d="M60 33.47 A30 30 0 0 1 60 86.53 A30 30 0 0 1 60 33.47 Z" fill="#005bac"/>
-        <circle cx="46" cy="60" r="30" stroke="#0f2537" stroke-width="2.6"/>
-        <circle cx="74" cy="60" r="30" stroke="#0f2537" stroke-width="2.6"/>
-      </svg>`
-    },
-    {
-      id: "w3",
-      name: "W3 · Editorial Serif Frame",
-      descEn: "Classic academic double-rule frame pairing serif D with sans-serif I.",
-      descKo: "학술지 판형 느낌의 프레임에 세리프 D와 산세리프 I를 조화시킨 시안",
-      file: "assets/logos/logo_w3_editorial_serif.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <rect x="10" y="10" width="100" height="100" fill="#ffffff" stroke="#0f2537" stroke-width="2.4"/>
-        <rect x="15" y="15" width="90" height="90" stroke="#cbd5e1" stroke-width="1"/>
-        <path d="M28 40 H44 C57 40 65 48 65 60 C65 72 57 80 44 80 H28" stroke="#0f2537" stroke-width="2.4"/>
-        <line x1="33" y1="40" x2="33" y2="80" stroke="#0f2537" stroke-width="5.2"/>
-        <line x1="26" y1="40" x2="39" y2="40" stroke="#0f2537" stroke-width="2.2"/>
-        <line x1="26" y1="80" x2="39" y2="80" stroke="#0f2537" stroke-width="2.2"/>
-        <line x1="81" y1="40" x2="81" y2="80" stroke="#005bac" stroke-width="5.4"/>
-        <line x1="74" y1="40" x2="88" y2="40" stroke="#005bac" stroke-width="2.2"/>
-        <line x1="74" y1="80" x2="88" y2="80" stroke="#005bac" stroke-width="2.2"/>
-      </svg>`
-    },
-    {
-      id: "w5",
-      name: "W5 · 3×3 Precision Grid",
-      descEn: "Architectural 3×3 dot grid with single-weight continuous DI lines.",
-      descKo: "정교한 3×3 그리드 위에 단일 선 두께로 그려낸 미니멀 DI 마크",
-      file: "assets/logos/logo_w5_dot_grid.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <circle cx="28" cy="28" r="2.2" fill="#cbd5e1"/>
-        <circle cx="60" cy="28" r="2.2" fill="#cbd5e1"/>
-        <circle cx="92" cy="28" r="5" fill="#005bac"/>
-        <circle cx="28" cy="60" r="2.2" fill="#cbd5e1"/>
-        <circle cx="60" cy="60" r="2.2" fill="#cbd5e1"/>
-        <circle cx="92" cy="60" r="2.2" fill="#cbd5e1"/>
-        <circle cx="28" cy="92" r="2.2" fill="#cbd5e1"/>
-        <circle cx="60" cy="92" r="2.2" fill="#cbd5e1"/>
-        <circle cx="92" cy="92" r="2.2" fill="#cbd5e1"/>
-        <path d="M28 28 V92 H46 C62 92 70 80 70 60 C70 40 62 28 46 28 H28 Z" stroke="#0f2537" stroke-width="6.5" stroke-linejoin="round"/>
-        <line x1="92" y1="45" x2="92" y2="92" stroke="#0f2537" stroke-width="6.5" stroke-linecap="round"/>
-      </svg>`
-    },
-    {
-      id: "w6",
-      name: "W6 · Harmonic Contour",
-      descEn: "Fraunhofer-style parallel linework with a calm central curve.",
-      descKo: "독일 프라운호퍼 연구소 스타일의 정제된 평행 곡선 심볼",
-      file: "assets/logos/logo_w6_parallel_lines.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <path d="M14 42 H36 C47 42, 52 24, 60 24 C68 24, 73 42, 84 42 H106" stroke="#0f2537" stroke-width="3" stroke-linecap="round"/>
-        <path d="M14 54 H34 C46 54, 51 36, 60 36 C69 36, 74 54, 86 54 H106" stroke="#005bac" stroke-width="3" stroke-linecap="round"/>
-        <path d="M14 66 H36 C47 66, 52 50, 60 50 C68 50, 73 66, 84 66 H106" stroke="#0f2537" stroke-width="3" stroke-linecap="round"/>
-        <path d="M14 78 H38 C48 78, 53 66, 60 66 C67 66, 72 78, 82 78 H106" stroke="#64748b" stroke-width="2.6" stroke-linecap="round"/>
-        <line x1="14" y1="90" x2="106" y2="90" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
-      </svg>`
-    },
-    {
-      id: "w7",
-      name: "W7 · Split Seal (DI | LAB)",
-      descEn: "Balanced two-chamber horizontal badge built for papers and PPT footers.",
-      descKo: "논문 그림과 발표 슬라이드 하단에 얹기 좋은 분할 실(Seal) 마크",
-      file: "assets/logos/logo_w7_pill_badge.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <rect x="8" y="34" width="104" height="52" rx="6" fill="#ffffff" stroke="#0f2537" stroke-width="2.4"/>
-        <path d="M8 40 C8 36.7 10.7 34 14 34 H58 V86 H14 C10.7 86 8 83.3 8 80 V40 Z" fill="#0f2537"/>
-        <path fill-rule="evenodd" clip-rule="evenodd" d="M18 47 H28 C35.5 47 39.5 52 39.5 60 C39.5 68 35.5 73 28 73 H18 V47 Z M22.5 51.5 V68.5 H27.5 C32 68.5 34.5 65.5 34.5 60 C34.5 54.5 32 51.5 27.5 51.5 H22.5 Z" fill="#ffffff"/>
-        <rect x="44" y="47" width="4.5" height="26" fill="#ffffff"/>
-        <path d="M66 51 V69 H74" stroke="#005bac" stroke-width="3.2" stroke-linecap="square"/>
-        <path d="M77 69 L82.5 51 L88 69 M78.8 64 H86.2" stroke="#0f2537" stroke-width="2.8" stroke-linecap="square" stroke-linejoin="round"/>
-        <path d="M92 51 V69 H99 C102 69 103.5 67 103.5 64 C103.5 61.5 102 60 99 59.5 C101.5 59 103 57.5 103 55 C103 52.5 101.5 51 98.5 51 H92 Z M92 59.5 H99" stroke="#0f2537" stroke-width="2.8" stroke-linejoin="round"/>
-      </svg>`
-    },
-    {
-      id: "w8",
-      name: "W8 · Matrix Frame [ DI ]",
-      descEn: "Quiet typographic bracket frame—understated and immediately legible.",
-      descKo: "과하지 않은 수식 괄호 프레임 속에 깔끔한 DI를 담은 시안",
-      file: "assets/logos/logo_w8_matrix_brackets.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <path d="M30 28 H18 V92 H30" stroke="#005bac" stroke-width="3.4" stroke-linecap="square"/>
-        <path d="M90 28 H102 V92 H90" stroke="#005bac" stroke-width="3.4" stroke-linecap="square"/>
-        <path fill-rule="evenodd" clip-rule="evenodd" d="M36 41 H51 C62.5 41 69 48.5 69 60 C69 71.5 62.5 79 51 79 H36 V41 Z M43 47.5 V72.5 H50.5 C57.5 72.5 61.5 67.5 61.5 60 C61.5 52.5 57.5 47.5 50.5 47.5 H43 Z" fill="#0f2537"/>
-        <rect x="76" y="41" width="7.2" height="38" fill="#0f2537"/>
-      </svg>`
-    },
-    {
-      id: "k",
-      name: "K · Lowercase 'di' Mark",
-      descEn: "Clean lowercase wordmark with a subtle cobalt point.",
-      descKo: "유럽 공대 스타일의 소문자 'di' 타이포그래피 시안",
-      file: "assets/logos/concept_k_swiss_typographic.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <rect x="8" y="8" width="104" height="104" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
-        <circle cx="43" cy="70" r="18" stroke="#0f2942" stroke-width="8.5"/>
-        <line x1="61" y1="26" x2="61" y2="88" stroke="#0f2942" stroke-width="8.5" stroke-linecap="round"/>
-        <line x1="84" y1="53" x2="84" y2="88" stroke="#0f2942" stroke-width="8.5" stroke-linecap="round"/>
-        <path d="M61 32 C68 23, 79 24, 84 34" stroke="#005bac" stroke-width="3" stroke-linecap="round"/>
-        <circle cx="84" cy="36" r="6.5" fill="#005bac"/>
-      </svg>`
-    },
-    {
-      id: "a",
-      name: "A · Hexagonal Lattice",
-      descEn: "Clean hexagonal graph structure.",
-      descKo: "단정한 육각 격자 구조 심볼",
-      file: "assets/logos/concept_a_lattice_gnn.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <polygon points="60,12 101.6,36 101.6,84 60,108 18.4,84 18.4,36" stroke="#0f2942" stroke-width="3.2" stroke-linejoin="round" fill="#f8fafc"/>
-        <line x1="60" y1="12" x2="60" y2="60" stroke="#94a3b8" stroke-width="2.2"/>
-        <line x1="101.6" y1="36" x2="60" y2="60" stroke="#005bac" stroke-width="2.6"/>
-        <line x1="101.6" y1="84" x2="60" y2="60" stroke="#94a3b8" stroke-width="2.2"/>
-        <line x1="60" y1="108" x2="60" y2="60" stroke="#005bac" stroke-width="2.6"/>
-        <line x1="18.4" y1="84" x2="60" y2="60" stroke="#94a3b8" stroke-width="2.2"/>
-        <line x1="18.4" y1="36" x2="60" y2="60" stroke="#005bac" stroke-width="2.6"/>
-        <circle cx="60" cy="12" r="5.5" fill="#0f2942"/>
-        <circle cx="101.6" cy="36" r="6.5" fill="#005bac"/>
-        <circle cx="101.6" cy="84" r="5.5" fill="#0f2942"/>
-        <circle cx="60" cy="108" r="6.5" fill="#005bac"/>
-        <circle cx="18.4" cy="84" r="5.5" fill="#0f2942"/>
-        <circle cx="18.4" cy="36" r="6.5" fill="#005bac"/>
-        <circle cx="60" cy="60" r="11" fill="#0f2942"/>
-        <circle cx="60" cy="60" r="4.5" fill="#ffffff"/>
-      </svg>`
-    },
-    {
-      id: "d",
-      name: "D · Octahedron Prism",
-      descEn: "Minimal isometric octahedron.",
-      descKo: "절제된 아이소메트릭 팔면체 심볼",
-      file: "assets/logos/concept_d_octahedron.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <line x1="60" y1="14" x2="36" y2="54" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 3"/>
-        <line x1="60" y1="106" x2="36" y2="54" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 3"/>
-        <line x1="20" y1="64" x2="36" y2="54" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 3"/>
-        <line x1="100" y1="56" x2="36" y2="54" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="3 3"/>
-        <polygon points="60,14 20,64 76,72" fill="#005bac" fill-opacity="0.08"/>
-        <polygon points="60,14 76,72 100,56" fill="#0f2942" fill-opacity="0.12"/>
-        <polygon points="60,14 20,64 60,106 100,56" stroke="#0f2942" stroke-width="3" stroke-linejoin="round"/>
-        <line x1="60" y1="14" x2="76" y2="72" stroke="#0f2942" stroke-width="3"/>
-        <line x1="60" y1="106" x2="76" y2="72" stroke="#0f2942" stroke-width="3"/>
-        <line x1="20" y1="64" x2="76" y2="72" stroke="#005bac" stroke-width="2.8"/>
-        <line x1="76" y1="72" x2="100" y2="56" stroke="#005bac" stroke-width="2.8"/>
-        <circle cx="60" cy="60" r="8" fill="#005bac"/>
-        <circle cx="60" cy="60" r="3" fill="#ffffff"/>
-        <circle cx="60" cy="14" r="5" fill="#0f2942"/>
-        <circle cx="60" cy="106" r="5" fill="#0f2942"/>
-        <circle cx="20" cy="64" r="5" fill="#0f2942"/>
-        <circle cx="100" cy="56" r="5" fill="#0f2942"/>
-        <circle cx="76" cy="72" r="5.8" fill="#005bac" stroke="#ffffff" stroke-width="1.5"/>
-      </svg>`
-    },
-    {
-      id: "c",
-      name: "C · Navy Monogram",
-      descEn: "Rounded navy emblem with geometric DI.",
-      descKo: "네이비 스퀘어 안에 DI를 담은 기본 엠블럼",
-      file: "assets/logos/concept_c_monogram_grid.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <rect x="10" y="10" width="100" height="100" rx="16" fill="#0f2942"/>
-        <rect x="15.5" y="15.5" width="89" height="89" rx="12" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
-        <path d="M30 34 H50 C64.5 34 73 43.5 73 60 C73 76.5 64.5 86 50 86 H30 V34 Z" stroke="#ffffff" stroke-width="7.2" stroke-linejoin="round"/>
-        <line x1="87" y1="34" x2="87" y2="86" stroke="#ffffff" stroke-width="7.2" stroke-linecap="round"/>
-        <line x1="43" y1="53" x2="54" y2="60" stroke="#93c5fd" stroke-width="2.2" stroke-linecap="round"/>
-        <line x1="54" y1="60" x2="43" y2="67" stroke="#93c5fd" stroke-width="2.2" stroke-linecap="round"/>
-        <circle cx="43" cy="53" r="3.4" fill="#ffffff"/>
-        <circle cx="54" cy="60" r="3.8" fill="#60a5fa"/>
-        <circle cx="43" cy="67" r="3.4" fill="#ffffff"/>
-      </svg>`
-    },
-    {
-      id: "b",
-      name: "B · Quantum Orbital",
-      descEn: "Orbital rings",
-      descKo: "오비탈",
-      file: "assets/logos/concept_b_quantum_orbital.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <circle cx="60" cy="60" r="48" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
-        <ellipse cx="60" cy="60" rx="42" ry="15.5" transform="rotate(-30 60 60)" stroke="#0f2942" stroke-width="2.8"/>
-        <ellipse cx="60" cy="60" rx="42" ry="15.5" transform="rotate(30 60 60)" stroke="#005bac" stroke-width="2.8"/>
-        <ellipse cx="60" cy="60" rx="42" ry="15.5" transform="rotate(90 60 60)" stroke="#64748b" stroke-width="2.2" stroke-dasharray="4 3"/>
-        <circle cx="24" cy="39" r="4.8" fill="#005bac" stroke="#ffffff" stroke-width="1.5"/>
-        <circle cx="96" cy="81" r="4.8" fill="#005bac" stroke="#ffffff" stroke-width="1.5"/>
-        <circle cx="96" cy="39" r="4.8" fill="#0f2942" stroke="#ffffff" stroke-width="1.5"/>
-        <circle cx="60" cy="18" r="4.5" fill="#475569" stroke="#ffffff" stroke-width="1.5"/>
-        <circle cx="60" cy="60" r="10.5" fill="#0f2942"/>
-        <circle cx="60" cy="60" r="4" fill="#ffffff"/>
-      </svg>`
-    },
-    {
-      id: "e",
-      name: "E · PES Curve",
-      descEn: "Energy surface",
-      descKo: "에너지 곡선",
-      file: "assets/logos/concept_e_pes_landscape.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <rect x="10" y="10" width="100" height="100" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
-        <path d="M18 36 C34 26, 48 44, 60 44 C72 44, 86 26, 102 36" stroke="#cbd5e1" stroke-width="1.8" fill="none"/>
-        <path d="M18 84 C34 94, 48 76, 60 76 C72 76, 86 94, 102 84" stroke="#cbd5e1" stroke-width="1.8" fill="none"/>
-        <ellipse cx="32" cy="60" rx="14" ry="18" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="3 2"/>
-        <ellipse cx="88" cy="60" rx="14" ry="18" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="3 2"/>
-        <path d="M28 66 C42 66, 48 42, 60 42 C72 42, 78 66, 92 66" stroke="#0f2942" stroke-width="3.6" stroke-linecap="round"/>
-        <circle cx="28" cy="66" r="6" fill="#0f2942"/>
-        <circle cx="92" cy="66" r="6" fill="#005bac"/>
-        <circle cx="60" cy="42" r="5.5" fill="#ffffff" stroke="#005bac" stroke-width="3"/>
-      </svg>`
-    },
-    {
-      id: "f",
-      name: "F · 3D Unit Cell",
-      descEn: "Cubic cell",
-      descKo: "단위 격자",
-      file: "assets/logos/concept_f_cubic_perovskite.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <polygon points="60,14 100,37 60,60 20,37" fill="#eff6ff"/>
-        <polygon points="20,37 60,60 60,106 20,84" fill="#f8fafc"/>
-        <polygon points="60,60 100,37 100,84 60,106" fill="#e2e8f0" fill-opacity="0.45"/>
-        <polygon points="60,14 100,37 100,84 60,106 20,84 20,37" stroke="#0f2942" stroke-width="3" stroke-linejoin="round"/>
-        <polyline points="20,37 60,60 100,37" stroke="#0f2942" stroke-width="2.6" stroke-linejoin="round"/>
-        <line x1="60" y1="60" x2="60" y2="106" stroke="#005bac" stroke-width="4" stroke-linecap="round"/>
-        <path d="M29 50 V76 L49 66 V59 Z" fill="#0f2942"/>
-        <circle cx="60" cy="60" r="6.8" fill="#005bac" stroke="#ffffff" stroke-width="1.8"/>
-      </svg>`
-    },
-    {
-      id: "g",
-      name: "G · Layered Slab",
-      descEn: "Intercalation",
-      descKo: "층상 소재",
-      file: "assets/logos/concept_g_intercalation_layers.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <polygon points="60,18 104,34 60,50 16,34" fill="#0f2942"/>
-        <polygon points="16,34 60,50 60,56 16,40" fill="#1e4268"/>
-        <polygon points="60,50 104,34 104,40 60,56" fill="#0a1c2e"/>
-        <path d="M26 62 C44 56, 76 68, 94 62" stroke="#93c5fd" stroke-width="2.2" stroke-dasharray="4 3"/>
-        <circle cx="34" cy="61" r="6" fill="#005bac"/>
-        <circle cx="60" cy="62" r="7.2" fill="#005bac" stroke="#ffffff" stroke-width="1.6"/>
-        <circle cx="86" cy="61" r="6" fill="#3b82f6"/>
-        <polygon points="60,72 104,88 60,104 16,88" fill="#0f2942"/>
-        <polygon points="16,88 60,104 60,110 16,94" fill="#1e4268"/>
-        <polygon points="60,104 104,88 104,94 60,110" fill="#0a1c2e"/>
-      </svg>`
-    },
-    {
-      id: "h",
-      name: "H · Convergence",
-      descEn: "Data to crystal",
-      descKo: "역설계",
-      file: "assets/logos/concept_h_inverse_funnel.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <circle cx="20" cy="30" r="4" fill="#94a3b8"/>
-        <circle cx="30" cy="46" r="4.5" fill="#64748b"/>
-        <circle cx="18" cy="62" r="3.8" fill="#94a3b8"/>
-        <circle cx="31" cy="76" r="4.2" fill="#64748b"/>
-        <circle cx="21" cy="90" r="3.8" fill="#94a3b8"/>
-        <line x1="20" y1="30" x2="54" y2="60" stroke="#cbd5e1" stroke-width="1.8"/>
-        <line x1="30" y1="46" x2="54" y2="60" stroke="#cbd5e1" stroke-width="1.8"/>
-        <line x1="18" y1="62" x2="54" y2="60" stroke="#94a3b8" stroke-width="1.8"/>
-        <line x1="31" y1="76" x2="54" y2="60" stroke="#cbd5e1" stroke-width="1.8"/>
-        <line x1="21" y1="90" x2="54" y2="60" stroke="#cbd5e1" stroke-width="1.8"/>
-        <circle cx="54" cy="60" r="9" fill="#005bac"/>
-        <circle cx="54" cy="60" r="3.5" fill="#ffffff"/>
-        <line x1="54" y1="60" x2="86" y2="34" stroke="#0f2942" stroke-width="2.6"/>
-        <line x1="54" y1="60" x2="86" y2="86" stroke="#0f2942" stroke-width="2.6"/>
-        <polygon points="86,34 104,60 86,86 68,60" fill="#eff6ff" stroke="#0f2942" stroke-width="2.8" stroke-linejoin="round"/>
-      </svg>`
-    },
-    {
-      id: "i",
-      name: "I · Shield Crest",
-      descEn: "Academic shield",
-      descKo: "방패 문장",
-      file: "assets/logos/concept_i_academic_crest.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <path d="M22 18 H98 V56 C98 83 78 99 60 107 C42 99 22 83 22 56 V18 Z" fill="#0f2942"/>
-        <path d="M40 37 C48 33 55 34 60 38 C65 34 72 33 80 37 V47 C72 44 65 45 60 49 C55 45 48 44 40 47 V37 Z" stroke="#93c5fd" stroke-width="2.4" stroke-linejoin="round" fill="none"/>
-        <line x1="60" y1="63" x2="46" y2="76" stroke="#ffffff" stroke-width="2.2"/>
-        <line x1="60" y1="63" x2="74" y2="76" stroke="#ffffff" stroke-width="2.2"/>
-        <line x1="46" y1="76" x2="60" y2="89" stroke="#ffffff" stroke-width="2.2"/>
-        <line x1="74" y1="76" x2="60" y2="89" stroke="#ffffff" stroke-width="2.2"/>
-        <circle cx="60" cy="63" r="4" fill="#60a5fa"/>
-        <circle cx="46" cy="76" r="4" fill="#ffffff"/>
-        <circle cx="74" cy="76" r="4" fill="#ffffff"/>
-        <circle cx="60" cy="89" r="4" fill="#60a5fa"/>
-      </svg>`
-    },
-    {
-      id: "j",
-      name: "J · Closed Loop",
-      descEn: "Infinity ribbon",
-      descKo: "순환 루프",
-      file: "assets/logos/concept_j_ribbon_mobius.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <path d="M36 40 C20 40, 16 60, 16 60 C16 60, 20 80, 36 80 C52 80, 68 40, 84 40 C100 40, 104 60, 104 60 C104 60, 100 80, 84 80 C68 80, 52 40, 36 40 Z" stroke="#0f2942" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M56 53 C64 44, 73 40, 84 40 C96 40, 102 50, 104 58" stroke="#005bac" stroke-width="8" stroke-linecap="round"/>
-        <circle cx="35" cy="60" r="8" fill="#0f2942"/>
-        <circle cx="35" cy="60" r="3" fill="#ffffff"/>
-        <circle cx="85" cy="60" r="8" fill="#005bac"/>
-        <circle cx="85" cy="60" r="3" fill="#ffffff"/>
-      </svg>`
-    },
-    {
-      id: "l",
-      name: "L · Tetra Seal",
-      descEn: "Circular seal",
-      descKo: "원형 인장",
-      file: "assets/logos/concept_l_neural_diamond.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <circle cx="60" cy="60" r="50" fill="#0f2942"/>
-        <polygon points="60,24 91,78 29,78" stroke="#ffffff" stroke-width="2.8" stroke-linejoin="round"/>
-        <line x1="60" y1="24" x2="60" y2="60" stroke="#60a5fa" stroke-width="2.6"/>
-        <line x1="91" y1="78" x2="60" y2="60" stroke="#60a5fa" stroke-width="2.6"/>
-        <line x1="29" y1="78" x2="60" y2="60" stroke="#60a5fa" stroke-width="2.6"/>
-        <circle cx="60" cy="24" r="5.5" fill="#ffffff"/>
-        <circle cx="91" cy="78" r="5.5" fill="#ffffff"/>
-        <circle cx="29" cy="78" r="5.5" fill="#ffffff"/>
-        <circle cx="60" cy="60" r="7.5" fill="#60a5fa" stroke="#0f2942" stroke-width="2"/>
-      </svg>`
-    }
-  ];
+  const ASSET_VER = "orb54";
+  const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+    <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
+    <rect x="86" y="24" width="14" height="72" rx="7" fill="#005bac"/>
+  </svg>`;
+
+  const scriptPromiseCache = {};
+  function loadScriptOnce(src) {
+    if (scriptPromiseCache[src]) return scriptPromiseCache[src];
+    scriptPromiseCache[src] = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        delete scriptPromiseCache[src];
+        reject(new Error("Failed to load script: " + src));
+      };
+      document.head.appendChild(s);
+    });
+    return scriptPromiseCache[src];
+  }
 
   let pgCleanupFn = null;
   let orbCleanupFn = null;
+  let asyncMountToken = 0;
 
   let state = {
     route: "home",
@@ -372,9 +41,6 @@
     pubQuery: "",
     newsFilter: "all",
     photoYear: "all",
-    logoConcept: "w4",
-    logoSheetDark: false,
-    showLogoStudio: false,
     orbSelected: "e9",
     orbFilterShell: "all",
     orbMode: "3d",
@@ -382,6 +48,8 @@
     pgActiveGame: null,
     pgStation: "kg",
     pgRole: "Student",
+    pgVisitedZones: [],
+    pgMuted: false,
     pgCoffeeBoost: false,
     pgKgTopic: "argyrodite",
     pgKgExtracted: true,
@@ -400,8 +68,23 @@
     ]
   };
 
-  function getActiveLogo() {
-    return LOGO_CONCEPTS.find((c) => c.id === state.logoConcept) || LOGO_CONCEPTS[0];
+  function markZoneVisited(id) {
+    const RESEARCH_ZONES = ["kg", "robot", "aibat", "lime", "lmo", "sac"];
+    if (!RESEARCH_ZONES.includes(id)) return false;
+    if (!state.pgVisitedZones.includes(id)) {
+      state.pgVisitedZones = state.pgVisitedZones.concat(id);
+      const pill = document.getElementById("pg-explore-pill");
+      if (pill) {
+        const ko = state.lang === "ko";
+        const n = state.pgVisitedZones.length;
+        pill.textContent = ko ? `탐험 진행: ${n} / 6` : `Explored: ${n} / 6`;
+        pill.classList.toggle("complete", n >= 6);
+      }
+      const chip = document.querySelector(`[data-pg-tp="${id}"]`);
+      if (chip) chip.classList.add("visited");
+      return true;
+    }
+    return false;
   }
 
   function escapeHtml(str) {
@@ -412,25 +95,62 @@
       .replace(/"/g, "&quot;");
   }
 
-  function openLightbox(src, title, date) {
+  let lbGallery = [];
+  let lbIndex = 0;
+
+  function renderLightboxItem() {
+    const item = lbGallery[lbIndex];
+    if (!item) return;
+    document.getElementById("lightbox-img").src = item.src;
+    document.getElementById("lightbox-title").textContent = item.title || "";
+    document.getElementById("lightbox-date").textContent = item.date || "";
+    const prevBtn = document.getElementById("lightbox-prev");
+    const nextBtn = document.getElementById("lightbox-next");
+    const counter = document.getElementById("lightbox-counter");
+    const multi = lbGallery.length > 1;
+    if (prevBtn) prevBtn.style.display = multi ? "" : "none";
+    if (nextBtn) nextBtn.style.display = multi ? "" : "none";
+    if (counter) counter.textContent = multi ? `${lbIndex + 1} / ${lbGallery.length}` : "";
+  }
+
+  function openLightbox(src, title, date, gallery, startIdx) {
+    lbGallery = Array.isArray(gallery) && gallery.length > 0 ? gallery : [{ src, title, date }];
+    lbIndex = Math.max(0, Math.min(lbGallery.length - 1, startIdx || 0));
+    renderLightboxItem();
     const lb = document.getElementById("lightbox");
-    document.getElementById("lightbox-img").src = src;
-    document.getElementById("lightbox-title").textContent = title || "";
-    document.getElementById("lightbox-date").textContent = date || "";
     lb.classList.add("open");
     lb.setAttribute("aria-hidden", "false");
   }
 
+  function stepLightbox(delta) {
+    if (lbGallery.length <= 1) return;
+    lbIndex = (lbIndex + delta + lbGallery.length) % lbGallery.length;
+    renderLightboxItem();
+  }
+
   function closeLightbox() {
     const lb = document.getElementById("lightbox");
+    if (!lb.classList.contains("open")) return;
     lb.classList.remove("open");
     lb.setAttribute("aria-hidden", "true");
     document.getElementById("lightbox-img").src = "";
+    lbGallery = [];
   }
 
   document.getElementById("lightbox-close").addEventListener("click", closeLightbox);
+  const lbPrevBtn = document.getElementById("lightbox-prev");
+  const lbNextBtn = document.getElementById("lightbox-next");
+  if (lbPrevBtn) lbPrevBtn.addEventListener("click", () => stepLightbox(-1));
+  if (lbNextBtn) lbNextBtn.addEventListener("click", () => stepLightbox(1));
   document.getElementById("lightbox").addEventListener("click", (e) => {
     if (e.target.id === "lightbox") closeLightbox();
+  });
+  window.addEventListener("keydown", (e) => {
+    const lb = document.getElementById("lightbox");
+    if (!lb || !lb.classList.contains("open")) return;
+    if (e.key === "Escape") closeLightbox();
+    else if (e.key === "ArrowLeft") stepLightbox(-1);
+    else if (e.key === "ArrowRight") stepLightbox(1);
   });
 
   navToggle.addEventListener("click", () => {
@@ -544,54 +264,6 @@
     } catch (_) {}
     return SCIENTIST_QUOTES[idx];
   })();
-
-  if (logoStudioBtn) {
-    logoStudioBtn.addEventListener("click", () => {
-      state.showLogoStudio = !state.showLogoStudio;
-      if (state.route !== "home") {
-        window.location.hash = "#home";
-      } else {
-        render();
-      }
-    });
-  }
-
-  function renderLogoStudio() {
-    if (!state.showLogoStudio) return "";
-    const ko = state.lang === "ko";
-    return `
-      <section class="logo-studio">
-        <div class="container">
-          <div class="logo-studio-head">
-            <h2>${ko ? "전체 로고 시안 한눈에 보기 (20종)" : "All Logo Concepts at a Glance (20)"}</h2>
-            <div class="logo-studio-controls">
-              <button type="button" class="filter-btn ${state.logoSheetDark ? "active" : ""}" id="toggle-sheet-bg">
-                ${state.logoSheetDark ? (ko ? "밝은 배경으로" : "Light BG") : ko ? "다크 배경 미리보기" : "Dark BG"}
-              </button>
-              <button type="button" class="filter-btn" id="close-logo-studio">${ko ? "접기" : "Hide"}</button>
-            </div>
-          </div>
-          <div class="logo-grid ${state.logoSheetDark ? "dark-preview" : ""}">
-            ${LOGO_CONCEPTS.map((c) => {
-              const selected = c.id === state.logoConcept;
-              const shortLabel = c.name.includes("·") ? c.name.split("·")[1].trim() : c.name;
-              const code = c.id.toUpperCase();
-              return `
-                <div class="logo-tile ${selected ? "selected" : ""}" data-select-logo="${c.id}" title="${escapeHtml(c.name)}">
-                  <div class="logo-tile-top">
-                    <span class="logo-tile-code">${code}</span>
-                    <a class="logo-svg-dl" href="${c.file}" download onclick="event.stopPropagation()">SVG &darr;</a>
-                  </div>
-                  <div class="logo-tile-art">${c.svg}</div>
-                  <div class="logo-tile-label">${escapeHtml(shortLabel)}</div>
-                </div>
-              `;
-            }).join("")}
-          </div>
-        </div>
-      </section>
-    `;
-  }
 
   const ORBITAL_SHELLS = [
     {
@@ -743,7 +415,7 @@
         "Resolved monoclinic C2/m Li2MnO3 honeycomb ordering, MnO6 octahedral distortion, and strain-coupled Li-ion hopping barriers governing initial activation in Li-rich layered oxides.",
       descKo:
         "단사정계(C2/m) Li2MnO3 층상 양극의 MnO6 팔면체 국소 변형과 리튬 확산 장벽 간의 상관관계를 원자 단위로 규명하여 고용량 양극 활성화 전략을 제시했습니다.",
-      thumb: "assets/home_q3.png?v=li2mno3_v13",
+      thumb: "assets/home_q3.webp?v=li2mno3_v13",
       papers: [
         "Chem. Mater. 2024, 36, 11065 — Local Strain & Li+ Transport in Monoclinic Li2MnO3",
         "J. Mater. Chem. A 2024 — Cation-Disorder & Oxygen Redox Stabilization"
@@ -766,7 +438,7 @@
         "Demonstrated d-orbital spin-state switching and strain/ligand tuning of Co–N4 and Mn–N4 active centers on graphene to break conventional scaling relations in OER/ORR.",
       descKo:
         "그래핀 위 Co–N4·Mn–N4 단일원자 활성점의 국소 변형·배위 구조와 3d 스핀 상태를 제어하여 산소 발생·환원 반응의 스케일링 한계를 돌파했습니다.",
-      thumb: "assets/home_sac.png?v=sac12",
+      thumb: "assets/home_sac.webp?v=sac12",
       papers: [
         "J. Am. Chem. Soc. 2024 (Cover) — Spin-State Regulation in Mn–N4 Single-Atom Catalysts",
         "Adv. Sci. 2025 & Nanoscale 2026 — Ligand & Strain Engineering of Co–N4 Catalysts"
@@ -833,7 +505,7 @@
         "Scaled quantum accuracy to tens of thousands of atoms and nanosecond reactive trajectories, capturing crystallization and phase competition during lithium thiophosphate / argyrodite solid-electrolyte synthesis.",
       descKo:
         "MACE·GRACE·CHGNet 등 범용 머신러닝 원자간 포텐셜을 도메인 미세조정하여 황화물계·아지로다이트 고체전해질의 실제 합성·결정화 동역학(MD)을 수만 원자 스케일에서 모사합니다.",
-      thumb: "assets/home_argyrodite.png?v=arg12",
+      thumb: "assets/home_argyrodite.webp?v=arg12",
       papers: [
         "Chem. Eng. J. 2026 — Atomic-Scale Synthesis Dynamics of Lithium Thiophosphate Electrolytes via MLIPs",
         "J. Appl. Phys. 2025 — Atomistic Ion Conduction Mechanisms in Li10GeP2S12 via MLIPs"
@@ -1702,10 +1374,8 @@
   function renderHome() {
     const ko = state.lang === "ko";
     const latestNews = D.news.slice(0, 3);
-    const activeLogo = getActiveLogo();
 
     return `
-      ${renderLogoStudio()}
       <section class="hero-section">
         <div class="container hero-grid">
           <div>
@@ -1719,11 +1389,20 @@
           </div>
           <div class="hero-figure">
             <div class="hero-quad-grid">
-              <img src="assets/home_q3.png?v=li2mno3_v13" alt="Monoclinic Li2MnO3 layered cathode crystal structure" data-cover-img="assets/home_q3.png?v=li2mno3_v13" data-cover-title="Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)">
-              <img src="assets/home_argyrodite.png?v=arg12" alt="MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Electrolyte (Chem. Eng. J. 2026)" data-cover-img="assets/home_argyrodite.png?v=arg12" data-cover-title="MLIP Synthesis MD of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026">
-              <img src="assets/home_sac.png?v=sac12" alt="Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)" data-cover-img="assets/home_sac.png?v=sac12" data-cover-title="Planar Co–N4 Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025">
+              <figure class="hero-quad-tile" data-cover-img="assets/home_q3.webp?v=li2mno3_v13" data-cover-title="Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)">
+                <img src="assets/home_q3.webp?v=li2mno3_v13" alt="Monoclinic Li2MnO3 layered cathode crystal structure" decoding="async">
+                <figcaption class="hero-tile-caption">Li<sub>2</sub>MnO<sub>3</sub> Cathode</figcaption>
+              </figure>
+              <figure class="hero-quad-tile" data-cover-img="assets/home_argyrodite.webp?v=arg12" data-cover-title="MLIP Synthesis MD of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026">
+                <img src="assets/home_argyrodite.webp?v=arg12" alt="MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Electrolyte (Chem. Eng. J. 2026)" decoding="async">
+                <figcaption class="hero-tile-caption">Argyrodite MLIP MD</figcaption>
+              </figure>
+              <figure class="hero-quad-tile" data-cover-img="assets/home_sac.webp?v=sac12" data-cover-title="Planar Co–N4 Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025">
+                <img src="assets/home_sac.webp?v=sac12" alt="Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)" decoding="async">
+                <figcaption class="hero-tile-caption">Co–N<sub>4</sub> SAC</figcaption>
+              </figure>
               <div class="hero-logo-tile">
-                ${activeLogo.svg}
+                ${OFFICIAL_LOGO_SVG}
                 <div class="hero-logo-tile-title">DI Lab</div>
                 <div class="hero-logo-tile-sub">Data Intelligence Lab</div>
               </div>
@@ -1791,7 +1470,7 @@
         </div>
 
         <section class="pi-section">
-          <img class="pi-photo" src="${D.pi.photo}" alt="${escapeHtml(piDisplayName)}" referrerpolicy="no-referrer">
+          <img class="pi-photo" src="${D.pi.photo}" alt="${escapeHtml(piDisplayName)}" referrerpolicy="no-referrer" decoding="async">
           <div>
             <div class="pi-role">${ko ? D.pi.roleKo : D.pi.roleEn}</div>
             <h2 class="pi-name">${escapeHtml(piDisplayName)}</h2>
@@ -1828,7 +1507,7 @@
                   <div class="member-card">
                     ${
                       m.photo
-                        ? `<img class="member-photo" src="${m.photo}" alt="${escapeHtml(dispName)}" referrerpolicy="no-referrer" loading="lazy">`
+                        ? `<img class="member-photo" src="${m.photo}" alt="${escapeHtml(dispName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">`
                         : `<div class="member-placeholder">${initials}</div>`
                     }
                     <div class="member-body">
@@ -1906,7 +1585,7 @@
                   </div>
                   ${
                     hasImg
-                      ? `<div class="research-fig"><img src="${r.image}" alt="${escapeHtml(r.title)}" referrerpolicy="no-referrer"></div>`
+                      ? `<div class="research-fig"><img src="${r.image}" alt="${escapeHtml(r.title)}" referrerpolicy="no-referrer" loading="lazy" decoding="async"></div>`
                       : ""
                   }
                 </div>
@@ -1918,7 +1597,7 @@
                       .map(
                         (sf) => `
                       <div class="subfig-card">
-                        <img src="${sf.image}" alt="${escapeHtml(sf.caption)}" referrerpolicy="no-referrer">
+                        <img src="${sf.image}" alt="${escapeHtml(sf.caption)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
                         <div class="subfig-caption">${escapeHtml(sf.caption)}</div>
                       </div>
                     `
@@ -2248,7 +1927,7 @@
   const PG_GAMES = [
     {
       id: "superliminal",
-      thumb: "assets/pg_game_room101.jpg?v=orb43",
+      thumb: "assets/pg_game_room101.webp?v=orb43",
       badgeEn: "3D Corridor Metaverse · Interactive Lab",
       badgeKo: "3D 복도형 메타버스 · 인터랙티브 연구실",
       tagsEn: ["Hangar Airlock Door", "mugy Squad & Throw", "1st-Person Matrix Sync"],
@@ -2521,6 +2200,86 @@
     }
   ];
 
+  function buildActivePlaygroundNpcs() {
+    const resolveAsset =
+      typeof window.__dilabResolveAsset === "function" ? window.__dilabResolveAsset : (s) => s;
+    const normName = (s) =>
+      String(s || "")
+        .replace(/\s*\(.*?\)/g, "")
+        .replace(/\s+/g, "")
+        .toLowerCase();
+
+    const hiddenSet = new Set(["화영식", "김민경"]);
+    const allMembers = [];
+    (LAB_DATA.memberGroups || []).forEach((g) => {
+      (g.members || []).forEach((m) => {
+        const nk = normName(m.nameKo);
+        if (!hiddenSet.has(nk)) {
+          allMembers.push({ group: g, m, nk, ne: normName(m.name) });
+        }
+      });
+    });
+
+    const cloned = PG_NPCS.map((npc) => {
+      const copy = Object.assign({}, npc, {
+        quotesKo: Array.isArray(npc.quotesKo) ? npc.quotesKo.slice() : [],
+        quotes: Array.isArray(npc.quotes) ? npc.quotes.slice() : []
+      });
+      const nk = normName(copy.nameKo);
+      const ne = normName(copy.name);
+      const matched = allMembers.find((item) => item.nk === nk || item.ne === ne);
+      if (matched) {
+        if (!copy.face && matched.m.faceUv) copy.face = resolveAsset(matched.m.faceUv);
+        if (!copy.face && matched.m.photo) copy.memberPhoto = resolveAsset(matched.m.photo);
+      }
+      return copy;
+    });
+
+    const existingKeys = new Set();
+    cloned.forEach((n) => {
+      if (n.nameKo) existingKeys.add(normName(n.nameKo));
+      if (n.name) existingKeys.add(normName(n.name));
+    });
+
+    const openSlots = [
+      [2.9, 14.5],
+      [2.9, 12.2],
+      [8.8, 9.2],
+      [3.1, 7.2],
+      [8.7, 2.6],
+      [3.1, 2.8]
+    ];
+    const palette = ["#0284c7", "#0d9488", "#4f46e5", "#7c3aed", "#b45309", "#0369a1"];
+    let slotIdx = 0;
+
+    allMembers.forEach(({ m, nk, ne }) => {
+      if (existingKeys.has(nk) || existingKeys.has(ne)) return;
+      const [gx, gy] = openSlots[slotIdx % openSlots.length];
+      const offsetX = slotIdx >= openSlots.length ? 0.55 * Math.floor(slotIdx / openSlots.length) : 0;
+      const color = palette[slotIdx % palette.length];
+      slotIdx++;
+
+      const cleanKo = String(m.nameKo || m.name || "").replace(/\s*\(.*?\)/g, "").trim();
+      const cleanEn = String(m.name || cleanKo).replace(/\s*\(.*?\)/g, "").trim();
+      const shortRole = String(m.role || "Researcher").split(",")[0].trim();
+
+      cloned.push({
+        name: cleanEn,
+        nameKo: cleanKo,
+        role: shortRole,
+        gx: gx + offsetX,
+        gy,
+        face: m.faceUv ? resolveAsset(m.faceUv) : "",
+        memberPhoto: m.photo ? resolveAsset(m.photo) : "",
+        color,
+        quotesKo: [`안녕하세요, ${cleanKo}입니다! ✨`, "DI Lab 가상 연구실에 오신 걸 환영해요!"],
+        quotes: [`Hi! I'm ${cleanEn} ✨`, "Welcome to the DI Lab virtual lab!"]
+      });
+    });
+
+    return cloned;
+  }
+
   let pgPlayerState = { gx: 4.5, gy: 4.8, targetGx: 4.5, targetGy: 4.8 };
 
   function renderPlaygroundPanel() {
@@ -2759,7 +2518,7 @@
       bodyHtml = `
         <div class="sim-box">
           <div class="sim-box-title">${ko ? "LMO 격자 변형 & Li+ 확산 홀로그램 (담당: 손무근)" : "LMO Lattice Strain & Li+ Hopping (Mu Geun Son)"}</div>
-          <img src="assets/home_q3.png?v=li2mno3_v13" alt="Monoclinic Li2MnO3" class="crystal-preview-mini">
+          <img src="assets/home_q3.webp?v=li2mno3_v13" alt="Monoclinic Li2MnO3" class="crystal-preview-mini">
           <div style="font-weight:700;font-size:13px;color:var(--navy);margin-bottom:6px;">${escapeHtml(sm.label)}</div>
           <div class="sim-actions">
             <button type="button" class="sim-btn secondary ${state.pgLmoStrain === "-2" ? "active" : ""}" data-pg-strain="-2">${ko ? "압축 -2%" : "Strain -2%"}</button>
@@ -2797,7 +2556,7 @@
       bodyHtml = `
         <div class="sim-box">
           <div class="sim-box-title">${ko ? "SAC 단일원자 스핀·변형 탐색기 (담당: 이소윤)" : "SAC Spin & Strain Explorer (Soyun Lee)"}</div>
-          <img src="assets/home_sac.png?v=sac12" alt="Planar Co-N4 SAC" class="crystal-preview-mini">
+          <img src="assets/home_sac.webp?v=sac12" alt="Planar Co-N4 SAC" class="crystal-preview-mini">
           <div style="font-weight:700;font-size:13px;color:var(--navy);margin-bottom:6px;">${escapeHtml(sc.name)}</div>
           <div class="sim-actions">
             <button type="button" class="sim-btn secondary ${state.pgSacSite === "con4_strain" ? "active" : ""}" data-pg-sac="con4_strain">${ko ? "변형 Co–N4" : "Strained Co–N4"}</button>
@@ -2906,20 +2665,32 @@
         <div class="playground-toolbar">
           <div class="station-chips">
             ${PG_STATIONS.map(
-              (s) => `
-              <button type="button" class="station-chip ${state.pgStation === s.id ? "active" : ""}" data-pg-tp="${s.id}">
+              (s) => {
+                const visited = state.pgVisitedZones.includes(s.id);
+                return `
+              <button type="button" class="station-chip ${state.pgStation === s.id ? "active" : ""} ${visited ? "visited" : ""}" data-pg-tp="${s.id}">
                 ${ko ? s.shortKo : s.shortEn}
               </button>
-            `
+            `;
+              }
             ).join("")}
           </div>
+          <span class="pg-explore-pill ${state.pgVisitedZones.length >= 6 ? "complete" : ""}" id="pg-explore-pill">
+            ${ko ? `탐험 진행: ${state.pgVisitedZones.length} / 6` : `Explored: ${state.pgVisitedZones.length} / 6`}
+          </span>
         </div>
 
         <div class="playground-grid">
           <div class="metaverse-stage-wrap">
             <div class="metaverse-viewport">
               <canvas id="metaverse-canvas" tabindex="0" aria-label="DI Lab 3D Playground Canvas"></canvas>
+              <canvas id="pg-minimap" class="pg-minimap" width="104" height="188" aria-hidden="true"></canvas>
+              <div class="pg-interact-prompt" id="pg-interact-prompt" aria-live="polite"></div>
               <div class="fp-crosshair active" id="pg-fp-crosshair" aria-hidden="true"></div>
+              <div class="pg-loading-overlay active" id="pg-loading-overlay">
+                <div class="pg-loading-spinner"></div>
+                <div class="pg-loading-text">${ko ? "3D 연구실 엔진 불러오는 중..." : "Loading 3D Laboratory Engine..."}</div>
+              </div>
               <div class="pg-dream-modal" id="pg-dream-modal" aria-hidden="true" role="dialog" aria-labelledby="pg-dream-question">
                 <div class="pg-dream-card">
                   <div class="pg-dream-speaker" id="pg-dream-speaker">${ko ? "🎓 강준희 교수님" : "🎓 Prof. Joonhee Kang"}</div>
@@ -2937,7 +2708,7 @@
                   </div>
                 </div>
               </div>
-              <div class="matrix-sync-overlay active" id="pg-matrix-overlay" aria-hidden="true">
+              <div class="matrix-sync-overlay" id="pg-matrix-overlay" aria-hidden="true">
                 <canvas id="pg-matrix-rain"></canvas>
                 <div class="matrix-terminal-box" id="pg-matrix-log"></div>
               </div>
@@ -2956,6 +2727,7 @@
                   <button type="button" class="dpad-btn pikmin-btn" id="pg-throw-btn" title="Throw (Space)">${ko ? "던지기" : "Throw"}</button>
                   <button type="button" class="dpad-btn action-pill" id="pg-drop-btn" title="Release All (Q)">${ko ? "내려놓기" : "Drop"}</button>
                   <button type="button" class="dpad-btn action-pill" id="pg-expand-toggle" title="Expand 3D Viewport">${ko ? "와이드뷰" : "Wide Stage"}</button>
+                  <button type="button" class="dpad-btn action-pill sfx-btn" id="pg-sfx-toggle" title="Toggle Sound FX">${state.pgMuted ? "🔇" : "🔊"}</button>
                   <button type="button" class="dpad-btn action-pill" id="pg-cam-toggle" style="display:none;" title="Reset Overhead Whole-Lab View">${ko ? "전체뷰" : "Overview"}</button>
                 </div>
                 <div class="metaverse-arrow-pad" role="group" aria-label="Directional Controls">
@@ -3058,7 +2830,7 @@
     });
   }
 
-  function initPlaygroundCanvas() {
+  async function initPlaygroundCanvas() {
     if (pgCleanupFn) {
       pgCleanupFn();
       pgCleanupFn = null;
@@ -3066,12 +2838,15 @@
     const canvas = document.getElementById("metaverse-canvas");
     if (!canvas) return;
 
+    const tokenAtStart = asyncMountToken;
+
     document.querySelectorAll("[data-pg-tp]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-pg-tp");
         const st = PG_STATIONS.find((s) => s.id === id);
         if (st) {
           state.pgStation = id;
+          markZoneVisited(id);
           if (typeof window.__pgTeleport3D === "function") {
             window.__pgTeleport3D(id);
           }
@@ -3088,15 +2863,44 @@
       });
     }
 
+    const sfxBtn = document.getElementById("pg-sfx-toggle");
+    if (sfxBtn) {
+      sfxBtn.addEventListener("click", () => {
+        state.pgMuted = !state.pgMuted;
+        sfxBtn.textContent = state.pgMuted ? "🔇" : "🔊";
+      });
+    }
+
     bindPlaygroundPanelControls();
 
+    const loadingEl = document.getElementById("pg-loading-overlay");
+    try {
+      if (typeof window.DILabFaceCrop !== "object") {
+        await loadScriptOnce(`js/face_crop.js?v=${ASSET_VER}`);
+      }
+      if (typeof window.initDILabPlayground3D !== "function") {
+        await loadScriptOnce(`js/three.min.js?v=${ASSET_VER}`);
+        await loadScriptOnce(`js/playground3d.js?v=${ASSET_VER}`);
+      }
+    } catch (err) {
+      if (loadingEl) {
+        loadingEl.innerHTML = `<div class="pg-loading-text">${escapeHtml(err.message)}</div>`;
+      }
+      return;
+    }
+    if (tokenAtStart !== asyncMountToken || !document.getElementById("metaverse-canvas")) return;
+    if (loadingEl) loadingEl.classList.remove("active");
+
     if (typeof window.initDILabPlayground3D === "function") {
+      markZoneVisited(state.pgStation);
       pgCleanupFn = window.initDILabPlayground3D({
         canvas,
         getState: () => state,
         stations: PG_STATIONS,
-        npcs: PG_NPCS,
+        npcs: buildActivePlaygroundNpcs(),
+        onExploreZone: (zoneId) => markZoneVisited(zoneId),
         onSelectStation: (stationId) => {
+          markZoneVisited(stationId);
           if (state.pgStation !== stationId) {
             state.pgStation = stationId;
             refreshPlaygroundPanelOnly();
@@ -3107,27 +2911,59 @@
   }
 
   function bindDynamicEvents() {
-    // Cover cards
-    document.querySelectorAll("[data-cover-img]").forEach((el) => {
+    // Cover cards & Hero quad tiles (multi-image gallery enabled)
+    const coverEls = Array.from(document.querySelectorAll("[data-cover-img]"));
+    const coverGallery = coverEls.map((el) => ({
+      src: el.getAttribute("data-cover-img"),
+      title: el.getAttribute("data-cover-title") || "",
+      date: ""
+    }));
+    coverEls.forEach((el, idx) => {
       el.addEventListener("click", () => {
-        openLightbox(el.getAttribute("data-cover-img"), el.getAttribute("data-cover-title"), "");
+        openLightbox(
+          el.getAttribute("data-cover-img"),
+          el.getAttribute("data-cover-title"),
+          "",
+          coverGallery,
+          idx
+        );
       });
     });
 
-    // News thumbnails
-    document.querySelectorAll(".news-thumbs img").forEach((img) => {
+    // News thumbnails (multi-image gallery enabled)
+    const newsImgEls = Array.from(document.querySelectorAll(".news-thumbs img"));
+    const newsGallery = newsImgEls.map((img) => ({
+      src: img.src,
+      title: img.getAttribute("data-lb-title") || "",
+      date: img.getAttribute("data-lb-date") || ""
+    }));
+    newsImgEls.forEach((img, idx) => {
       img.addEventListener("click", () => {
-        openLightbox(img.src, img.getAttribute("data-lb-title"), img.getAttribute("data-lb-date"));
+        openLightbox(
+          img.src,
+          img.getAttribute("data-lb-title"),
+          img.getAttribute("data-lb-date"),
+          newsGallery,
+          idx
+        );
       });
     });
 
-    // Photo gallery cards
-    document.querySelectorAll(".photo-card").forEach((card) => {
+    // Photo gallery cards (multi-image gallery enabled)
+    const photoCards = Array.from(document.querySelectorAll(".photo-card"));
+    const photoGallery = photoCards.map((card) => ({
+      src: card.getAttribute("data-lb-src"),
+      title: card.getAttribute("data-lb-title") || "",
+      date: card.getAttribute("data-lb-date") || ""
+    }));
+    photoCards.forEach((card, idx) => {
       card.addEventListener("click", () => {
         openLightbox(
           card.getAttribute("data-lb-src"),
           card.getAttribute("data-lb-title"),
-          card.getAttribute("data-lb-date")
+          card.getAttribute("data-lb-date"),
+          photoGallery,
+          idx
         );
       });
     });
@@ -3165,34 +3001,20 @@
       });
     });
 
-    // Logo Studio selectors
-    document.querySelectorAll("[data-select-logo]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.logoConcept = btn.getAttribute("data-select-logo");
-        render();
-      });
-    });
-
-    const toggleSheetBg = document.getElementById("toggle-sheet-bg");
-    if (toggleSheetBg) {
-      toggleSheetBg.addEventListener("click", () => {
-        state.logoSheetDark = !state.logoSheetDark;
-        render();
-      });
-    }
-
-    const closeStudio = document.getElementById("close-logo-studio");
-    if (closeStudio) {
-      closeStudio.addEventListener("click", () => {
-        state.showLogoStudio = false;
-        render();
-      });
-    }
-
     initOrbitalChronicleCanvas();
     initPlaygroundCanvas();
-    if (state.route === "admin" && typeof window.bindDILabAdminEvents === "function") {
-      window.bindDILabAdminEvents(render);
+    if (state.route === "admin") {
+      if (typeof window.bindDILabAdminEvents === "function") {
+        window.bindDILabAdminEvents(render);
+      } else {
+        const tokenAtStart = asyncMountToken;
+        Promise.all([
+          loadScriptOnce(`js/face_crop.js?v=${ASSET_VER}`),
+          loadScriptOnce(`js/admin.js?v=${ASSET_VER}`)
+        ]).then(() => {
+          if (tokenAtStart === asyncMountToken && state.route === "admin") render();
+        });
+      }
     }
 
     // Playground Game Hub launcher cards & Back-to-Hub button
@@ -3223,6 +3045,8 @@
   }
 
   function render() {
+    asyncMountToken++;
+    document.documentElement.lang = state.lang;
     if (pgCleanupFn) {
       pgCleanupFn();
       pgCleanupFn = null;
@@ -3232,10 +3056,7 @@
       orbCleanupFn = null;
     }
     if (headerBrandSlot) {
-      headerBrandSlot.innerHTML = getActiveLogo().svg;
-    }
-    if (logoStudioBtn) {
-      logoStudioBtn.classList.toggle("active", state.showLogoStudio && state.route === "home");
+      headerBrandSlot.innerHTML = OFFICIAL_LOGO_SVG;
     }
     navLinks.forEach((link) => {
       link.classList.toggle("active", link.getAttribute("data-route") === state.route);
@@ -3265,7 +3086,12 @@
         html = renderPlayground();
         break;
       case "admin":
-        html = typeof window.renderDILabAdmin === "function" ? window.renderDILabAdmin() : "";
+        html =
+          typeof window.renderDILabAdmin === "function"
+            ? window.renderDILabAdmin()
+            : `<div class="container admin-shell"><div class="admin-gate-card"><div class="admin-gate-badge">DI LAB STUDIO</div><p style="margin:0;color:var(--ink-secondary);">${
+                state.lang === "ko" ? "관리자 모듈을 불러오는 중입니다..." : "Loading Admin Studio..."
+              }</p></div></div>`;
         break;
       default:
         html = renderHome();

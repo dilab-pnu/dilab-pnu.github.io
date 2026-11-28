@@ -59,8 +59,70 @@
   }
 
   window.initDILabPlayground3D = function initDILabPlayground3D(opts) {
-    const { canvas, getState, stations, npcs, onSelectStation } = opts;
+    const { canvas, getState, stations, npcs, onSelectStation, onExploreZone } = opts;
     if (!canvas || typeof THREE === "undefined") return () => {};
+
+    const isTouchDevice =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 900px), (pointer: coarse)").matches;
+
+    // Zero-byte procedural Web Audio synthesizer for game-feel sound effects
+    const SoundFX = (() => {
+      let ctx = null;
+      function getCtx() {
+        if (getState().pgMuted) return null;
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          try {
+            ctx = new AC();
+          } catch (_) {
+            return null;
+          }
+        }
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        return ctx;
+      }
+      function tone(freq0, freq1, dur, type, vol) {
+        const c = getCtx();
+        if (!c) return;
+        const now = c.currentTime;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = type || "sine";
+        osc.frequency.setValueAtTime(freq0, now);
+        if (freq1 && freq1 !== freq0) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq1), now + dur);
+        }
+        gain.gain.setValueAtTime(vol || 0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      }
+      return {
+        doorOpen: () => {
+          tone(140, 260, 0.24, "triangle", 0.08);
+          setTimeout(() => tone(392, 523, 0.16, "sine", 0.05), 110);
+        },
+        pickUp: () => tone(360, 680, 0.11, "sine", 0.06),
+        throwWhoosh: () => tone(520, 210, 0.16, "triangle", 0.06),
+        whistle: () => {
+          tone(780, 1040, 0.11, "sine", 0.06);
+          setTimeout(() => tone(980, 1320, 0.14, "sine", 0.055), 95);
+        },
+        discover: () => {
+          tone(523, 659, 0.11, "sine", 0.055);
+          setTimeout(() => tone(659, 784, 0.16, "sine", 0.055), 90);
+        },
+        wakePrompt: () => tone(330, 440, 0.18, "triangle", 0.05),
+        wakeSuccess: () => {
+          tone(392, 523, 0.18, "sine", 0.06);
+          setTimeout(() => tone(523, 784, 0.28, "sine", 0.06), 120);
+        }
+      };
+    })();
 
     const disposables = [];
     const track = (obj) => {
@@ -74,7 +136,7 @@
       alpha: false,
       powerPreference: "high-performance"
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.35 : 1.75));
     if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
     if (THREE.ACESFilmicToneMapping) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -130,8 +192,9 @@
     const sunLight = new THREE.DirectionalLight(0xfff8eb, 0.78);
     sunLight.position.set(-11, 24, 10);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 2048;
-    sunLight.shadow.mapSize.height = 2048;
+    const shadowRes = isTouchDevice ? 1024 : 2048;
+    sunLight.shadow.mapSize.width = shadowRes;
+    sunLight.shadow.mapSize.height = shadowRes;
     sunLight.shadow.camera.near = 2;
     sunLight.shadow.camera.far = 72;
     sunLight.shadow.camera.left = -12;
@@ -189,7 +252,7 @@
     // =========================================================================
     // 1. Cycles-Baked GI Corridor Floor + Natural PBR Wood, Metal & Skins
     // =========================================================================
-    const floorGiTex = loadImgTex("assets/pg_floor_gi.jpg?v=orb40");
+    const floorGiTex = loadImgTex("assets/pg_floor_gi.webp?v=orb40");
     const woodWarmTex = loadImgTex("assets/pg_oak.jpg?v=orb27");
     const woodDarkTex = loadImgTex("assets/pg_walnut.jpg?v=orb27");
 
@@ -350,15 +413,15 @@
     });
 
     const coverFiles = [
-      "assets/publications_01.png",
-      "assets/publications_02.jpg",
-      "assets/publications_03.png",
-      "assets/publications_04.png",
-      "assets/publications_05.png",
-      "assets/publications_06.jpg",
-      "assets/publications_07.png",
-      "assets/publications_08.png",
-      "assets/publications_09.jpg"
+      "assets/publications_01.webp",
+      "assets/publications_02.webp",
+      "assets/publications_03.webp",
+      "assets/publications_04.webp",
+      "assets/publications_05.webp",
+      "assets/publications_06.webp",
+      "assets/publications_07.webp",
+      "assets/publications_08.webp",
+      "assets/publications_09.webp"
     ];
 
     // West Corridor Wall — Entrance Alumni Hall of Fame + Sunlit Campus Windows + Cover Art
@@ -494,12 +557,12 @@
     hofBannerE.scale.set(6.8, 0.56, 1);
     eastGroup.add(hofBannerE);
 
-    const awardFrame = createFramedArt(loadImgTex("assets/news_08.png"), 2.1, 1.48);
+    const awardFrame = createFramedArt(loadImgTex("assets/news_08.webp"), 2.1, 1.48);
     awardFrame.rotation.y = -Math.PI / 2;
     awardFrame.position.set(ROOM_W * 0.5 - 0.04, 2.28, 9.8);
     eastGroup.add(awardFrame);
 
-    const pipelineScreen = createFramedArt(loadImgTex("assets/research_01.png"), 3.6, 1.56);
+    const pipelineScreen = createFramedArt(loadImgTex("assets/research_01.webp"), 3.6, 1.56);
     pipelineScreen.rotation.y = -Math.PI / 2;
     pipelineScreen.position.set(ROOM_W * 0.5 - 0.04, 2.32, -4.2);
     eastGroup.add(pipelineScreen);
@@ -1131,10 +1194,10 @@
       scene.add(g);
     }
 
-    const texLmo = loadImgTex("assets/home_q3.png?v=li2mno3_v13");
-    const texSac = loadImgTex("assets/home_sac.png?v=sac12");
-    const texArg = loadImgTex("assets/home_argyrodite.png?v=arg12");
-    const texDos = loadImgTex("assets/research_06.png");
+    const texLmo = loadImgTex("assets/home_q3.webp?v=li2mno3_v13");
+    const texSac = loadImgTex("assets/home_sac.webp?v=sac12");
+    const texArg = loadImgTex("assets/home_argyrodite.webp?v=arg12");
+    const texDos = loadImgTex("assets/research_06.webp");
 
     addBookshelf(-4.3, -23.55, 0.0);
     addBookshelf(4.3, -23.55, 0.0);
@@ -2015,7 +2078,7 @@
     );
 
     function createAvatar3D(optsAv) {
-      const { shirtHex, hairHex, label, isPI, isPlayer, scaleX, scaleY, scaleZ, faceUrl } = optsAv;
+      const { shirtHex, hairHex, label, isPI, isPlayer, scaleX, scaleY, scaleZ, faceUrl, memberPhoto } = optsAv;
       const sx = scaleX || 1.5;
       const sy = scaleY || 1.5;
       const sz = scaleZ || 1.5;
@@ -2137,7 +2200,15 @@
       neck.position.set(0, 0.49, 0);
       bodyPivot.add(neck);
 
-      const headTex = faceUrl ? loadImgTex(faceUrl) : makeEquirectFaceTex(hairHex || "#1e293b", isPI);
+      let headTex;
+      if (faceUrl) {
+        headTex = loadImgTex(faceUrl);
+      } else if (memberPhoto && window.DILabFaceCrop && typeof window.DILabFaceCrop.buildFaceTextureFromPhoto === "function") {
+        headTex = makeEquirectFaceTex(hairHex || "#1e293b", isPI);
+        window.DILabFaceCrop.buildFaceTextureFromPhoto(memberPhoto, headTex, THREE, track);
+      } else {
+        headTex = makeEquirectFaceTex(hairHex || "#1e293b", isPI);
+      }
       const headMat = track(
         new THREE.MeshStandardMaterial({
           map: headTex,
@@ -2203,7 +2274,8 @@
         scaleX: sx,
         scaleY: sy,
         scaleZ: sz,
-        faceUrl: n.face || ""
+        faceUrl: n.face || "",
+        memberPhoto: n.memberPhoto || ""
       });
       const wx = gxToX(n.gx);
       const wz = gyToZ(n.gy);
@@ -2689,6 +2761,7 @@
     function openLabHangarDoor(stepInside) {
       if (!labDoorOpen) {
         labDoorOpen = true;
+        SoundFX.doorOpen();
         doorPromptSprite.visible = false;
         doorLedMat.color.setHex(0x22c55e);
         doorLedMat.emissive.setHex(0x22c55e);
@@ -2714,6 +2787,7 @@
 
     function openDreamWakeModal() {
       queuedTalkToPI = false;
+      SoundFX.wakePrompt();
       const piObj = npcObjs.find((n) => n.data.role === "PI");
       const ko = getState().lang === "ko";
       if (piObj) {
@@ -2774,6 +2848,7 @@
     if (dreamYesBtn) {
       dreamYesBtn.addEventListener("click", () => {
         closeDreamWakeModal();
+        SoundFX.wakeSuccess();
         tourCleared = true;
         const piObj = npcObjs.find((n) => n.data.role === "PI");
         if (piObj) {
@@ -3100,6 +3175,7 @@
         squadList.unshift(heldNpc);
       }
       heldNpc = no;
+      SoundFX.pickUp();
       no.sx = no.av.root.position.x;
       no.sy = no.av.root.position.y;
       no.sz = no.av.root.position.z;
@@ -3141,6 +3217,7 @@
       thrower.arcDur = Math.max(0.34, Math.min(0.68, 0.30 + dist * 0.045));
       thrower.peakH = Math.max(1.45, Math.min(2.9, 1.2 + dist * 0.22));
       thrower.mode = "thrown";
+      SoundFX.throwWhoosh();
 
       const ko = getState().lang === "ko";
       thrower.setBubble(ko ? "야호~! 날아간다! 🚀" : "Wheee~! Flying! 🚀", "#0284c7");
@@ -3165,6 +3242,7 @@
     }
 
     function whistleGather() {
+      SoundFX.whistle();
       whistleAnim = 0.48;
       whistleRing.position.set(pPos.x, 0.024, pPos.z);
       whistleRing.visible = true;
@@ -3369,6 +3447,7 @@
     function onPointerMove(e) {
       if (!dragging) {
         const rect = canvas.getBoundingClientRect();
+        const promptEl = document.getElementById("pg-interact-prompt");
         if (
           e.clientX >= rect.left &&
           e.clientX <= rect.right &&
@@ -3386,8 +3465,35 @@
                 (!h.object.userData.parentWallGroup || h.object.userData.parentWallGroup.visible)
             );
           const doorHover = !labDoorOpen ? raycaster.intersectObjects(doorHitMeshes, false) : [];
-          canvas.style.cursor =
-            hoverHits.length > 0 || alumHover.length > 0 || doorHover.length > 0 ? "pointer" : "grab";
+          const hasHit = hoverHits.length > 0 || alumHover.length > 0 || doorHover.length > 0;
+          canvas.style.cursor = hasHit ? "pointer" : "grab";
+
+          if (promptEl) {
+            const ko = getState().lang === "ko";
+            let msg = "";
+            if (doorHover.length > 0) {
+              msg = ko ? "[클릭] 격납고 문 열기" : "[Click] Open Hangar Door";
+            } else if (hoverHits.length > 0) {
+              const no = npcObjs[hoverHits[0].object.userData.npcIdx];
+              if (no) {
+                const nm = formatNpcLabel(no.data, ko);
+                if (firstPersonMode && no.data.role === "PI") {
+                  msg = ko ? `[클릭] ${nm}께 말 걸기` : `[Click] Talk to ${nm}`;
+                } else {
+                  msg = ko ? `[클릭] ${nm} 들기` : `[Click] Pick Up ${nm}`;
+                }
+              }
+            } else if (alumHover.length > 0) {
+              const ao = alumniObjs[alumHover[0].object.userData.alumIdx];
+              if (ao) {
+                msg = ko ? `[클릭] ${ao.data.nameKo} 선배 이야기` : `[Click] ${ao.data.nameEn} Story`;
+              }
+            }
+            promptEl.textContent = msg;
+            promptEl.classList.toggle("visible", Boolean(msg));
+          }
+        } else if (promptEl) {
+          promptEl.classList.remove("visible");
         }
         return;
       }
@@ -3696,8 +3802,91 @@
     let lastTs = performance.now();
     let walkClock = 0;
     let rackTick = 0;
+    let minimapTick = 0;
+    const walkVel = { x: 0, z: 0 };
+    const minimapEl = document.getElementById("pg-minimap");
+    const minimapCtx = minimapEl ? minimapEl.getContext("2d") : null;
+
+    function drawMinimap(stNow) {
+      if (!minimapCtx || !minimapEl) return;
+      const w = minimapEl.width;
+      const h = minimapEl.height;
+      const ctx = minimapCtx;
+      ctx.clearRect(0, 0, w, h);
+
+      const mapX = (wx) => ((wx + ROOM_W * 0.5) / ROOM_W) * (w - 12) + 6;
+      const mapZ = (wz) => ((wz + ROOM_D * 0.5) / ROOM_D) * (h - 12) + 6;
+
+      // Room outlines
+      ctx.fillStyle = "rgba(15, 30, 52, 0.55)";
+      ctx.fillRect(6, 6, w - 12, h - 12);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(6, 6, w - 12, h - 12);
+
+      // Partition & Hangar Door at z = +14.2
+      const py = mapZ(PARTITION_Z);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(6, py);
+      ctx.lineTo(mapX(-2.2), py);
+      ctx.moveTo(mapX(2.2), py);
+      ctx.lineTo(w - 6, py);
+      ctx.stroke();
+
+      ctx.strokeStyle = labDoorOpen ? "#22c55e" : "#ef4444";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(mapX(-2.1), py);
+      ctx.lineTo(mapX(2.1), py);
+      ctx.stroke();
+
+      const visitedList = stNow.pgVisitedZones || [];
+      stations.forEach((s) => {
+        const sx = mapX(gxToX(s.gx));
+        const sz = mapZ(gyToZ(s.gy));
+        const isActive = stNow.pgStation === s.id;
+        const isVisited = visitedList.includes(s.id);
+        ctx.beginPath();
+        ctx.arc(sx, sz, isActive ? 4.2 : isVisited ? 3.2 : 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = s.id === "pi" ? "#facc15" : isVisited ? "#4ade80" : s.accent || "#38bdf8";
+        ctx.fill();
+        if (isActive) {
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+      });
+
+      // Live player position + FOV cone in 1st-person, or focus marker in 3rd-person
+      const px = mapX(firstPersonMode ? pPos.x : overviewFocus.x);
+      const pz = mapZ(firstPersonMode ? pPos.z : overviewFocus.z);
+      if (firstPersonMode) {
+        const fwdX = -Math.sin(camYaw);
+        const fwdZ = -Math.cos(camYaw);
+        const ang = Math.atan2(fwdZ, fwdX);
+        ctx.fillStyle = "rgba(56, 189, 248, 0.30)";
+        ctx.beginPath();
+        ctx.moveTo(px, pz);
+        ctx.arc(px, pz, 14, ang - 0.42, ang + 0.42);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(px, pz, 3.8, 0, Math.PI * 2);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
 
     function animate(now) {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
       const dt = Math.min(0.05, (now - lastTs) / 1000);
       lastTs = now;
       const tSec = now * 0.001;
@@ -3761,6 +3950,8 @@
       }
 
       if (!firstPersonMode) {
+        walkVel.x = 0;
+        walkVel.z = 0;
         // In 3rd-person overhead whole-lab mode, keep 'me' hidden and let directional input pan the overhead camera!
         playerAv.root.visible = false;
         targetRing.visible = false;
@@ -3787,14 +3978,17 @@
         let vx = fwdX * inFwd + rightX * inRight;
         let vz = fwdZ * inFwd + rightZ * inRight;
         const len = Math.hypot(vx, vz) || 1;
-        vx /= len;
-        vz /= len;
-        const c = clampRoom(pPos.x + vx * speed * dt, pPos.z + vz * speed * dt);
+        vx = (vx / len) * speed;
+        vz = (vz / len) * speed;
+        const blend = Math.min(1, dt * 14);
+        walkVel.x += (vx - walkVel.x) * blend;
+        walkVel.z += (vz - walkVel.z) * blend;
+        const c = clampRoom(pPos.x + walkVel.x * dt, pPos.z + walkVel.z * dt);
         pPos.x = c.x;
         pPos.z = c.z;
         pPos.tx = c.x;
         pPos.tz = c.z;
-        pPos.facing = Math.atan2(vx, vz);
+        pPos.facing = Math.atan2(walkVel.x, walkVel.z);
         targetRing.visible = false;
         moving = true;
       } else {
@@ -3802,6 +3996,8 @@
         const dz = pPos.tz - pPos.z;
         const dist = Math.hypot(dx, dz);
         if (dist > 0.06) {
+          walkVel.x = 0;
+          walkVel.z = 0;
           const step = Math.min(dist, speed * dt);
           const c = clampRoom(pPos.x + (dx / dist) * step, pPos.z + (dz / dist) * step);
           pPos.x = c.x;
@@ -3815,6 +4011,21 @@
           }
         } else {
           targetRing.visible = false;
+          // Smooth inertia coast-down when releasing WASD / D-pad
+          const damp = Math.max(0, 1 - dt * 11);
+          walkVel.x *= damp;
+          walkVel.z *= damp;
+          if (Math.hypot(walkVel.x, walkVel.z) > 0.12) {
+            const c = clampRoom(pPos.x + walkVel.x * dt, pPos.z + walkVel.z * dt);
+            pPos.x = c.x;
+            pPos.z = c.z;
+            pPos.tx = c.x;
+            pPos.tz = c.z;
+            moving = true;
+          } else {
+            walkVel.x = 0;
+            walkVel.z = 0;
+          }
         }
       }
 
@@ -3878,6 +4089,9 @@
         }
       });
       if (nearId && nearId !== st.pgStation && moving) {
+        if (onExploreZone && onExploreZone(nearId)) {
+          SoundFX.discover();
+        }
         onSelectStation(nearId);
       }
 
@@ -4227,14 +4441,29 @@
         });
       }
 
+      if (now - minimapTick > 66) {
+        minimapTick = now;
+        drawMinimap(st);
+      }
+
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
     }
 
+    function handleVisibilityChange() {
+      if (!document.hidden && rafId === 0) {
+        lastTs = performance.now();
+        rafId = requestAnimationFrame(animate);
+      }
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     rafId = requestAnimationFrame(animate);
 
     return function cleanup3D() {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       matrixTimers.forEach(clearTimeout);
       if (resizeObs) resizeObs.disconnect();
       canvas.removeEventListener("pointerdown", onPointerDown);

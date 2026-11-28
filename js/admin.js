@@ -544,6 +544,7 @@
     if (adminState.pendingUploads[src]) return adminState.pendingUploads[src].previewUrl;
     return src;
   }
+  window.__dilabResolveAsset = resolvePreviewSrc;
 
   function renderLoginGate() {
     const isLocalHost =
@@ -873,10 +874,11 @@
             <input type="text" id="adm-mem-role-en" placeholder="예: M.S. Student, Dept. of Nano Fusion Technology">
           </label>
           <label class="admin-field">
-            <span>📷 프로필 사진 업로드 (선택)</span>
+            <span>📷 프로필 사진 업로드 (선택 · 3D 아바타 얼굴 자동 인식)</span>
             <input type="file" id="adm-mem-file" accept="image/*">
           </label>
         </div>
+        <div id="adm-mem-face-preview" style="display:none;align-items:center;gap:14px;margin:0 0 12px;padding:10px 14px;border-radius:8px;border:1px solid #bfdbfe;background:#eff6ff;"></div>
         <button type="button" class="sim-btn" id="adm-mem-add">+ 연구원 추가</button>
       </div>
 
@@ -1497,6 +1499,48 @@
     });
 
     // --- Members & Alumni ---
+    const memFileInput = document.getElementById("adm-mem-file");
+    const memFacePreview = document.getElementById("adm-mem-face-preview");
+    if (memFileInput && memFacePreview) {
+      memFileInput.addEventListener("change", async () => {
+        const f = memFileInput.files && memFileInput.files[0];
+        if (!f) {
+          memFacePreview.style.display = "none";
+          memFacePreview.innerHTML = "";
+          return;
+        }
+        if (window.DILabFaceCrop && typeof window.DILabFaceCrop.detectAndBakeFromFile === "function") {
+          memFacePreview.style.display = "flex";
+          memFacePreview.innerHTML = `<span style="font-size:13px;color:var(--ink-secondary);">얼굴 부위를 자동 인식하고 크롭하는 중...</span>`;
+          try {
+            const baked = await window.DILabFaceCrop.detectAndBakeFromFile(f);
+            // Render crisp circular preview directly from center of 512x256 baked canvas
+            const prevCv = document.createElement("canvas");
+            prevCv.width = 128;
+            prevCv.height = 128;
+            const prevCtx = prevCv.getContext("2d");
+            prevCtx.drawImage(baked.canvas, 152, 24, 208, 208, 0, 0, 128, 128);
+            const circleUrl = prevCv.toDataURL("image/jpeg", 0.9);
+            const methodLabel =
+              baked.faceBox && baked.faceBox.method === "native"
+                ? "AI 얼굴 인식"
+                : baked.faceBox && baked.faceBox.method === "skin"
+                ? "스마트 얼굴 영역 인식"
+                : "인물 상단 중앙 정렬";
+            memFacePreview.innerHTML = `
+              <img src="${circleUrl}" alt="Face Preview" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid #0284c7;background:#fff;flex-shrink:0;">
+              <div>
+                <div style="font-weight:700;font-size:13px;color:#0f2942;">✓ 3D 캐릭터 얼굴 자동 인식·크롭 완료 (${esc(methodLabel)})</div>
+                <div style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">연구원을 추가하면 가상 연구실 아바타 얼굴로 자동 적용됩니다.</div>
+              </div>
+            `;
+          } catch (_) {
+            memFacePreview.style.display = "none";
+          }
+        }
+      });
+    }
+
     const addMemBtn = document.getElementById("adm-mem-add");
     if (addMemBtn) {
       addMemBtn.addEventListener("click", async () => {
@@ -1513,14 +1557,35 @@
           return;
         }
         let photoPath = "";
+        let faceUvPath = "";
         if (fInput && fInput.files.length > 0) {
           const up = await compressImageFile(fInput.files[0], 800, 0.9);
           adminState.pendingUploads[up.targetPath] = up;
           photoPath = up.targetPath;
+
+          if (window.DILabFaceCrop && typeof window.DILabFaceCrop.detectAndBakeFromFile === "function") {
+            try {
+              const baked = await window.DILabFaceCrop.detectAndBakeFromFile(fInput.files[0]);
+              if (baked && baked.dataUrl) {
+                const safeBase = fInput.files[0].name
+                  .replace(/\.[^.]+$/, "")
+                  .replace(/[^a-zA-Z0-9_-]/g, "_")
+                  .slice(0, 24);
+                faceUvPath = `assets/uploads/face_uv_${Date.now()}_${safeBase || "avatar"}.jpg`;
+                adminState.pendingUploads[faceUvPath] = {
+                  targetPath: faceUvPath,
+                  base64: baked.dataUrl.split(",")[1],
+                  previewUrl: baked.dataUrl
+                };
+              }
+            } catch (_) {}
+          }
         }
-        D.memberGroups[gi].members.push({ name, nameKo, role, roleKo, photo: photoPath });
+        const memberObj = { name, nameKo, role, roleKo, photo: photoPath };
+        if (faceUvPath) memberObj.faceUv = faceUvPath;
+        D.memberGroups[gi].members.push(memberObj);
         adminState.dirty = true;
-        setBanner(`${nameKo} 연구원이 추가되었습니다.`, "ok");
+        setBanner(`${nameKo} 연구원이 추가되었습니다${faceUvPath ? " (3D 캐릭터 얼굴 자동 크롭 포함)" : ""}.`, "ok");
         rerender();
       });
     }

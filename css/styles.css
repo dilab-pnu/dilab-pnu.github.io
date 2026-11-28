@@ -1948,6 +1948,104 @@ a:hover {
   height: 14px;
 }
 
+.pg-dream-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 20, 38, 0.58);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.pg-dream-modal.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.pg-dream-card {
+  width: min(460px, 92%);
+  padding: 26px 28px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 2px solid #0f2942;
+  box-shadow: 0 22px 50px rgba(15, 23, 42, 0.34);
+  text-align: center;
+}
+
+.pg-dream-speaker {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #005a9c;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.pg-dream-question {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 700;
+  color: #0f2942;
+  margin-bottom: 10px;
+  line-height: 1.3;
+}
+
+.pg-dream-sub {
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+  margin-bottom: 20px;
+}
+
+.pg-dream-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.pg-dream-btn {
+  min-width: 136px;
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 9px;
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.pg-dream-btn.yes {
+  background: #0f2942;
+  border: 1px solid #0f2942;
+  color: #ffffff;
+}
+
+.pg-dream-btn.yes:hover {
+  background: #005a9c;
+  border-color: #005a9c;
+  transform: translateY(-1px);
+}
+
+.pg-dream-btn.no {
+  background: #f8fafc;
+  border: 1px solid var(--border-strong);
+  color: #0f2942;
+}
+
+.pg-dream-btn.no:hover {
+  background: #e2e8f0;
+  transform: translateY(-1px);
+}
+
 .matrix-sync-overlay {
   position: absolute;
   inset: 0;

@@ -1145,10 +1145,10 @@
     addPottedPlant(-6.2, 23.0, 1.08);
     addPottedPlant(6.2, 23.0, 1.08);
 
-    // --- Smooth Industrial 6-Axis Cobot Robotic Arm Station next to Chaeyun (West Bay 2: x=-4.4, z=+3.4)! ---
+    // --- Smooth Industrial 6-Axis Cobot Robotic Arm Station next to Chaeyun (Zone 02: gx=1.6 -> x=-4.4, gy=12.6 -> z=+5.2)! ---
     const roboStation = new THREE.Group();
     const roboX = -4.4;
-    const roboZ = 3.4;
+    const roboZ = 5.2;
     roboStation.position.set(roboX, 0, roboZ);
     roboStation.rotation.y = Math.PI / 2;
 
@@ -1287,24 +1287,9 @@
     function makeBillboardSprite(text, bgHex, fgHex, fontSize, padX, worldHeight, alwaysOnTop) {
       const cv = document.createElement("canvas");
       const ctx = cv.getContext("2d");
-      const fSize = fontSize || 24;
-      ctx.font = `700 ${fSize}px Inter, 'Noto Sans KR', sans-serif`;
-      const tw = Math.ceil(ctx.measureText(text).width);
-      cv.width = tw + (padX || 28);
-      cv.height = fSize + 20;
-      ctx.font = `700 ${fSize}px Inter, 'Noto Sans KR', sans-serif`;
-      ctx.fillStyle = bgHex || "rgba(15, 41, 66, 0.90)";
-      ctx.beginPath();
-      ctx.roundRect(2, 2, cv.width - 4, cv.height - 4, 11);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.40)";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = fgHex || "#ffffff";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, cv.width / 2, cv.height / 2 + 1);
-
+      const fSize = (fontSize || 26) * 2;
+      const px = (padX || 30) * 2;
+      const worldH = worldHeight || 0.36;
       const tex = track(new THREE.CanvasTexture(cv));
       if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
       const mat = track(
@@ -1316,41 +1301,175 @@
         })
       );
       const sp = new THREE.Sprite(mat);
-      const worldH = worldHeight || 0.24;
-      sp.scale.set((cv.width / cv.height) * worldH, worldH, 1);
       if (alwaysOnTop) sp.renderOrder = 10;
+      else sp.renderOrder = 7;
+
+      function setLabel(nextText) {
+        ctx.font = `800 ${fSize}px 'Noto Sans KR', Inter, sans-serif`;
+        const tw = Math.ceil(ctx.measureText(nextText).width);
+        cv.width = Math.max(128, tw + px);
+        cv.height = fSize + 36;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.font = `800 ${fSize}px 'Noto Sans KR', Inter, sans-serif`;
+        ctx.fillStyle = bgHex || "rgba(10, 25, 47, 0.94)";
+        ctx.beginPath();
+        ctx.roundRect(4, 4, cv.width - 8, cv.height - 8, 20);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.fillStyle = fgHex || "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(nextText, cv.width / 2, cv.height / 2 + 2);
+        tex.needsUpdate = true;
+        const sx0 = (cv.width / cv.height) * worldH;
+        sp.userData.baseSX = sx0;
+        sp.userData.baseSY = worldH;
+        sp.scale.set(sx0, worldH, 1);
+      }
+
+      setLabel(text);
+      sp.userData.setLabel = setLabel;
       return sp;
     }
 
     // =========================================================================
-    // 3B. Build All 6 Research Stations with PBR Materials & Beveled Meshes
+    // 3B. Build All 6 Research Experience Zones + PI Office + Ambient Lab Bays
     // =========================================================================
     const stationRings = {};
     const stationHitMeshes = [];
+    const stationSigns = [];
     let holoDisplayMat = null;
     const holoOrbs = [];
+    let sacSpinGrp = null;
+    let kgGraphGrp = null;
+    let limeLiquidMat = null;
+    const limeIonMeshes = [];
     let hpcLedCtx = null;
     let hpcLedTex = null;
+
+    // Ambient West Lounge Espresso Bar & Humantech Trophy across from Zone 01 (x=-4.6, z=+10.2)
+    (function buildAmbientWestLounge() {
+      const lx = -4.6;
+      const lz = 10.2;
+      const d = addDesk(scene, lx, lz, 2.20, 0.94, true, Math.PI / 2);
+      const espBody = new THREE.Mesh(track(createRoundedBoxGeo(0.62, 0.48, 0.44, 0.03)), matBrushedSteel);
+      espBody.position.set(-0.46, 1.00, -0.05);
+      d.add(espBody);
+      const espScrTex = makeScreenSkin("ESPRESSO BAR", ["9 BAR · 93°C", "COFFEE BOOST ☕"], "#047857");
+      const espScr = new THREE.Mesh(
+        planeUnitGeo,
+        track(new THREE.MeshStandardMaterial({ map: espScrTex, emissiveMap: espScrTex, emissive: 0xffffff, emissiveIntensity: 0.4 }))
+      );
+      espScr.position.set(-0.46, 1.04, 0.175);
+      espScr.scale.set(0.52, 0.30, 1);
+      d.add(espScr);
+
+      const trBase = new THREE.Mesh(cylUnitGeo, matDarkSteel);
+      trBase.position.set(0.50, 0.81, 0);
+      trBase.scale.set(0.22, 0.08, 0.22);
+      const trStem = new THREE.Mesh(cylUnitGeo, matGoldBrass);
+      trStem.position.set(0.50, 0.92, 0);
+      trStem.scale.set(0.06, 0.18, 0.06);
+      const trCup = new THREE.Mesh(track(new THREE.CylinderGeometry(0.14, 0.05, 0.26, 24)), matGoldBrass);
+      trCup.position.set(0.50, 1.10, 0);
+      d.add(trBase, trStem, trCup);
+    })();
+
+    // Ambient West HPC Supercomputer Cluster Bay (x=-6.12, z=-10.0) behind Min Kyung, Yeongsik & Huiyeol
+    (function buildAmbientWestHpcCluster() {
+      const hpcZ = -10.0;
+      const ledCv = document.createElement("canvas");
+      ledCv.width = 256;
+      ledCv.height = 512;
+      hpcLedCtx = ledCv.getContext("2d");
+      hpcLedTex = track(new THREE.CanvasTexture(ledCv));
+      if (THREE.sRGBEncoding) hpcLedTex.encoding = THREE.sRGBEncoding;
+
+      function drawRackSkin(phase) {
+        const c = hpcLedCtx;
+        c.fillStyle = "#090d16";
+        c.fillRect(0, 0, 256, 512);
+        c.strokeStyle = "#334155";
+        c.lineWidth = 8;
+        c.strokeRect(4, 4, 248, 504);
+        c.fillStyle = "#38bdf8";
+        c.font = "700 18px monospace";
+        c.fillText("PNU DI-LAB HPC", 42, 34);
+        for (let row = 0; row < 10; row++) {
+          const ry = 52 + row * 44;
+          c.fillStyle = "#162032";
+          c.fillRect(18, ry, 220, 34);
+          c.fillStyle = "#020617";
+          c.fillRect(26, ry + 7, 132, 20);
+          const on1 = Math.sin(phase * 4 + row * 1.3) > -0.2;
+          const on2 = Math.cos(phase * 5.5 + row * 2.1) > 0;
+          c.fillStyle = on1 ? "#22c55e" : "#14532d";
+          c.beginPath();
+          c.arc(182, ry + 17, 5.5, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = on2 ? "#38bdf8" : "#0c4a6e";
+          c.beginPath();
+          c.arc(204, ry + 17, 5.5, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = "#f59e0b";
+          if (row % 3 === 0) c.fillRect(218, ry + 14, 10, 6);
+        }
+        hpcLedTex.needsUpdate = true;
+      }
+      drawRackSkin(0);
+      stationRings._drawRackSkin = drawRackSkin;
+
+      const rackChassisGeo = track(createRoundedBoxGeo(1.64, 4.24, 1.68, 0.05));
+      const rackFrontMat = track(
+        new THREE.MeshStandardMaterial({
+          map: hpcLedTex,
+          emissiveMap: hpcLedTex,
+          emissive: 0xffffff,
+          emissiveIntensity: 0.72,
+          roughness: 0.16,
+          metalness: 0.75
+        })
+      );
+
+      [-1.84, 0, 1.84].forEach((oz) => {
+        const rGrp = new THREE.Group();
+        rGrp.position.set(-6.12, 2.12, hpcZ + oz);
+        rGrp.rotation.y = Math.PI / 2;
+        rGrp.add(new THREE.Mesh(rackChassisGeo, matDarkSteel));
+        const door = new THREE.Mesh(planeUnitGeo, rackFrontMat);
+        door.position.set(0, 0, 0.845);
+        door.scale.set(1.50, 4.06, 1);
+        rGrp.add(door);
+        const topVent = new THREE.Mesh(cylUnitGeo, matBrushedSteel);
+        topVent.position.set(0, 2.13, 0);
+        topVent.scale.set(0.75, 0.04, 0.75);
+        rGrp.add(topVent);
+        scene.add(rGrp);
+      });
+
+      const hpcSign = makeBillboardSprite("HPC 슈퍼컴퓨터 · DFT Cluster", "#0369a1", "#ffffff", 26, 30, 0.40, false);
+      hpcSign.position.set(-5.2, 4.55, hpcZ);
+      scene.add(hpcSign);
+    })();
 
     stations.forEach((st) => {
       const sx = gxToX(st.gx);
       const sz = gyToZ(st.gy);
-      const isHpc = st.id === "hpc";
-      const ringX = isHpc ? sx + 0.35 : sx;
-      const stZ = sz;
-
-      const ringGeo = track(new THREE.RingGeometry(isHpc ? 2.25 : 1.25, isHpc ? 2.52 : 1.40, 48));
+      const isKg = st.id === "kg";
+      const ringGeo = track(new THREE.RingGeometry(isKg ? 1.85 : 1.32, isKg ? 2.08 : 1.50, 48));
       const ringMat = track(
         new THREE.MeshBasicMaterial({
           color: parseInt(st.accent.replace("#", ""), 16),
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 0.28
+          opacity: 0.30
         })
       );
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(ringX, 0.014, stZ);
+      ring.position.set(sx, 0.014, sz);
       scene.add(ring);
       stationRings[st.id] = ring;
 
@@ -1358,15 +1477,25 @@
         boxUnitGeo,
         track(new THREE.MeshBasicMaterial({ visible: false }))
       );
-      hitBox.position.set(isHpc ? -5.2 : sx, isHpc ? 2.1 : 1.0, stZ);
-      hitBox.scale.set(isHpc ? 3.2 : 2.5, isHpc ? 4.3 : 2.0, isHpc ? 5.6 : 2.5);
+      hitBox.position.set(sx, 1.15, sz);
+      hitBox.scale.set(isKg ? 3.2 : 2.6, 2.3, isKg ? 4.2 : 2.6);
       hitBox.userData.stationId = st.id;
       scene.add(hitBox);
       stationHitMeshes.push(hitBox);
 
-      const sign = makeBillboardSprite(st.shortEn, st.accent, "#ffffff", 24, 30, isHpc ? 0.36 : 0.28, false);
-      sign.position.set(isHpc ? -5.3 : sx, isHpc ? 4.62 : 2.36, stZ);
+      const initKo = getState().lang === "ko";
+      const sign = makeBillboardSprite(
+        initKo ? st.shortKo : `${st.shortKo} · ${st.shortEn.replace(/^\d+\s*/, "")}`,
+        st.accent,
+        "#ffffff",
+        26,
+        32,
+        0.40,
+        false
+      );
+      sign.position.set(sx, 2.75, sz);
       scene.add(sign);
+      stationSigns.push({ sprite: sign, st });
 
       if (st.id === "pi") {
         const d = addDesk(scene, sx, sz - 0.25, 2.35, 1.05, true, 0);
@@ -1379,179 +1508,98 @@
           -0.12,
           0.72,
           0.44,
-          makeScreenSkin("PI · DI LAB @ PNU", ["94 SCI Publications", "2026 AI Co-Scientist #1", "j.kang@pusan.ac.kr"], "#0f2942")
+          makeScreenSkin("PI · DI LAB @ PNU", ["94 SCI Publications", "2026 AI Co-Scientist #1", "Click Prof. Kang to Wake!"], "#0f2942")
         );
         addChair(d, 0, -0.76, 0, "#0f2942");
-      } else if (st.id === "llm") {
-        const d = addDesk(scene, sx, sz, 2.40, 1.00, false, -Math.PI / 2);
+      } else if (st.id === "kg") {
+        // 01 Knowledge Graph Collaborative Island Desk + Floating 3D Knowledge Graph Network!
+        const d = addDesk(scene, sx + 0.15, sz, 3.40, 1.15, false, -Math.PI / 2);
         addMonitor(
           d,
-          -0.52,
+          -0.95,
           0.77,
           -0.18,
-          0.12,
-          0.76,
-          0.45,
-          makeScreenSkin("LLM Literature Miner", ["Corpus: 24,800 Papers", "Entity: Li6.5P0.5Ge0.5S5Cl", "SpaceGroup: F-43m", "sigma: 14.0 mS/cm"], "#005a9c")
+          0.10,
+          0.82,
+          0.48,
+          makeScreenSkin("Knowledge Graph Hub", ["Nodes: 12,480 Materials", "Edges: 38,910 Triples", "Li6.5P0.5Ge0.5S5Cl -> 14 mS/cm"], "#005a9c")
         );
         addMonitor(
           d,
-          0.52,
+          0.95,
           0.77,
           -0.18,
-          -0.12,
-          0.76,
-          0.45,
-          makeScreenSkin("Ontology JSON Schema", ['{ "phase": "Argyrodite",', '  "Ea_eV": 0.22,', '  "synthesized": true,', '  "RAG_conf": 0.99 }'], "#0284c7")
+          -0.10,
+          0.82,
+          0.48,
+          makeScreenSkin("Ontology JSON-LD", ['{ "subject": "Argyrodite",', '  "relation": "hasBarrier",', '  "object": "0.22 eV" }'], "#0284c7")
         );
-        addChair(d, -0.5, -0.70, 0, "#005a9c");
-        addChair(d, 0.5, -0.70, 0, "#005a9c");
-      } else if (st.id === "crystal") {
-        const pedBase = new THREE.Mesh(
-          track(new THREE.CylinderGeometry(1.04, 1.12, 0.12, 36)),
-          matBrushedSteel
-        );
-        pedBase.position.set(sx, 0.06, sz);
-        scene.add(pedBase);
+        [-1.05, 0, 1.05].forEach((cx) => addChair(d, cx, -0.78, 0, "#005a9c"));
 
-        const pedBody = new THREE.Mesh(
-          track(new THREE.CylinderGeometry(0.92, 1.00, 0.74, 36)),
-          matDarkSteel
+        kgGraphGrp = new THREE.Group();
+        kgGraphGrp.position.set(sx + 0.10, 1.66, sz);
+        const kgNodes = [
+          [0, 0, 0, 0x0284c7, 0.13],
+          [0.46, 0.22, 0.28, 0x22c55e, 0.09],
+          [-0.44, 0.18, -0.30, 0xf59e0b, 0.09],
+          [0.34, -0.20, -0.38, 0x6366f1, 0.085],
+          [-0.38, -0.18, 0.36, 0xec4899, 0.085],
+          [0.0, 0.36, -0.34, 0x38bdf8, 0.08],
+          [0.0, -0.30, 0.42, 0x10b981, 0.08]
+        ];
+        const edgeMat = track(
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 })
         );
-        pedBody.position.set(sx, 0.47, sz);
-        scene.add(pedBody);
-
-        const glowLens = new THREE.Mesh(
-          track(new THREE.CylinderGeometry(0.84, 0.84, 0.05, 36)),
-          track(
-            new THREE.MeshStandardMaterial({
-              color: 0xbae6fd,
-              emissive: 0x38bdf8,
-              emissiveIntensity: 0.65,
-              roughness: 0.12,
-              metalness: 0.2
-            })
-          )
-        );
-        glowLens.position.set(sx, 0.86, sz);
-        scene.add(glowLens);
-
-        holoDisplayMat = track(
-          new THREE.MeshBasicMaterial({ map: texLmo, side: THREE.DoubleSide, transparent: true })
-        );
-        const holoCard = new THREE.Mesh(planeUnitGeo, holoDisplayMat);
-        holoCard.position.set(sx, 1.56, sz);
-        holoCard.scale.set(1.14, 1.14, 1);
-        scene.add(holoCard);
-        stationRings._holoCard = holoCard;
-
-        const orbGeo = track(new THREE.SphereGeometry(0.072, 18, 14));
-        const orbMat = track(
-          new THREE.MeshStandardMaterial({
-            color: 0x38bdf8,
-            emissive: 0x0284c7,
-            emissiveIntensity: 0.55,
-            roughness: 0.15,
-            metalness: 0.4
-          })
-        );
-        for (let k = 0; k < 6; k++) {
-          const om = new THREE.Mesh(orbGeo, orbMat);
-          scene.add(om);
-          holoOrbs.push({ mesh: om, cx: sx, cz: sz, idx: k });
-        }
-      } else if (st.id === "hpc") {
-        // 2x Supercomputer Bay along West Corridor Wall facing East (+X) into the walkway!
-        const ledCv = document.createElement("canvas");
-        ledCv.width = 256;
-        ledCv.height = 512;
-        hpcLedCtx = ledCv.getContext("2d");
-        hpcLedTex = track(new THREE.CanvasTexture(ledCv));
-        if (THREE.sRGBEncoding) hpcLedTex.encoding = THREE.sRGBEncoding;
-
-        function drawRackSkin(phase) {
-          const c = hpcLedCtx;
-          c.fillStyle = "#090d16";
-          c.fillRect(0, 0, 256, 512);
-          c.strokeStyle = "#334155";
-          c.lineWidth = 8;
-          c.strokeRect(4, 4, 248, 504);
-          c.fillStyle = "#38bdf8";
-          c.font = "700 18px monospace";
-          c.fillText("PNU DI-LAB HPC", 42, 34);
-          for (let row = 0; row < 10; row++) {
-            const ry = 52 + row * 44;
-            c.fillStyle = "#162032";
-            c.fillRect(18, ry, 220, 34);
-            c.fillStyle = "#020617";
-            c.fillRect(26, ry + 7, 132, 20);
-            const on1 = Math.sin(phase * 4 + row * 1.3) > -0.2;
-            const on2 = Math.cos(phase * 5.5 + row * 2.1) > 0;
-            c.fillStyle = on1 ? "#22c55e" : "#14532d";
-            c.beginPath();
-            c.arc(182, ry + 17, 5.5, 0, Math.PI * 2);
-            c.fill();
-            c.fillStyle = on2 ? "#38bdf8" : "#0c4a6e";
-            c.beginPath();
-            c.arc(204, ry + 17, 5.5, 0, Math.PI * 2);
-            c.fill();
-            c.fillStyle = "#f59e0b";
-            if (row % 3 === 0) c.fillRect(218, ry + 14, 10, 6);
+        kgNodes.forEach(([nx, ny, nz, col, rad], nIdx) => {
+          const nm = new THREE.Mesh(
+            sphereUnitGeo,
+            track(
+              new THREE.MeshStandardMaterial({
+                color: col,
+                emissive: col,
+                emissiveIntensity: 0.55,
+                roughness: 0.18,
+                metalness: 0.25
+              })
+            )
+          );
+          nm.position.set(nx, ny, nz);
+          nm.scale.setScalar(rad * 2);
+          kgGraphGrp.add(nm);
+          if (nIdx > 0) {
+            const p0 = new THREE.Vector3(0, 0, 0);
+            const p1 = new THREE.Vector3(nx, ny, nz);
+            const dir = p1.clone().sub(p0);
+            const len = dir.length();
+            const link = new THREE.Mesh(cylUnitGeo, edgeMat);
+            link.position.copy(p0).addScaledVector(dir, 0.5);
+            link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+            link.scale.set(0.018, len, 0.018);
+            kgGraphGrp.add(link);
           }
-          hpcLedTex.needsUpdate = true;
-        }
-        drawRackSkin(0);
-        stationRings._drawRackSkin = drawRackSkin;
-
-        const rackChassisGeo = track(createRoundedBoxGeo(1.64, 4.24, 1.68, 0.05));
-        const rackFrontMat = track(
-          new THREE.MeshStandardMaterial({
-            map: hpcLedTex,
-            emissiveMap: hpcLedTex,
-            emissive: 0xffffff,
-            emissiveIntensity: 0.72,
-            roughness: 0.16,
-            metalness: 0.75
-          })
-        );
-
-        [-1.84, 0, 1.84].forEach((oz) => {
-          const rGrp = new THREE.Group();
-          rGrp.position.set(-6.12, 2.12, stZ + oz);
-          rGrp.rotation.y = Math.PI / 2;
-
-          const chassis = new THREE.Mesh(rackChassisGeo, matDarkSteel);
-          rGrp.add(chassis);
-
-          const door = new THREE.Mesh(planeUnitGeo, rackFrontMat);
-          door.position.set(0, 0, 0.845);
-          door.scale.set(1.50, 4.06, 1);
-          rGrp.add(door);
-
-          const topVent = new THREE.Mesh(cylUnitGeo, matBrushedSteel);
-          topVent.position.set(0, 2.13, 0);
-          topVent.scale.set(0.75, 0.04, 0.75);
-          rGrp.add(topVent);
-
-          scene.add(rGrp);
         });
-      } else if (st.id === "battery") {
-        const d = addDesk(scene, sx, sz, 2.45, 1.02, false, -Math.PI / 2);
+        scene.add(kgGraphGrp);
+      } else if (st.id === "robot") {
+        // 02 Robot Arm: roboStation is positioned right at (roboX=-4.4, roboZ=5.2) = (sx, sz)!
+        addFloorShadow(scene, sx, sz, 1.5, 1.5);
+      } else if (st.id === "aibat") {
+        // 03 AI Battery Performance Prediction Workbench (Seongho Lee)
+        const d = addDesk(scene, sx, sz, 2.50, 1.02, false, -Math.PI / 2);
         addMonitor(
           d,
-          -0.52,
+          -0.54,
           0.77,
           -0.16,
           0.08,
-          0.76,
+          0.80,
           0.46,
-          makeScreenSkin("Electrochem Cycler", ["Li2MnO3: 252 mAh/g", "Li6.5P0.5Ge0.5S5Cl:", "  sigma = 14.0 mS/cm", "Co-N4: η_10 = 28 mV"], "#b45309")
+          makeScreenSkin("AI Battery SoH ML", ["Model: Attention-GNN", "R² = 0.964 (RMSE 21 cyc)", "80% SoH: 1,440 Cycles"], "#b45309")
         );
         const cycGeo = track(createRoundedBoxGeo(0.78, 0.46, 0.46, 0.025));
         const cycler = new THREE.Mesh(cycGeo, matAluminum);
         cycler.position.set(0.56, 1.00, -0.12);
         d.add(cycler);
-        const cycScrTex = makeScreenSkin("ARBIN 16-CH", ["CH1-8: CYCLING 4.5V", "CH9-16: EIS READY"], "#0f2942");
+        const cycScrTex = makeScreenSkin("ARBIN 16-CH", ["CH1-8: NCM811 1C", "CH9-16: FAST-Si 4C"], "#0f2942");
         const cycScr = new THREE.Mesh(
           planeUnitGeo,
           track(
@@ -1567,31 +1615,155 @@
         cycScr.position.set(0.56, 1.00, 0.115);
         cycScr.scale.set(0.70, 0.38, 1);
         d.add(cycScr);
+        [-0.14, 0, 0.14].forEach((bx, bi) => {
+          const cellCyl = new THREE.Mesh(
+            cylUnitGeo,
+            track(
+              new THREE.MeshStandardMaterial({
+                color: bi === 1 ? 0x22c55e : 0xf59e0b,
+                metalness: 0.65,
+                roughness: 0.22
+              })
+            )
+          );
+          cellCyl.position.set(0.10 + bx, 0.85, 0.24);
+          cellCyl.scale.set(0.075, 0.16, 0.075);
+          d.add(cellCyl);
+        });
         addChair(d, -0.48, -0.72, 0, "#b45309");
-      } else if (st.id === "award") {
-        const d = addDesk(scene, sx, sz, 2.30, 0.96, true, -Math.PI / 2);
-        const espBody = new THREE.Mesh(track(createRoundedBoxGeo(0.62, 0.48, 0.44, 0.03)), matBrushedSteel);
-        espBody.position.set(-0.48, 1.00, -0.05);
-        d.add(espBody);
-
-        const espScrTex = makeScreenSkin("ESPRESSO BAR", ["9 BAR · 93°C", "READY TO BREW ☕"], "#047857");
-        const espScr = new THREE.Mesh(
-          planeUnitGeo,
-          track(new THREE.MeshStandardMaterial({ map: espScrTex, emissiveMap: espScrTex, emissive: 0xffffff, emissiveIntensity: 0.4 }))
+      } else if (st.id === "lime") {
+        // 04 Li-Metal Anode & Liquid Electrolyte Solvation Lab (Un Hwan Lee)
+        const d = addDesk(scene, sx, sz, 2.45, 1.02, false, Math.PI / 2);
+        addMonitor(
+          d,
+          -0.56,
+          0.77,
+          -0.16,
+          0.10,
+          0.78,
+          0.46,
+          makeScreenSkin("Li+ Solvation & SEI", ["Shell: Controlled CIP/AGG", "SEI: Inorganic LiF-rich", "CE: 99.58% (No Dendrite)"], "#0284c7")
         );
-        espScr.position.set(-0.48, 1.04, 0.175);
-        espScr.scale.set(0.52, 0.30, 1);
-        d.add(espScr);
+        // Glowing Transparent Liquid Electrolyte Reaction Vessel + Metallic Li Anode Foil!
+        const cellBase = new THREE.Mesh(cylUnitGeo, matDarkSteel);
+        cellBase.position.set(0.52, 0.79, 0.02);
+        cellBase.scale.set(0.62, 0.06, 0.62);
+        d.add(cellBase);
 
-        const trBase = new THREE.Mesh(cylUnitGeo, matDarkSteel);
-        trBase.position.set(0.52, 0.81, 0);
-        trBase.scale.set(0.22, 0.08, 0.22);
-        const trStem = new THREE.Mesh(cylUnitGeo, matGoldBrass);
-        trStem.position.set(0.52, 0.92, 0);
-        trStem.scale.set(0.06, 0.18, 0.06);
-        const trCup = new THREE.Mesh(track(new THREE.CylinderGeometry(0.14, 0.05, 0.26, 24)), matGoldBrass);
-        trCup.position.set(0.52, 1.10, 0);
-        d.add(trBase, trStem, trCup);
+        const liFoil = new THREE.Mesh(
+          cylUnitGeo,
+          track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.12 }))
+        );
+        liFoil.position.set(0.52, 0.84, 0.02);
+        liFoil.scale.set(0.48, 0.035, 0.48);
+        d.add(liFoil);
+
+        limeLiquidMat = track(
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.38,
+            transparent: true,
+            opacity: 0.48,
+            roughness: 0.08,
+            metalness: 0.1,
+            depthWrite: false
+          })
+        );
+        const vessel = new THREE.Mesh(cylUnitGeo, limeLiquidMat);
+        vessel.position.set(0.52, 1.18, 0.02);
+        vessel.scale.set(0.52, 0.66, 0.52);
+        d.add(vessel);
+
+        const capTop = new THREE.Mesh(cylUnitGeo, matBrushedSteel);
+        capTop.position.set(0.52, 1.53, 0.02);
+        capTop.scale.set(0.56, 0.05, 0.56);
+        d.add(capTop);
+
+        for (let k = 0; k < 7; k++) {
+          const ion = new THREE.Mesh(
+            sphereUnitGeo,
+            track(
+              new THREE.MeshStandardMaterial({
+                color: k % 2 === 0 ? 0xfef08a : 0x4ade80,
+                emissive: k % 2 === 0 ? 0xeab308 : 0x16a34a,
+                emissiveIntensity: 0.7
+              })
+            )
+          );
+          ion.scale.setScalar(0.065);
+          d.add(ion);
+          limeIonMeshes.push({ mesh: ion, idx: k });
+        }
+        addChair(d, -0.50, -0.72, 0, "#0284c7");
+      } else if (st.id === "lmo") {
+        // 05 LMO (Monoclinic Li2MnO3) Hologram Pedestal (Mu Geun Son)
+        const pedBase = new THREE.Mesh(track(new THREE.CylinderGeometry(1.04, 1.12, 0.12, 36)), matBrushedSteel);
+        pedBase.position.set(sx, 0.06, sz);
+        scene.add(pedBase);
+        const pedBody = new THREE.Mesh(track(new THREE.CylinderGeometry(0.92, 1.00, 0.74, 36)), matDarkSteel);
+        pedBody.position.set(sx, 0.47, sz);
+        scene.add(pedBody);
+        const glowLens = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.84, 0.84, 0.05, 36)),
+          track(new THREE.MeshStandardMaterial({ color: 0xc7d2fe, emissive: 0x4f46e5, emissiveIntensity: 0.72, roughness: 0.12 }))
+        );
+        glowLens.position.set(sx, 0.86, sz);
+        scene.add(glowLens);
+
+        holoDisplayMat = track(
+          new THREE.MeshBasicMaterial({ map: texLmo, side: THREE.DoubleSide, transparent: true })
+        );
+        const holoCard = new THREE.Mesh(planeUnitGeo, holoDisplayMat);
+        holoCard.position.set(sx, 1.56, sz);
+        holoCard.scale.set(1.22, 1.22, 1);
+        scene.add(holoCard);
+        stationRings._holoCard = holoCard;
+
+        const orbGeo = track(new THREE.SphereGeometry(0.075, 18, 14));
+        const orbMat = track(
+          new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x2563eb, emissiveIntensity: 0.65, roughness: 0.15 })
+        );
+        for (let k = 0; k < 6; k++) {
+          const om = new THREE.Mesh(orbGeo, orbMat);
+          scene.add(om);
+          holoOrbs.push({ mesh: om, cx: sx, cz: sz, idx: k });
+        }
+      } else if (st.id === "sac") {
+        // 06 SAC (Co-N4 / Mn-N4 Single-Atom Catalyst) Hologram & Orbital Pedestal (Soyun Lee)
+        const pedBase = new THREE.Mesh(track(new THREE.CylinderGeometry(1.04, 1.12, 0.12, 36)), matBrushedSteel);
+        pedBase.position.set(sx, 0.06, sz);
+        scene.add(pedBase);
+        const pedBody = new THREE.Mesh(track(new THREE.CylinderGeometry(0.92, 1.00, 0.74, 36)), matDarkSteel);
+        pedBody.position.set(sx, 0.47, sz);
+        scene.add(pedBody);
+        const glowLens = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.84, 0.84, 0.05, 36)),
+          track(new THREE.MeshStandardMaterial({ color: 0xddd6fe, emissive: 0x7c3aed, emissiveIntensity: 0.72, roughness: 0.12 }))
+        );
+        glowLens.position.set(sx, 0.86, sz);
+        scene.add(glowLens);
+
+        sacSpinGrp = new THREE.Group();
+        sacSpinGrp.position.set(sx, 1.56, sz);
+        const sacCard = new THREE.Mesh(
+          planeUnitGeo,
+          track(new THREE.MeshBasicMaterial({ map: texSac, side: THREE.DoubleSide, transparent: true }))
+        );
+        sacCard.scale.set(1.20, 1.20, 1);
+        sacSpinGrp.add(sacCard);
+
+        const spinRingGeo = track(new THREE.TorusGeometry(0.82, 0.022, 12, 48));
+        const spinRingMat1 = track(new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.75 }));
+        const spinRingMat2 = track(new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 }));
+        const sr1 = new THREE.Mesh(spinRingGeo, spinRingMat1);
+        sr1.rotation.x = Math.PI / 3;
+        const sr2 = new THREE.Mesh(spinRingGeo, spinRingMat2);
+        sr2.rotation.y = Math.PI / 3;
+        sacSpinGrp.add(sr1, sr2);
+        sacSpinGrp.userData.sr1 = sr1;
+        sacSpinGrp.userData.sr2 = sr2;
+        scene.add(sacSpinGrp);
       }
     });
 
@@ -1650,10 +1822,9 @@
       return grp;
     }
 
-    function createDynamicBubble(initialText) {
+    function createDynamicBubble(initialText, worldHeightOverride) {
       const cv = document.createElement("canvas");
-      cv.width = 384;
-      cv.height = 56;
+      cv.height = 112;
       const ctx = cv.getContext("2d");
       const tex = track(new THREE.CanvasTexture(cv));
       if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
@@ -1661,29 +1832,34 @@
         new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true, depthWrite: false })
       );
       const sp = new THREE.Sprite(mat);
-      const worldH = 0.22;
+      sp.renderOrder = 9;
+      const worldH = worldHeightOverride || 0.52;
 
       function updateText(txt, accentBorder) {
+        ctx.font = "800 42px 'Noto Sans KR', Inter, sans-serif";
+        const measured = Math.ceil(ctx.measureText(txt).width);
+        cv.width = Math.max(280, Math.min(1340, measured + 84));
         ctx.clearRect(0, 0, cv.width, cv.height);
-        ctx.font = "700 20px Inter, 'Noto Sans KR', sans-serif";
-        const tw = Math.min(cv.width - 20, Math.ceil(ctx.measureText(txt).width) + 28);
-        const x0 = (cv.width - tw) * 0.5;
-        ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+        ctx.font = "800 42px 'Noto Sans KR', Inter, sans-serif";
+        ctx.fillStyle = "rgba(255, 255, 255, 0.98)";
         ctx.beginPath();
-        ctx.roundRect(x0, 4, tw, cv.height - 8, 13);
+        ctx.roundRect(6, 6, cv.width - 12, cv.height - 14, 24);
         ctx.fill();
-        ctx.strokeStyle = accentBorder || "#16a34a";
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = accentBorder || "#0284c7";
+        ctx.lineWidth = 6.5;
         ctx.stroke();
-        ctx.fillStyle = "#0f2942";
+        ctx.fillStyle = "#0f172a";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(txt, cv.width * 0.5, cv.height * 0.5 + 1);
+        ctx.fillText(txt, cv.width * 0.5, (cv.height - 8) * 0.5 + 2);
         tex.needsUpdate = true;
+        const sx0 = (cv.width / cv.height) * worldH;
+        sp.userData.baseSX = sx0;
+        sp.userData.baseSY = worldH;
+        sp.scale.set(sx0, worldH, 1);
       }
 
-      updateText(initialText, "#94a3b8");
-      sp.scale.set((cv.width / cv.height) * worldH, worldH, 1);
+      updateText(initialText, "#0284c7");
       return { sprite: sp, updateText };
     }
 
@@ -1947,21 +2123,27 @@
 
       const nameSprite = makeBillboardSprite(
         label,
-        isPlayer ? "#005a9c" : isPI ? "#0f2942" : "rgba(15, 41, 66, 0.86)",
-        "#ffffff",
-        22,
-        24,
-        isPI ? 0.28 : isPlayer ? 0.25 : 0.22,
+        isPlayer ? "#005a9c" : isPI ? "#0f2942" : "rgba(10, 25, 47, 0.94)",
+        isPI ? "#fde047" : "#ffffff",
+        isPI ? 30 : 26,
+        30,
+        isPI ? 0.54 : isPlayer ? 0.30 : 0.42,
         isPlayer
       );
-      nameSprite.position.set(0, 1.19 * sy, 0);
+      nameSprite.position.set(0, isPI ? 3.48 : 1.28 * sy, 0);
       root.add(nameSprite);
 
       scene.add(root);
       return { root, bodyPivot, legL, legR, armL, armR, nameSprite, sx, sy, sz };
     }
 
+    function formatNpcLabel(n, ko) {
+      if (!n.nameKo) return n.name;
+      return ko ? n.nameKo : `${n.nameKo} · ${n.name}`;
+    }
+
     const npcHitMeshes = [];
+    const initLangKo = getState().lang === "ko";
     const npcObjs = npcs.map((n, idx) => {
       const isPI = n.role === "PI";
       const sx = isPI ? 2.0 : 1.5;
@@ -1970,7 +2152,7 @@
       const av = createAvatar3D({
         shirtHex: n.color,
         hairHex: "#1e293b",
-        label: n.name,
+        label: formatNpcLabel(n, initLangKo),
         isPI,
         isPlayer: false,
         scaleX: sx,
@@ -1991,13 +2173,14 @@
         track(new THREE.MeshBasicMaterial({ visible: false }))
       );
       hitMesh.position.set(0, 0.62 * sy, 0);
-      hitMesh.scale.set(0.68 * sx, 1.24 * sy, 0.68 * sz);
+      hitMesh.scale.set(0.74 * sx, 1.28 * sy, 0.74 * sz);
       hitMesh.userData.npcIdx = idx;
       av.root.add(hitMesh);
       npcHitMeshes.push(hitMesh);
 
-      const dynBubble = createDynamicBubble(n.quotes[0]);
-      dynBubble.sprite.position.set(0, 1.56 * sy, 0);
+      const initLines = initLangKo && n.quotesKo ? n.quotesKo : n.quotes;
+      const dynBubble = createDynamicBubble(initLines[0], isPI ? 0.54 : 0.44);
+      dynBubble.sprite.position.set(0, isPI ? 4.14 : 1.68 * sy, 0);
       dynBubble.sprite.visible = false;
       av.root.add(dynBubble.sprite);
 
@@ -2345,11 +2528,10 @@
       tasselPivot.add(tasselCord, tasselFringe);
       figPivot.add(tasselPivot);
 
-      const alumBubble = createDynamicBubble(al.quotesKo[0]);
+      const alumBubble = createDynamicBubble(al.quotesKo[0], 0.52);
       alumBubble.sprite.material.depthTest = false;
       alumBubble.sprite.renderOrder = 15;
-      alumBubble.sprite.position.set(0, 1.05, 0.45);
-      alumBubble.sprite.scale.set(2.85, 0.42, 1);
+      alumBubble.sprite.position.set(0, 1.18, 0.48);
       alumBubble.sprite.visible = false;
       mountGrp.add(alumBubble.sprite);
 
@@ -2470,18 +2652,102 @@
       }
     }
 
-    // Golden Corridor Goal Finish Ring & Beacon in front of 06 PI Office (z = -17.6)
+    // Golden Dream Portal Ring & Prompt in front of Prof. Kang (07 PI Office)
     const goalRingMat = track(
       new THREE.MeshBasicMaterial({ color: 0xeab308, side: THREE.DoubleSide, transparent: true, opacity: 0.80 })
     );
-    const goalRing = new THREE.Mesh(track(new THREE.RingGeometry(1.18, 1.42, 48)), goalRingMat);
+    const goalRing = new THREE.Mesh(track(new THREE.RingGeometry(1.18, 1.44, 48)), goalRingMat);
     goalRing.rotation.x = -Math.PI / 2;
-    goalRing.position.set(0, 0.020, -17.6);
+    goalRing.position.set(0, 0.020, -17.8);
     scene.add(goalRing);
 
-    const goalBadge = makeBillboardSprite("🏁 GOAL · 06 PI OFFICE", "#b45309", "#ffffff", 22, 26, 0.26, false);
-    goalBadge.position.set(0, 1.95, -17.6);
+    const goalBadge = makeBillboardSprite("💭 교수님께 말 걸기 (클릭) · Talk to Prof. Kang", "#b45309", "#ffffff", 26, 30, 0.38, false);
+    goalBadge.position.set(0, 2.05, -17.8);
     scene.add(goalBadge);
+
+    let queuedTalkToPI = false;
+    const dreamModalEl = document.getElementById("pg-dream-modal");
+    const dreamYesBtn = document.getElementById("pg-dream-yes");
+    const dreamNoBtn = document.getElementById("pg-dream-no");
+    const dreamSubEl = document.getElementById("pg-dream-sub");
+
+    function openDreamWakeModal() {
+      queuedTalkToPI = false;
+      const piObj = npcObjs.find((n) => n.data.role === "PI");
+      const ko = getState().lang === "ko";
+      if (piObj) {
+        piObj.av.bodyPivot.rotation.y = Math.atan2(pPos.x - piObj.wx, pPos.z - piObj.wz);
+        piObj.setBubble("정말 꿈에서 깨고 싶어? 💭", "#eab308");
+        piObj.bubbleTimer = 8.0;
+      }
+      onSelectStation("pi");
+      if (dreamSubEl) {
+        dreamSubEl.textContent = ko
+          ? "‘네’를 선택하면 1인칭 꿈속 시점을 종료하고 3인칭 상공 전체뷰로 깨어납니다."
+          : "Choose ‘네 (Yes)’ to wake up from the 1st-person dream into the 3rd-person whole-lab view.";
+      }
+      if (dreamYesBtn) dreamYesBtn.textContent = ko ? "네 (꿈에서 깨기)" : "네 · Yes";
+      if (dreamNoBtn) dreamNoBtn.textContent = ko ? "아니오 (더 둘러보기)" : "아니오 · No";
+      if (dreamModalEl) {
+        dreamModalEl.classList.add("open");
+        dreamModalEl.setAttribute("aria-hidden", "false");
+      }
+    }
+
+    function closeDreamWakeModal() {
+      if (dreamModalEl) {
+        dreamModalEl.classList.remove("open");
+        dreamModalEl.setAttribute("aria-hidden", "true");
+      }
+    }
+
+    function requestTalkToProfKang() {
+      if (!firstPersonMode) {
+        runMatrixSequence("enter_fp");
+        return;
+      }
+      const piObj = npcObjs.find((n) => n.data.role === "PI");
+      if (!piObj) return;
+      const dist = Math.hypot(pPos.x - piObj.wx, pPos.z - piObj.wz);
+      if (labDoorOpen && pPos.z < PARTITION_Z && dist <= 6.2) {
+        openDreamWakeModal();
+      } else {
+        queuedTalkToPI = true;
+        onSelectStation("pi");
+        teleportToStation("pi");
+      }
+    }
+
+    if (dreamYesBtn) {
+      dreamYesBtn.addEventListener("click", () => {
+        closeDreamWakeModal();
+        tourCleared = true;
+        const piObj = npcObjs.find((n) => n.data.role === "PI");
+        if (piObj) {
+          piObj.setBubble(
+            getState().lang === "ko" ? "좋은 꿈이었길 바란다! 현실에서 또 보자 ✨" : "Hope it was a great dream! Welcome back ✨",
+            "#eab308"
+          );
+          piObj.bubbleTimer = 6.5;
+        }
+        runMatrixSequence("clear_3p");
+      });
+    }
+
+    if (dreamNoBtn) {
+      dreamNoBtn.addEventListener("click", () => {
+        closeDreamWakeModal();
+        const piObj = npcObjs.find((n) => n.data.role === "PI");
+        if (piObj) {
+          piObj.setBubble(
+            getState().lang === "ko" ? "그래, 연구실 체험존들을 더 둘러보고 오렴! ☕" : "Sure, explore the lab experience zones more! ☕",
+            "#0284c7"
+          );
+          piObj.bubbleTimer = 5.0;
+        }
+        canvas.focus();
+      });
+    }
 
     // Matrix Digital Rain & Terminal Sync Sequence
     const matrixOverlay = document.getElementById("pg-matrix-overlay");
@@ -2530,11 +2796,11 @@
         fpToggleBtn.classList.toggle("active", firstPersonMode);
         fpToggleBtn.textContent = firstPersonMode
           ? ko
-            ? "3인칭 전환(V)"
-            : "3rd Person(V)"
+            ? "💭 교수님께 대화(꿈 깨기)"
+            : "💭 Talk to Prof. Kang"
           : ko
-          ? "1인칭(V)"
-          : "1st Person(V)";
+          ? "1인칭 꿈속 재접속(V)"
+          : "Re-enter Dream(V)";
       }
       if (fpCrosshairEl) {
         fpCrosshairEl.classList.toggle("active", firstPersonMode);
@@ -2579,18 +2845,18 @@
       } else if (mode === "clear_3p") {
         seqLines = ko
           ? [
-              { text: "> [LAB TOUR CLEAR] 101호 최심부(06 교수실) 도달 확인! 🎉", cls: "highlight" },
-              { text: "> 연구실 탐사 데이터 동기화 완료... [OK]", cls: "" },
-              { text: "> 1인칭 몰입 링크를 종료하고 외부 궤도 카메라를 기동합니다...", cls: "" },
-              { text: "> 3인칭 시점으로 전환 중... [████████████] 100%", cls: "highlight" },
-              { text: "> [CLEAR] 게임 완료! 이제 3인칭 자유 시점으로 둘러볼 수 있습니다.", cls: "highlight" }
+              { text: "> [WAKE UP PROTOCOL] “정말 꿈에서 깨고 싶어?” → [네] 확인!", cls: "highlight" },
+              { text: "> Superliminal 연구실 꿈속 신경 동기화 해제 중... [OK]", cls: "" },
+              { text: "> 1인칭 시점을 종료하고 상공 3인칭 전체 카메라를 기동합니다...", cls: "" },
+              { text: "> 꿈에서 깨어나는 중... [████████████] 100%", cls: "highlight" },
+              { text: "> [AWAKE] 3인칭 상공 전체뷰로 전환되었습니다.", cls: "highlight" }
             ]
           : [
-              { text: "> [LAB TOUR CLEAR] Reached Innermost Sanctuary (06 PI Office)! 🎉", cls: "highlight" },
-              { text: "> Corridor exploration telemetry saved... [OK]", cls: "" },
-              { text: "> Releasing 1st-person optic lock & launching orbital camera...", cls: "" },
-              { text: "> Switching to 3rd-person view... [████████████] 100%", cls: "highlight" },
-              { text: "> [CLEAR] Tour complete! Third-person free-roam unlocked.", cls: "highlight" }
+              { text: "> [WAKE UP PROTOCOL] “정말 꿈에서 깨고 싶어?” → [YES] confirmed!", cls: "highlight" },
+              { text: "> Releasing Superliminal dream neural synchronization... [OK]", cls: "" },
+              { text: "> Detaching 1st-person optic link & ascending to whole-lab view...", cls: "" },
+              { text: "> Waking up from the dream... [████████████] 100%", cls: "highlight" },
+              { text: "> [AWAKE] Third-person overhead whole-lab view engaged.", cls: "highlight" }
             ];
       } else if (mode === "enter_fp") {
         seqLines = ko
@@ -2681,7 +2947,12 @@
     }
 
     function triggerMatrixFpToggle() {
-      runMatrixSequence(firstPersonMode ? "exit_3p" : "enter_fp");
+      // Returning from 1st-person to 3rd-person goes through talking to Prof. Kang ("정말 꿈에서 깨고 싶어?")!
+      if (firstPersonMode) {
+        requestTalkToProfKang();
+      } else {
+        runMatrixSequence("enter_fp");
+      }
     }
 
     let heldNpc = null;
@@ -2708,19 +2979,21 @@
     ];
     const STATION_LAND_KO = {
       pi: "교수님께 연구 결과 보고합니다! 📊",
-      llm: "논문 온톨로지 마이닝 가동! 📚",
-      crystal: "결정 홀로그램 확산 분석 시작! 💎",
-      hpc: "HPC 클러스터 작업 투입 완료! 💻",
-      battery: "고체전해질 충방전 세팅 완료! 🔋",
-      award: "에스프레소 한 잔 내리겠습니다 ☕"
+      kg: "지식그래프 온톨로지 트리플 연결 시작! 🕸️",
+      robot: "6축 자동합성 로봇팔 바이알 투입! 🤖",
+      aibat: "AI 배터리 수명 예측 모델 가동! 🔋",
+      lime: "리튬메탈 LHCE 용매화 분석 시작! 🧪",
+      lmo: "LMO 격자 변형 확산 시뮬레이션 가동! 💎",
+      sac: "SAC 단일원자 스핀 상태 계산 시작! ⚛️"
     };
     const STATION_LAND_EN = {
-      pi: "Reporting latest MLIP results! 📊",
-      llm: "Mining literature ontology! 📚",
-      crystal: "Analyzing Li+ crystal hops! 💎",
-      hpc: "Submitting SLURM HPC batch! 💻",
-      battery: "Cycling solid-state cell! 🔋",
-      award: "Brewing fresh lab espresso! ☕"
+      pi: "Reporting latest results to Prof. Kang! 📊",
+      kg: "Linking Knowledge Graph triples! 🕸️",
+      robot: "Loading precursor vials on Cobot! 🤖",
+      aibat: "Running AI battery SoH predictor! 🔋",
+      lime: "Analyzing Li+ LHCE solvation! 🧪",
+      lmo: "Running C2/m Li2MnO3 NEB hops! 💎",
+      sac: "Computing Co–N4 SAC spin state! ⚛️"
     };
 
     function syncPikminHudBadge() {
@@ -3074,7 +3347,7 @@
       lastMX = e.clientX;
       lastMY = e.clientY;
 
-      if (pointerDownNpc) {
+      if (pointerDownNpc && !(firstPersonMode && pointerDownNpc.data.role === "PI")) {
         if (dragDist >= 6) {
           if (!cursorDraggingNpc) {
             cursorDraggingNpc = true;
@@ -3168,6 +3441,11 @@
         }
 
         if (pointerDownNpc) {
+          if (firstPersonMode && pointerDownNpc.data.role === "PI") {
+            pointerDownNpc = null;
+            requestTalkToProfKang();
+            return;
+          }
           pickUpToPlayerHands(pointerDownNpc);
           pointerDownNpc = null;
           return;
@@ -3257,7 +3535,16 @@
           throwForward();
         }
       } else if (k === "e") {
-        if (!labDoorOpen) openLabHangarDoor(true);
+        if (!labDoorOpen) {
+          openLabHangarDoor(true);
+        } else if (firstPersonMode) {
+          const piObj = npcObjs.find((n) => n.data.role === "PI");
+          if (piObj && Math.hypot(pPos.x - piObj.wx, pPos.z - piObj.wz) <= 5.8) {
+            openDreamWakeModal();
+          }
+        }
+      } else if (k === "escape") {
+        closeDreamWakeModal();
       } else if (k === "v") {
         e.preventDefault();
         triggerMatrixFpToggle();
@@ -3349,6 +3636,7 @@
     }
 
     window.__pgTeleport3D = teleportToStation;
+    window.__pgTalkToPI = requestTalkToProfKang;
 
     // =========================================================================
     // 6. Main 60 FPS Render Loop
@@ -3368,8 +3656,23 @@
 
       if (st.lang !== lastLang) {
         lastLang = st.lang;
+        const koNow = st.lang === "ko";
         syncPikminHudBadge();
         syncFpHudButton();
+        npcObjs.forEach((no) => {
+          if (no.av.nameSprite.userData.setLabel) {
+            no.av.nameSprite.userData.setLabel(formatNpcLabel(no.data, koNow));
+          }
+          const lines = koNow && no.data.quotesKo ? no.data.quotesKo : no.data.quotes;
+          no.setBubble(lines[0], "#0284c7");
+        });
+        stationSigns.forEach(({ sprite, st: stDef }) => {
+          if (sprite.userData.setLabel) {
+            sprite.userData.setLabel(
+              koNow ? stDef.shortKo : `${stDef.shortKo} · ${stDef.shortEn.replace(/^\d+\s*/, "")}`
+            );
+          }
+        });
       }
 
       playerRingMat.color.setHex(st.pgCoffeeBoost ? 0xf59e0b : 0x005a9c);
@@ -3520,44 +3823,64 @@
         onSelectStation(nearId);
       }
 
-      // Goal Ring pulse & Auto-Transition from 1st-Person to 3rd-Person upon reaching Innermost PI Sanctuary!
-      if (!tourCleared) {
-        goalRingMat.opacity = 0.55 + Math.sin(tSec * 4.5) * 0.25;
-        const gSc = 1.0 + Math.sin(tSec * 3.5) * 0.04;
-        goalRing.scale.set(gSc, gSc, 1);
-        goalBadge.position.y = 1.95 + Math.sin(tSec * 3.0) * 0.08;
-        if (!matrixTransitioning && firstPersonMode && pPos.z <= -17.0) {
-          tourCleared = true;
-          goalRing.visible = false;
-          goalBadge.visible = false;
-          onSelectStation("pi");
-          const piObj = npcObjs.find((n) => n.data.role === "PI");
-          if (piObj) {
-            piObj.setBubble(
-              st.lang === "ko" ? "축하합니다! 연구실 투어 클리어! 🎉" : "Congrats! Lab Corridor Tour Clear! 🎉",
-              "#eab308"
-            );
-            piObj.bubbleTimer = 6.5;
-          }
-          runMatrixSequence("clear_3p");
+      // Dream Exit Portal Ring pulse & queued walk-up talk to Prof. Kang!
+      goalRingMat.opacity = 0.55 + Math.sin(tSec * 4.5) * 0.25;
+      const gSc = 1.0 + Math.sin(tSec * 3.5) * 0.04;
+      goalRing.scale.set(gSc, gSc, 1);
+      goalBadge.position.y = 2.05 + Math.sin(tSec * 3.0) * 0.08;
+      if (queuedTalkToPI && firstPersonMode && !matrixTransitioning && labDoorOpen && pPos.z < PARTITION_Z) {
+        const piObj = npcObjs.find((n) => n.data.role === "PI");
+        if (piObj && Math.hypot(pPos.x - piObj.wx, pPos.z - piObj.wz) <= 5.2) {
+          openDreamWakeModal();
         }
       }
 
-      if (holoDisplayMat && stationRings._holoCard) {
-        const wantTex = st.pgCrystal === "argyrodite" ? texArg : st.pgCrystal === "cluster" ? texSac : texLmo;
-        if (holoDisplayMat.map !== wantTex) {
-          holoDisplayMat.map = wantTex;
-          holoDisplayMat.needsUpdate = true;
-        }
+      if (kgGraphGrp) {
+        kgGraphGrp.rotation.y = tSec * 0.55;
+        kgGraphGrp.position.y = 1.66 + Math.sin(tSec * 2.1) * 0.06;
+      }
+
+      if (stationRings._holoCard) {
+        const strainScale = st.pgLmoStrain === "+2" ? 1.28 : st.pgLmoStrain === "-2" ? 1.16 : 1.22;
+        stationRings._holoCard.scale.set(strainScale, 1.22, 1);
         stationRings._holoCard.rotation.y = tSec * 0.55;
         stationRings._holoCard.position.y = 1.56 + Math.sin(tSec * 2.2) * 0.05;
       }
+      const lmoHopSpeed = st.pgDiffusion
+        ? st.pgLmoStrain === "+2"
+          ? 2.8
+          : st.pgLmoStrain === "-2"
+          ? 1.25
+          : 2.05
+        : 0.2;
       holoOrbs.forEach((o) => {
-        const ang = tSec * (st.pgDiffusion ? 2.1 : 0.25) + (o.idx * Math.PI * 2) / 6;
+        const ang = tSec * lmoHopSpeed + (o.idx * Math.PI * 2) / 6;
         o.mesh.position.set(
-          o.cx + Math.cos(ang) * 0.82,
+          o.cx + Math.cos(ang) * 0.84,
           1.54 + Math.sin(ang * 2.0 + o.idx) * 0.22,
-          o.cz + Math.sin(ang) * 0.82
+          o.cz + Math.sin(ang) * 0.84
+        );
+      });
+
+      if (sacSpinGrp) {
+        sacSpinGrp.rotation.y = tSec * 0.48;
+        sacSpinGrp.position.y = 1.56 + Math.sin(tSec * 2.4 + 1.0) * 0.05;
+        const spinRate = st.pgSacSpinAnim ? (st.pgSacSite === "mnn4_spin" ? 2.6 : 1.7) : 0.15;
+        if (sacSpinGrp.userData.sr1) sacSpinGrp.userData.sr1.rotation.z = tSec * spinRate;
+        if (sacSpinGrp.userData.sr2) sacSpinGrp.userData.sr2.rotation.x = tSec * spinRate * 1.2;
+      }
+
+      if (limeLiquidMat) {
+        const wantCol = st.pgLimeSystem === "carbonate" ? 0xf59e0b : st.pgLimeSystem === "dielectric" ? 0x818cf8 : 0x38bdf8;
+        limeLiquidMat.color.setHex(wantCol);
+        limeLiquidMat.emissive.setHex(wantCol);
+      }
+      limeIonMeshes.forEach(({ mesh, idx }) => {
+        const a = tSec * (st.pgLimeSystem === "lhce" ? 2.2 : 1.3) + idx * 0.9;
+        mesh.position.set(
+          0.52 + Math.cos(a) * 0.14,
+          0.95 + ((Math.sin(a * 1.3 + idx) + 1) * 0.5) * 0.44,
+          0.02 + Math.sin(a) * 0.14
         );
       });
 
@@ -3566,14 +3889,15 @@
         stationRings._drawRackSkin(tSec * (0.6 + st.pgSlurmJobs.length * 0.25));
       }
 
-      // Smooth 6-Axis Cobot Robotic Arm Animation
-      const armSweep = Math.sin(tSec * 1.15);
-      const armDip = Math.sin(tSec * 2.3);
-      roboTurret.rotation.y = -0.55 + armSweep * 0.68;
+      // Smooth 6-Axis Cobot Robotic Arm Animation (reacts live to Zone 02 controls!)
+      const roboRate = (st.pgRobotTurbo ? 2.2 : 1.0) * (st.pgRobotMode === "mix" ? 1.45 : 1.0);
+      const armSweep = Math.sin(tSec * 1.15 * roboRate);
+      const armDip = Math.sin(tSec * 2.3 * roboRate);
+      roboTurret.rotation.y = -0.55 + armSweep * (st.pgRobotMode === "dispense" ? 0.38 : 0.68);
       roboShoulder.rotation.z = -0.22 + armDip * 0.22;
       roboElbow.rotation.z = -0.28 - armDip * 0.28;
       roboWrist.rotation.z = -(roboShoulder.rotation.z + roboElbow.rotation.z);
-      const gripOffset = 0.075 + Math.max(0, Math.cos(tSec * 2.3)) * 0.025;
+      const gripOffset = 0.075 + Math.max(0, Math.cos(tSec * 2.3 * roboRate)) * 0.025;
       clawL.position.z = -gripOffset;
       clawR.position.z = gripOffset;
 
@@ -3589,8 +3913,28 @@
           no.sprout.rotation.z = Math.sin(tSec * 5.5 + no.idx) * 0.14;
         }
         const sy = no.syScale || 1.5;
-        no.av.nameSprite.position.y = (1.19 + no.sproutScale * 0.28) * sy;
-        no.bubble.position.y = (1.43 + no.sproutScale * 0.30) * sy;
+        const isPI = no.data.role === "PI";
+        const labelMult = firstPersonMode ? 1.0 : 1.52;
+        if (no.av.nameSprite.userData.baseSX) {
+          no.av.nameSprite.scale.set(
+            no.av.nameSprite.userData.baseSX * labelMult,
+            no.av.nameSprite.userData.baseSY * labelMult,
+            1
+          );
+        }
+        if (no.bubble.userData.baseSX) {
+          no.bubble.scale.set(
+            no.bubble.userData.baseSX * labelMult,
+            no.bubble.userData.baseSY * labelMult,
+            1
+          );
+        }
+        no.av.nameSprite.position.y = isPI
+          ? 3.52 + no.sproutScale * 0.34
+          : (1.30 + (firstPersonMode ? 0 : 0.14) + no.sproutScale * 0.26) * sy;
+        no.bubble.position.y = isPI
+          ? 4.26 + no.sproutScale * 0.36
+          : (1.76 + (firstPersonMode ? 0 : 0.30) + no.sproutScale * 0.28) * sy;
 
         if (no.bubbleTimer > 0) {
           no.bubbleTimer = Math.max(0, no.bubbleTimer - dt);
@@ -3713,14 +4057,27 @@
             checkStationWorkReaction(no);
           }
         } else {
-          const dPlayer = Math.hypot(pPos.x - no.wx, pPos.z - no.wz);
+          const refX = firstPersonMode ? pPos.x : overviewFocus.x;
+          const refZ = firstPersonMode ? pPos.z : overviewFocus.z;
+          const trigDist = firstPersonMode ? 6.4 : 9.5;
+          const dPlayer = Math.hypot(refX - no.wx, refZ - no.wz);
           if (no.bubbleTimer > 0) {
             no.bubble.visible = true;
           } else {
-            if (dPlayer < 2.8 && !no.bubble.visible) {
-              no.setBubble(no.data.quotes[Math.floor(tSec * 0.25 + no.idx) % no.data.quotes.length], "#94a3b8");
+            const canSee = !firstPersonMode || !isBlockedByClosedPartition(no.wx, no.wz);
+            const showNear = canSee && dPlayer < trigDist;
+            if (showNear) {
+              const quotePool =
+                st.lang === "ko" && no.data.quotesKo
+                  ? no.data.quotesKo
+                  : no.data.quotes || no.data.quotesKo;
+              const qIdx = Math.floor(tSec * 0.22 + no.idx) % quotePool.length;
+              if (no.lastAutoQuoteIdx !== qIdx) {
+                no.lastAutoQuoteIdx = qIdx;
+                no.setBubble(quotePool[qIdx], no.data.color || "#0284c7");
+              }
             }
-            no.bubble.visible = dPlayer < 2.8;
+            no.bubble.visible = showNear;
           }
           no.av.legL.rotation.x *= 0.85;
           no.av.legR.rotation.x *= 0.85;
@@ -3813,6 +4170,7 @@
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       delete window.__pgTeleport3D;
+      delete window.__pgTalkToPI;
       if (envRT) envRT.dispose();
       disposables.forEach((d) => {
         if (d && typeof d.dispose === "function") d.dispose();

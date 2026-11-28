@@ -380,18 +380,23 @@
     orbMode: "3d",
     orbPaused: false,
     pgActiveGame: null,
-    pgStation: "award",
+    pgStation: "kg",
     pgRole: "Student",
     pgCoffeeBoost: false,
-    pgCrystal: "lmo",
+    pgKgTopic: "argyrodite",
+    pgKgExtracted: true,
+    pgRobotMode: "vial",
+    pgRobotTurbo: false,
+    pgAiCell: "ncm811",
+    pgLimeSystem: "lhce",
+    pgLmoStrain: "0",
     pgDiffusion: true,
-    pgBatteryMat: "lmo",
-    pgLlmIdx: 0,
-    pgLlmExtracted: false,
+    pgSacSite: "con4_strain",
+    pgSacSpinAnim: true,
     pgSlurmJobs: [
       { id: "84192", name: "mlip_lmo_nvt", nodes: "gpu-a100x4", state: "RUNNING" },
-      { id: "84195", name: "dft_neb_li_hop", nodes: "cpu-epyc64", state: "RUNNING" },
-      { id: "84201", name: "llm_ont_extract", nodes: "gpu-v100x2", state: "PENDING" }
+      { id: "84195", name: "lhce_li_sei_md", nodes: "cpu-epyc64", state: "RUNNING" },
+      { id: "84201", name: "dft_con4_spin", nodes: "gpu-v100x2", state: "RUNNING" }
     ]
   };
 
@@ -2272,108 +2277,270 @@
   ];
 
   // Corridor progression from Hangar Door (+14.2) -> North Innermost Core (-20.4)
+  // 6 Interactive Research Experience Zones + Innermost PI Office (Dream Exit)
   const PG_STATIONS = [
     {
-      id: "award",
+      id: "kg",
       gx: 10.4,
-      gy: 14.9,
-      shortEn: "01 Humantech Lounge",
-      shortKo: "01 수상 월 & 라운지",
-      eyebrowEn: "Corridor Bay 1 · Achievements & Espresso Bar",
-      eyebrowKo: "복도 1구역 · 주요 수상 실적 & 에스프레소 바",
-      titleEn: "Humantech Award Wall & Coffee Bar",
-      titleKo: "휴먼테크·AI 대상 월 & 에스프레소 바",
-      descEn: "Open the Hangar Sliding Door from the Alumni Hall of Fame Foyer to step into the main lab! Grab a virtual espresso here for a 1.5× walking speed boost.",
-      descKo: "명예의 전당 대기실에서 격납고 슬라이딩 도어를 열고 들어서면 가장 먼저 만나는 라운지입니다. 가상 에스프레소를 마시면 복도 이동 속도가 1.5배 빨라집니다.",
-      accent: "#047857"
+      gy: 14.6,
+      shortEn: "01 Knowledge Graph",
+      shortKo: "01 지식그래프",
+      eyebrowEn: "Zone 01 · 신가흔 · 김보경 · 신현지 · 서혁진 · 석소현",
+      eyebrowKo: "체험존 01 · 신가흔 · 김보경 · 신현지 · 서혁진 · 석소현",
+      titleEn: "Materials Knowledge Graph & Ontology Hub",
+      titleKo: "소재 지식그래프 & 온톨로지 체험존",
+      descEn: "Structures tens of thousands of materials papers into interconnected (Composition)–[Synthesis]–(Property) knowledge graphs for AI-guided discovery.",
+      descKo: "수만 편의 문헌에서 추출한 조성·합성조건·결정구조·물성 관계를 3차원 지식그래프 온톨로지로 연결하고 탐색하는 구역입니다.",
+      accent: "#005a9c"
     },
     {
-      id: "battery",
+      id: "robot",
+      gx: 1.6,
+      gy: 12.6,
+      shortEn: "02 Robot Arm",
+      shortKo: "02 로봇팔",
+      eyebrowEn: "Zone 02 · 진채윤 (Chaeyun Jin)",
+      eyebrowKo: "체험존 02 · 진채윤",
+      titleEn: "6-Axis Autonomous Synthesis Robotic Arm",
+      titleKo: "6축 자율합성 로봇팔 체험존",
+      descEn: "Closed-loop 6-axis cobot station executing automated precursor weighing, vial handling, and solid-state synthesis protocols.",
+      descKo: "AI가 제안한 최적 합성 레시피에 따라 전구체 바이알 피킹·혼합·분주를 자동으로 수행하는 6축 협동 로봇팔 구역입니다.",
+      accent: "#ea580c"
+    },
+    {
+      id: "aibat",
       gx: 10.4,
-      gy: 11.6,
-      shortEn: "02 Battery & Catalyst",
-      shortKo: "02 배터리·촉매 트윈",
-      eyebrowEn: "Corridor Bay 2 · Electrochemistry & Cobot Arm",
-      eyebrowKo: "복도 2구역 · 이차전지·촉매 벤치 & 6축 로봇팔",
-      titleEn: "Battery & Electrocatalyst Bench",
-      titleKo: "차세대 전지 · 전기촉매 물성 벤치",
-      descEn: "Compare predicted electrochemical properties across layered oxide cathodes, argyrodite solid electrolytes, and nanocluster catalysts right across from the 6-axis Auto-Synth Cobot Arm.",
-      descKo: "맞은편 6축 자동합성 로봇팔(Auto-Synth Arm)과 마주한 구역으로, 층상계 양극재·아지로다이트 고체전해질·나노촉매의 예측 전기화학 물성을 비교합니다.",
+      gy: 11.2,
+      shortEn: "03 AI Battery ML",
+      shortKo: "03 AI 배터리성능예측",
+      eyebrowEn: "Zone 03 · 이성호 (Seongho Lee)",
+      eyebrowKo: "체험존 03 · 이성호",
+      titleEn: "AI Battery Cycle-Life & Performance Predictor",
+      titleKo: "AI 배터리 수명 · 성능 예측 체험존",
+      descEn: "Predicts long-term SoH degradation trajectories, rate capability, and remaining useful life across diverse electrode chemistries from early-cycle signatures.",
+      descKo: "초기 충방전 전압·미분용량 특징량만으로 다양한 전극 소재의 장기 수명(SoH)과 고율 성능을 예측하는 AI 모델 체험 구역입니다.",
       accent: "#b45309"
     },
     {
-      id: "crystal",
-      gx: 10.2,
-      gy: 7.9,
-      shortEn: "03 Crystal Hologram",
-      shortKo: "03 결정 홀로그램",
-      eyebrowEn: "Corridor Bay 3 · Interactive 3D Crystal Workbench",
-      eyebrowKo: "복도 3구역 · 원자 구조 & MLIP 홀로그램",
-      titleEn: "Crystal Structure & MLIP Hologram",
-      titleKo: "결정 구조 & 머신러닝 포텐셜 홀로그램",
-      descEn: "Inspect Blender-rendered structures used in DI Lab publications and toggle live Li-ion hopping trajectories on the holographic pedestal.",
-      descKo: "DI Lab 논문 대표 결정 구조를 전환해 보고, 홀로그램 테이블 위 리튬 이온 확산 시뮬레이션을 켜거나 끌 수 있습니다.",
-      accent: "#6d28d9"
+      id: "lime",
+      gx: 1.6,
+      gy: 9.2,
+      shortEn: "04 Li-Metal Electrolyte",
+      shortKo: "04 리튬메탈 액체전해질",
+      eyebrowEn: "Zone 04 · 이운환 (Un Hwan Lee)",
+      eyebrowKo: "체험존 04 · 이운환",
+      titleEn: "Li-Metal Anode & Liquid Electrolyte Solvation Lab",
+      titleKo: "리튬메탈 음극 · 액체 전해질 체험존",
+      descEn: "Designs localized high-concentration electrolytes (LHCE) and dielectric-guided solvation sheaths to form inorganic LiF-rich SEI and suppress Li dendrites.",
+      descKo: "리튬메탈 음극 계면에서 음이온 중심 용매화 구조(AGG/CIP)를 제어해 무기물 풍부 LiF SEI를 형성하고 수지상 성장을 억제하는 액체 전해질 설계 구역입니다.",
+      accent: "#0284c7"
     },
     {
-      id: "hpc",
-      gx: 1.4,
-      gy: 7.9,
-      shortEn: "04 HPC Cluster",
-      shortKo: "04 HPC 클러스터",
-      eyebrowEn: "Corridor Bay 4 · CPU & GPU High-Performance Compute",
-      eyebrowKo: "복도 4구역 · 제일원리 DFT · MLIP 연산 클러스터",
-      titleEn: "VASP & MLIP HPC Cluster",
-      titleKo: "VASP · 머신러닝 포텐셜 HPC 클러스터",
-      descEn: "Powers large-scale ab initio molecular dynamics (AIMD), NEB migration barriers, and equivariant GNN machine learning interatomic potential training across CPU & GPU nodes.",
-      descKo: "CPU 및 GPU 연산 노드를 함께 운용하여 제일원리 분자동역학(AIMD), NEB 이온 이동 장벽 계산 및 머신러닝 포텐셜(MLIP) 학습을 수행합니다.",
-      accent: "#0369a1"
+      id: "lmo",
+      gx: 10.3,
+      gy: 7.2,
+      shortEn: "05 LMO Cathode",
+      shortKo: "05 LMO 양극재",
+      eyebrowEn: "Zone 05 · 손무근 (Mu Geun Son)",
+      eyebrowKo: "체험존 05 · 손무근",
+      titleEn: "Monoclinic Li2MnO3 Layered Cathode Hologram",
+      titleKo: "리튬 과잉 LMO (Li2MnO3) 양극재 체험존",
+      descEn: "Investigates monoclinic C2/m honeycomb ordering, local MnO6 octahedral strain, and Li-ion hopping barriers in high-capacity Li-rich cathodes.",
+      descKo: "고용량 리튬 과잉 층상계 양극재(단사정계 Li2MnO3)의 국소 격자 변형에 따른 리튬 이온 확산 장벽과 산소 레독스 안정성을 3D 홀로그램으로 체험합니다.",
+      accent: "#4f46e5"
     },
     {
-      id: "llm",
-      gx: 10.4,
-      gy: 3.8,
-      shortEn: "05 LLM & Ontology",
-      shortKo: "05 LLM/온톨로지",
-      eyebrowEn: "Corridor Bay 5 · AI Materials Informatics Bench",
-      eyebrowKo: "복도 5구역 · AI 문헌 마이닝 & 온톨로지",
-      titleEn: "LLM Literature Mining & Graph Desk",
-      titleKo: "LLM 문헌 추출 및 물질 그래프 데스크",
-      descEn: "Transforms scientific papers into structured CIF/ontology schemas for automated high-throughput discovery of solid electrolytes and cathodes.",
-      descKo: "논문 텍스트에서 공간군·Wyckoff 좌표·합성 조건을 자동 추출해 구조화된 물질 데이터베이스로 변환합니다.",
-      accent: "#005a9c"
+      id: "sac",
+      gx: 10.3,
+      gy: 4.4,
+      shortEn: "06 SAC Catalyst",
+      shortKo: "06 SAC 단원자촉매",
+      eyebrowEn: "Zone 06 · 이소윤 (Soyun Lee)",
+      eyebrowKo: "체험존 06 · 이소윤",
+      titleEn: "M–N4 Single-Atom Catalyst Spin & Strain Lab",
+      titleKo: "단일원자 촉매 (SAC) 스핀·변형 체험존",
+      descEn: "Controls local graphene strain and 3d spin states on planar Co–N4 and Mn–N4 single-atom active centers to break OER/ORR scaling limits.",
+      descKo: "그래핀 지지체 위 Co–N4·Mn–N4 단일원자 활성점의 국소 변형과 3d 스핀 상태를 정밀 제어해 산소 환원·발생 과전압을 낮추는 촉매 체험 구역입니다.",
+      accent: "#7c3aed"
     },
     {
       id: "pi",
       gx: 6.0,
       gy: -0.2,
-      shortEn: "06 PI Office",
-      shortKo: "06 교수실",
-      eyebrowEn: "Innermost Sanctuary · Advisor Desk",
-      eyebrowKo: "복도 최심부 · 지도교수 연구실",
-      titleEn: "Prof. Joonhee Kang's Office",
-      titleKo: "강준희 교수 연구실 (PI Office)",
-      descEn: "Located at the culmination of the Room 101 research corridor. Meet Prof. Kang and explore open graduate & undergraduate research opportunities at DI Lab.",
-      descKo: "복도 끝 가장 안쪽에 자리한 지도교수 연구실입니다. 강준희 교수님 아바타와 인사하고 연구실 합류 정보를 확인해 보세요.",
+      shortEn: "07 PI Office",
+      shortKo: "07 교수실 (꿈 깨기)",
+      eyebrowEn: "Innermost Core · 강준희 교수님 (Prof. Joonhee Kang)",
+      eyebrowKo: "복도 최심부 · 강준희 교수님께 말 걸어 꿈에서 깨기",
+      titleEn: "Prof. Joonhee Kang's Office · Dream Exit",
+      titleKo: "강준희 교수 연구실 · 꿈의 출구",
+      descEn: "Walk up and talk to Prof. Kang at the end of the corridor! Answer 'Yes' when he asks if you want to wake up from the dream to enter the 3rd-person whole-lab view.",
+      descKo: "복도 가장 안쪽에서 강준희 교수님을 클릭해 말을 걸어 보세요! '정말 꿈에서 깨고 싶어?'라는 질문에 '네'를 선택하면 3인칭 상공 전체뷰로 깨어납니다.",
       accent: "#0f2942"
     }
   ];
 
   const PG_NPCS = [
-    { name: "Prof. Kang", role: "PI", gx: 8.2, gy: 0.3, face: "assets/face_uv_01.jpg?v=orb27", color: "#0f2942", quotes: ["Welcome all the way inside!", "Let's check the MLIP loss.", "Humantech Grand Prize!"] },
-    { name: "Gaheun", role: "Lab Head", gx: 8.9, gy: 4.3, face: "assets/face_uv_06.jpg?v=orb27", color: "#1d4ed8", quotes: ["Ontology graph synced.", "Extracting Wyckoff sites..."] },
-    { name: "Min Kyung", role: "Ph.D.", gx: 8.8, gy: 8.5, face: "assets/face_uv_02.jpg?v=orb27", color: "#2563eb", quotes: ["Checking Li2MnO3 stability", "KIER joint sample ready"] },
-    { name: "Yeongsik", role: "Ph.D.", gx: 3.1, gy: 8.5, face: "assets/face_uv_03.jpg?v=orb27", color: "#2563eb", quotes: ["VASP NEB job running", "KICET collab run"] },
-    { name: "Mu Geun", role: "M.S./Ph.D.", gx: 8.8, gy: 7.3, face: "assets/face_uv_04.jpg?v=orb27", color: "#1d4ed8", quotes: ["Rendering C2/m slab!", "Grain boundary MD done"] },
-    { name: "Hyeon Ji", role: "M.S./Ph.D.", gx: 8.9, gy: 12.2, face: "assets/face_uv_05.jpg?v=orb27", color: "#1d4ed8", quotes: ["Argyrodite conductivity up!", "Electrochem plot updated"] },
-    { name: "Un Hwan", role: "M.S./Ph.D.", gx: 3.1, gy: 7.3, face: "assets/face_uv_07.jpg?v=orb27", color: "#1d4ed8", quotes: ["HPC cluster utilization 96%", "sbatch queue clear"] },
-    { name: "Soyun", role: "B.S./M.S.", gx: 8.9, gy: 3.3, face: "assets/face_uv_08.jpg?v=orb27", color: "#0284c7", quotes: ["LLM corpus 12k papers", "JSON schema validated"] },
-    { name: "Seongho", role: "B.S./M.S.", gx: 9.0, gy: 11.0, face: "assets/face_uv_09.jpg?v=orb27", color: "#0284c7", quotes: ["Catalyst HER deltaG", "Checking active sites"] },
-    { name: "Bokyeong", role: "B.S./M.S.", gx: 8.8, gy: 11.6, face: "assets/face_uv_10.jpg?v=orb27", color: "#0284c7", quotes: ["Electrolyte RDF smooth", "DFT relax converged"] },
-    { name: "Huiyeol", role: "B.S./M.S.", gx: 10.5, gy: 7.0, face: "assets/face_uv_11.jpg?v=orb27", color: "#0284c7", quotes: ["Blender Cycles GPU ready", "KANG-D3 check complete"] },
-    { name: "Sohyun", role: "B.S.", gx: 9.0, gy: 15.4, face: "assets/face_uv_12.jpg?v=orb27", color: "#0d9488", quotes: ["Welcome! Grab an espresso!", "Seminar slides ready"] },
-    { name: "Hyeok Jin", role: "B.S.", gx: 9.0, gy: 14.4, face: "assets/face_uv_13.jpg?v=orb27", color: "#0d9488", quotes: ["Learning VASP basics!", "Checking Bader charge"] },
-    { name: "Chaeyun", role: "B.S.", gx: 3.1, gy: 12.2, face: "", color: "#0d9488", quotes: ["Robotic arm calibrated! 🤖", "Dataset benchmark clean"] }
+    {
+      name: "Prof. Kang",
+      nameKo: "강준희 교수님",
+      role: "PI",
+      gx: 8.1,
+      gy: 0.3,
+      face: "assets/face_uv_01.jpg?v=orb27",
+      color: "#0f2942",
+      quotesKo: ["어서 와! 클릭해서 말을 걸어 보렴 ✨", "정말 꿈에서 깨고 싶어? 💭", "연구실 체험존은 다 둘러봤니?"],
+      quotes: ["Click me to talk! ✨", "Do you really want to wake up? 💭", "Did you try all 6 research zones?"]
+    },
+    // 01 Knowledge Graph (신가흔, 김보경, 신현지, 서혁진, 석소현)
+    {
+      name: "Gaheun",
+      nameKo: "신가흔",
+      role: "Lab Head",
+      gx: 8.8,
+      gy: 15.6,
+      face: "assets/face_uv_06.jpg?v=orb27",
+      color: "#1d4ed8",
+      quotesKo: ["지식그래프 온톨로지 동기화 완료! 🕸️", "2만 편 논문에서 합성 경로 추출 중!"],
+      quotes: ["Knowledge Graph ontology synced! 🕸️", "Mining synthesis routes from 24k papers!"]
+    },
+    {
+      name: "Bokyeong",
+      nameKo: "김보경",
+      role: "B.S./M.S.",
+      gx: 8.8,
+      gy: 14.6,
+      face: "assets/face_uv_10.jpg?v=orb27",
+      color: "#0284c7",
+      quotesKo: ["소재-물성 지식그래프 트리플 검증 완료! 📚", "온톨로지 스키마 정확도 99%!"],
+      quotes: ["Material-property KG triples verified! 📚", "Ontology schema precision 99%!"]
+    },
+    {
+      name: "Hyeon Ji",
+      nameKo: "신현지",
+      role: "M.S./Ph.D.",
+      gx: 8.8,
+      gy: 13.6,
+      face: "assets/face_uv_05.jpg?v=orb27",
+      color: "#1d4ed8",
+      quotesKo: ["전고체 전해질 지식그래프 탐색 중! ✨", "조성별 이온전도도 관계가 한눈에!"],
+      quotes: ["Exploring solid-electrolyte KG nodes! ✨", "Conductivity correlations mapped!"]
+    },
+    {
+      name: "Hyeok Jin",
+      nameKo: "서혁진",
+      role: "B.S.",
+      gx: 10.6,
+      gy: 16.0,
+      face: "assets/face_uv_13.jpg?v=orb27",
+      color: "#0d9488",
+      quotesKo: ["문헌 텍스트 엔티티 자동 태깅 중! 🔍", "지식그래프 노드 12,400개 돌파!"],
+      quotes: ["Auto-tagging crystal entities! 🔍", "Over 12,400 KG nodes connected!"]
+    },
+    {
+      name: "Sohyun",
+      nameKo: "석소현",
+      role: "B.S.",
+      gx: 10.6,
+      gy: 13.2,
+      face: "assets/face_uv_12.jpg?v=orb27",
+      color: "#0d9488",
+      quotesKo: ["지식그래프 체험존에 오신 걸 환영해요! 💡", "우측 패널에서 추론을 실행해 보세요!"],
+      quotes: ["Welcome to the Knowledge Graph hub! 💡", "Try running KG inference in the panel!"]
+    },
+    // 02 Robot Arm (진채윤)
+    {
+      name: "Chaeyun",
+      nameKo: "진채윤",
+      role: "B.S.",
+      gx: 3.1,
+      gy: 12.6,
+      face: "",
+      color: "#ea580c",
+      quotesKo: ["6축 자율합성 로봇팔 가동 중! 🤖", "전구체 바이알 자동 배합 준비 완료!"],
+      quotes: ["6-axis auto-synth cobot active! 🤖", "Precursor vial batch ready!"]
+    },
+    // 03 AI Battery Performance Prediction (이성호)
+    {
+      name: "Seongho",
+      nameKo: "이성호",
+      role: "B.S./M.S.",
+      gx: 8.8,
+      gy: 11.2,
+      face: "assets/face_uv_09.jpg?v=orb27",
+      color: "#b45309",
+      quotesKo: ["AI 배터리 수명 예측 R² = 0.96! 🔋", "초기 사이클만으로 열화 곡선 예측해요!"],
+      quotes: ["AI battery life predictor R² = 0.96! 🔋", "Predicting SoH from early cycles!"]
+    },
+    // 04 Li-Metal Anode Liquid Electrolyte (이운환)
+    {
+      name: "Un Hwan",
+      nameKo: "이운환",
+      role: "M.S./Ph.D.",
+      gx: 3.1,
+      gy: 9.2,
+      face: "assets/face_uv_07.jpg?v=orb27",
+      color: "#0284c7",
+      quotesKo: ["리튬메탈 음극 LHCE 용매화 제어! 🧪", "무기물 풍부 LiF SEI로 덴드라이트 억제!"],
+      quotes: ["Tuning LHCE Li+ solvation sheath! 🧪", "LiF-rich SEI suppresses dendrites!"]
+    },
+    // 05 LMO (손무근)
+    {
+      name: "Mu Geun",
+      nameKo: "손무근",
+      role: "M.S./Ph.D.",
+      gx: 8.7,
+      gy: 7.2,
+      face: "assets/face_uv_04.jpg?v=orb27",
+      color: "#4f46e5",
+      quotesKo: ["단사정계 LMO(Li2MnO3) 격자변형 분석! 💎", "리튬 이온 확산 장벽 낮추는 중!"],
+      quotes: ["Analyzing C2/m Li2MnO3 lattice strain! 💎", "Lowering Li+ hopping barriers!"]
+    },
+    // 06 SAC (이소윤)
+    {
+      name: "Soyun",
+      nameKo: "이소윤",
+      role: "B.S./M.S.",
+      gx: 8.7,
+      gy: 4.4,
+      face: "assets/face_uv_08.jpg?v=orb27",
+      color: "#7c3aed",
+      quotesKo: ["Co–N4 단일원자 촉매 스핀 제어 성공! ⚛️", "그래핀 변형으로 과전압 대폭 감소!"],
+      quotes: ["Co–N4 SAC spin-state tuned! ⚛️", "Strain engineering cuts overpotential!"]
+    },
+    // West HPC & Multiscale DFT Cluster Researchers (김민경, 화영식, 이희열)
+    {
+      name: "Min Kyung",
+      nameKo: "김민경",
+      role: "Ph.D.",
+      gx: 3.0,
+      gy: 6.2,
+      face: "assets/face_uv_02.jpg?v=orb27",
+      color: "#2563eb",
+      quotesKo: ["KIER 건식 후막전극 전산모사 중! ⚡", "무불소 바인더 전극 구조 최적화!"],
+      quotes: ["Modeling dry thick electrodes (KIER)! ⚡", "PTFE-free binder tortuosity analyzed!"]
+    },
+    {
+      name: "Yeongsik",
+      nameKo: "화영식",
+      role: "Ph.D.",
+      gx: 3.0,
+      gy: 5.0,
+      face: "assets/face_uv_03.jpg?v=orb27",
+      color: "#2563eb",
+      quotesKo: ["KICET 칼코제나이드 가스센서 DFT 계산! 📡", "선택적 NO2 흡착 전하이동 규명!"],
+      quotes: ["Chalcogenide NO2 sensor DFT running! 📡", "Charge-transfer selectivity verified!"]
+    },
+    {
+      name: "Huiyeol",
+      nameKo: "이희열",
+      role: "B.S./M.S.",
+      gx: 3.0,
+      gy: 3.8,
+      face: "assets/face_uv_11.jpg?v=orb27",
+      color: "#0369a1",
+      quotesKo: ["HPC GPU 클러스터 98% 가동 중! 💻", "KANG-D3 분산 보정 벤치마크 완료!"],
+      quotes: ["HPC GPU cluster running at 98%! 💻", "KANG-D3 dispersion benchmark clear!"]
+    }
   ];
 
   let pgPlayerState = { gx: 4.5, gy: 4.8, targetGx: 4.5, targetGy: 4.8 };
@@ -2386,146 +2553,147 @@
     if (st.id === "pi") {
       bodyHtml = `
         <div class="sim-box">
-          <div class="sim-box-title">${ko ? "연구실 디지털 트윈 브리핑" : "DI Lab Briefing"}</div>
-          <div class="sim-output">
-            <div><strong>PI:</strong> Prof. Joonhee Kang (Assistant Professor)</div>
-            <div><strong>${ko ? "구성원" : "Researchers"}:</strong> 13 Active + 7 Alumni</div>
-            <div><strong>${ko ? "위치" : "Office"}:</strong> Samsung Ind.-Univ. Bldg., Room 101, PNU</div>
-            <div style="margin-top:6px;">${ko ? D.home.openPositionsKo : D.home.openPositionsEn}</div>
+          <div class="sim-box-title">${ko ? "💭 꿈의 출구 · 강준희 교수님과 대화" : "💭 Dream Exit · Talk to Prof. Kang"}</div>
+          <div class="sim-output" style="margin-bottom:10px;">
+            <div><strong>PI:</strong> Prof. Joonhee Kang (강준희 교수)</div>
+            <div><strong>${ko ? "안내" : "Guide"}:</strong> ${
+              ko
+                ? "3D 화면에서 교수님 캐릭터를 직접 클릭하거나 아래 버튼을 누르면 “정말 꿈에서 깨고 싶어?” 선택창이 열립니다."
+                : "Click Prof. Kang in the 3D lab or press the button below to answer “정말 꿈에서 깨고 싶어?” (Wake up to 3rd-person view)."
+            }</div>
           </div>
-        </div>
-        <div class="sim-actions">
-          <a href="#members" class="sim-btn">${ko ? "구성원 전체 보기" : "View Members"} &rarr;</a>
-          <a href="#location" class="sim-btn secondary">${ko ? "지원·오시는 길" : "Visit & Apply"}</a>
-        </div>
-      `;
-    } else if (st.id === "llm") {
-      const samples = [
-        {
-          citation: "Adv. Intell. Discov. 2026, e70151 (PCEC Electrolyte)",
-          snippet: '"Y/Yb-codoped BaCe0.7Zr0.1Y0.1Yb0.1O3-d sintered at 1450 C delivers 24 mS/cm proton conductivity at 600 C (Ea = 0.43 eV) in humid air."',
-          schema: `{ "formula": "BCZYYb7111", "a_site": "Ba", "b_site": ["Ce", "Zr"], "dopant": ["Y", "Yb"], "sigma_H_mScm": 24.0, "Ea_eV": 0.43, "T_C": 600 }`
-        },
-        {
-          citation: "Chem. Mater. 2024, 36, 11065 (Li2MnO3)",
-          snippet: '"Monoclinic Li2MnO3 crystallizes in space group C2/m with a = 4.988 A, b = 8.623 A, c = 10.141 A, beta = 109.541 deg."',
-          schema: `{ "formula": "Li2MnO3", "space_group": "C2/m", "a": 4.988, "b": 8.623, "c": 10.141, "beta": 109.541, "wyckoff": ["Mn(4g)", "Li(4h,2c,2b)", "O(4i,8j)"] }`
-        }
-      ];
-      const cur = samples[state.pgLlmIdx % samples.length];
-      bodyHtml = `
-        <div class="sim-box">
-          <div class="sim-box-title">${ko ? "LLM 문헌 → 결정 온톨로지 추출기" : "Interactive LLM Literature-to-Crystal Extractor"}</div>
           <div class="sim-actions">
-            <button type="button" class="sim-btn" id="pg-run-llm">${ko ? "온톨로지 추출 실행" : "Run LLM Extractor"}</button>
-            <button type="button" class="sim-btn secondary" id="pg-next-llm">${ko ? "다른 논문 샘플" : "Switch Paper"}</button>
-          </div>
-          <div class="sim-output">
-            <div style="font-weight:700;color:var(--navy);margin-bottom:4px;">${escapeHtml(cur.citation)}</div>
-            <div style="font-style:italic;color:var(--ink-secondary);margin-bottom:8px;">${escapeHtml(cur.snippet)}</div>
-            ${
-              state.pgLlmExtracted
-                ? `<pre style="margin:0;white-space:pre-wrap;font-size:11.5px;background:#f8fafc;padding:8px;border-radius:4px;border:1px solid var(--border);">${escapeHtml(cur.schema)}</pre>`
-                : `<div style="color:var(--ink-muted);font-size:12px;">${ko ? "상단 '온톨로지 추출 실행'을 눌러 JSON 스키마를 확인하세요." : "Click 'Run LLM Extractor' to parse crystallographic metadata."}</div>`
-            }
+            <button type="button" class="sim-btn" id="pg-talk-pi-btn">${ko ? "💬 교수님께 말 걸기 (꿈에서 깨기)" : "💬 Talk to Prof. Kang (Wake Up)"}</button>
+            <a href="#members" class="sim-btn secondary">${ko ? "구성원 보기" : "Members"}</a>
           </div>
         </div>
       `;
-    } else if (st.id === "crystal") {
-      const crystalMap = {
-        lmo: {
-          title: "Monoclinic Li2MnO3 (C2/m)",
-          img: "assets/home_q3.png?v=li2mno3_v13",
-          meta: "a = 4.988 A · b = 8.623 A · c = 10.141 A · Chem. Mater. 2024"
-        },
+    } else if (st.id === "kg") {
+      const kgMap = {
         argyrodite: {
-          title: "MLIP Synthesis MD · Lithium Thiophosphate",
-          img: "assets/home_argyrodite.png?v=arg12",
-          meta: "Li2S + P2S5 Reactive Synthesis MD · Chem. Eng. J. 2026"
+          citation: "J. Korean Appl. Artif. Intell. 2026 (Solid-State Electrolyte KG)",
+          triples: [
+            "(Li6.5P0.5Ge0.5S5Cl) ──[spaceGroup]──▶ (F-43m Argyrodite)",
+            "(Ge/Si Co-Doping) ──[lowersBarrierTo]──▶ (Ea = 0.22 eV)",
+            "(3D Cage Network) ──[boostsConductivity]──▶ (14.0 mS/cm @ RT)"
+          ],
+          stats: "Nodes: 12,480 · Relations: 38,910 · Confidence: 99.2%"
         },
-        cluster: {
-          title: "Planar Co–N4 Single-Atom Catalyst",
-          img: "assets/home_sac.png?v=sac12",
-          meta: "Strain-Engineered Co–N4 Active Center · Nanoscale 2026 · Adv. Sci. 2025"
+        pcec: {
+          citation: "Adv. Intell. Discov. 2026, e70151 (Protonic Ceramic KG)",
+          triples: [
+            "(BCZYYb7111) ──[sinteredAt]──▶ (1450 °C · Dense Perovskite)",
+            "(Y/Yb B-Site Dopant) ──[hydratesVacancy]──▶ (OH• Proton Hopping)",
+            "(Protonic Electrolyte) ──[delivers]──▶ (24.0 mS/cm @ 600 °C)"
+          ],
+          stats: "Papers Mined: 8,640 · Extracted Triples: 21,300"
+        },
+        corpus: {
+          citation: "2026 AI Co-Scientist Challenge Korea — Grand Prize Pipeline",
+          triples: [
+            "(Literature PDF Corpus) ──[LLM-RAG Parser]──▶ (Ontology JSON)",
+            "(Ontology Graph) ──[GNN Screening]──▶ (Candidate Composition)",
+            "(MLIP + DFT Check) ──[closedLoopTo]──▶ (Auto-Synth Recipe)"
+          ],
+          stats: "Researchers: 신가흔 · 김보경 · 신현지 · 서혁진 · 석소현"
         }
       };
-      const cr = crystalMap[state.pgCrystal] || crystalMap.lmo;
+      const cur = kgMap[state.pgKgTopic] || kgMap.argyrodite;
       bodyHtml = `
         <div class="sim-box">
-          <div class="sim-box-title">${ko ? "홀로그램 결정 구조 전환 & 이온 확산" : "Hologram Structure & Ion Diffusion"}</div>
-          <img src="${cr.img}" alt="${escapeHtml(cr.title)}" class="crystal-preview-mini">
-          <div style="font-weight:700;font-size:13.5px;color:var(--navy);">${escapeHtml(cr.title)}</div>
-          <div style="font-size:12px;color:var(--ink-muted);margin-bottom:10px;">${escapeHtml(cr.meta)}</div>
+          <div class="sim-box-title">${ko ? "소재 지식그래프 트리플 탐색기" : "Materials Knowledge Graph Explorer"}</div>
           <div class="sim-actions">
-            <button type="button" class="sim-btn secondary ${state.pgCrystal === "lmo" ? "active" : ""}" data-pg-crystal="lmo">Li2MnO3</button>
-            <button type="button" class="sim-btn secondary ${state.pgCrystal === "argyrodite" ? "active" : ""}" data-pg-crystal="argyrodite">Argyrodite</button>
-            <button type="button" class="sim-btn secondary ${state.pgCrystal === "cluster" ? "active" : ""}" data-pg-crystal="cluster">Co–N4 SAC</button>
-          </div>
-          <button type="button" class="sim-btn" id="pg-toggle-diff">
-            ${state.pgDiffusion ? (ko ? "Li+ 확산 애니메이션 끄기" : "Pause Li+ Hopping") : ko ? "Li+ 확산 애니메이션 켜기" : "Animate Li+ Hopping"}
-          </button>
-        </div>
-      `;
-    } else if (st.id === "hpc") {
-      bodyHtml = `
-        <div class="sim-box">
-          <div class="sim-box-title">${ko ? "실시간 SLURM 작업 대기열" : "Virtual SLURM Compute Queue"}</div>
-          <div class="sim-actions">
-            <button type="button" class="sim-btn" id="pg-submit-job">sbatch run_slurm.sh</button>
+            <button type="button" class="sim-btn secondary ${state.pgKgTopic === "argyrodite" ? "active" : ""}" data-pg-kg="argyrodite">${ko ? "아지로다이트 KG" : "Argyrodite KG"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgKgTopic === "pcec" ? "active" : ""}" data-pg-kg="pcec">${ko ? "프로톤 세라믹 KG" : "PCEC KG"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgKgTopic === "corpus" ? "active" : ""}" data-pg-kg="corpus">${ko ? "AI 연구원 파이프라인" : "AI Co-Scientist"}</button>
           </div>
           <div class="sim-output">
-            ${state.pgSlurmJobs
-              .map(
-                (j) => `
-              <div class="slurm-row">
-                <span>${escapeHtml(j.id)} · ${escapeHtml(j.name)} (${escapeHtml(j.nodes)})</span>
-                <span class="slurm-badge ${j.state === "PENDING" ? "pending" : ""}">${escapeHtml(j.state)}</span>
-              </div>
-            `
-              )
-              .join("")}
+            <div style="font-weight:700;color:var(--navy);margin-bottom:6px;">${escapeHtml(cur.citation)}</div>
+            <pre style="margin:0 0 8px;white-space:pre-wrap;font-size:11.5px;background:#f8fafc;padding:9px;border-radius:6px;border:1px solid var(--border);color:#0f2942;">${escapeHtml(cur.triples.join("\n"))}</pre>
+            <div style="font-size:12px;color:var(--accent);font-weight:600;">${escapeHtml(cur.stats)}</div>
           </div>
         </div>
       `;
-    } else if (st.id === "battery") {
-      const props = {
-        lmo: {
-          name: "Li2MnO3-rich Layered Cathode (NCM / LLO)",
+    } else if (st.id === "robot") {
+      const modes = {
+        vial: {
+          titleKo: "프로토콜 A · 전구체 바이알 정밀 피킹",
+          titleEn: "Protocol A · Precursor Vial Picking",
+          detail: "Li2S : P2S5 : LiCl (5 : 1 : 2 molar) · Gripper Torque 1.8 N·m"
+        },
+        mix: {
+          titleKo: "프로토콜 B · 고에너지 볼밀 혼합 투입",
+          titleEn: "Protocol B · Ball-Mill Batch Loading",
+          detail: "ZrO2 Media · 550 rpm · Inert Ar Glovebox Atmosphere (< 0.1 ppm)"
+        },
+        dispense: {
+          titleKo: "프로토콜 C · 전해질 용액 마이크로 분주",
+          titleEn: "Protocol C · Electrolyte Micro-Dispensing",
+          detail: "60 uL LHCE Dosing · Coin/Pouch Cell Assembly Queue Ready"
+        }
+      };
+      const m = modes[state.pgRobotMode] || modes.vial;
+      bodyHtml = `
+        <div class="sim-box">
+          <div class="sim-box-title">${ko ? "6축 자율합성 로봇팔 제어기 (담당: 진채윤)" : "6-Axis Cobot Synth Controller (Chaeyun Jin)"}</div>
+          <div class="sim-actions">
+            <button type="button" class="sim-btn secondary ${state.pgRobotMode === "vial" ? "active" : ""}" data-pg-robo="vial">${ko ? "바이알 피킹" : "Vial Pick"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgRobotMode === "mix" ? "active" : ""}" data-pg-robo="mix">${ko ? "전구체 배합" : "Batch Mix"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgRobotMode === "dispense" ? "active" : ""}" data-pg-robo="dispense">${ko ? "정밀 분주" : "Dispense"}</button>
+          </div>
+          <div class="sim-output" style="margin-bottom:10px;">
+            <div style="font-weight:700;color:var(--navy);margin-bottom:4px;">${escapeHtml(ko ? m.titleKo : m.titleEn)}</div>
+            <div style="font-size:12.5px;color:var(--ink-secondary);">${escapeHtml(m.detail)}</div>
+          </div>
+          <div class="sim-actions" style="margin-bottom:0;">
+            <button type="button" class="sim-btn" id="pg-robo-turbo">
+              ${state.pgRobotTurbo ? (ko ? "⚡ 로봇팔 터보 가동 중 (2x)" : "⚡ Cobot Turbo ON (2x)") : ko ? "로봇팔 고속 합성 가동 (2x)" : "Run High-Speed Cobot (2x)"}
+            </button>
+            <button type="button" class="sim-btn secondary" id="pg-coffee-btn">
+              ${state.pgCoffeeBoost ? (ko ? "☕ 속도 부스트 ON" : "☕ Speed 1.5x ON") : ko ? "☕ 에스프레소 부스트" : "☕ Coffee Boost"}
+            </button>
+          </div>
+        </div>
+      `;
+    } else if (st.id === "aibat") {
+      const cells = {
+        ncm811: {
+          name: "NCM811 || Graphite-SiO Pouch Cell (1C / 25 °C)",
           metrics: [
-            ["Average Voltage", "4.15 V vs. Li/Li+"],
-            ["Specific Capacity", "252 mAh g^-1"],
-            ["Oxygen Redox Stability", "Stabilized (C2/m honeycombing)"]
+            [ko ? "AI 예측 수명 (80% SoH)" : "Predicted 80% SoH Life", "1,440 Cycles"],
+            [ko ? "모델 예측 정확도 (R² / RMSE)" : "Test Accuracy (R² / RMSE)", "0.964 / 21 Cycles"],
+            [ko ? "핵심 열화 인자 (SHAP #1)" : "Top Descriptor (SHAP #1)", "ΔQ(V)_100-10 Variance"]
           ]
         },
-        lpsc: {
-          name: "Li6PS5Cl-x Halide-Rich Argyrodite",
+        lfp: {
+          name: "LiFePO4 || Graphite Long-Life Cell (2C / 25 °C)",
           metrics: [
-            ["Ionic Conductivity (298 K)", "6.8 mS cm^-1"],
-            ["Activation Energy (Ea)", "0.24 eV"],
-            ["Electrochemical Window", "0.9 – 2.9 V (MLIP-AIMD)"]
+            [ko ? "AI 예측 수명 (80% SoH)" : "Predicted 80% SoH Life", "3,280 Cycles"],
+            [ko ? "모델 예측 정확도 (R² / RMSE)" : "Test Accuracy (R² / RMSE)", "0.971 / 34 Cycles"],
+            [ko ? "핵심 열화 인자 (SHAP #1)" : "Top Descriptor (SHAP #1)", "dQ/dV Peak Shift (3.42 V)"]
           ]
         },
-        catalyst: {
-          name: "Core-Shell Nanocluster Electrocatalyst",
+        fastsi: {
+          name: "Fast-Charge SiC-Graphite Anode Cell (4C)",
           metrics: [
-            ["Overpotential (eta_10)", "28 mV (HER, 0.5M H2SO4)"],
-            ["Delta G_H* Descriptor", "-0.04 eV (near thermoneutral)"],
-            ["Cohesive Stability", "Retained @ 800 K MD"]
+            [ko ? "AI 예측 수명 (80% SoH)" : "Predicted 80% SoH Life", "920 Cycles (@ 4C)"],
+            [ko ? "15분 급속충전 유지율" : "15-min Fast-Charge Ret.", "91.8% @ 500 Cycles"],
+            [ko ? "핵심 열화 인자 (SHAP #1)" : "Top Descriptor (SHAP #1)", "CE_initial & R_ct Slope"]
           ]
         }
       };
-      const bm = props[state.pgBatteryMat] || props.lmo;
+      const c = cells[state.pgAiCell] || cells.ncm811;
       bodyHtml = `
         <div class="sim-box">
-          <div class="sim-box-title">${ko ? "계산화학 물성 비교기" : "Predicted Property Explorer"}</div>
+          <div class="sim-box-title">${ko ? "AI 배터리 수명 · 열화 예측기 (담당: 이성호)" : "AI Battery Life Predictor (Seongho Lee)"}</div>
           <div class="sim-actions">
-            <button type="button" class="sim-btn secondary ${state.pgBatteryMat === "lmo" ? "active" : ""}" data-pg-bat="lmo">${ko ? "층상계 양극재" : "Layered Cathode"}</button>
-            <button type="button" class="sim-btn secondary ${state.pgBatteryMat === "lpsc" ? "active" : ""}" data-pg-bat="lpsc">${ko ? "고체전해질" : "Solid Electrolyte"}</button>
-            <button type="button" class="sim-btn secondary ${state.pgBatteryMat === "catalyst" ? "active" : ""}" data-pg-bat="catalyst">${ko ? "전기촉매" : "Electrocatalyst"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgAiCell === "ncm811" ? "active" : ""}" data-pg-aicell="ncm811">NCM811 (1C)</button>
+            <button type="button" class="sim-btn secondary ${state.pgAiCell === "lfp" ? "active" : ""}" data-pg-aicell="lfp">LFP (2C)</button>
+            <button type="button" class="sim-btn secondary ${state.pgAiCell === "fastsi" ? "active" : ""}" data-pg-aicell="fastsi">${ko ? "급속충전 Si (4C)" : "Fast-Si (4C)"}</button>
           </div>
           <div class="sim-output">
-            <div style="font-weight:700;color:var(--navy);margin-bottom:6px;">${escapeHtml(bm.name)}</div>
-            ${bm.metrics
+            <div style="font-weight:700;color:var(--navy);margin-bottom:6px;">${escapeHtml(c.name)}</div>
+            ${c.metrics
               .map(
                 ([k, v]) => `
               <div class="slurm-row" style="font-family:inherit;">
@@ -2538,16 +2706,131 @@
           </div>
         </div>
       `;
-    } else if (st.id === "award") {
+    } else if (st.id === "lime") {
+      const elMap = {
+        lhce: {
+          name: "Controlled-AGG LHCE (LiFSI / DME / TTE)",
+          metrics: [
+            [ko ? "1차 용매화 껍질 (Solvation)" : "Primary Solvation Sheath", "Controlled CIP / AGG (FSI⁻-rich)"],
+            [ko ? "형성 계면층 (SEI 조성)" : "Resulting SEI Chemistry", "Inorganic LiF / Li2O-rich SEI"],
+            [ko ? "리튬메탈 쿨롱 효율 (CE)" : "Li-Metal Coulombic Eff.", "99.58% (Dendrite-Free)"]
+          ]
+        },
+        dielectric: {
+          name: "Dielectric-Guided fluorinated Ether Electrolyte",
+          metrics: [
+            [ko ? "1차 용매화 껍질 (Solvation)" : "Primary Solvation Sheath", "Balanced Anion-Solvent Shell"],
+            [ko ? "형성 계면층 (SEI 조성)" : "Resulting SEI Chemistry", "Thin Dual-Layer LiF-Li3N SEI"],
+            [ko ? "리튬메탈 쿨롱 효율 (CE)" : "Li-Metal Coulombic Eff.", "99.42% (Fast Desolvation)"]
+          ]
+        },
+        carbonate: {
+          name: "Conventional 1M LiPF6 in EC/DEC (Baseline)",
+          metrics: [
+            [ko ? "1차 용매화 껍질 (Solvation)" : "Primary Solvation Sheath", "Solvent-Separated SSIP (EC-rich)"],
+            [ko ? "형성 계면층 (SEI 조성)" : "Resulting SEI Chemistry", "Organic RCO2Li-rich Mosaic SEI"],
+            [ko ? "리튬메탈 쿨롱 효율 (CE)" : "Li-Metal Coulombic Eff.", "92.4% (Whisker / Dendrite Risk)"]
+          ]
+        }
+      };
+      const el = elMap[state.pgLimeSystem] || elMap.lhce;
       bodyHtml = `
         <div class="sim-box">
-          <div class="sim-box-title">${ko ? "AI Co-Scientist 대상 & 랩 라운지" : "AI Co-Scientist Grand Prize & Lounge"}</div>
-          <img src="assets/news_08.png" alt="AI Co-Scientist Challenge Korea Grand Prize" class="crystal-preview-mini" style="cursor:pointer;" data-cover-img="assets/news_08.png" data-cover-title="AI Co-Scientist Challenge Korea — Grand Prize">
+          <div class="sim-box-title">${ko ? "리튬메탈 액체전해질 용매화 시뮬레이터 (담당: 이운환)" : "Li-Metal Solvation & SEI Simulator (Un Hwan Lee)"}</div>
           <div class="sim-actions">
-            <button type="button" class="sim-btn" id="pg-coffee-btn">
-              ${state.pgCoffeeBoost ? (ko ? "에스프레소 부스트 ON (속도 1.5x)" : "Espresso Boost ON (1.5x Speed)") : ko ? "가상 에스프레소 마시기 (+50% 속도)" : "Grab Virtual Espresso (+50% Speed)"}
-            </button>
+            <button type="button" class="sim-btn secondary ${state.pgLimeSystem === "lhce" ? "active" : ""}" data-pg-lime="lhce">${ko ? "국소고농도 LHCE" : "LHCE (AGG)"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgLimeSystem === "dielectric" ? "active" : ""}" data-pg-lime="dielectric">${ko ? "유전율 제어 전해질" : "Dielectric Salt"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgLimeSystem === "carbonate" ? "active" : ""}" data-pg-lime="carbonate">${ko ? "일반 카보네이트" : "EC/DEC Baseline"}</button>
           </div>
+          <div class="sim-output">
+            <div style="font-weight:700;color:var(--navy);margin-bottom:6px;">${escapeHtml(el.name)}</div>
+            ${el.metrics
+              .map(
+                ([k, v]) => `
+              <div class="slurm-row" style="font-family:inherit;">
+                <span style="color:var(--ink-secondary);">${escapeHtml(k)}</span>
+                <strong style="color:var(--navy);">${escapeHtml(v)}</strong>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+      `;
+    } else if (st.id === "lmo") {
+      const strainMap = {
+        "-2": {
+          label: "Compressive Strain (-2.0% · C2/m Li2MnO3)",
+          ea: "0.54 eV (Sluggish Hopping)",
+          redox: "O–O Dimerization Suppressed, Narrowed Channel"
+        },
+        "0": {
+          label: "Equilibrium Monoclinic Li2MnO3 (0.0% · C2/m)",
+          ea: "0.42 eV (Chem. Mater. 2024)",
+          redox: "Honeycomb LiMn6 Ordering · Reversible O-Redox"
+        },
+        "+2": {
+          label: "Tensile Strain (+2.0% · Expanded Slab)",
+          ea: "0.33 eV (Fast Li+ Transport)",
+          redox: "Widened d-Spacing · Lowered Activation Barrier"
+        }
+      };
+      const sm = strainMap[state.pgLmoStrain] || strainMap["0"];
+      bodyHtml = `
+        <div class="sim-box">
+          <div class="sim-box-title">${ko ? "LMO 격자 변형 & Li+ 확산 홀로그램 (담당: 손무근)" : "LMO Lattice Strain & Li+ Hopping (Mu Geun Son)"}</div>
+          <img src="assets/home_q3.png?v=li2mno3_v13" alt="Monoclinic Li2MnO3" class="crystal-preview-mini">
+          <div style="font-weight:700;font-size:13px;color:var(--navy);margin-bottom:6px;">${escapeHtml(sm.label)}</div>
+          <div class="sim-actions">
+            <button type="button" class="sim-btn secondary ${state.pgLmoStrain === "-2" ? "active" : ""}" data-pg-strain="-2">${ko ? "압축 -2%" : "Strain -2%"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgLmoStrain === "0" ? "active" : ""}" data-pg-strain="0">${ko ? "평형 0%" : "Equil. 0%"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgLmoStrain === "+2" ? "active" : ""}" data-pg-strain="+2">${ko ? "인장 +2%" : "Strain +2%"}</button>
+          </div>
+          <div class="sim-output" style="margin-bottom:8px;">
+            <div class="slurm-row" style="font-family:inherit;"><span>NEB Li+ Barrier (Ea)</span><strong>${escapeHtml(sm.ea)}</strong></div>
+            <div class="slurm-row" style="font-family:inherit;"><span>Local Mechanism</span><strong>${escapeHtml(sm.redox)}</strong></div>
+          </div>
+          <button type="button" class="sim-btn" id="pg-toggle-diff">
+            ${state.pgDiffusion ? (ko ? "Li+ 3D 확산 애니메이션 끄기" : "Pause Li+ Hopping") : ko ? "Li+ 3D 확산 애니메이션 켜기" : "Animate Li+ Hopping"}
+          </button>
+        </div>
+      `;
+    } else if (st.id === "sac") {
+      const sacMap = {
+        con4_strain: {
+          name: "Tensile-Strained Co–N4 / Graphene (+3% · Nanoscale 2026)",
+          spin: "Intermediate Spin (d_yz / d_z2 Tuned)",
+          eta: "η_ORR = 0.29 V · η_OER = 0.34 V (Bifunctional Peak)"
+        },
+        con4_flat: {
+          name: "Unstrained Planar Co–N4 Active Site (0% Strain)",
+          spin: "Low Spin (S = 1/2)",
+          eta: "η_ORR = 0.41 V · Strong *OH Binding"
+        },
+        mnn4_spin: {
+          name: "Axial-Regulated Mn–N4 Single-Atom Center (JACS Cover)",
+          spin: "High-to-Intermediate Spin Transition",
+          eta: "η_ORR = 0.27 V · Scaling Relation Broken"
+        }
+      };
+      const sc = sacMap[state.pgSacSite] || sacMap.con4_strain;
+      bodyHtml = `
+        <div class="sim-box">
+          <div class="sim-box-title">${ko ? "SAC 단일원자 스핀·변형 탐색기 (담당: 이소윤)" : "SAC Spin & Strain Explorer (Soyun Lee)"}</div>
+          <img src="assets/home_sac.png?v=sac12" alt="Planar Co-N4 SAC" class="crystal-preview-mini">
+          <div style="font-weight:700;font-size:13px;color:var(--navy);margin-bottom:6px;">${escapeHtml(sc.name)}</div>
+          <div class="sim-actions">
+            <button type="button" class="sim-btn secondary ${state.pgSacSite === "con4_strain" ? "active" : ""}" data-pg-sac="con4_strain">${ko ? "변형 Co–N4" : "Strained Co–N4"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgSacSite === "con4_flat" ? "active" : ""}" data-pg-sac="con4_flat">${ko ? "평면 Co–N4" : "Planar Co–N4"}</button>
+            <button type="button" class="sim-btn secondary ${state.pgSacSite === "mnn4_spin" ? "active" : ""}" data-pg-sac="mnn4_spin">${ko ? "스핀제어 Mn–N4" : "Spin Mn–N4"}</button>
+          </div>
+          <div class="sim-output" style="margin-bottom:8px;">
+            <div class="slurm-row" style="font-family:inherit;"><span>3d Spin State</span><strong>${escapeHtml(sc.spin)}</strong></div>
+            <div class="slurm-row" style="font-family:inherit;"><span>Activity</span><strong>${escapeHtml(sc.eta)}</strong></div>
+          </div>
+          <button type="button" class="sim-btn" id="pg-toggle-sac-spin">
+            ${state.pgSacSpinAnim ? (ko ? "3D 스핀 궤도 회전 끄기" : "Pause 3D Spin Orbitals") : ko ? "3D 스핀 궤도 회전 켜기" : "Animate 3D Spin Orbitals"}
+          </button>
         </div>
       `;
     }
@@ -2657,6 +2940,21 @@
             <div class="metaverse-viewport">
               <canvas id="metaverse-canvas" tabindex="0" aria-label="DI Lab 3D Playground Canvas"></canvas>
               <div class="fp-crosshair active" id="pg-fp-crosshair" aria-hidden="true"></div>
+              <div class="pg-dream-modal" id="pg-dream-modal" aria-hidden="true" role="dialog" aria-labelledby="pg-dream-question">
+                <div class="pg-dream-card">
+                  <div class="pg-dream-speaker" id="pg-dream-speaker">🎓 강준희 교수님 · Prof. Joonhee Kang</div>
+                  <div class="pg-dream-question" id="pg-dream-question">“정말 꿈에서 깨고 싶어?”</div>
+                  <div class="pg-dream-sub" id="pg-dream-sub">${
+                    ko
+                      ? "‘네’를 선택하면 1인칭 꿈속 시점을 종료하고 3인칭 상공 전체뷰로 깨어납니다."
+                      : "Choose ‘네 (Yes)’ to wake up from the 1st-person dream into the 3rd-person overhead lab view."
+                  }</div>
+                  <div class="pg-dream-actions">
+                    <button type="button" class="pg-dream-btn yes" id="pg-dream-yes">${ko ? "네 (꿈에서 깨기)" : "네 · Yes"}</button>
+                    <button type="button" class="pg-dream-btn no" id="pg-dream-no">${ko ? "아니오 (더 둘러보기)" : "아니오 · No"}</button>
+                  </div>
+                </div>
+              </div>
               <div class="matrix-sync-overlay active" id="pg-matrix-overlay" aria-hidden="true">
                 <canvas id="pg-matrix-rain"></canvas>
                 <div class="matrix-terminal-box" id="pg-matrix-log"></div>
@@ -2665,8 +2963,8 @@
             <div class="metaverse-hud">
               <span>${
                 ko
-                  ? "V: 1인칭 동기화 · 멤버 클릭: mugy 들기 · 우클릭/Space: 던지기 · R: 호루라기 · 드래그: 시점 회전"
-                  : "V: 1st-Person Sync · Click Member: mugy · Right-Click/Space: Throw · R: Whistle · Drag: Look/Orbit"
+                  ? "교수님 클릭: 대화(‘정말 꿈에서 깨고 싶어?’) · 멤버 클릭: mugy 들기 · 우클릭/Space: 던지기 · R: 호루라기"
+                  : "Click Prof. Kang: Talk (‘정말 꿈에서 깨고 싶어?’) · Click Member: mugy · Space: Throw · R: Whistle"
               }</span>
               <div class="metaverse-dpad">
                 <div class="metaverse-actions-group">
@@ -2707,24 +3005,40 @@
   }
 
   function bindPlaygroundPanelControls() {
-    const runLlm = document.getElementById("pg-run-llm");
-    if (runLlm) {
-      runLlm.addEventListener("click", () => {
-        state.pgLlmExtracted = true;
-        refreshPlaygroundPanelOnly();
-      });
-    }
-    const nextLlm = document.getElementById("pg-next-llm");
-    if (nextLlm) {
-      nextLlm.addEventListener("click", () => {
-        state.pgLlmIdx = (state.pgLlmIdx + 1) % 2;
-        state.pgLlmExtracted = true;
-        refreshPlaygroundPanelOnly();
-      });
-    }
-    document.querySelectorAll("[data-pg-crystal]").forEach((btn) => {
+    document.querySelectorAll("[data-pg-kg]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.pgCrystal = btn.getAttribute("data-pg-crystal");
+        state.pgKgTopic = btn.getAttribute("data-pg-kg");
+        refreshPlaygroundPanelOnly();
+      });
+    });
+    document.querySelectorAll("[data-pg-robo]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.pgRobotMode = btn.getAttribute("data-pg-robo");
+        refreshPlaygroundPanelOnly();
+      });
+    });
+    const roboTurbo = document.getElementById("pg-robo-turbo");
+    if (roboTurbo) {
+      roboTurbo.addEventListener("click", () => {
+        state.pgRobotTurbo = !state.pgRobotTurbo;
+        refreshPlaygroundPanelOnly();
+      });
+    }
+    document.querySelectorAll("[data-pg-aicell]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.pgAiCell = btn.getAttribute("data-pg-aicell");
+        refreshPlaygroundPanelOnly();
+      });
+    });
+    document.querySelectorAll("[data-pg-lime]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.pgLimeSystem = btn.getAttribute("data-pg-lime");
+        refreshPlaygroundPanelOnly();
+      });
+    });
+    document.querySelectorAll("[data-pg-strain]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.pgLmoStrain = btn.getAttribute("data-pg-strain");
         refreshPlaygroundPanelOnly();
       });
     });
@@ -2735,28 +3049,27 @@
         refreshPlaygroundPanelOnly();
       });
     }
-    const submitJob = document.getElementById("pg-submit-job");
-    if (submitJob) {
-      submitJob.addEventListener("click", () => {
-        const nextId = String(84202 + state.pgSlurmJobs.length);
-        const names = ["vasp_o3_cathode", "mlip_argyrodite", "dft_con4_spin"];
-        const nodePool = ["cpu-epyc64", "gpu-a100x4", "cpu-xeon48"];
-        state.pgSlurmJobs.unshift({
-          id: nextId,
-          name: names[state.pgSlurmJobs.length % names.length],
-          nodes: nodePool[state.pgSlurmJobs.length % nodePool.length],
-          state: "RUNNING"
-        });
-        if (state.pgSlurmJobs.length > 5) state.pgSlurmJobs.pop();
-        refreshPlaygroundPanelOnly();
-      });
-    }
-    document.querySelectorAll("[data-pg-bat]").forEach((btn) => {
+    document.querySelectorAll("[data-pg-sac]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.pgBatteryMat = btn.getAttribute("data-pg-bat");
+        state.pgSacSite = btn.getAttribute("data-pg-sac");
         refreshPlaygroundPanelOnly();
       });
     });
+    const toggleSacSpin = document.getElementById("pg-toggle-sac-spin");
+    if (toggleSacSpin) {
+      toggleSacSpin.addEventListener("click", () => {
+        state.pgSacSpinAnim = !state.pgSacSpinAnim;
+        refreshPlaygroundPanelOnly();
+      });
+    }
+    const talkPiBtn = document.getElementById("pg-talk-pi-btn");
+    if (talkPiBtn) {
+      talkPiBtn.addEventListener("click", () => {
+        if (typeof window.__pgTalkToPI === "function") {
+          window.__pgTalkToPI();
+        }
+      });
+    }
     const coffeeBtn = document.getElementById("pg-coffee-btn");
     if (coffeeBtn) {
       coffeeBtn.addEventListener("click", () => {
@@ -2912,7 +3225,7 @@
     document.querySelectorAll("[data-launch-game]").forEach((card) => {
       const launch = () => {
         state.pgActiveGame = card.getAttribute("data-launch-game");
-        state.pgStation = "award";
+        state.pgStation = "kg";
         render();
         window.scrollTo({ top: 0, behavior: "instant" });
       };

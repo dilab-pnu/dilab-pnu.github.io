@@ -276,34 +276,26 @@
           ctx.fillRect(0, 0, w, 10);
 
           if (labelTop) {
-            // Official DI Crystal-Graph Navy & Cyan Crest Emblem on 3D Lab Wall
             ctx.fillStyle = "#0f2942";
             ctx.beginPath();
-            ctx.roundRect(458, 30, 56, 56, 13);
-            ctx.fill();
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 5;
-            ctx.beginPath();
-            ctx.moveTo(471, 43);
-            ctx.lineTo(481, 43);
-            ctx.arc(481, 58, 15, -Math.PI / 2, Math.PI / 2);
-            ctx.lineTo(471, 73);
+            ctx.moveTo(460, 34);
+            ctx.lineTo(482, 34);
+            ctx.arc(482, 56, 22, -Math.PI / 2, Math.PI / 2);
+            ctx.lineTo(460, 78);
             ctx.closePath();
-            ctx.stroke();
-            ctx.fillStyle = "#38bdf8";
-            ctx.beginPath();
-            ctx.roundRect(500, 50, 6, 24, 3);
             ctx.fill();
+
+            ctx.fillStyle = "#005a9c";
             ctx.beginPath();
-            ctx.arc(503, 43, 3.5, 0, Math.PI * 2);
+            ctx.roundRect(512, 34, 10, 44, 5);
             ctx.fill();
 
             ctx.fillStyle = "#0f2942";
             ctx.font = "700 28px Inter, sans-serif";
-            ctx.fillText(labelTop, 530, 58);
+            ctx.fillText(labelTop, 538, 58);
             ctx.fillStyle = "#64748b";
             ctx.font = "600 15px Inter, sans-serif";
-            ctx.fillText(subLabel || "", 531, 80);
+            ctx.fillText(subLabel || "", 539, 80);
           }
         })
       );

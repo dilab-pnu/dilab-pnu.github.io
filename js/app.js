@@ -10,36 +10,6 @@
 
   const LOGO_CONCEPTS = [
     {
-      id: "dilab",
-      name: "Official · DI Crystal-Graph Crest",
-      descEn: "Atomic crystal lattice & neural-graph DI emblem in PNU Navy and Quantum Cyan.",
-      descKo: "결정 격자와 그래프 신경망 노드를 결합한 DI Lab 공식 네이비·시안 엠블럼",
-      file: "assets/logos/logo_dilab_official.svg",
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-        <defs>
-          <linearGradient id="dilabBgIn" x1="10" y1="8" x2="110" y2="114" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#133252"/>
-            <stop offset="100%" stop-color="#09192b"/>
-          </linearGradient>
-          <linearGradient id="dilabAccIn" x1="82" y1="26" x2="92" y2="94" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#38bdf8"/>
-            <stop offset="100%" stop-color="#0284c7"/>
-          </linearGradient>
-        </defs>
-        <rect x="6" y="6" width="108" height="108" rx="26" fill="url(#dilabBgIn)"/>
-        <rect x="9.5" y="9.5" width="101" height="101" rx="22.5" stroke="#38bdf8" stroke-opacity="0.26" stroke-width="1.5"/>
-        <polygon points="56,20 92,40 92,80 56,100 20,80 20,40" stroke="#60a5fa" stroke-opacity="0.20" stroke-width="1.6" stroke-linejoin="round"/>
-        <path fill-rule="evenodd" clip-rule="evenodd" d="M27 30 H48 C65.5 30 76 41.8 76 60 C76 78.2 65.5 90 48 90 H27 C25.3 90 24 88.7 24 87 V33 C24 31.3 25.3 30 27 30 Z M35.5 40.5 V79.5 H47 C58.2 79.5 64.2 72.2 64.2 60 C64.2 47.8 58.2 40.5 47 40.5 H35.5 Z" fill="#ffffff"/>
-        <line x1="35.5" y1="48" x2="51" y2="60" stroke="#38bdf8" stroke-width="2.8" stroke-linecap="round"/>
-        <line x1="51" y1="60" x2="35.5" y2="72" stroke="#38bdf8" stroke-width="2.8" stroke-linecap="round"/>
-        <circle cx="51" cy="60" r="4.8" fill="#38bdf8"/>
-        <circle cx="51" cy="60" r="2.0" fill="#ffffff"/>
-        <rect x="83" y="45" width="11.5" height="45" rx="5.75" fill="url(#dilabAccIn)"/>
-        <circle cx="88.75" cy="33" r="6.5" fill="#38bdf8"/>
-        <circle cx="88.75" cy="33" r="2.6" fill="#ffffff"/>
-      </svg>`
-    },
-    {
       id: "w4",
       name: "W4 · Bauhaus Geometry (D | I)",
       descEn: "Minimalist geometric reduction—balanced ink semicircle & cobalt bar.",
@@ -402,7 +372,7 @@
     pubQuery: "",
     newsFilter: "all",
     photoYear: "all",
-    logoConcept: "dilab",
+    logoConcept: "w4",
     logoSheetDark: false,
     showLogoStudio: false,
     orbSelected: "e9",

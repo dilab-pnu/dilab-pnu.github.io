@@ -1,4 +1,4 @@
-# Data Intelligence Lab (Kang Research Group @ PNU)
+# <img src="assets/logos/logo_w4_bauhaus_di.svg" width="32" height="32" align="top" alt="DI Lab"> Data Intelligence Lab (Kang Research Group @ PNU)
 
 Official website of **Data Intelligence Lab**, Department of Nanoenergy Engineering, Pusan National University.
 

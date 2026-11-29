@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb59";
+  const ASSET_VER = "orb61";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
@@ -38,6 +38,7 @@
 
   let pgCleanupFn = null;
   let orbCleanupFn = null;
+  let heroCleanupFn = null;
   let asyncMountToken = 0;
 
   let state = {
@@ -47,11 +48,13 @@
     pubQuery: "",
     newsFilter: "all",
     photoYear: "all",
+    heroSpecimen: 0,
     orbSelected: "e9",
     orbFilterShell: "all",
     orbMode: "3d",
     orbPaused: false,
     pgActiveGame: null,
+    pgDrawerOpen: false,
     pgLikes: {},
     scholarMetrics: { works: 94, citations: 2851, hIndex: 30 },
     pgStation: "kg",
@@ -234,6 +237,310 @@
     els.forEach((el) => io.observe(el));
   }
 
+  const JOURNAL_IMPACT_MAP = [
+    ["energy & environmental science", "IF 31.4 · Q1"],
+    ["advanced materials", "IF 26.8 · Q1"],
+    ["advanced energy materials", "IF 26.0 · Q1"],
+    ["applied catalysis b", "IF 21.1 · Q1"],
+    ["advanced functional materials", "IF 19.0 · Q1"],
+    ["acs energy letters", "IF 18.2 · Q1"],
+    ["nature communications", "IF 15.7 · Q1"],
+    ["journal of the american chemical society", "IF 15.7 · Q1"],
+    ["advanced science", "IF 14.1 · Q1"],
+    ["small structures", "IF 13.9 · Q1"],
+    ["chemical engineering journal", "IF 13.2 · Q1"],
+    ["small", "IF 12.1 · Q1"],
+    ["acs materials letters", "IF 8.7 · Q1"],
+    ["biosensors and bioelectronics", "IF 10.5 · Q1"],
+    ["journal of materials chemistry a", "IF 9.5 · Q1"],
+    ["journal of energy chemistry", "IF 14.9 · Q1"],
+    ["acs sensors", "IF 8.3 · Q1"],
+    ["chemistry of materials", "IF 7.0 · Q1"]
+  ];
+
+  function getJournalImpactBadge(journalStr) {
+    const low = String(journalStr || "").toLowerCase();
+    for (let i = 0; i < JOURNAL_IMPACT_MAP.length; i++) {
+      if (low.includes(JOURNAL_IMPACT_MAP[i][0])) {
+        return `<span class="pub-if-badge">${JOURNAL_IMPACT_MAP[i][1]}</span>`;
+      }
+    }
+    return "";
+  }
+
+  function escapeRegExp(str) {
+    return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function getMemberNamesList(memberObj) {
+    if (!memberObj) return [];
+    const base = [memberObj.nameEn || memberObj.name || ""];
+    if (Array.isArray(memberObj.aliases)) base.push(...memberObj.aliases);
+    return Array.from(
+      new Set(
+        base
+          .map((s) => String(s).replace(/\s*\(.*?\)/g, "").trim())
+          .filter(Boolean)
+      )
+    );
+  }
+
+  function getMemberPublications(memberObj) {
+    const names = getMemberNamesList(memberObj);
+    if (!names.length) return [];
+    const re = new RegExp(`\\b(${names.map(escapeRegExp).join("|")})(?:[*†]*)`, "i");
+    return (D.publications || []).filter((p) => re.test(p.authors || ""));
+  }
+
+  function detectAuthorRole(authorsStr, memberObj, ko) {
+    const names = getMemberNamesList(memberObj);
+    const parts = String(authorsStr || "").split(",").map((s) => s.trim());
+    const re = new RegExp(`\\b(${names.map(escapeRegExp).join("|")})([*†]*)`, "i");
+    for (let i = 0; i < parts.length; i++) {
+      const m = parts[i].match(re);
+      if (m) {
+        const marks = m[2] || "";
+        if (marks.includes("*")) return ko ? "교신저자" : "Corresponding";
+        if (i === 0 || marks.includes("†")) return ko ? "제1저자 / 공동1저자" : "First / Co-First";
+        return ko ? "공저자" : "Co-Author";
+      }
+    }
+    return ko ? "공저자" : "Co-Author";
+  }
+
+  function getMemberAwards(memberObj) {
+    if (!memberObj) return [];
+    const koKey = String(memberObj.nameKo || "").replace(/\s*\(.*?\)/g, "").trim();
+    const enNames = getMemberNamesList(memberObj).map((n) => n.toLowerCase());
+    const matched = [];
+    (D.news || []).forEach((n) => {
+      const recs = Array.isArray(n.recipients) ? n.recipients : [];
+      const recMatch = koKey && recs.some((r) => String(r).trim() === koKey);
+      const text = `${n.title || ""} ${n.desc || ""}`.toLowerCase();
+      const textMatch =
+        (koKey && text.includes(koKey.toLowerCase()) && (n.category === "award" || text.includes("장학") || text.includes("장려금"))) ||
+        enNames.some((en) => en.length > 4 && text.includes(en) && n.category === "award");
+      if (recMatch || textMatch) {
+        matched.push({
+          title: n.title,
+          titleEn: n.titleEn || n.title,
+          agency: n.agency,
+          agencyEn: n.agencyEn || n.agency,
+          date: n.date,
+          category: n.category,
+          desc: n.desc,
+          descEn: n.descEn || n.desc,
+          images: n.images || [],
+          links: n.links || []
+        });
+      }
+    });
+    if (Array.isArray(memberObj.awards)) {
+      memberObj.awards.forEach((a) => matched.push(a));
+    }
+    return matched;
+  }
+
+  function closeMemberDossier() {
+    const modal = document.getElementById("member-dossier-modal");
+    if (!modal || !modal.classList.contains("open")) return;
+    modal.classList.remove("open");
+    modal.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+  }
+
+  function openMemberDossier(memberId) {
+    const modal = document.getElementById("member-dossier-modal");
+    const body = document.getElementById("member-dossier-body");
+    if (!modal || !body) return;
+
+    const ko = state.lang === "ko";
+    const isPi = memberId === "pi";
+    let member = null;
+    let groupTitle = "";
+
+    if (isPi) {
+      member = D.pi;
+      groupTitle = ko ? D.pi.roleKo : D.pi.roleEn;
+    } else {
+      const mMatch = String(memberId || "").match(/^g(\d+)-m(\d+)$/);
+      if (mMatch) {
+        const g = D.memberGroups[Number(mMatch[1])];
+        if (g && g.members[Number(mMatch[2])]) {
+          member = g.members[Number(mMatch[2])];
+          groupTitle = ko ? g.titleKo : g.titleEn;
+        }
+      }
+    }
+    if (!member) return;
+
+    const dispName = isPi
+      ? ko ? member.nameKo : member.nameEn
+      : ko ? member.nameKo || member.name : member.name;
+    const altName = isPi
+      ? ko ? member.nameEn : member.nameKo
+      : ko ? member.name : member.nameKo || "";
+    const roleText = isPi ? (ko ? member.deptKo : member.deptEn) : (ko ? member.roleKo || member.role : member.role);
+    const keywords = ko ? member.keywordsKo || member.keywordsEn || [] : member.keywordsEn || [];
+    const career = ko ? member.careerKo || member.careerEn || [] : member.careerEn || [];
+    const education = ko ? member.educationKo || member.educationEn || [] : member.educationEn || [];
+    const pubs = getMemberPublications(member);
+    const awards = getMemberAwards(member);
+    const initials = (member.name || member.nameEn || "DI")
+      .split(" ")
+      .map((w) => w[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase();
+
+    const avatarHtml = member.photo
+      ? `<img class="dossier-photo ${isPi ? "is-pi" : ""}" src="${escapeHtml(member.photo)}" alt="${escapeHtml(dispName)}">`
+      : `<div class="dossier-placeholder">${initials}</div>`;
+
+    const pubsToShow = isPi ? pubs.slice(0, 8) : pubs;
+    const totalPubDisplay = isPi ? `${state.scholarMetrics.works}+` : String(pubs.length);
+
+    body.innerHTML = `
+      <div class="dossier-head">
+        <div class="dossier-head-main">
+          ${avatarHtml}
+          <div class="dossier-head-info">
+            <div class="dossier-eyebrow">${escapeHtml(groupTitle)}</div>
+            <h2 class="dossier-name">${escapeHtml(dispName)}${altName ? ` <span class="dossier-alt-name">${escapeHtml(altName)}</span>` : ""}</h2>
+            <p class="dossier-role">${escapeHtml(roleText)}</p>
+            ${
+              keywords.length
+                ? `<div class="dossier-tags">${keywords.map((k) => `<span class="dossier-tag">${escapeHtml(k)}</span>`).join("")}</div>`
+                : ""
+            }
+            <div class="dossier-stats-bar">
+              <span><strong>${totalPubDisplay}</strong> ${ko ? "편의 논문" : "Publications"}</span>
+              <span><strong>${awards.length}</strong> ${ko ? "건의 수상 · 장학" : "Honors & Awards"}</span>
+              ${isPi ? `<span><strong>${state.scholarMetrics.citations.toLocaleString()}+</strong> ${ko ? "피인용" : "Citations"}</span>` : ""}
+              ${isPi ? `<span><strong>h-${state.scholarMetrics.hIndex}</strong></span>` : ""}
+            </div>
+            ${
+              isPi
+                ? `<div class="dossier-pi-links">
+                    <span class="mono">${escapeHtml(member.email)}</span>
+                    ${(member.links || []).map((l) => `<a href="${l.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)} &nearr;</a>`).join("")}
+                   </div>`
+                : ""
+            }
+          </div>
+        </div>
+        <button type="button" class="dossier-close" id="dossier-close-btn" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="dossier-scroll">
+        ${
+          career.length || education.length
+            ? `<section class="dossier-sec">
+                <h3 class="dossier-sec-title">${ko ? "소속 및 학력 · 주요 이력" : "Profile, Affiliation & Education"}</h3>
+                <ul class="dossier-bio-list">
+                  ${career.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}
+                  ${education.map((e) => `<li>${escapeHtml(e)}</li>`).join("")}
+                </ul>
+              </section>`
+            : ""
+        }
+
+        <section class="dossier-sec">
+          <div class="dossier-sec-head">
+            <h3 class="dossier-sec-title">${ko ? "수상 및 선정 실적" : "Honors, Awards & Fellowships"} (${awards.length})</h3>
+          </div>
+          ${
+            awards.length
+              ? `<div class="dossier-awards-list">
+                  ${awards
+                    .map(
+                      (a) => `
+                    <div class="dossier-award-row">
+                      <div class="dossier-award-body">
+                        <div class="dossier-award-meta">${escapeHtml(a.date)} · ${escapeHtml(ko ? a.agency : a.agencyEn || a.agency)}</div>
+                        <div class="dossier-award-title">${escapeHtml(ko ? a.title : a.titleEn || a.title)}</div>
+                        <div class="dossier-award-desc">${escapeHtml(ko ? a.desc : a.descEn || a.desc)}</div>
+                        ${
+                          a.links && a.links.length
+                            ? `<div class="dossier-award-links">${a.links.map((l) => `<a href="${l.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)} &nearr;</a>`).join("")}</div>`
+                            : ""
+                        }
+                      </div>
+                      ${
+                        a.images && a.images.length
+                          ? `<img class="dossier-award-thumb" src="${escapeHtml(a.images[0])}" alt="${escapeHtml(a.title)}" data-dossier-lb="${escapeHtml(a.images[0])}" data-dossier-lb-title="${escapeHtml(ko ? a.title : a.titleEn || a.title)}" data-dossier-lb-date="${escapeHtml(a.date)}">`
+                          : ""
+                      }
+                    </div>
+                  `
+                    )
+                    .join("")}
+                </div>`
+              : `<p class="dossier-empty">${ko ? "등록된 수상 및 선정 이력이 업데이트될 예정입니다." : "Awards and fellowship records will be updated soon."}</p>`
+          }
+        </section>
+
+        <section class="dossier-sec">
+          <div class="dossier-sec-head">
+            <h3 class="dossier-sec-title">${isPi ? (ko ? "최근 대표 논문" : "Recent Representative Papers") : (ko ? "참여 학술 논문" : "Publications")} (${pubs.length}${isPi ? ` / ${state.scholarMetrics.works}+` : ""})</h3>
+            ${isPi ? `<button type="button" class="dossier-view-all-btn" id="dossier-all-pubs-btn">${ko ? "전체 논문 목록 보기" : "View All Publications"} &rarr;</button>` : ""}
+          </div>
+          ${
+            pubsToShow.length
+              ? `<ol class="dossier-pub-list">
+                  ${pubsToShow
+                    .map((p) => {
+                      const roleBadge = !isPi ? `<span class="dossier-role-pill">${detectAuthorRole(p.authors, member, ko)}</span>` : "";
+                      return `
+                        <li class="dossier-pub-item">
+                          <div class="dossier-pub-num">#${p.num}</div>
+                          <div>
+                            <div class="dossier-pub-title">${escapeHtml(p.title)}</div>
+                            <div class="dossier-pub-authors">${formatAuthorsHtml(p.authors)}</div>
+                            <div class="dossier-pub-meta">
+                              <em>${escapeHtml(p.journal)}</em> (${p.year})
+                              ${getJournalImpactBadge(p.journal)}
+                              ${roleBadge}
+                              ${p.link ? `<a class="pub-link" href="${p.link}" target="_blank" rel="noopener noreferrer">DOI &nearr;</a>` : ""}
+                            </div>
+                          </div>
+                        </li>
+                      `;
+                    })
+                    .join("")}
+                </ol>`
+              : `<p class="dossier-empty">${ko ? "등록된 논문 목록에 해당 연구원의 논문이 아직 없습니다 (진행 중 연구 포함)." : "No indexed publications listed yet (including ongoing manuscripts)."}</p>`
+          }
+        </section>
+      </div>
+    `;
+
+    modal.classList.add("open");
+    modal.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+
+    const closeBtn = document.getElementById("dossier-close-btn");
+    if (closeBtn) closeBtn.addEventListener("click", closeMemberDossier);
+
+    const allPubsBtn = document.getElementById("dossier-all-pubs-btn");
+    if (allPubsBtn) {
+      allPubsBtn.addEventListener("click", () => {
+        closeMemberDossier();
+        window.location.hash = "#publications";
+      });
+    }
+
+    body.querySelectorAll("[data-dossier-lb]").forEach((imgEl) => {
+      imgEl.addEventListener("click", () => {
+        openLightbox(
+          imgEl.getAttribute("data-dossier-lb"),
+          imgEl.getAttribute("data-dossier-lb-title"),
+          imgEl.getAttribute("data-dossier-lb-date")
+        );
+      });
+    });
+  }
+
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
@@ -292,12 +599,24 @@
   document.getElementById("lightbox").addEventListener("click", (e) => {
     if (e.target.id === "lightbox") closeLightbox();
   });
+  const dossierModalEl = document.getElementById("member-dossier-modal");
+  if (dossierModalEl) {
+    dossierModalEl.addEventListener("click", (e) => {
+      if (e.target.id === "member-dossier-modal") closeMemberDossier();
+    });
+  }
   window.addEventListener("keydown", (e) => {
     const lb = document.getElementById("lightbox");
-    if (!lb || !lb.classList.contains("open")) return;
-    if (e.key === "Escape") closeLightbox();
-    else if (e.key === "ArrowLeft") stepLightbox(-1);
-    else if (e.key === "ArrowRight") stepLightbox(1);
+    if (lb && lb.classList.contains("open")) {
+      if (e.key === "Escape") closeLightbox();
+      else if (e.key === "ArrowLeft") stepLightbox(-1);
+      else if (e.key === "ArrowRight") stepLightbox(1);
+      return;
+    }
+    const dm = document.getElementById("member-dossier-modal");
+    if (dm && dm.classList.contains("open") && e.key === "Escape") {
+      closeMemberDossier();
+    }
   });
 
   navToggle.addEventListener("click", () => {
@@ -1563,86 +1882,138 @@
       .map((num) => D.publications.find((p) => p.num === num))
       .filter(Boolean);
     const pillarThumbs = {
-      "01": "assets/research_01.webp",
-      "02": "assets/research_02.webp",
-      "03": "assets/home_argyrodite.webp?v=arg12",
-      "04": "assets/research_06.webp"
+      "01": `assets/research_p1.webp?v=${ASSET_VER}`,
+      "02": `assets/research_p2.webp?v=${ASSET_VER}`,
+      "03": `assets/research_p3.webp?v=${ASSET_VER}`,
+      "04": `assets/research_p4.webp?v=${ASSET_VER}`
     };
 
+    const heroSpecimens = [
+      {
+        idx: "01",
+        code: "Li2MnO3 · C2/m",
+        title: ko ? "단사정계 Li₂MnO₃ 층상 양극재" : "Monoclinic Li₂MnO₃ Layered Cathode",
+        journal: "Chem. Mater. 2024",
+        tag: "DFT + MLIP",
+        metric: "Space Group C2/m · 4.5 V",
+        img: "assets/home_q3.webp?v=li2mno3_v13",
+        alt: "Monoclinic Li2MnO3 layered cathode crystal structure",
+        coverTitle: "Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)"
+      },
+      {
+        idx: "02",
+        code: "Li₆PS₅Cl · Argyrodite",
+        title: ko ? "아지로다이트 고체전해질 MLIP 동역학" : "Argyrodite Solid Electrolyte MLIP MD",
+        journal: "Chem. Eng. J. 2026",
+        tag: "Synthesis MD",
+        metric: "10,000+ Atoms · Nanosecond Scale",
+        img: "assets/home_argyrodite.webp?v=arg12",
+        alt: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Electrolyte (Chem. Eng. J. 2026)",
+        coverTitle: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026"
+      },
+      {
+        idx: "03",
+        code: "Co–N₄ · Graphene",
+        title: ko ? "평면형 Co–N₄ 단일원자 촉매" : "Planar Co–N₄ Single-Atom Catalyst",
+        journal: "Nanoscale 2026 · Adv. Sci. 2025",
+        tag: "Spin & d-Band",
+        metric: "Spin-Polarized Charge Transfer",
+        img: "assets/home_sac.webp?v=sac12",
+        alt: "Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)",
+        coverTitle: "Planar Co–N4 Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025"
+      }
+    ];
+    const activeSpec = heroSpecimens[state.heroSpecimen] || heroSpecimens[0];
+
     return `
-      <!-- Band 1: Swiss Architectural Hero + 2x2 Scientific Bento -->
-      <section class="hero-section">
-        <div class="container hero-grid">
-          <div>
-            <div class="hero-eyebrow">${
+      <!-- Band 1: Obsidian Interactive Quantum-Crystal Showcase Hero -->
+      <section class="hero-obsidian">
+        <canvas id="hero-lattice-canvas" class="hero-lattice-canvas" aria-hidden="true"></canvas>
+        <div class="hero-obsidian-glow" aria-hidden="true"></div>
+        <div class="container hero-obsidian-inner">
+          <div class="hero-obsidian-copy">
+            <div class="hero-eyebrow hero-eyebrow-dark">${
               ko ? "부산대학교 나노에너지공학과 · DATA INTELLIGENCE LAB" : "PUSAN NATIONAL UNIVERSITY · NANOENERGY ENGINEERING"
             }</div>
-            <h1 class="hero-display-title">${
+            <h1 class="hero-display-title hero-display-dark">${
               ko ? "양자역학적 정밀도와<br>데이터 지능의 결합" : "Atomistic Physics Meets<br>Data Intelligence."
             }</h1>
-            <div class="hero-subline">Data Intelligence Lab · Prof. Joonhee Kang</div>
-            <p class="hero-lead">${
+            <div class="hero-subline hero-subline-dark">Data Intelligence Lab · Prof. Joonhee Kang</div>
+            <p class="hero-lead hero-lead-dark">${
               ko
                 ? "제1원리 양자 계산(DFT), 범용 머신러닝 포텐셜(MLIP), 문헌 온톨로지·생성형 AI 역설계를 결합해 차세대 이차전지와 촉매·센서 소재를 발굴합니다."
                 : "Integrating first-principles DFT, universal machine-learning potentials (MLIP), and ontology-driven generative AI to discover next-generation batteries and catalysts."
             }</p>
-            <div class="hero-actions">
-              <a href="#research" class="btn-primary">${ko ? "연구 분야 탐색" : "Explore Research"} &rarr;</a>
-              <a href="#publications" class="btn-secondary">${ko ? "대표 논문" : "Publications"}</a>
-              <a href="#playground" class="btn-ghost-accent">${ko ? "3D 가상 연구실" : "3D Virtual Lab"}</a>
+            <div class="hero-actions hero-actions-dark">
+              <a href="#research" class="btn-primary hero-btn-glow">${ko ? "연구 분야 탐색" : "Explore Research"} &rarr;</a>
+              <a href="#publications" class="btn-obsidian-secondary">${ko ? "대표 논문" : "Publications"}</a>
+              <button type="button" id="hero-launch-vlab" class="btn-obsidian-vlab">
+                <span class="vlab-pulse-dot" aria-hidden="true"></span>
+                ${ko ? "3D 가상 연구실 입장" : "Launch 3D Virtual Lab"}
+              </button>
             </div>
           </div>
-          <div class="hero-figure">
-            <div class="hero-quad-grid">
-              <figure class="hero-quad-tile" data-cover-img="assets/home_q3.webp?v=li2mno3_v13" data-cover-title="Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)">
-                <img src="assets/home_q3.webp?v=li2mno3_v13" alt="Monoclinic Li2MnO3 layered cathode crystal structure" decoding="async">
-                <span class="hero-tile-idx">01</span>
-                <figcaption class="hero-tile-caption">Li<sub>2</sub>MnO<sub>3</sub> Cathode</figcaption>
-              </figure>
-              <figure class="hero-quad-tile" data-cover-img="assets/home_argyrodite.webp?v=arg12" data-cover-title="MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026">
-                <img src="assets/home_argyrodite.webp?v=arg12" alt="MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Electrolyte (Chem. Eng. J. 2026)" decoding="async">
-                <span class="hero-tile-idx">02</span>
-                <figcaption class="hero-tile-caption">Argyrodite MLIP MD</figcaption>
-              </figure>
-              <figure class="hero-quad-tile" data-cover-img="assets/home_sac.webp?v=sac12" data-cover-title="Planar Co–N4 Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025">
-                <img src="assets/home_sac.webp?v=sac12" alt="Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)" decoding="async">
-                <span class="hero-tile-idx">03</span>
-                <figcaption class="hero-tile-caption">Co–N<sub>4</sub> SAC</figcaption>
-              </figure>
-              <div class="hero-logo-tile">
-                ${OFFICIAL_LOGO_SVG}
-                <div class="hero-logo-tile-title">DI Lab</div>
-                <div class="hero-logo-tile-sub">Data Intelligence Lab</div>
+
+          <div class="hero-showcase-deck" id="hero-showcase-deck">
+            <div class="hero-deck-header">
+              <div class="hero-deck-brand">
+                <span class="hero-deck-logo" aria-hidden="true">${OFFICIAL_LOGO_DARK_BG_SVG}</span>
+                <span>DI LAB SPECIMEN ENGINE</span>
+              </div>
+              <span class="hero-deck-tag" id="hero-spec-tag">${escapeHtml(activeSpec.tag)}</span>
+            </div>
+
+            <div class="hero-specimen-stage" id="hero-specimen-stage" data-cover-img="${escapeHtml(activeSpec.img)}" data-cover-title="${escapeHtml(activeSpec.coverTitle)}" tabindex="0" role="button" title="${ko ? "클릭해 고해상도 보기" : "Click to enlarge figure"}">
+              <img id="hero-spec-img" src="${escapeHtml(activeSpec.img)}" alt="${escapeHtml(activeSpec.alt)}" decoding="async">
+              <div class="hero-spec-hud">
+                <span class="hero-spec-formula" id="hero-spec-code">${escapeHtml(activeSpec.code)}</span>
+                <span class="hero-spec-journal" id="hero-spec-journal">${escapeHtml(activeSpec.journal)}</span>
               </div>
             </div>
-            <div class="hero-caption">${escapeHtml(D.home.heroCaption)}</div>
+
+            <div class="hero-spec-meta">
+              <div class="hero-spec-title" id="hero-spec-title">${escapeHtml(activeSpec.title)}</div>
+              <div class="hero-spec-metric" id="hero-spec-metric">${escapeHtml(activeSpec.metric)}</div>
+            </div>
+
+            <div class="hero-spec-tabs" role="tablist" aria-label="Featured atomic specimens">
+              ${heroSpecimens
+                .map(
+                  (sp, idx) => `
+                <button type="button" class="hero-spec-tab ${idx === (state.heroSpecimen || 0) ? "active" : ""}" data-hero-tab="${idx}" role="tab" aria-selected="${idx === (state.heroSpecimen || 0)}">
+                  <span class="hero-tab-idx">${sp.idx}</span>
+                  <span class="hero-tab-name">${escapeHtml(sp.code)}</span>
+                </button>`
+                )
+                .join("")}
+            </div>
           </div>
         </div>
-      </section>
 
-      <!-- Band 2: 4-Column Hairline Live Metrics Strip -->
-      <section class="metrics-strip">
-        <div class="container">
-          <div class="metrics-grid">
-            <div class="metric-cell">
-              <div class="metric-val">${state.scholarMetrics.works}+</div>
-              <div class="metric-label">${ko ? "SCI 학술 논문" : "SCI Publications"}</div>
-              <div class="metric-sub">${ko ? "2014–2026 심사 논문" : "Peer-reviewed articles"}</div>
-            </div>
-            <div class="metric-cell">
-              <div class="metric-val" data-metric="citations">${state.scholarMetrics.citations.toLocaleString()}+</div>
-              <div class="metric-label">${ko ? "누적 피인용 수" : "Total Citations"}</div>
-              <div class="metric-sub">OpenAlex Live · A5019907897</div>
-            </div>
-            <div class="metric-cell">
-              <div class="metric-val" data-metric="hindex">${state.scholarMetrics.hIndex}</div>
-              <div class="metric-label">h-index</div>
-              <div class="metric-sub">OpenAlex Scholarly Impact</div>
-            </div>
-            <div class="metric-cell">
-              <div class="metric-val" style="color:var(--accent);">Grand Prize</div>
-              <div class="metric-label">2026 AI Co-Scientist Korea</div>
-              <div class="metric-sub">${ko ? "과기정통부 장관상 · 1위" : "MSIT Minister's Award · 1st"}</div>
+        <!-- Integrated 4-Column Obsidian Scholarly Metrics Dock -->
+        <div class="hero-metrics-dock">
+          <div class="container">
+            <div class="metrics-grid metrics-grid-dark">
+              <div class="metric-cell">
+                <div class="metric-val">${state.scholarMetrics.works}+</div>
+                <div class="metric-label">${ko ? "SCI 학술 논문" : "SCI Publications"}</div>
+                <div class="metric-sub">${ko ? "2014–2026 심사 논문" : "Peer-reviewed articles"}</div>
+              </div>
+              <div class="metric-cell">
+                <div class="metric-val" data-metric="citations">${state.scholarMetrics.citations.toLocaleString()}+</div>
+                <div class="metric-label">${ko ? "누적 피인용 수" : "Total Citations"}</div>
+                <div class="metric-sub">OpenAlex Live · A5019907897</div>
+              </div>
+              <div class="metric-cell">
+                <div class="metric-val" data-metric="hindex">${state.scholarMetrics.hIndex}</div>
+                <div class="metric-label">h-index</div>
+                <div class="metric-sub">OpenAlex Scholarly Impact</div>
+              </div>
+              <div class="metric-cell metric-cell-award">
+                <div class="metric-val">Grand Prize</div>
+                <div class="metric-label">2026 AI Co-Scientist Korea</div>
+                <div class="metric-sub">${ko ? "과기정통부 장관상 · 1위" : "MSIT Minister's Award · 1st"}</div>
+              </div>
             </div>
           </div>
         </div>
@@ -1665,10 +2036,10 @@
               <a href="#research" class="pillar-card">
                 <div>
                   <div class="pillar-idx">PILLAR ${r.num}</div>
-                  <div class="pillar-title">${escapeHtml(r.title)}</div>
-                  <p class="pillar-desc">${escapeHtml(r.shortDesc)}</p>
+                  <div class="pillar-title">${escapeHtml(ko ? r.titleKo || r.title : r.title)}</div>
+                  <p class="pillar-desc">${escapeHtml(ko ? r.shortDescKo || r.shortDesc : r.shortDesc)}</p>
                 </div>
-                <img class="pillar-fig" src="${pillarThumbs[r.num] || "assets/research_01.webp"}" alt="${escapeHtml(r.title)}" loading="lazy" decoding="async">
+                <img class="pillar-fig" src="${pillarThumbs[r.num] || "assets/research_p1.webp?v=orb60"}" alt="${escapeHtml(ko ? r.titleKo || r.title : r.title)}" loading="lazy" decoding="async">
               </a>
             `
               )
@@ -1723,6 +2094,7 @@
                     <div class="flagship-pub-authors">${formatAuthorsHtml(p.authors)}</div>
                     <div class="flagship-pub-journal">
                       <em>${escapeHtml(p.journal)}</em> (${p.year})
+                      ${getJournalImpactBadge(p.journal)}
                       ${p.status ? `<span class="flagship-pub-badge">${escapeHtml(p.status)}</span>` : ""}
                     </div>
                   </div>
@@ -1744,7 +2116,7 @@
       <section class="interactive-band reveal-on-scroll">
         <div class="container">
           <div class="interactive-callout-grid">
-            <a href="#research" class="callout-card">
+            <a href="#research" class="callout-card light">
               <div>
                 <div class="callout-eyebrow">INTERACTIVE VISUALIZATION · 2014–2026</div>
                 <div class="callout-title">Research Chronicle Orbit</div>
@@ -1782,18 +2154,21 @@
 
       <section class="section reveal-on-scroll" style="padding-top:20px;">
         <div class="container two-col">
-          <div>
-            <div class="section-head">
-              <h2 class="section-title">${ko ? "최근 소식" : "Recent News"}</h2>
-              <a href="#news" class="section-more">${ko ? "전체 소식" : "All news"} &rarr;</a>
+          <div class="home-news-panel">
+            <div class="band-header" style="margin-bottom:20px;">
+              <div>
+                <div class="band-eyebrow">${ko ? "연구실 소식 · 수상 및 과제" : "UPDATES · AWARDS & GRANTS"}</div>
+                <h2 class="band-title" style="font-size:26px;">${ko ? "최근 소식" : "Recent News"}</h2>
+              </div>
+              <a href="#news" class="band-link">${ko ? "전체 소식" : "All news"} &rarr;</a>
             </div>
             <ul class="news-mini-list">
               ${latestNews
                 .map(
                   (n) => `
                 <li class="news-mini-item">
-                  <div class="news-mini-meta">${escapeHtml(n.date)} · ${escapeHtml(n.agency)}</div>
-                  <div class="news-mini-title">${escapeHtml(n.title)}</div>
+                  <div class="news-mini-meta">${escapeHtml(n.date)} · ${escapeHtml(ko ? n.agency : n.agencyEn || n.agency)}</div>
+                  <div class="news-mini-title">${escapeHtml(ko ? n.title : n.titleEn || n.title)}</div>
                 </li>
               `
                 )
@@ -1802,11 +2177,12 @@
           </div>
 
           <div class="open-box">
+            <div class="band-eyebrow" style="margin-bottom:8px;">JOIN OUR GROUP</div>
             <h3>Open Positions</h3>
             <p>${ko ? D.home.openPositionsKo : D.home.openPositionsEn}</p>
             <div class="open-contact">
               <div><strong>Contact:</strong> <span class="mono">${D.pi.email}</span></div>
-              <div style="margin-top:6px;"><a href="#location">${ko ? "오시는 길 및 지원 안내" : "Location & How to Contact"} &rarr;</a></div>
+              <div style="margin-top:8px;"><a href="#location">${ko ? "오시는 길 및 지원 안내" : "Location & How to Contact"} &rarr;</a></div>
             </div>
           </div>
         </div>
@@ -1818,46 +2194,57 @@
     const ko = state.lang === "ko";
     const piDisplayName = ko ? D.pi.nameKo : D.pi.nameEn;
     const piOffice = ko ? D.pi.officeKo || D.pi.office : D.pi.officeEn || D.pi.office;
+    const piKeywords = ko ? D.pi.keywordsKo || D.pi.keywordsEn || [] : D.pi.keywordsEn || [];
+    const piAwards = getMemberAwards(D.pi);
+
     return `
       <div class="container">
         <div class="page-header">
-          <div class="page-eyebrow">${ko ? "멤버 소개" : "People"}</div>
+          <div class="page-eyebrow">${ko ? "연구진 소개 · 클릭 시 상세 이력·논문·수상 보기" : "PEOPLE · CLICK ANY PROFILE FOR PUBLICATIONS & HONORS"}</div>
           <h1 class="page-title">${ko ? "멤버" : "Members"}</h1>
           <p class="page-desc">${
             ko
-              ? "부산대학교 나노에너지공학과 Data Intelligence Lab 멤버 및 졸업생 현황입니다."
-              : "Principal Investigator, graduate and undergraduate researchers, and alumni of Data Intelligence Lab."
+              ? "부산대학교 나노에너지공학과 Data Intelligence Lab 연구진입니다. 각 연구원의 사진이나 카드를 클릭하면 학력·이력, 참여 논문, 수상 실적을 확인하실 수 있습니다."
+              : "Principal Investigator, graduate and undergraduate researchers, and alumni of Data Intelligence Lab. Select any profile to view full career, publications, and awards."
           }</p>
         </div>
 
-        <section class="pi-section">
-          <img class="pi-photo" src="${D.pi.photo}" alt="${escapeHtml(piDisplayName)}" referrerpolicy="no-referrer" decoding="async">
+        <section class="pi-section" data-member-id="pi" role="button" tabindex="0">
+          <div class="pi-photo-wrap">
+            <img class="pi-photo" src="${D.pi.photo}" alt="${escapeHtml(piDisplayName)}" referrerpolicy="no-referrer" decoding="async">
+          </div>
           <div>
             <div class="pi-role">${ko ? D.pi.roleKo : D.pi.roleEn}</div>
-            <h2 class="pi-name">${escapeHtml(piDisplayName)}</h2>
+            <h2 class="pi-name">${escapeHtml(piDisplayName)} <span class="member-alt-name">${escapeHtml(ko ? D.pi.nameEn : D.pi.nameKo)}</span></h2>
             <div class="pi-affil">${ko ? D.pi.deptKo : D.pi.deptEn}</div>
+            ${
+              piKeywords.length
+                ? `<div class="member-tags" style="margin-bottom:14px;">${piKeywords.map((k) => `<span class="member-tag">${escapeHtml(k)}</span>`).join("")}</div>`
+                : ""
+            }
             <ul class="pi-meta-list">
               <li><strong>${ko ? "이메일" : "Email"}</strong> <span class="mono">${D.pi.email}</span></li>
               <li><strong>${ko ? "연구실" : "Office"}</strong> ${escapeHtml(piOffice)}</li>
-              <li><strong>${ko ? "연구 분야" : "Research"}</strong> ${
-                ko
-                  ? "데이터 기반 소재 설계, 범용 머신러닝 포텐셜(MLIP), 생성형 역설계, 제1원리 DFT"
-                  : "Data-Driven Materials Discovery, ML Potentials, Generative Design, First-Principles DFT"
-              }</li>
+              <li><strong>${ko ? "성과" : "Metrics"}</strong> ${state.scholarMetrics.works}+ ${ko ? "편 SCI 논문" : "SCI Papers"} &middot; ${state.scholarMetrics.citations.toLocaleString()}+ ${ko ? "피인용" : "Citations"} &middot; h-index ${state.scholarMetrics.hIndex} &middot; ${piAwards.length} ${ko ? "건 수상" : "Honors"}</li>
             </ul>
+            <div class="pi-profile-cta">${ko ? "이력 · 대표 논문 · 수상 실적 전체 보기" : "View Full CV, Publications & Honors"} &rarr;</div>
           </div>
         </section>
 
         ${D.memberGroups
           .map(
-            (g) => `
+            (g, gi) => `
           <section class="member-group">
-            <h2 class="group-heading">${ko ? g.titleKo : g.titleEn}</h2>
+            <h2 class="group-heading">${ko ? g.titleKo : g.titleEn} <span class="group-count">${g.members.length}</span></h2>
             <div class="member-grid">
               ${g.members
-                .map((m) => {
+                .map((m, mi) => {
                   const dispName = ko ? m.nameKo || m.name : m.name;
+                  const altName = ko ? m.name : m.nameKo || "";
                   const dispRole = ko ? m.roleKo || m.role : m.role;
+                  const keywords = (ko ? m.keywordsKo || m.keywordsEn || [] : m.keywordsEn || []).slice(0, 3);
+                  const pubCnt = getMemberPublications(m).length;
+                  const awdCnt = getMemberAwards(m).length;
                   const initials = m.name
                     .split(" ")
                     .map((w) => w[0])
@@ -1865,17 +2252,29 @@
                     .slice(0, 2)
                     .toUpperCase();
                   return `
-                  <div class="member-card">
+                  <article class="member-card" data-member-id="g${gi}-m${mi}" role="button" tabindex="0">
                     ${
                       m.photo
                         ? `<img class="member-photo" src="${m.photo}" alt="${escapeHtml(dispName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">`
                         : `<div class="member-placeholder">${initials}</div>`
                     }
                     <div class="member-body">
-                      <div class="member-name">${escapeHtml(dispName)}</div>
-                      <div class="member-role">${escapeHtml(dispRole)}</div>
+                      <div>
+                        <div class="member-name">${escapeHtml(dispName)}</div>
+                        ${altName ? `<div class="member-subname">${escapeHtml(altName)}</div>` : ""}
+                        <div class="member-role">${escapeHtml(dispRole)}</div>
+                        ${
+                          keywords.length
+                            ? `<div class="member-tags">${keywords.map((k) => `<span class="member-tag">${escapeHtml(k)}</span>`).join("")}</div>`
+                            : ""
+                        }
+                      </div>
+                      <div class="member-stats-row">
+                        <span>${pubCnt} ${ko ? "논문" : "Papers"} &middot; ${awdCnt} ${ko ? "수상" : "Honors"}</span>
+                        <span class="member-more-cta">${ko ? "상세 보기" : "Profile"} &rarr;</span>
+                      </div>
                     </div>
-                  </div>
+                  </article>
                 `;
                 })
                 .join("")}
@@ -1935,18 +2334,20 @@
         <div class="research-list">
           ${D.researchAreas
             .map((r) => {
+              const rTitle = ko ? r.titleKo || r.title : r.title;
+              const rDesc = ko ? r.descriptionKo || r.description : r.description;
               const hasImg = Boolean(r.image);
               return `
               <section>
                 <div class="research-block ${hasImg ? "" : "single-col"}">
                   <div>
                     <div class="research-num">Research Area ${r.num}</div>
-                    <h2>${escapeHtml(r.title)}</h2>
-                    <p>${escapeHtml(r.description)}</p>
+                    <h2>${escapeHtml(rTitle)}</h2>
+                    <p>${escapeHtml(rDesc)}</p>
                   </div>
                   ${
                     hasImg
-                      ? `<div class="research-fig"><img src="${r.image}" alt="${escapeHtml(r.title)}" referrerpolicy="no-referrer" loading="lazy" decoding="async"></div>`
+                      ? `<div class="research-fig" data-cover-img="${r.image}" data-cover-title="Research Area ${r.num} · ${escapeHtml(rTitle)}"><img src="${r.image}" alt="${escapeHtml(rTitle)}" referrerpolicy="no-referrer" loading="lazy" decoding="async"></div>`
                       : ""
                   }
                 </div>
@@ -1956,12 +2357,15 @@
                   <div class="subfig-grid">
                     ${r.subFigures
                       .map(
-                        (sf) => `
-                      <div class="subfig-card">
-                        <img src="${sf.image}" alt="${escapeHtml(sf.caption)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
-                        <div class="subfig-caption">${escapeHtml(sf.caption)}</div>
+                        (sf) => {
+                          const sfCap = ko ? sf.captionKo || sf.caption : sf.caption;
+                          return `
+                      <div class="subfig-card" data-cover-img="${sf.image}" data-cover-title="${escapeHtml(sfCap)}">
+                        <img src="${sf.image}" alt="${escapeHtml(sfCap)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
+                        <div class="subfig-caption">${escapeHtml(sfCap)}</div>
                       </div>
-                    `
+                    `;
+                        }
                       )
                       .join("")}
                   </div>
@@ -2024,10 +2428,11 @@
                 <div class="pub-authors">${formatAuthorsHtml(p.authors)}</div>
                 <div class="pub-journal">
                   <em>${escapeHtml(p.journal)}</em> (${p.year})
+                  ${getJournalImpactBadge(p.journal)}
                   ${p.status ? `<span class="pub-badge">${escapeHtml(p.status)}</span>` : ""}
                   ${
                     p.link
-                      ? `<a class="pub-link" href="${p.link}" target="_blank" rel="noopener noreferrer">Link &nearr;</a>`
+                      ? `<a class="pub-link" href="${p.link}" target="_blank" rel="noopener noreferrer">DOI &nearr;</a>`
                       : ""
                   }
                 </div>
@@ -2118,10 +2523,12 @@
 
   function renderNews() {
     const ko = state.lang === "ko";
+    const awardCount = D.news.filter((n) => n.category === "award").length;
+    const grantCount = D.news.filter((n) => n.category === "grant").length;
     const tabs = [
-      { id: "all", label: ko ? "전체 (25)" : "All (25)" },
-      { id: "award", label: ko ? "수상 및 선정" : "Awards & Honors" },
-      { id: "grant", label: ko ? "연구과제 수주" : "Research Grants" }
+      { id: "all", label: ko ? `전체 (${D.news.length})` : `All (${D.news.length})` },
+      { id: "award", label: ko ? `수상 및 선정 (${awardCount})` : `Awards & Honors (${awardCount})` },
+      { id: "grant", label: ko ? `연구과제 수주 (${grantCount})` : `Research Grants (${grantCount})` }
     ];
 
     const list = D.news.filter((n) => state.newsFilter === "all" || n.category === state.newsFilter);
@@ -2129,12 +2536,12 @@
     return `
       <div class="container">
         <div class="page-header">
-          <div class="page-eyebrow">${ko ? "연구실 소식" : "Lab Updates"}</div>
-          <h1 class="page-title">News</h1>
+          <div class="page-eyebrow">${ko ? "연구실 소식 · 수상 및 과제" : "LAB UPDATES · AWARDS & PROJECTS"}</div>
+          <h1 class="page-title">${ko ? "뉴스 & 연구과제" : "News & Grants"}</h1>
           <p class="page-desc">${
             ko
               ? "수상 실적, 국책 및 산학 연구과제 수주, 주요 언론 보도 소식을 전합니다."
-              : "Recent awards, national & industry research grants, and media coverage (2022–2026)."
+              : "Recent awards, national and industry R&D grants, and media coverage (2022–2026)."
           }</p>
         </div>
 
@@ -2155,15 +2562,21 @@
         <div class="news-feed">
           ${list
             .map(
-              (n) => `
-            <article class="news-card ${n.images.length ? "" : "no-img"}">
+              (n) => {
+                const nTitle = ko ? n.title : n.titleEn || n.title;
+                const nAgency = ko ? n.agency : n.agencyEn || n.agency;
+                const nDesc = ko ? n.desc : n.descEn || n.desc;
+                const imgCnt = (n.images || []).length;
+                const thumbsCols = Math.min(3, Math.max(1, imgCnt));
+                return `
+            <article class="news-card ${imgCnt ? (imgCnt >= 3 ? "has-3-imgs" : "") : "no-img"}">
               <div>
                 <div class="news-top">
-                  <span class="news-tag">${escapeHtml(n.agency)}</span>
+                  <span class="news-tag ${n.category === "grant" ? "grant" : ""}">${escapeHtml(nAgency)}</span>
                   <span class="news-date">${escapeHtml(n.date)}</span>
                 </div>
-                <h3>${escapeHtml(n.title)}</h3>
-                <p>${escapeHtml(n.desc)}</p>
+                <h3>${escapeHtml(nTitle)}</h3>
+                <p>${escapeHtml(nDesc)}</p>
                 ${
                   n.links.length
                     ? `<div class="news-links">${n.links
@@ -2176,19 +2589,20 @@
                 }
               </div>
               ${
-                n.images.length
-                  ? `<div class="news-thumbs">
+                imgCnt
+                  ? `<div class="news-thumbs cols-${thumbsCols}">
                       ${n.images
                         .map(
                           (img) =>
-                            `<img src="${img}" alt="${escapeHtml(n.title)}" referrerpolicy="no-referrer" loading="lazy" data-lb-title="${escapeHtml(n.title)}" data-lb-date="${escapeHtml(n.date)}">`
+                            `<img src="${img}" alt="${escapeHtml(nTitle)}" referrerpolicy="no-referrer" loading="lazy" data-lb-title="${escapeHtml(nTitle)}" data-lb-date="${escapeHtml(n.date)}">`
                         )
                         .join("")}
                     </div>`
                   : ""
               }
             </article>
-          `
+          `;
+              }
             )
             .join("")}
         </div>
@@ -3045,106 +3459,109 @@
     }
 
     return `
-      <div class="container playground-shell">
-        <div class="page-header pg-active-header" style="margin-bottom:18px;">
-          <div class="pg-header-top-row">
-            <button type="button" class="pg-back-btn" id="pg-back-to-hub">
-              &larr; ${ko ? "게임 목록으로" : "All Games"}
+      <div class="pg-immersive-root">
+        <div class="metaverse-viewport">
+          <canvas id="metaverse-canvas" tabindex="0" aria-label="DI Lab 3D Playground Canvas"></canvas>
+
+          <!-- Floating Top-Left Status & Controls -->
+          <div class="pg-hud-topleft">
+            <button type="button" class="pg-hud-btn pg-exit-btn" id="pg-back-to-hub">
+              &larr; ${ko ? "나가기" : "Exit"}
             </button>
-            <div class="page-eyebrow" style="margin-bottom:0;">${ko ? "3D 복도형 디지털 트윈 · 입구 → 최심부" : "3D Corridor Digital Twin · Entrance → Core"}</div>
-          </div>
-          <div class="pg-title-row" style="margin-top:8px;">
-            <h1 class="page-title">${escapeHtml(
-              ((g) => (g ? (ko ? g.titleKo : g.titleEn) : "Superliminal Meta Laboratory"))(
-                PG_GAMES.find((x) => x.id === state.pgActiveGame)
-              )
-            )}</h1>
-            ${renderLikeButtonHtml(state.pgActiveGame)}
-          </div>
-          <p class="page-desc">The virtual as reality, reality as virtual.</p>
-        </div>
-
-        <div class="playground-toolbar">
-          <div class="station-chips">
-            ${PG_STATIONS.map(
-              (s) => {
-                const visited = state.pgVisitedZones.includes(s.id);
-                return `
-              <button type="button" class="station-chip ${state.pgStation === s.id ? "active" : ""} ${visited ? "visited" : ""}" data-pg-tp="${s.id}">
-                ${ko ? s.shortKo : s.shortEn}
-              </button>
-            `;
-              }
-            ).join("")}
-          </div>
-          <span class="pg-explore-pill ${state.pgVisitedZones.length >= 6 ? "complete" : ""}" id="pg-explore-pill">
-            ${ko ? `탐험 진행: ${state.pgVisitedZones.length} / 6` : `Explored: ${state.pgVisitedZones.length} / 6`}
-          </span>
-        </div>
-
-        <div class="playground-grid">
-          <div class="metaverse-stage-wrap">
-            <div class="metaverse-viewport">
-              <canvas id="metaverse-canvas" tabindex="0" aria-label="DI Lab 3D Playground Canvas"></canvas>
-              <canvas id="pg-minimap" class="pg-minimap" width="104" height="188" aria-hidden="true"></canvas>
-              <div class="pg-interact-prompt" id="pg-interact-prompt" aria-live="polite"></div>
-              <div class="fp-crosshair active" id="pg-fp-crosshair" aria-hidden="true"></div>
-              <div class="pg-loading-overlay active" id="pg-loading-overlay">
-                <div class="pg-loading-spinner"></div>
-                <div class="pg-loading-text">${ko ? "3D 연구실 엔진 불러오는 중..." : "Loading 3D Laboratory Engine..."}</div>
-              </div>
-              <div class="pg-dream-modal" id="pg-dream-modal" aria-hidden="true" role="dialog" aria-labelledby="pg-dream-question">
-                <div class="pg-dream-card">
-                  <div class="pg-dream-speaker" id="pg-dream-speaker">${ko ? "강준희 교수님" : "Prof. Joonhee Kang"}</div>
-                  <div class="pg-dream-question" id="pg-dream-question">${
-                    ko ? "“정말 꿈에서 깨고 싶어?”" : "“Do you really want to wake up from the dream?”"
-                  }</div>
-                  <div class="pg-dream-sub" id="pg-dream-sub">${
-                    ko
-                      ? "‘네’를 선택하면 1인칭 꿈속 시점을 종료하고 3인칭 상공 전체뷰로 깨어납니다."
-                      : "Choose ‘Yes’ to exit the 1st-person dream and wake up into the 3rd-person whole-lab view."
-                  }</div>
-                  <div class="pg-dream-actions">
-                    <button type="button" class="pg-dream-btn yes" id="pg-dream-yes">${ko ? "네" : "Yes"}</button>
-                    <button type="button" class="pg-dream-btn no" id="pg-dream-no">${ko ? "아니오" : "No"}</button>
-                  </div>
-                </div>
-              </div>
-              <div class="matrix-sync-overlay" id="pg-matrix-overlay" aria-hidden="true">
-                <canvas id="pg-matrix-rain"></canvas>
-                <div class="matrix-terminal-box" id="pg-matrix-log"></div>
-              </div>
+            <div class="pg-hud-brand">
+              <span class="pg-hud-title">${escapeHtml(
+                ((g) => (g ? (ko ? g.titleKo : g.titleEn) : "Superliminal Meta Laboratory"))(
+                  PG_GAMES.find((x) => x.id === state.pgActiveGame)
+                )
+              )}</span>
+              ${renderLikeButtonHtml(state.pgActiveGame)}
             </div>
-            <div class="metaverse-hud">
-              <span>${
+            <span class="pg-explore-pill ${state.pgVisitedZones.length >= 6 ? "complete" : ""}" id="pg-explore-pill">
+              ${ko ? `탐험 ${state.pgVisitedZones.length}/6` : `Explored ${state.pgVisitedZones.length}/6`}
+            </span>
+            <button type="button" class="pg-hud-btn" id="pg-cam-mode-btn" title="Switch Camera View (V)">CAM: CHASE</button>
+            <button type="button" class="pg-hud-btn" id="pg-fp-toggle" style="display:none;" title="Re-enter Dream View">${ko ? "꿈속 재접속" : "Dream"}</button>
+            <button type="button" class="pg-hud-btn" id="pg-cam-toggle" style="display:none;" title="Overview Camera">${ko ? "전체뷰" : "Overview"}</button>
+            <button type="button" class="pg-hud-btn" id="pg-fs-btn" title="Toggle Browser Fullscreen">${ko ? "전체화면" : "Fullscreen"}</button>
+            <button type="button" class="pg-hud-btn sfx-btn" id="pg-sfx-toggle" title="Toggle Sound FX">${state.pgMuted ? "SFX Off" : "SFX On"}</button>
+          </div>
+
+          <!-- Floating Top Zone Navigation Pills -->
+          <div class="pg-hud-zones" role="navigation" aria-label="Virtual Lab Zones">
+            ${PG_STATIONS.map((s) => {
+              const visited = state.pgVisitedZones.includes(s.id);
+              return `
+                <button type="button" class="station-chip ${state.pgStation === s.id ? "active" : ""} ${visited ? "visited" : ""}" data-pg-tp="${s.id}">
+                  ${ko ? s.shortKo : s.shortEn}
+                </button>
+              `;
+            }).join("")}
+          </div>
+
+          <!-- Circular GTA-Style Rotating Radar -->
+          <canvas id="pg-minimap" class="pg-minimap-radar" width="156" height="156" aria-hidden="true"></canvas>
+
+          <div class="pg-interact-prompt" id="pg-interact-prompt" aria-live="polite"></div>
+          <div class="fp-crosshair active" id="pg-fp-crosshair" aria-hidden="true"></div>
+
+          <div class="pg-loading-overlay active" id="pg-loading-overlay">
+            <div class="pg-loading-spinner"></div>
+            <div class="pg-loading-text">${ko ? "3D 연구실 엔진 불러오는 중..." : "Loading 3D Laboratory Engine..."}</div>
+          </div>
+
+          <div class="pg-dream-modal" id="pg-dream-modal" aria-hidden="true" role="dialog" aria-labelledby="pg-dream-question">
+            <div class="pg-dream-card">
+              <div class="pg-dream-speaker" id="pg-dream-speaker">${ko ? "강준희 교수님" : "Prof. Joonhee Kang"}</div>
+              <div class="pg-dream-question" id="pg-dream-question">${
+                ko ? "“정말 꿈에서 깨고 싶어?”" : "“Do you really want to wake up from the dream?”"
+              }</div>
+              <div class="pg-dream-sub" id="pg-dream-sub">${
                 ko
-                  ? "강준희 교수님 클릭: 대화(꿈 깨기) · 멤버 클릭: 들기 · 우클릭: 던지기 · R: 호루라기"
-                  : "Click Prof. Kang: Talk (Wake Up) · Click Member: Pick Up · Right-Click/Space: Throw · R: Whistle"
-              }</span>
-              <div class="metaverse-dpad">
-                <div class="metaverse-actions-group">
-                  <button type="button" class="dpad-btn fp-btn" id="pg-fp-toggle" style="display:none;" title="Re-enter 1st-Person Dream">${ko ? "꿈속 재접속" : "Re-enter Dream"}</button>
-                  <span class="pikmin-hud-badge" id="pg-pikmin-badge">${ko ? "동료 0명" : "Squad: 0"}</span>
-                  <button type="button" class="dpad-btn pikmin-btn" id="pg-whistle-btn" title="Whistle Gather (R)">${ko ? "호루라기" : "Whistle(R)"}</button>
-                  <button type="button" class="dpad-btn pikmin-btn" id="pg-throw-btn" title="Throw (Space)">${ko ? "던지기" : "Throw"}</button>
-                  <button type="button" class="dpad-btn action-pill" id="pg-drop-btn" title="Release All (Q)">${ko ? "내려놓기" : "Drop"}</button>
-                  <button type="button" class="dpad-btn action-pill" id="pg-expand-toggle" title="Expand 3D Viewport">${ko ? "와이드뷰" : "Wide Stage"}</button>
-                  <button type="button" class="dpad-btn action-pill sfx-btn" id="pg-sfx-toggle" title="Toggle Sound FX">${state.pgMuted ? "SFX Off" : "SFX On"}</button>
-                  <button type="button" class="dpad-btn action-pill" id="pg-cam-toggle" style="display:none;" title="Reset Overhead Whole-Lab View">${ko ? "전체뷰" : "Overview"}</button>
-                </div>
-                <div class="metaverse-arrow-pad" role="group" aria-label="Directional Controls">
-                  <button type="button" class="dpad-btn dpad-arrow dpad-up" data-dpad="0,-1" title="Forward / Up">&uarr;</button>
-                  <button type="button" class="dpad-btn dpad-arrow dpad-left" data-dpad="-1,0" title="Left">&larr;</button>
-                  <button type="button" class="dpad-btn dpad-arrow dpad-down" data-dpad="0,1" title="Backward / Down">&darr;</button>
-                  <button type="button" class="dpad-btn dpad-arrow dpad-right" data-dpad="1,0" title="Right">&rarr;</button>
-                </div>
+                  ? "‘네’를 선택하면 현재 시점을 종료하고 3인칭 상공 전체뷰로 전환합니다."
+                  : "Choose ‘Yes’ to switch into the 3rd-person overhead whole-lab view."
+              }</div>
+              <div class="pg-dream-actions">
+                <button type="button" class="pg-dream-btn yes" id="pg-dream-yes">${ko ? "네" : "Yes"}</button>
+                <button type="button" class="pg-dream-btn no" id="pg-dream-no">${ko ? "아니오" : "No"}</button>
               </div>
             </div>
           </div>
 
-          <aside class="metaverse-panel" id="metaverse-panel">
-            ${renderPlaygroundPanel()}
-          </aside>
+          <div class="matrix-sync-overlay" id="pg-matrix-overlay" aria-hidden="true">
+            <canvas id="pg-matrix-rain"></canvas>
+            <div class="matrix-terminal-box" id="pg-matrix-log"></div>
+          </div>
+
+          <!-- Right Collapsible Glass Lab HUD Drawer -->
+          <div class="pg-hud-drawer-wrap${state.pgDrawerOpen ? " open" : ""}" id="pg-hud-drawer-wrap">
+            <button type="button" class="pg-drawer-toggle" id="pg-drawer-toggle" aria-expanded="${state.pgDrawerOpen}" title="Toggle Lab HUD Drawer (Tab)">
+              <span>[Tab]</span> ${ko ? "연구실 HUD" : "Lab HUD"}
+            </button>
+            <aside class="metaverse-panel" id="metaverse-panel">
+              ${renderPlaygroundPanel()}
+            </aside>
+          </div>
+
+          <!-- Bottom-Center Action & Control Dock -->
+          <div class="pg-hud-bottom">
+            <div class="pg-hud-actions">
+              <span class="pikmin-hud-badge" id="pg-pikmin-badge">${ko ? "동료 0명" : "Squad: 0"}</span>
+              <button type="button" class="dpad-btn pikmin-btn" id="pg-whistle-btn" title="Whistle Gather (R)">${ko ? "호루라기(R)" : "Whistle(R)"}</button>
+              <button type="button" class="dpad-btn pikmin-btn" id="pg-throw-btn" title="Throw (Space / F)">${ko ? "던지기(F)" : "Throw(F)"}</button>
+              <button type="button" class="dpad-btn action-pill" id="pg-drop-btn" title="Release All (Q)">${ko ? "내려놓기(Q)" : "Drop(Q)"}</button>
+            </div>
+            <div class="pg-key-hints">${
+              ko
+                ? "<kbd>WASD</kbd> 이동 · <kbd>Shift</kbd> 질주 · <kbd>Space</kbd> 점프 · <kbd>V</kbd> 시점 · <kbd>Tab</kbd> HUD · <kbd>Click</kbd> 상호작용"
+                : "<kbd>WASD</kbd> Move · <kbd>Shift</kbd> Sprint · <kbd>Space</kbd> Jump · <kbd>V</kbd> View · <kbd>Tab</kbd> HUD · <kbd>Click</kbd> Interact"
+            }</div>
+            <div class="metaverse-arrow-pad pg-touch-pad" role="group" aria-label="Directional Controls">
+              <button type="button" class="dpad-btn dpad-arrow dpad-up" data-dpad="0,-1" title="Forward">&uarr;</button>
+              <button type="button" class="dpad-btn dpad-arrow dpad-left" data-dpad="-1,0" title="Left">&larr;</button>
+              <button type="button" class="dpad-btn dpad-arrow dpad-down" data-dpad="0,1" title="Backward">&darr;</button>
+              <button type="button" class="dpad-btn dpad-arrow dpad-right" data-dpad="1,0" title="Right">&rarr;</button>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -3257,13 +3674,59 @@
       });
     });
 
-    const expandBtn = document.getElementById("pg-expand-toggle");
-    const pgGrid = document.querySelector(".playground-grid");
-    if (expandBtn && pgGrid) {
-      expandBtn.addEventListener("click", () => {
-        pgGrid.classList.toggle("stage-expanded");
+    const drawerWrap = document.getElementById("pg-hud-drawer-wrap");
+    const drawerBtn = document.getElementById("pg-drawer-toggle");
+    const toggleDrawer = (force) => {
+      if (!drawerWrap) return;
+      const next = typeof force === "boolean" ? force : !drawerWrap.classList.contains("open");
+      state.pgDrawerOpen = next;
+      drawerWrap.classList.toggle("open", next);
+      if (drawerBtn) drawerBtn.setAttribute("aria-expanded", String(next));
+    };
+    if (drawerBtn) {
+      drawerBtn.addEventListener("click", () => toggleDrawer());
+    }
+
+    const camModeBtn = document.getElementById("pg-cam-mode-btn");
+    if (camModeBtn) {
+      camModeBtn.addEventListener("click", () => {
+        if (typeof window.__pgCycleCam === "function") {
+          window.__pgCycleCam();
+        }
       });
     }
+
+    const fsBtn = document.getElementById("pg-fs-btn");
+    const updateFsLabel = () => {
+      if (!fsBtn) return;
+      const koNow = state.lang === "ko";
+      fsBtn.textContent = document.fullscreenElement
+        ? (koNow ? "창모드" : "Windowed")
+        : (koNow ? "전체화면" : "Fullscreen");
+    };
+    if (fsBtn) {
+      updateFsLabel();
+      fsBtn.addEventListener("click", () => {
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        } else {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        }
+      });
+    }
+    const onFsChange = () => updateFsLabel();
+    const onTabDrawerKey = (e) => {
+      if (e.key !== "Tab") return;
+      const ae = document.activeElement;
+      if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) return;
+      if (document.getElementById("pg-dream-modal")?.classList.contains("open")) return;
+      if (document.getElementById("member-dossier-modal")?.classList.contains("open")) return;
+      if (document.getElementById("lightbox")?.classList.contains("open")) return;
+      e.preventDefault();
+      toggleDrawer();
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    window.addEventListener("keydown", onTabDrawerKey);
 
     const sfxBtn = document.getElementById("pg-sfx-toggle");
     if (sfxBtn) {
@@ -3288,14 +3751,20 @@
       if (loadingEl) {
         loadingEl.innerHTML = `<div class="pg-loading-text">${escapeHtml(err.message)}</div>`;
       }
+      document.removeEventListener("fullscreenchange", onFsChange);
+      window.removeEventListener("keydown", onTabDrawerKey);
       return;
     }
-    if (tokenAtStart !== asyncMountToken || !document.getElementById("metaverse-canvas")) return;
+    if (tokenAtStart !== asyncMountToken || !document.getElementById("metaverse-canvas")) {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      window.removeEventListener("keydown", onTabDrawerKey);
+      return;
+    }
     if (loadingEl) loadingEl.classList.remove("active");
 
     if (typeof window.initDILabPlayground3D === "function") {
       markZoneVisited(state.pgStation);
-      pgCleanupFn = window.initDILabPlayground3D({
+      const rawCleanup = window.initDILabPlayground3D({
         canvas,
         getState: () => state,
         stations: PG_STATIONS,
@@ -3309,11 +3778,242 @@
           }
         }
       });
+      pgCleanupFn = () => {
+        document.removeEventListener("fullscreenchange", onFsChange);
+        window.removeEventListener("keydown", onTabDrawerKey);
+        if (typeof rawCleanup === "function") rawCleanup();
+      };
+    } else {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      window.removeEventListener("keydown", onTabDrawerKey);
     }
   }
 
+  function initHeroInteractiveShowcase() {
+    if (heroCleanupFn) {
+      heroCleanupFn();
+      heroCleanupFn = null;
+    }
+    const heroCanvas = document.getElementById("hero-lattice-canvas");
+    const launchBtn = document.getElementById("hero-launch-vlab");
+    if (launchBtn) {
+      launchBtn.addEventListener("click", () => {
+        state.pgActiveGame = "superliminal_lab";
+        state.pgStation = "kg";
+        if (state.route === "playground") {
+          render();
+          window.scrollTo({ top: 0, behavior: "instant" });
+        } else {
+          window.location.hash = "#playground";
+        }
+      });
+    }
+
+    const tabBtns = Array.from(document.querySelectorAll("[data-hero-tab]"));
+    const stageEl = document.getElementById("hero-specimen-stage");
+    if (tabBtns.length && stageEl) {
+      const ko = state.lang === "ko";
+      const specs = [
+        {
+          code: "Li2MnO3 · C2/m",
+          title: ko ? "단사정계 Li₂MnO₃ 층상 양극재" : "Monoclinic Li₂MnO₃ Layered Cathode",
+          journal: "Chem. Mater. 2024",
+          tag: "DFT + MLIP",
+          metric: "Space Group C2/m · 4.5 V",
+          img: "assets/home_q3.webp?v=li2mno3_v13",
+          alt: "Monoclinic Li2MnO3 layered cathode crystal structure",
+          coverTitle: "Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)"
+        },
+        {
+          code: "Li₆PS₅Cl · Argyrodite",
+          title: ko ? "아지로다이트 고체전해질 MLIP 동역학" : "Argyrodite Solid Electrolyte MLIP MD",
+          journal: "Chem. Eng. J. 2026",
+          tag: "Synthesis MD",
+          metric: "10,000+ Atoms · Nanosecond Scale",
+          img: "assets/home_argyrodite.webp?v=arg12",
+          alt: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Electrolyte (Chem. Eng. J. 2026)",
+          coverTitle: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026"
+        },
+        {
+          code: "Co–N₄ · Graphene",
+          title: ko ? "평면형 Co–N₄ 단일원자 촉매" : "Planar Co–N₄ Single-Atom Catalyst",
+          journal: "Nanoscale 2026 · Adv. Sci. 2025",
+          tag: "Spin & d-Band",
+          metric: "Spin-Polarized Charge Transfer",
+          img: "assets/home_sac.webp?v=sac12",
+          alt: "Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)",
+          coverTitle: "Planar Co–N4 Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025"
+        }
+      ];
+      tabBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.getAttribute("data-hero-tab")) || 0;
+          const sp = specs[idx] || specs[0];
+          state.heroSpecimen = idx;
+          tabBtns.forEach((b, i) => {
+            b.classList.toggle("active", i === idx);
+            b.setAttribute("aria-selected", String(i === idx));
+          });
+          const imgEl = document.getElementById("hero-spec-img");
+          const codeEl = document.getElementById("hero-spec-code");
+          const jEl = document.getElementById("hero-spec-journal");
+          const tEl = document.getElementById("hero-spec-title");
+          const mEl = document.getElementById("hero-spec-metric");
+          const tagEl = document.getElementById("hero-spec-tag");
+          if (imgEl) {
+            imgEl.src = sp.img;
+            imgEl.alt = sp.alt;
+          }
+          if (codeEl) codeEl.textContent = sp.code;
+          if (jEl) jEl.textContent = sp.journal;
+          if (tEl) tEl.textContent = sp.title;
+          if (mEl) mEl.textContent = sp.metric;
+          if (tagEl) tagEl.textContent = sp.tag;
+          stageEl.setAttribute("data-cover-img", sp.img);
+          stageEl.setAttribute("data-cover-title", sp.coverTitle);
+        });
+      });
+    }
+
+    if (!heroCanvas) return;
+    const ctx = heroCanvas.getContext("2d");
+    if (!ctx) return;
+
+    let rafId = 0;
+    let width = 0;
+    let height = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pointer = { x: -9999, y: -9999, active: false };
+
+    const nodes = [];
+    const buildNodes = () => {
+      nodes.length = 0;
+      const count = width < 700 ? 28 : 48;
+      for (let i = 0; i < count; i++) {
+        nodes.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: (Math.random() - 0.5) * 0.34,
+          vy: (Math.random() - 0.5) * 0.34,
+          r: 1.5 + Math.random() * 2.2,
+          tone: i % 5 === 0 ? "#38bdf8" : i % 3 === 0 ? "#818cf8" : "#005bac"
+        });
+      }
+    };
+
+    const resize = () => {
+      const rect = heroCanvas.parentElement ? heroCanvas.parentElement.getBoundingClientRect() : heroCanvas.getBoundingClientRect();
+      width = Math.max(320, Math.round(rect.width));
+      height = Math.max(260, Math.round(rect.height));
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      heroCanvas.width = width * dpr;
+      heroCanvas.height = height * dpr;
+      heroCanvas.style.width = `${width}px`;
+      heroCanvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!nodes.length) buildNodes();
+    };
+    resize();
+
+    const onMove = (e) => {
+      const rect = heroCanvas.getBoundingClientRect();
+      pointer.x = e.clientX - rect.left;
+      pointer.y = e.clientY - rect.top;
+      pointer.active = true;
+    };
+    const onLeave = () => {
+      pointer.active = false;
+    };
+    const heroSection = heroCanvas.closest(".hero-obsidian");
+    if (heroSection) {
+      heroSection.addEventListener("pointermove", onMove);
+      heroSection.addEventListener("pointerleave", onLeave);
+    }
+    window.addEventListener("resize", resize);
+
+    const tick = () => {
+      ctx.clearRect(0, 0, width, height);
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        n.x += n.vx;
+        n.y += n.vy;
+        if (n.x < 0 || n.x > width) n.vx *= -1;
+        if (n.y < 0 || n.y > height) n.vy *= -1;
+        n.x = Math.max(0, Math.min(width, n.x));
+        n.y = Math.max(0, Math.min(height, n.y));
+      }
+
+      const maxDist = 148;
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < maxDist * maxDist) {
+            const alpha = (1 - Math.sqrt(d2) / maxDist) * 0.22;
+            ctx.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+        }
+        if (pointer.active) {
+          const dx = a.x - pointer.x;
+          const dy = a.y - pointer.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 180) {
+            const alpha = (1 - dist / 180) * 0.42;
+            ctx.strokeStyle = `rgba(129, 140, 248, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(pointer.x, pointer.y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        ctx.fillStyle = n.tone;
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+
+    heroCleanupFn = () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+      if (heroSection) {
+        heroSection.removeEventListener("pointermove", onMove);
+        heroSection.removeEventListener("pointerleave", onLeave);
+      }
+    };
+  }
+
   function bindDynamicEvents() {
-    // Cover cards & Hero quad tiles (multi-image gallery enabled)
+    // Member dossier clicks (PI card + Student cards)
+    document.querySelectorAll("[data-member-id]").forEach((card) => {
+      const mId = card.getAttribute("data-member-id");
+      card.addEventListener("click", () => openMemberDossier(mId));
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openMemberDossier(mId);
+        }
+      });
+    });
+
+    // Cover cards, Hero quad tiles, and Research figures (multi-image gallery enabled)
     const coverEls = Array.from(document.querySelectorAll("[data-cover-img]"));
     const coverGallery = coverEls.map((el) => ({
       src: el.getAttribute("data-cover-img"),
@@ -3321,15 +4021,21 @@
       date: ""
     }));
     coverEls.forEach((el, idx) => {
-      el.addEventListener("click", () => {
-        openLightbox(
-          el.getAttribute("data-cover-img"),
-          el.getAttribute("data-cover-title"),
-          "",
-          coverGallery,
-          idx
-        );
-      });
+      const openItem = () => {
+        const curSrc = el.getAttribute("data-cover-img");
+        const curTitle = el.getAttribute("data-cover-title") || "";
+        coverGallery[idx] = { src: curSrc, title: curTitle, date: "" };
+        openLightbox(curSrc, curTitle, "", coverGallery, idx);
+      };
+      el.addEventListener("click", openItem);
+      if (el.id === "hero-specimen-stage") {
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openItem();
+          }
+        });
+      }
     });
 
     // News thumbnails (multi-image gallery enabled)
@@ -3404,6 +4110,7 @@
     });
 
     initScrollReveals();
+    initHeroInteractiveShowcase();
     initOrbitalChronicleCanvas();
     initPlaygroundCanvas();
     if (state.route === "admin") {
@@ -3464,6 +4171,15 @@
   function render() {
     asyncMountToken++;
     document.documentElement.lang = state.lang;
+    const isImmersivePg = state.route === "playground" && Boolean(state.pgActiveGame);
+    document.body.classList.toggle("pg-immersive-active", isImmersivePg);
+    if (!isImmersivePg && document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+    if (heroCleanupFn) {
+      heroCleanupFn();
+      heroCleanupFn = null;
+    }
     if (pgCleanupFn) {
       pgCleanupFn();
       pgCleanupFn = null;

@@ -894,6 +894,16 @@
             <input type="file" id="adm-mem-file" accept="image/*">
           </label>
         </div>
+        <div class="admin-form-grid cols-2">
+          <label class="admin-field">
+            <span>연구 키워드 (선택 · 쉼표로 구분)</span>
+            <input type="text" id="adm-mem-kw" placeholder="예: DFT, MLIP, Solid Electrolyte">
+          </label>
+          <label class="admin-field">
+            <span>학력·이력 (선택 · 세미콜론 ; 으로 구분)</span>
+            <input type="text" id="adm-mem-edu" placeholder="예: B.S., Pusan National University; M.S. Candidate, DI Lab">
+          </label>
+        </div>
         <div id="adm-mem-face-preview" style="display:none;align-items:center;gap:14px;margin:0 0 12px;padding:10px 14px;border-radius:8px;border:1px solid #bfdbfe;background:#eff6ff;"></div>
         <button type="button" class="sim-btn" id="adm-mem-add">+ 연구원 추가</button>
       </div>
@@ -919,9 +929,15 @@
                     <div>
                       <strong>${esc(m.nameKo)} (${esc(m.name)})</strong>
                       <div class="admin-list-sub">${esc(m.roleKo)}</div>
+                      ${
+                        (m.keywordsKo || m.keywordsEn || []).length
+                          ? `<div class="admin-list-sub" style="color:var(--accent);font-size:11.5px;margin-top:2px;">${esc((m.keywordsKo || m.keywordsEn).join(" · "))}</div>`
+                          : ""
+                      }
                     </div>
                   </div>
                   <div class="admin-mini-btns">
+                    <button type="button" class="filter-btn" data-edit-mem="${gi},${mi}" title="연구 키워드 및 학력·이력 편집">프로필 편집</button>
                     <button type="button" class="filter-btn" data-grad-mem="${gi},${mi}" title="졸업생(Alumni) 명단으로 이동">졸업 전환</button>
                     <button type="button" class="filter-btn danger" data-del-mem="${gi},${mi}">삭제</button>
                   </div>
@@ -1566,6 +1582,8 @@
         const name = document.getElementById("adm-mem-name-en").value.trim();
         const roleKo = document.getElementById("adm-mem-role-ko").value.trim();
         const role = document.getElementById("adm-mem-role-en").value.trim();
+        const kwRaw = (document.getElementById("adm-mem-kw")?.value || "").trim();
+        const eduRaw = (document.getElementById("adm-mem-edu")?.value || "").trim();
         const fInput = document.getElementById("adm-mem-file");
 
         if (!nameKo || !name) {
@@ -1598,7 +1616,17 @@
             } catch (_) {}
           }
         }
+        const keywords = kwRaw ? kwRaw.split(",").map((s) => s.trim()).filter(Boolean) : [];
+        const education = eduRaw ? eduRaw.split(";").map((s) => s.trim()).filter(Boolean) : [];
         const memberObj = { name, nameKo, role, roleKo, photo: photoPath };
+        if (keywords.length) {
+          memberObj.keywordsKo = keywords.slice();
+          memberObj.keywordsEn = keywords.slice();
+        }
+        if (education.length) {
+          memberObj.educationKo = education.slice();
+          memberObj.educationEn = education.slice();
+        }
         if (faceUvPath) memberObj.faceUv = faceUvPath;
         D.memberGroups[gi].members.push(memberObj);
         adminState.dirty = true;
@@ -1606,6 +1634,29 @@
         rerender();
       });
     }
+
+    document.querySelectorAll("[data-edit-mem]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const [gi, mi] = b.getAttribute("data-edit-mem").split(",").map(Number);
+        const m = D.memberGroups[gi].members[mi];
+        if (!m) return;
+        const curKw = (m.keywordsKo || m.keywordsEn || []).join(", ");
+        const curEdu = (m.educationKo || m.educationEn || []).join("; ");
+        const nextKw = prompt(`${m.nameKo} 연구원의 연구 키워드 (쉼표로 구분):`, curKw);
+        if (nextKw === null) return;
+        const nextEdu = prompt(`${m.nameKo} 연구원의 학력·이력 (세미콜론 ; 으로 구분):`, curEdu);
+        if (nextEdu === null) return;
+        const kwList = nextKw.split(",").map((s) => s.trim()).filter(Boolean);
+        const eduList = nextEdu.split(";").map((s) => s.trim()).filter(Boolean);
+        m.keywordsKo = kwList;
+        m.keywordsEn = kwList.slice();
+        m.educationKo = eduList;
+        m.educationEn = eduList.slice();
+        adminState.dirty = true;
+        setBanner(`${m.nameKo} 연구원의 키워드·이력이 수정되었습니다.`, "ok");
+        rerender();
+      });
+    });
 
     document.querySelectorAll("[data-grad-mem]").forEach((b) => {
       b.addEventListener("click", () => {

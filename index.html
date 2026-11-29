@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=orb59">
+  <link rel="stylesheet" href="css/styles.css?v=orb61">
 </head>
 <body>
   <header class="site-header">
@@ -116,9 +116,14 @@
     </div>
   </div>
 
+  <!-- Member Profile Dossier Modal (Career, Matched Publications, Matched Awards) -->
+  <div class="dossier-modal" id="member-dossier-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="dossier-dialog" id="member-dossier-body"></div>
+  </div>
+
   <!-- On initial load, only load lightweight content + UI router (~190 KB);
        Three.js + Playground3D (754 KB) and Admin Studio (70 KB) load on demand. -->
-  <script src="js/data.js?v=orb59"></script>
-  <script src="js/app.js?v=orb59"></script>
+  <script src="js/data.js?v=orb61"></script>
+  <script src="js/app.js?v=orb61"></script>
 </body>
 </html>

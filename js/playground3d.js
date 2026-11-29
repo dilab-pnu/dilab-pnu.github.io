@@ -149,60 +149,63 @@
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0xe6edf5, 52, 112);
 
-    // Build lightweight procedural Studio & Skylight PMREM Environment Map for realistic PBR reflections!
+    // Build smooth Equirectangular Studio & Sky PMREM Environment Map for crisp PBR clearcoat reflections
     let envRT = null;
-    if (THREE.PMREMGenerator) {
+    if (THREE.PMREMGenerator && THREE.EquirectangularReflectionMapping) {
       const pmrem = new THREE.PMREMGenerator(renderer);
-      const envScene = new THREE.Scene();
-      envScene.background = srgbColor(0xcbd5e1);
-
-      const skyPanelGeo = new THREE.PlaneGeometry(18, 18);
-      const skyMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-      const topPanel = new THREE.Mesh(skyPanelGeo, skyMat);
-      topPanel.position.set(0, 10, 0);
-      topPanel.rotation.x = Math.PI / 2;
-      envScene.add(topPanel);
-
-      const warmMat = new THREE.MeshBasicMaterial({ color: 0xffecc8, side: THREE.DoubleSide });
-      const westPanel = new THREE.Mesh(skyPanelGeo, warmMat);
-      westPanel.position.set(-12, 5, 0);
-      westPanel.rotation.y = Math.PI / 2;
-      envScene.add(westPanel);
-
-      const coolMat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, side: THREE.DoubleSide });
-      const eastPanel = new THREE.Mesh(skyPanelGeo, coolMat);
-      eastPanel.position.set(12, 4, 0);
-      eastPanel.rotation.y = -Math.PI / 2;
-      envScene.add(eastPanel);
-
-      envRT = pmrem.fromScene(envScene, 0.04);
+      pmrem.compileEquirectangularShader?.();
+      const envCv = document.createElement("canvas");
+      envCv.width = 512;
+      envCv.height = 256;
+      const ectx = envCv.getContext("2d");
+      const grad = ectx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0.0, "#f8fafc");
+      grad.addColorStop(0.32, "#e0f2fe");
+      grad.addColorStop(0.50, "#fff7ed");
+      grad.addColorStop(0.56, "#cbd5e1");
+      grad.addColorStop(1.0, "#475569");
+      ectx.fillStyle = grad;
+      ectx.fillRect(0, 0, 512, 256);
+      // Warm skylight softbox + cool studio highlight blobs
+      const rgWarm = ectx.createRadialGradient(130, 88, 12, 130, 88, 95);
+      rgWarm.addColorStop(0, "rgba(255, 243, 214, 0.95)");
+      rgWarm.addColorStop(1, "rgba(255, 243, 214, 0)");
+      ectx.fillStyle = rgWarm;
+      ectx.fillRect(0, 0, 512, 256);
+      const rgCool = ectx.createRadialGradient(380, 96, 10, 380, 96, 95);
+      rgCool.addColorStop(0, "rgba(186, 230, 253, 0.9)");
+      rgCool.addColorStop(1, "rgba(186, 230, 253, 0)");
+      ectx.fillStyle = rgCool;
+      ectx.fillRect(0, 0, 512, 256);
+      const eqTex = new THREE.CanvasTexture(envCv);
+      eqTex.mapping = THREE.EquirectangularReflectionMapping;
+      if (THREE.sRGBEncoding) eqTex.encoding = THREE.sRGBEncoding;
+      envRT = pmrem.fromEquirectangular(eqTex);
       scene.environment = envRT.texture;
-      skyPanelGeo.dispose();
-      skyMat.dispose();
-      warmMat.dispose();
-      coolMat.dispose();
+      eqTex.dispose();
       pmrem.dispose();
     }
 
-    // Natural Architectural 3-Point Lighting + Soft Dynamic Character Shadows across 42m Corridor
-    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x94a3b8, 0.54);
+    // Natural Architectural 3-Point Lighting + Player-Tracking Crisp Shadows across 48m Corridor
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x94a3b8, 0.56);
     hemiLight.position.set(0, 14, 0);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff8eb, 0.78);
-    sunLight.position.set(-11, 24, 10);
+    const sunLight = new THREE.DirectionalLight(0xfff7e6, 0.86);
+    sunLight.position.set(-10, 22, 10);
     sunLight.castShadow = true;
     const shadowRes = isTouchDevice ? 1024 : 2048;
     sunLight.shadow.mapSize.width = shadowRes;
     sunLight.shadow.mapSize.height = shadowRes;
     sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 72;
-    sunLight.shadow.camera.left = -12;
-    sunLight.shadow.camera.right = 12;
-    sunLight.shadow.camera.top = 28;
-    sunLight.shadow.camera.bottom = -28;
-    sunLight.shadow.bias = -0.0007;
+    sunLight.shadow.camera.far = 68;
+    sunLight.shadow.camera.left = -13;
+    sunLight.shadow.camera.right = 13;
+    sunLight.shadow.camera.top = 13;
+    sunLight.shadow.camera.bottom = -13;
+    sunLight.shadow.bias = -0.0004;
     scene.add(sunLight);
+    scene.add(sunLight.target);
 
     const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.26);
     fillLight.position.set(12, 12, -10);
@@ -303,13 +306,16 @@
       return m;
     }
 
-    // Photorealistic Blender Cycles GI Floor!
+    // Photorealistic Clearcoat Architectural Terrazzo Floor
+    const FloorMatCtor = THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial;
     const floorMat = track(
-      new THREE.MeshStandardMaterial({
+      new FloorMatCtor({
         map: floorGiTex,
-        roughness: 0.68,
-        metalness: 0.04,
-        envMapIntensity: 0.35
+        roughness: 0.44,
+        metalness: 0.06,
+        clearcoat: 0.46,
+        clearcoatRoughness: 0.24,
+        envMapIntensity: 0.52
       })
     );
     const floorMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(ROOM_W, ROOM_D)), floorMat);
@@ -491,6 +497,34 @@
       wg.position.set(-ROOM_W * 0.5 + 0.065, 2.42, wz);
       wg.scale.set(3.18, 1.56, 1);
       westGroup.add(wg);
+
+      // Subtle architectural golden sunlight shaft angled onto the terrazzo floor
+      const shaftTex = track(
+        makeCanvasTex(128, 256, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0.0, "rgba(255, 243, 214, 0.28)");
+          g.addColorStop(0.65, "rgba(255, 243, 214, 0.09)");
+          g.addColorStop(1.0, "rgba(255, 243, 214, 0.0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+        })
+      );
+      const shaftMat = track(
+        new THREE.MeshBasicMaterial({
+          map: shaftTex,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide
+        })
+      );
+      const shaftMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(3.0, 6.2)), shaftMat);
+      shaftMesh.position.set(-ROOM_W * 0.5 + 2.4, 1.45, wz + 0.65);
+      shaftMesh.rotation.order = "YXZ";
+      shaftMesh.rotation.y = Math.PI / 2 - 0.18;
+      shaftMesh.rotation.x = 0.68;
+      westGroup.add(shaftMesh);
     });
 
     // Journal Covers 1..4 flanking the deep-corridor West window
@@ -528,10 +562,17 @@
     // Subtle architectural corridor bay pilasters along West Wall
     const pilasterGeo = track(createRoundedBoxGeo(0.24, WALL_H, 0.32, 0.02));
     const pilasterMat = track(new THREE.MeshStandardMaterial({ color: srgbColor(0xe2e8f0), roughness: 0.72, metalness: 0.06 }));
+    const walnutSlatGeo = track(createRoundedBoxGeo(0.05, WALL_H - 0.25, 0.06, 0.01));
+    const walnutSlatMat = track(new THREE.MeshStandardMaterial({ color: srgbColor(0x5c4033), roughness: 0.58, metalness: 0.04 }));
     [6.6, -0.5, -8.2, -16.8].forEach((pz) => {
       const pilW = new THREE.Mesh(pilasterGeo, pilasterMat);
       pilW.position.set(-ROOM_W * 0.5 + 0.12, WALL_H * 0.5, pz);
       westGroup.add(pilW);
+      [-0.08, 0.0, 0.08].forEach((szOff) => {
+        const slat = new THREE.Mesh(walnutSlatGeo, walnutSlatMat);
+        slat.position.set(-ROOM_W * 0.5 + 0.25, WALL_H * 0.5, pz + szOff);
+        westGroup.add(slat);
+      });
     });
 
     scene.add(westGroup);
@@ -562,7 +603,7 @@
     awardFrame.position.set(ROOM_W * 0.5 - 0.04, 2.28, 9.8);
     eastGroup.add(awardFrame);
 
-    const pipelineScreen = createFramedArt(loadImgTex("assets/research_01.webp"), 3.6, 1.56);
+    const pipelineScreen = createFramedArt(loadImgTex("assets/research_p1.webp?v=orb61"), 3.6, 1.56);
     pipelineScreen.rotation.y = -Math.PI / 2;
     pipelineScreen.position.set(ROOM_W * 0.5 - 0.04, 2.32, -4.2);
     eastGroup.add(pipelineScreen);
@@ -1197,7 +1238,7 @@
     const texLmo = loadImgTex("assets/home_q3.webp?v=li2mno3_v13");
     const texSac = loadImgTex("assets/home_sac.webp?v=sac12");
     const texArg = loadImgTex("assets/home_argyrodite.webp?v=arg12");
-    const texDos = loadImgTex("assets/research_06.webp");
+    const texDos = loadImgTex("assets/research_p4.webp?v=orb61");
 
     addBookshelf(-4.3, -23.55, 0.0);
     addBookshelf(4.3, -23.55, 0.0);
@@ -1392,14 +1433,14 @@
         const x0 = (cv.width - pillW) * 0.5;
         const y0 = (cv.height - pillH) * 0.5;
 
-        ctx.fillStyle = bgHex || "rgba(10, 25, 47, 0.95)";
+        ctx.fillStyle = bgHex || "rgba(6, 13, 28, 0.90)";
         ctx.beginPath();
-        ctx.roundRect(x0, y0, pillW, pillH, 22);
+        ctx.roundRect(x0, y0, pillW, pillH, 24);
         ctx.fill();
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.55)";
+        ctx.lineWidth = 3.5;
         ctx.stroke();
-        ctx.fillStyle = fgHex || "#ffffff";
+        ctx.fillStyle = fgHex || "#f8fafc";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(nextText, cv.width * 0.5, cv.height * 0.5 + 2);
@@ -1786,7 +1827,7 @@
         }
         addChair(d, -0.50, -0.72, 0, "#0284c7");
       } else if (st.id === "lmo") {
-        // 05 LMO (Monoclinic Li2MnO3) Hologram Pedestal (Mu Geun Son)
+        // 05 LMO (Monoclinic Li2MnO3) True 3D Volumetric Crystal Lattice Hologram (Mu Geun Son)
         const pedBase = new THREE.Mesh(track(new THREE.CylinderGeometry(1.04, 1.12, 0.12, 36)), matBrushedSteel);
         pedBase.position.set(sx, 0.06, sz);
         scene.add(pedBase);
@@ -1795,23 +1836,69 @@
         scene.add(pedBody);
         const glowLens = new THREE.Mesh(
           track(new THREE.CylinderGeometry(0.84, 0.84, 0.05, 36)),
-          track(new THREE.MeshStandardMaterial({ color: 0xc7d2fe, emissive: 0x4f46e5, emissiveIntensity: 0.72, roughness: 0.12 }))
+          track(new THREE.MeshStandardMaterial({ color: 0xc7d2fe, emissive: 0x4f46e5, emissiveIntensity: 0.78, roughness: 0.12 }))
         );
         glowLens.position.set(sx, 0.86, sz);
         scene.add(glowLens);
 
-        holoDisplayMat = track(
-          new THREE.MeshBasicMaterial({ map: texLmo, side: THREE.DoubleSide, transparent: true })
+        const lmoLight = new THREE.PointLight(0x6366f1, 0.85, 5.5);
+        lmoLight.position.set(sx, 1.65, sz);
+        scene.add(lmoLight);
+
+        const holoCard = new THREE.Group();
+        holoCard.position.set(sx, 1.60, sz);
+        const octGeo = track(new THREE.OctahedronGeometry(0.21, 0));
+        const mnOctMat = track(
+          new THREE.MeshPhysicalMaterial({
+            color: 0x6366f1,
+            emissive: 0x3730a3,
+            emissiveIntensity: 0.48,
+            roughness: 0.18,
+            metalness: 0.25,
+            clearcoat: 0.7,
+            transparent: true,
+            opacity: 0.88
+          })
         );
-        const holoCard = new THREE.Mesh(planeUnitGeo, holoDisplayMat);
-        holoCard.position.set(sx, 1.56, sz);
-        holoCard.scale.set(1.22, 1.22, 1);
+        const oxMat = track(
+          new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x9f1239, emissiveIntensity: 0.35, roughness: 0.25 })
+        );
+        const oxGeo = track(new THREE.SphereGeometry(0.052, 14, 12));
+        const latticeOffsets = [
+          [-0.28, -0.18, -0.14],
+          [0.0, -0.18, 0.16],
+          [0.28, -0.18, -0.14],
+          [-0.18, 0.20, 0.14],
+          [0.18, 0.20, -0.14]
+        ];
+        latticeOffsets.forEach(([ox, oy, oz]) => {
+          const oct = new THREE.Mesh(octGeo, mnOctMat);
+          oct.position.set(ox, oy, oz);
+          oct.rotation.set(0.32, 0.55, 0.18);
+          holoCard.add(oct);
+          [
+            [ox + 0.18, oy, oz],
+            [ox - 0.18, oy, oz],
+            [ox, oy + 0.18, oz]
+          ].forEach(([rx, ry, rz]) => {
+            const oxSphere = new THREE.Mesh(oxGeo, oxMat);
+            oxSphere.position.set(rx, ry, rz);
+            holoCard.add(oxSphere);
+          });
+        });
+        const holoRing = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.62, 0.014, 10, 48)),
+          track(new THREE.MeshBasicMaterial({ color: 0x818cf8, transparent: true, opacity: 0.65 }))
+        );
+        holoRing.rotation.x = Math.PI / 2;
+        holoRing.position.y = -0.34;
+        holoCard.add(holoRing);
         scene.add(holoCard);
         stationRings._holoCard = holoCard;
 
         const orbGeo = track(new THREE.SphereGeometry(0.075, 18, 14));
         const orbMat = track(
-          new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x2563eb, emissiveIntensity: 0.65, roughness: 0.15 })
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.72, roughness: 0.15 })
         );
         for (let k = 0; k < 6; k++) {
           const om = new THREE.Mesh(orbGeo, orbMat);
@@ -1819,7 +1906,7 @@
           holoOrbs.push({ mesh: om, cx: sx, cz: sz, idx: k });
         }
       } else if (st.id === "sac") {
-        // 06 SAC (Co-N4 / Mn-N4 Single-Atom Catalyst) Hologram & Orbital Pedestal (Soyun Lee)
+        // 06 SAC (Co-N4 / Mn-N4 Single-Atom Catalyst) True 3D Volumetric Coordination Complex Hologram
         const pedBase = new THREE.Mesh(track(new THREE.CylinderGeometry(1.04, 1.12, 0.12, 36)), matBrushedSteel);
         pedBase.position.set(sx, 0.06, sz);
         scene.add(pedBase);
@@ -1828,23 +1915,59 @@
         scene.add(pedBody);
         const glowLens = new THREE.Mesh(
           track(new THREE.CylinderGeometry(0.84, 0.84, 0.05, 36)),
-          track(new THREE.MeshStandardMaterial({ color: 0xddd6fe, emissive: 0x7c3aed, emissiveIntensity: 0.72, roughness: 0.12 }))
+          track(new THREE.MeshStandardMaterial({ color: 0xddd6fe, emissive: 0x7c3aed, emissiveIntensity: 0.78, roughness: 0.12 }))
         );
         glowLens.position.set(sx, 0.86, sz);
         scene.add(glowLens);
 
-        sacSpinGrp = new THREE.Group();
-        sacSpinGrp.position.set(sx, 1.56, sz);
-        const sacCard = new THREE.Mesh(
-          planeUnitGeo,
-          track(new THREE.MeshBasicMaterial({ map: texSac, side: THREE.DoubleSide, transparent: true }))
-        );
-        sacCard.scale.set(1.20, 1.20, 1);
-        sacSpinGrp.add(sacCard);
+        const sacLight = new THREE.PointLight(0x8b5cf6, 0.85, 5.5);
+        sacLight.position.set(sx, 1.65, sz);
+        scene.add(sacLight);
 
-        const spinRingGeo = track(new THREE.TorusGeometry(0.82, 0.022, 12, 48));
-        const spinRingMat1 = track(new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.75 }));
-        const spinRingMat2 = track(new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 }));
+        sacSpinGrp = new THREE.Group();
+        sacSpinGrp.position.set(sx, 1.58, sz);
+
+        const coMat = track(
+          new THREE.MeshPhysicalMaterial({ color: 0xa78bfa, emissive: 0x7c3aed, emissiveIntensity: 0.65, roughness: 0.15, metalness: 0.45, clearcoat: 0.8 })
+        );
+        const nMat = track(new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55, roughness: 0.2 }));
+        const cMat = track(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.3 }));
+        const bondMat = track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.35 }));
+
+        const sheetGrp = new THREE.Group();
+        sheetGrp.rotation.x = 0.48;
+        const coAtom = new THREE.Mesh(track(new THREE.SphereGeometry(0.145, 24, 18)), coMat);
+        sheetGrp.add(coAtom);
+
+        const nGeo = track(new THREE.SphereGeometry(0.088, 18, 14));
+        const bondGeo = track(new THREE.CylinderGeometry(0.018, 0.018, 0.30, 8));
+        [0, 1, 2, 3].forEach((ni) => {
+          const ang = (ni * Math.PI) / 2 + Math.PI / 4;
+          const nx = Math.cos(ang) * 0.30;
+          const nz = Math.sin(ang) * 0.30;
+          const na = new THREE.Mesh(nGeo, nMat);
+          na.position.set(nx, 0, nz);
+          sheetGrp.add(na);
+          const b = new THREE.Mesh(bondGeo, bondMat);
+          b.position.set(nx * 0.5, 0, nz * 0.5);
+          b.rotation.z = Math.PI / 2;
+          b.rotation.y = -ang;
+          sheetGrp.add(b);
+        });
+
+        const cGeo = track(new THREE.SphereGeometry(0.058, 14, 10));
+        for (let ci = 0; ci < 12; ci++) {
+          const ang = (ci * Math.PI * 2) / 12;
+          const rad = ci % 2 === 0 ? 0.54 : 0.62;
+          const ca = new THREE.Mesh(cGeo, cMat);
+          ca.position.set(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
+          sheetGrp.add(ca);
+        }
+        sacSpinGrp.add(sheetGrp);
+
+        const spinRingGeo = track(new THREE.TorusGeometry(0.76, 0.020, 12, 48));
+        const spinRingMat1 = track(new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.78 }));
+        const spinRingMat2 = track(new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.68 }));
         const sr1 = new THREE.Mesh(spinRingGeo, spinRingMat1);
         sr1.rotation.x = Math.PI / 3;
         const sr2 = new THREE.Mesh(spinRingGeo, spinRingMat2);
@@ -1933,7 +2056,7 @@
       );
       const sp = new THREE.Sprite(mat);
       sp.renderOrder = 9;
-      const worldH = worldHeightOverride || 0.50;
+      const worldH = (worldHeightOverride || 0.42) * 0.72;
       const sx0 = (cv.width / cv.height) * worldH;
       sp.userData.baseSX = sx0;
       sp.userData.baseSY = worldH;
@@ -1954,14 +2077,14 @@
         const x0 = (cv.width - pillW) * 0.5;
         const y0 = (cv.height - pillH) * 0.5;
 
-        ctx.fillStyle = "rgba(255, 255, 255, 0.98)";
+        ctx.fillStyle = "rgba(6, 13, 28, 0.92)";
         ctx.beginPath();
-        ctx.roundRect(x0, y0, pillW, pillH, 24);
+        ctx.roundRect(x0, y0, pillW, pillH, 26);
         ctx.fill();
-        ctx.strokeStyle = accentBorder || "#0284c7";
-        ctx.lineWidth = 6.5;
+        ctx.strokeStyle = accentBorder || "#38bdf8";
+        ctx.lineWidth = 5.0;
         ctx.stroke();
-        ctx.fillStyle = "#0f172a";
+        ctx.fillStyle = "#f8fafc";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(txt, cv.width * 0.5, cv.height * 0.5 + 2);
@@ -2077,11 +2200,30 @@
       new THREE.MeshStandardMaterial({ color: srgbColor(0xffffff), roughness: 0.60, envMapIntensity: 0.3 })
     );
 
+    const labCoatMatShared = track(
+      new (THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial)({
+        color: srgbColor(0xf8fafc),
+        roughness: 0.46,
+        metalness: 0.03,
+        clearcoat: 0.12,
+        envMapIntensity: 0.35
+      })
+    );
+    const shoeSoleMatShared = track(
+      new THREE.MeshStandardMaterial({ color: srgbColor(0xffffff), roughness: 0.52 })
+    );
+    const goldRimMatShared = track(
+      new THREE.MeshStandardMaterial({ color: srgbColor(0xeab308), roughness: 0.25, metalness: 0.82 })
+    );
+    const FEMALE_HINTS = ["gaheun", "hyeon ji", "hyeonji", "soyun", "bokyeong", "sohyun", "chaeyun", "min kyung", "yewon", "seonhye", "nagyeong", "suyeon", "가흔", "현지", "소윤", "보경", "소현", "채윤", "민경", "예원", "선혜", "나경", "수연"];
+
     function createAvatar3D(optsAv) {
       const { shirtHex, hairHex, label, isPI, isPlayer, scaleX, scaleY, scaleZ, faceUrl, memberPhoto } = optsAv;
       const sx = scaleX || 1.5;
       const sy = scaleY || 1.5;
       const sz = scaleZ || 1.5;
+      const lowLbl = String(label || "").toLowerCase();
+      const isFemale = !isPI && !isPlayer && FEMALE_HINTS.some((h) => lowLbl.includes(h));
       const root = new THREE.Group();
 
       const shadow = addFloorShadow(root, 0, 0, 0.64 * sx, 0.64 * sz);
@@ -2092,43 +2234,56 @@
       root.add(bodyPivot);
 
       const jacketMat = track(
-        new THREE.MeshStandardMaterial({
+        new (THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial)({
           color: srgbColor(shirtHex),
-          roughness: 0.72,
-          metalness: 0.05,
-          envMapIntensity: 0.28
+          roughness: 0.58,
+          metalness: 0.04,
+          clearcoat: 0.08,
+          envMapIntensity: 0.32
         })
       );
       const hairMat = track(
         new THREE.MeshStandardMaterial({
           color: srgbColor(hairHex || "#181c24"),
-          roughness: 0.85,
-          metalness: 0.02,
-          envMapIntensity: 0.15
+          roughness: 0.72,
+          metalness: 0.05,
+          envMapIntensity: 0.22
         })
       );
 
-      // Cute Stubby SD Legs + Chunky Rounded SD Shoes!
+      // Stubby SD Legs + Layered 3-Part Sneakers (Upper, White Midsole, Toe Cap)
       function makeLegGroup(xOff) {
         const lg = new THREE.Group();
         lg.position.set(xOff, 0.215, 0);
         const thigh = new THREE.Mesh(limbCapsuleGeo, trouserDarkMat);
-        thigh.position.set(0, -0.095, 0);
+        thigh.position.set(0, -0.092, 0);
         thigh.castShadow = true;
         lg.add(thigh);
 
-        const shoe = new THREE.Mesh(shoeCapsuleGeo, shoeMatShared);
-        shoe.position.set(0, -0.178, 0.024);
+        const sole = new THREE.Mesh(shoeCapsuleGeo, shoeSoleMatShared);
+        sole.position.set(0, -0.184, 0.026);
+        sole.rotation.x = Math.PI / 2;
+        sole.scale.set(1.12, 1.04, 0.36);
+        lg.add(sole);
+
+        const shoe = new THREE.Mesh(shoeCapsuleGeo, isPI ? shoeMatShared : jacketMat);
+        shoe.position.set(0, -0.166, 0.022);
         shoe.rotation.x = Math.PI / 2;
-        shoe.scale.set(1.06, 1.0, 0.72);
+        shoe.scale.set(1.04, 0.96, 0.56);
+        shoe.castShadow = true;
         lg.add(shoe);
+
+        const toe = new THREE.Mesh(earGeo, shoeSoleMatShared);
+        toe.position.set(0, -0.168, 0.068);
+        toe.scale.set(1.12, 0.74, 0.85);
+        lg.add(toe);
         return lg;
       }
-      const legL = makeLegGroup(-0.066);
-      const legR = makeLegGroup(0.066);
+      const legL = makeLegGroup(-0.068);
+      const legR = makeLegGroup(0.068);
       bodyPivot.add(legL, legR);
 
-      // Compact Chubby A-Line SD Torso + Rounded Shoulders
+      // Layered SD Torso: Inner Crewneck Sweater + Open White Lab Coat Flaps + Rear Coat Skirt
       const pelvis = new THREE.Mesh(pelvisGeo, trouserDarkMat);
       pelvis.position.set(0, 0.225, 0);
       pelvis.scale.set(1.02, 0.52, 0.82);
@@ -2136,16 +2291,35 @@
 
       const torso = new THREE.Mesh(torsoCoreGeo, jacketMat);
       torso.position.set(0, 0.34, 0);
-      torso.scale.set(1.04, 1.0, 0.84);
+      torso.scale.set(1.02, 0.98, 0.82);
       torso.castShadow = true;
       bodyPivot.add(torso);
 
-      const shoulderDome = new THREE.Mesh(shoulderCapGeo, jacketMat);
+      // Open white lab-coat flaps & back coat panel for authentic scientist designer-toy silhouette
+      const coatBack = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.24, 0.24, 0.08, 0.025)),
+        labCoatMatShared
+      );
+      coatBack.position.set(0, 0.33, -0.056);
+      coatBack.castShadow = true;
+      bodyPivot.add(coatBack);
+
+      [-0.072, 0.072].forEach((cx) => {
+        const coatPanel = new THREE.Mesh(
+          track(createRoundedBoxGeo(0.088, 0.245, 0.14, 0.022)),
+          labCoatMatShared
+        );
+        coatPanel.position.set(cx, 0.33, 0.022);
+        coatPanel.castShadow = true;
+        bodyPivot.add(coatPanel);
+      });
+
+      const shoulderDome = new THREE.Mesh(shoulderCapGeo, isPI ? jacketMat : labCoatMatShared);
       shoulderDome.position.set(0, 0.445, 0);
-      shoulderDome.scale.set(1.05, 0.44, 0.85);
+      shoulderDome.scale.set(1.08, 0.44, 0.88);
       bodyPivot.add(shoulderDome);
 
-      // Cute Miniature Shirt Collar + Mini Tie (PI) or Lanyard ID Badge!
+      // Crisp Collar + Tie (PI) or Lanyard ID Badge
       const collar = new THREE.Mesh(cylUnitGeo, collarWhiteMat);
       collar.position.set(0, 0.47, 0.015);
       collar.scale.set(0.125, 0.04, 0.11);
@@ -2153,49 +2327,70 @@
 
       if (isPI) {
         const tie = new THREE.Mesh(
-          track(createRoundedBoxGeo(0.042, 0.14, 0.02, 0.008)),
-          track(new THREE.MeshStandardMaterial({ color: srgbColor(0x2563eb), roughness: 0.4 }))
+          track(createRoundedBoxGeo(0.042, 0.145, 0.02, 0.008)),
+          track(new THREE.MeshStandardMaterial({ color: srgbColor(0x1d4ed8), roughness: 0.36 }))
         );
-        tie.position.set(0, 0.365, 0.102);
+        tie.position.set(0, 0.362, 0.104);
         tie.rotation.x = 0.08;
         bodyPivot.add(tie);
       } else {
         const badge = new THREE.Mesh(
-          track(createRoundedBoxGeo(0.056, 0.072, 0.015, 0.006)),
+          track(createRoundedBoxGeo(0.052, 0.068, 0.014, 0.006)),
           track(
             new THREE.MeshStandardMaterial({
-              color: srgbColor(isPlayer ? 0xf59e0b : 0xe0f2fe),
-              roughness: 0.3,
-              metalness: 0.2
+              color: srgbColor(isPlayer ? 0xf59e0b : 0x38bdf8),
+              roughness: 0.28,
+              metalness: 0.25
             })
           )
         );
-        badge.position.set(0.048, 0.365, 0.102);
+        badge.position.set(0.048, 0.365, 0.105);
         badge.rotation.x = 0.08;
         bodyPivot.add(badge);
       }
 
-      // Adorable Stubby Outstretched SD Arms + Chubby Spherical Hands!
+      // Articulated 2-Joint Bent SD Arms (Upper Lab-Coat Sleeve + Elbow + Forearm + Spherical Hand)
       function makeArmGroup(xOff) {
         const ag = new THREE.Group();
         ag.position.set(xOff, 0.435, 0);
-        const sleeve = new THREE.Mesh(armCapsuleGeo, jacketMat);
-        sleeve.position.set(0, -0.078, 0);
-        sleeve.castShadow = true;
-        ag.add(sleeve);
+        const upperArm = new THREE.Mesh(
+          track(createRoundedBoxGeo(0.072, 0.105, 0.072, 0.028)),
+          isPI ? jacketMat : labCoatMatShared
+        );
+        upperArm.position.set(0, -0.045, 0);
+        upperArm.castShadow = true;
+        ag.add(upperArm);
+
+        const forearmGrp = new THREE.Group();
+        forearmGrp.position.set(0, -0.092, 0);
+        forearmGrp.rotation.x = -0.34;
+        const forearm = new THREE.Mesh(
+          track(createRoundedBoxGeo(0.064, 0.088, 0.064, 0.026)),
+          isPI ? jacketMat : labCoatMatShared
+        );
+        forearm.position.set(0, -0.038, 0);
+        forearm.castShadow = true;
+        forearmGrp.add(forearm);
+
+        const cuff = new THREE.Mesh(cylUnitGeo, jacketMat);
+        cuff.position.set(0, -0.076, 0);
+        cuff.scale.set(0.036, 0.014, 0.036);
+        forearmGrp.add(cuff);
 
         const hand = new THREE.Mesh(handSphereGeo, skinMatShared);
-        hand.position.set(0, -0.158, 0);
-        ag.add(hand);
+        hand.position.set(0, -0.102, 0);
+        forearmGrp.add(hand);
+
+        ag.add(forearmGrp);
         return ag;
       }
-      const armL = makeArmGroup(-0.132);
+      const armL = makeArmGroup(-0.138);
       armL.rotation.z = 0.24;
-      const armR = makeArmGroup(0.132);
+      const armR = makeArmGroup(0.138);
       armR.rotation.z = -0.24;
       bodyPivot.add(armL, armR);
 
-      // Short Neck + BIG Expressive Rounded SD Head (True ~2등신 Chibi Ratio!)
+      // Short Neck + BIG Expressive Rounded SD Head
       const neck = new THREE.Mesh(neckGeo, skinMatShared);
       neck.position.set(0, 0.49, 0);
       bodyPivot.add(neck);
@@ -2212,9 +2407,9 @@
       const headMat = track(
         new THREE.MeshStandardMaterial({
           map: headTex,
-          roughness: 0.68,
+          roughness: 0.62,
           metalness: 0.02,
-          envMapIntensity: 0.20
+          envMapIntensity: 0.22
         })
       );
       const headGroup = new THREE.Group();
@@ -2228,12 +2423,36 @@
       head.castShadow = true;
       headGroup.add(head);
 
-      // Proportional SD 3D Hair Volume Cap tilted BACKWARD (+0.44 rad) so front bangs & face stay 100% uncovered!
+      // Proportional 3D Hair Volume + Side Locks / Back Drape for Female Researchers + 3D Spectacles for PI
       const hairCap = new THREE.Mesh(hairCrownGeo, hairMat);
-      hairCap.position.set(0, 0.015, -0.025);
-      hairCap.rotation.x = 0.44;
-      hairCap.scale.set(1.03, 0.99, 0.98);
+      hairCap.position.set(0, 0.018, -0.028);
+      hairCap.rotation.x = 0.46;
+      hairCap.scale.set(1.04, 1.00, 0.99);
       headGroup.add(hairCap);
+
+      if (isFemale) {
+        const backHair = new THREE.Mesh(track(new THREE.SphereGeometry(0.24, 16, 12)), hairMat);
+        backHair.position.set(0, -0.10, -0.11);
+        backHair.scale.set(1.02, 1.25, 0.72);
+        headGroup.add(backHair);
+        [-0.22, 0.22].forEach((fx) => {
+          const lock = new THREE.Mesh(track(createRoundedBoxGeo(0.075, 0.21, 0.095, 0.03)), hairMat);
+          lock.position.set(fx, -0.06, -0.02);
+          headGroup.add(lock);
+        });
+      }
+
+      if (isPI) {
+        const lensRimGeo = track(new THREE.TorusGeometry(0.055, 0.008, 8, 22));
+        [-0.076, 0.076].forEach((gx) => {
+          const rim = new THREE.Mesh(lensRimGeo, goldRimMatShared);
+          rim.position.set(gx, 0.018, 0.275);
+          headGroup.add(rim);
+        });
+        const bridge = new THREE.Mesh(track(new THREE.BoxGeometry(0.044, 0.008, 0.008)), goldRimMatShared);
+        bridge.position.set(0, 0.022, 0.276);
+        headGroup.add(bridge);
+      }
 
       [-0.272, 0.272].forEach((ex) => {
         const ear = new THREE.Mesh(earGeo, skinMatShared);
@@ -2244,14 +2463,14 @@
 
       const nameSprite = makeBillboardSprite(
         label,
-        isPlayer ? "#005a9c" : isPI ? "#0f2942" : "rgba(10, 25, 47, 0.94)",
-        isPI ? "#fde047" : "#ffffff",
+        isPlayer ? "rgba(0, 90, 156, 0.92)" : isPI ? "rgba(15, 23, 42, 0.94)" : "rgba(6, 13, 28, 0.88)",
+        isPI ? "#fde047" : "#f8fafc",
         isPI ? 30 : 26,
         30,
-        isPI ? 0.54 : isPlayer ? 0.30 : 0.42,
+        isPI ? 0.52 : isPlayer ? 0.30 : 0.40,
         isPlayer
       );
-      nameSprite.position.set(0, isPI ? 3.48 : 1.28 * sy, 0);
+      nameSprite.position.set(0, isPI ? 2.18 : 1.28 * sy, 0);
       root.add(nameSprite);
 
       scene.add(root);
@@ -2266,9 +2485,9 @@
     const initLangKo = getState().lang === "ko";
     const npcObjs = npcs.map((n, idx) => {
       const isPI = n.role === "PI";
-      const sx = isPI ? 2.0 : 1.5;
-      const sy = isPI ? 3.0 : 1.5;
-      const sz = isPI ? 2.0 : 1.5;
+      const sx = isPI ? 1.64 : 1.5;
+      const sy = isPI ? 1.68 : 1.5;
+      const sz = isPI ? 1.64 : 1.5;
       const av = createAvatar3D({
         shirtHex: n.color,
         hairHex: "#1e293b",
@@ -2312,7 +2531,7 @@
 
       const initLines = initLangKo && n.quotesKo ? n.quotesKo : n.quotes;
       const dynBubble = createDynamicBubble(initLines[0], isPI ? 0.54 : 0.44);
-      dynBubble.sprite.position.set(0, isPI ? 4.14 : 1.68 * sy, 0);
+      dynBubble.sprite.position.set(0, isPI ? 2.68 : 1.68 * sy, 0);
       dynBubble.sprite.visible = false;
       av.root.add(dynBubble.sprite);
 
@@ -2764,13 +2983,15 @@
     // 5. mugy Grab/Carry/Squad/Throw + 3rd-Person Orbit + WASD / Click Controls
     // =========================================================================
     // Spawn 'me' inside the separated Alumni Hall of Fame Starting Foyer (z = +22.8), facing the Hangar Lab Door!
-    const pPos = { x: 0.0, z: 22.8, tx: 0.0, tz: 22.8, facing: Math.PI };
+    // Spawn 'me' inside the separated Alumni Hall of Fame Starting Foyer (z = +19.6) with 4.4m clearance behind for GTA chase cam
+    const pPos = { x: 0.0, y: 0.0, vy: 0.0, z: 19.6, tx: 0.0, tz: 19.6, facing: Math.PI };
     const overviewFocus = { x: 0.0, z: -0.5 };
     let camYaw = 0.0;
     let camPitch = 0.88;
-    let fpPitch = -0.01;
+    let fpPitch = 0.16;
     let camDist = 39.5;
-    let overviewMode = true;
+    let camMode = "chase"; // "chase" (GTA 3rd-person) | "fp" (1st-person) | "aerial" (Overview)
+    let overviewMode = false;
     let firstPersonMode = true;
     let tourCleared = false;
     let labDoorOpen = false;
@@ -2779,9 +3000,9 @@
     let matrixTransitioning = false;
     const matrixTimers = [];
 
-    camera.fov = 58;
+    camera.fov = 56;
     camera.updateProjectionMatrix();
-    playerAv.root.visible = false;
+    playerAv.root.visible = true;
 
     function openLabHangarDoor(stepInside) {
       if (!labDoorOpen) {
@@ -2918,18 +3139,62 @@
     function syncFpHudButton() {
       const ko = getState().lang === "ko";
       const camBtn = document.getElementById("pg-cam-toggle");
+      const modeBtn = document.getElementById("pg-cam-mode-btn");
       if (fpToggleBtn) {
-        // In 1st-person, hide the toggle so waking up ONLY happens by directly talking to Prof. Kang!
-        fpToggleBtn.style.display = firstPersonMode ? "none" : "";
-        fpToggleBtn.classList.toggle("active", !firstPersonMode);
-        fpToggleBtn.textContent = ko ? "꿈속 재접속" : "Re-enter Dream";
+        fpToggleBtn.style.display = camMode === "aerial" ? "" : "none";
+        fpToggleBtn.classList.toggle("active", camMode === "aerial");
+        fpToggleBtn.textContent = ko ? "꿈속 재접속" : "Re-enter Lab";
       }
       if (camBtn) {
-        camBtn.style.display = firstPersonMode ? "none" : "";
+        camBtn.style.display = camMode === "aerial" ? "" : "none";
+      }
+      if (modeBtn) {
+        modeBtn.textContent =
+          camMode === "chase"
+            ? (ko ? "시점: 3인칭 GTA" : "CAM: CHASE")
+            : camMode === "fp"
+            ? (ko ? "시점: 1인칭" : "CAM: FP")
+            : (ko ? "시점: 전체뷰" : "CAM: OVERVIEW");
       }
       if (fpCrosshairEl) {
-        fpCrosshairEl.classList.toggle("active", firstPersonMode);
+        fpCrosshairEl.classList.toggle("active", camMode === "fp");
       }
+    }
+
+    function cycleCameraMode() {
+      if (matrixTransitioning) return;
+      if (camMode === "chase") {
+        camMode = "fp";
+        firstPersonMode = true;
+        overviewMode = false;
+        fpPitch = -0.02;
+        camera.fov = 60;
+        camera.updateProjectionMatrix();
+        playerAv.root.visible = false;
+      } else if (camMode === "fp") {
+        camMode = "aerial";
+        firstPersonMode = false;
+        overviewMode = true;
+        overviewFocus.x = 0.0;
+        overviewFocus.z = -0.5;
+        camYaw = 0.48;
+        camPitch = 0.88;
+        camDist = 39.5;
+        camera.fov = 45;
+        camera.updateProjectionMatrix();
+        playerAv.root.visible = false;
+        targetRing.visible = false;
+      } else {
+        camMode = "chase";
+        firstPersonMode = true;
+        overviewMode = false;
+        fpPitch = 0.14;
+        camera.fov = 56;
+        camera.updateProjectionMatrix();
+        playerAv.root.visible = true;
+      }
+      syncFpHudButton();
+      canvas.focus();
     }
 
     function runMatrixSequence(mode) {
@@ -2945,14 +3210,14 @@
       if (mode === "intro_fp") {
         seqLines = ko
           ? [
-              { text: "C:\\DI_LAB> connect room101 --view=1p", cls: "dim" },
-              { text: "Room 101 가상 연구실 연결 중...", cls: "" },
-              { text: "정신 동기화 완료. 입구에서 탐사를 시작합니다.", cls: "highlight" }
+              { text: "C:\\DI_LAB> connect room101 --view=chase-3d", cls: "dim" },
+              { text: "Room 101 가상 연구실 HD 렌더링 동기화 중...", cls: "" },
+              { text: "연결 완료. 3인칭 자유 시점으로 탐사를 시작합니다.", cls: "highlight" }
             ]
           : [
-              { text: "C:\\DI_LAB> connect room101 --view=1p", cls: "dim" },
-              { text: "Connecting to Room 101 virtual lab...", cls: "" },
-              { text: "Sync complete. Entering first-person view.", cls: "highlight" }
+              { text: "C:\\DI_LAB> connect room101 --view=chase-3d", cls: "dim" },
+              { text: "Syncing Room 101 high-craft 3D laboratory...", cls: "" },
+              { text: "Sync complete. Entering 3rd-person chase camera.", cls: "highlight" }
             ];
       } else if (mode === "clear_3p") {
         seqLines = ko
@@ -3027,19 +3292,21 @@
       const switchTid = setTimeout(() => {
         firstPersonMode = targetFP;
         if (firstPersonMode) {
+          camMode = "chase";
           overviewMode = false;
           if (mode === "intro_fp") {
             camYaw = 0.0;
-            fpPitch = -0.02;
+            fpPitch = 0.14;
           } else {
             camYaw = pPos.facing + Math.PI;
-            fpPitch = -0.04;
+            fpPitch = 0.14;
           }
-          camera.fov = 58;
+          camera.fov = 56;
           camera.updateProjectionMatrix();
-          playerAv.root.visible = false;
+          playerAv.root.visible = true;
         } else {
-          // 3rd-Person Mode: hide 'me' avatar & rise to a panoramic bird's-eye view over the entire lab!
+          camMode = "aerial";
+          // 3rd-Person Overview Mode: hide 'me' avatar & rise to a panoramic bird's-eye view over the entire lab
           overviewMode = true;
           overviewFocus.x = 0.0;
           overviewFocus.z = -0.5;
@@ -3551,7 +3818,10 @@
         return;
       }
 
-      if (firstPersonMode) {
+      if (camMode === "chase") {
+        camYaw -= dx * 0.0058;
+        fpPitch = Math.max(-0.22, Math.min(0.58, fpPitch + dy * 0.0046));
+      } else if (firstPersonMode) {
         camYaw -= dx * 0.0055;
         fpPitch = Math.max(-0.82, Math.min(0.82, fpPitch - dy * 0.0050));
       } else {
@@ -3700,13 +3970,20 @@
     function onKeyDown(e) {
       if (document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
       const k = e.key.toLowerCase();
-      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
+      if (["w", "a", "s", "d", "shift", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
         keysDown.add(k);
         if (k.startsWith("arrow")) e.preventDefault();
-      } else if (k === " " || k === "f") {
+      } else if (k === "f") {
         if (heldNpc || squadList.length > 0) {
           e.preventDefault();
           throwForward();
+        }
+      } else if (k === " ") {
+        e.preventDefault();
+        if (heldNpc || squadList.length > 0) {
+          throwForward();
+        } else if (firstPersonMode && pPos.y <= 0.02) {
+          pPos.vy = 6.2;
         }
       } else if (k === "e") {
         if (!labDoorOpen) {
@@ -3721,7 +3998,7 @@
         closeDreamWakeModal();
       } else if (k === "v") {
         e.preventDefault();
-        triggerMatrixFpToggle();
+        cycleCameraMode();
       } else if (k === "r") {
         whistleGather();
       } else if (k === "q") {
@@ -3811,6 +4088,7 @@
 
     window.__pgTeleport3D = teleportToStation;
     window.__pgTalkToPI = requestTalkToProfKang;
+    window.__pgCycleCam = cycleCameraMode;
 
     // =========================================================================
     // 6. Main 60 FPS Render Loop
@@ -3828,45 +4106,84 @@
       if (!minimapCtx || !minimapEl) return;
       const w = minimapEl.width;
       const h = minimapEl.height;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const r = Math.min(cx, cy) - 4;
       const ctx = minimapCtx;
       ctx.clearRect(0, 0, w, h);
 
-      const mapX = (wx) => ((wx + ROOM_W * 0.5) / ROOM_W) * (w - 12) + 6;
-      const mapZ = (wz) => ((wz + ROOM_D * 0.5) / ROOM_D) * (h - 12) + 6;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.clip();
 
-      // Room outlines
-      ctx.fillStyle = "rgba(15, 30, 52, 0.55)";
-      ctx.fillRect(6, 6, w - 12, h - 12);
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+      // Deep Obsidian GTA Radar Dial
+      const bgGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+      bgGrad.addColorStop(0, "rgba(15, 23, 42, 0.90)");
+      bgGrad.addColorStop(1, "rgba(5, 10, 20, 0.96)");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      const scalePx = 5.4;
+      const refX = firstPersonMode ? pPos.x : overviewFocus.x;
+      const refZ = firstPersonMode ? pPos.z : overviewFocus.z;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (firstPersonMode) {
+        ctx.rotate(-camYaw);
+      }
+
+      const toRX = (wx) => (wx - refX) * scalePx;
+      const toRY = (wz) => (wz - refZ) * scalePx;
+
+      // Subtle radar range rings
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
       ctx.lineWidth = 1;
-      ctx.strokeRect(6, 6, w - 12, h - 12);
+      [30, 56].forEach((rr) => {
+        ctx.beginPath();
+        ctx.arc(0, 0, rr, 0, Math.PI * 2);
+        ctx.stroke();
+      });
 
-      // Partition & Hangar Door at z = +14.2
-      const py = mapZ(PARTITION_Z);
+      // Corridor & Foyer boundary
+      const xL = toRX(-ROOM_W * 0.5);
+      const xR = toRX(ROOM_W * 0.5);
+      const zN = toRY(-ROOM_D * 0.5);
+      const zS = toRY(ROOM_D * 0.5);
+      ctx.fillStyle = "rgba(30, 58, 95, 0.36)";
+      ctx.fillRect(xL, zN, xR - xL, zS - zN);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.65)";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(xL, zN, xR - xL, zS - zN);
+
+      // Partition & Hangar Door at z = PARTITION_Z
+      const py = toRY(PARTITION_Z);
       ctx.strokeStyle = "#94a3b8";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(6, py);
-      ctx.lineTo(mapX(-2.2), py);
-      ctx.moveTo(mapX(2.2), py);
-      ctx.lineTo(w - 6, py);
+      ctx.moveTo(xL, py);
+      ctx.lineTo(toRX(-2.1), py);
+      ctx.moveTo(toRX(2.1), py);
+      ctx.lineTo(xR, py);
       ctx.stroke();
 
       ctx.strokeStyle = labDoorOpen ? "#22c55e" : "#ef4444";
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(mapX(-2.1), py);
-      ctx.lineTo(mapX(2.1), py);
+      ctx.moveTo(toRX(-2.05), py);
+      ctx.lineTo(toRX(2.05), py);
       ctx.stroke();
 
+      // Research Station Blips
       const visitedList = stNow.pgVisitedZones || [];
       stations.forEach((s) => {
-        const sx = mapX(gxToX(s.gx));
-        const sz = mapZ(gyToZ(s.gy));
+        const sx = toRX(gxToX(s.gx));
+        const sy = toRY(gyToZ(s.gy));
         const isActive = stNow.pgStation === s.id;
         const isVisited = visitedList.includes(s.id);
         ctx.beginPath();
-        ctx.arc(sx, sz, isActive ? 4.2 : isVisited ? 3.2 : 2.6, 0, Math.PI * 2);
+        ctx.arc(sx, sy, isActive ? 4.8 : isVisited ? 3.5 : 3.0, 0, Math.PI * 2);
         ctx.fillStyle = s.id === "pi" ? "#facc15" : isVisited ? "#4ade80" : s.accent || "#38bdf8";
         ctx.fill();
         if (isActive) {
@@ -3876,27 +4193,62 @@
         }
       });
 
-      // Live player position + FOV cone in 1st-person, or focus marker in 3rd-person
-      const px = mapX(firstPersonMode ? pPos.x : overviewFocus.x);
-      const pz = mapZ(firstPersonMode ? pPos.z : overviewFocus.z);
-      if (firstPersonMode) {
-        const fwdX = -Math.sin(camYaw);
-        const fwdZ = -Math.cos(camYaw);
-        const ang = Math.atan2(fwdZ, fwdX);
-        ctx.fillStyle = "rgba(56, 189, 248, 0.30)";
+      // NPC Dots
+      npcObjs.forEach((no) => {
+        if (no.mode === "held") return;
         ctx.beginPath();
-        ctx.moveTo(px, pz);
-        ctx.arc(px, pz, 14, ang - 0.42, ang + 0.42);
+        ctx.arc(toRX(no.wx), toRY(no.wz), no.data.role === "PI" ? 3.2 : 2.1, 0, Math.PI * 2);
+        ctx.fillStyle = no.data.role === "PI" ? "#fde047" : no.mode === "squad" ? "#22c55e" : "rgba(226, 232, 240, 0.78)";
+        ctx.fill();
+      });
+
+      ctx.restore();
+
+      // Forward View Cone & Player Center Chevron (always points UP relative to radar orientation)
+      if (firstPersonMode) {
+        ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r * 0.65, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42);
         ctx.closePath();
         ctx.fill();
       }
-      ctx.beginPath();
-      ctx.arc(px, pz, 3.8, 0, Math.PI * 2);
       ctx.fillStyle = "#38bdf8";
-      ctx.fill();
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 7);
+      ctx.lineTo(cx + 5.2, cy + 5.5);
+      ctx.lineTo(cx, cy + 2.6);
+      ctx.lineTo(cx - 5.2, cy + 5.5);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
+
+      ctx.restore();
+
+      // Crisp outer ring & orbiting North marker
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const northAng = (firstPersonMode ? -camYaw : 0) - Math.PI / 2;
+      const nx = cx + Math.cos(northAng) * (r - 2);
+      const ny = cy + Math.sin(northAng) * (r - 2);
+      ctx.fillStyle = "#050a14";
+      ctx.beginPath();
+      ctx.arc(nx, ny, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 8px JetBrains Mono, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("N", nx, ny + 0.5);
     }
 
     function animate(now) {
@@ -3948,8 +4300,18 @@
       if (keysDown.has("d") || keysDown.has("arrowright")) inRight += 1;
       if (keysDown.has("a") || keysDown.has("arrowleft")) inRight -= 1;
 
-      const speed = st.pgCoffeeBoost ? 7.2 : 4.6;
+      const isSprinting = Boolean((keysDown.has("shift") || st.pgCoffeeBoost) && (inFwd !== 0 || inRight !== 0));
+      const speed = keysDown.has("shift") ? 7.8 : st.pgCoffeeBoost ? 7.2 : 4.6;
       let moving = false;
+
+      if (pPos.y > 0 || pPos.vy !== 0) {
+        pPos.y += pPos.vy * dt;
+        pPos.vy -= 18.5 * dt;
+        if (pPos.y <= 0) {
+          pPos.y = 0;
+          pPos.vy = 0;
+        }
+      }
 
       // Smooth Hydraulic Hangar Double Steel Sliding Door Animation!
       if (labDoorOpen && doorSlide < 1.0) {
@@ -4046,26 +4408,31 @@
         }
       }
 
-      playerAv.root.position.set(pPos.x, 0, pPos.z);
+      playerAv.root.visible = camMode === "chase";
+      playerAv.root.position.set(pPos.x, pPos.y, pPos.z);
       playerAv.nameSprite.position.set(0, heldNpc ? 0.34 : 1.78, heldNpc ? 0.38 : 0);
       let diffAng = pPos.facing - playerAv.bodyPivot.rotation.y;
       while (diffAng > Math.PI) diffAng -= Math.PI * 2;
       while (diffAng < -Math.PI) diffAng += Math.PI * 2;
       playerAv.bodyPivot.rotation.y += diffAng * Math.min(1, dt * 12);
+      const bankTarget = moving ? Math.max(-0.18, Math.min(0.18, -diffAng * 0.25)) : 0;
+      playerAv.bodyPivot.rotation.z += (bankTarget - playerAv.bodyPivot.rotation.z) * Math.min(1, dt * 10);
+      const leanTarget = isSprinting ? 0.09 : moving ? 0.035 : 0;
+      playerAv.bodyPivot.rotation.x += (leanTarget - playerAv.bodyPivot.rotation.x) * Math.min(1, dt * 10);
 
       if (moving) {
-        walkClock += dt * (st.pgCoffeeBoost ? 15 : 10.5);
-        const sw = Math.sin(walkClock) * 0.52;
+        walkClock += dt * (isSprinting ? 15.5 : 10.5);
+        const sw = Math.sin(walkClock) * (isSprinting ? 0.64 : 0.52);
         playerAv.legL.rotation.x = sw;
         playerAv.legR.rotation.x = -sw;
         if (heldNpc) {
           playerAv.armL.rotation.x = -2.85;
           playerAv.armR.rotation.x = -2.85;
         } else {
-          playerAv.armL.rotation.x = -sw * 0.75;
-          playerAv.armR.rotation.x = sw * 0.75;
+          playerAv.armL.rotation.x = -sw * 0.78;
+          playerAv.armR.rotation.x = sw * 0.78;
         }
-        playerAv.bodyPivot.position.y = Math.abs(Math.cos(walkClock)) * 0.04;
+        playerAv.bodyPivot.position.y = pPos.y > 0.02 ? 0 : Math.abs(Math.cos(walkClock)) * 0.045;
       } else {
         playerAv.legL.rotation.x *= 0.85;
         playerAv.legR.rotation.x *= 0.85;
@@ -4078,6 +4445,13 @@
         }
         playerAv.bodyPivot.position.y = 0;
       }
+
+      // Dynamic shadow frustum following active focus so shadows remain pin-sharp corridor-wide
+      const shadowRefX = camMode === "aerial" ? overviewFocus.x : pPos.x;
+      const shadowRefZ = camMode === "aerial" ? overviewFocus.z : pPos.z;
+      sunLight.target.position.set(shadowRefX, 0, shadowRefZ);
+      sunLight.position.set(shadowRefX - 10, 22, shadowRefZ + 10);
+      sunLight.target.updateMatrixWorld();
 
       if (whistleAnim > 0) {
         whistleAnim = Math.max(0, whistleAnim - dt);
@@ -4126,10 +4500,10 @@
       }
 
       if (stationRings._holoCard) {
-        const strainScale = st.pgLmoStrain === "+2" ? 1.28 : st.pgLmoStrain === "-2" ? 1.16 : 1.22;
-        stationRings._holoCard.scale.set(strainScale, 1.22, 1);
+        const strainScale = st.pgLmoStrain === "+2" ? 1.12 : st.pgLmoStrain === "-2" ? 0.90 : 1.0;
+        stationRings._holoCard.scale.set(strainScale, 1.0, strainScale);
         stationRings._holoCard.rotation.y = tSec * 0.55;
-        stationRings._holoCard.position.y = 1.56 + Math.sin(tSec * 2.2) * 0.05;
+        stationRings._holoCard.position.y = 1.60 + Math.sin(tSec * 2.2) * 0.05;
       }
       const lmoHopSpeed = st.pgDiffusion
         ? st.pgLmoStrain === "+2"
@@ -4215,7 +4589,9 @@
         }
         const sy = no.syScale || 1.5;
         const isPI = no.data.role === "PI";
-        const labelMult = firstPersonMode ? 1.0 : 1.52;
+        const distToCam = Math.hypot(camera.position.x - no.wx, camera.position.z - no.wz);
+        const labelMult = firstPersonMode ? Math.min(1.0, Math.max(0.42, distToCam / 5.2)) : 1.52;
+        const bubbleMult = firstPersonMode ? Math.min(1.0, Math.max(0.38, distToCam / 5.5)) : 1.48;
         if (no.av.nameSprite.userData.baseSX) {
           no.av.nameSprite.scale.set(
             no.av.nameSprite.userData.baseSX * labelMult,
@@ -4225,16 +4601,16 @@
         }
         if (no.bubble.userData.baseSX) {
           no.bubble.scale.set(
-            no.bubble.userData.baseSX * labelMult,
-            no.bubble.userData.baseSY * labelMult,
+            no.bubble.userData.baseSX * bubbleMult,
+            no.bubble.userData.baseSY * bubbleMult,
             1
           );
         }
         no.av.nameSprite.position.y = isPI
-          ? 3.52 + no.sproutScale * 0.34
+          ? 2.24 + no.sproutScale * 0.28
           : (1.30 + (firstPersonMode ? 0 : 0.14) + no.sproutScale * 0.26) * sy;
         no.bubble.position.y = isPI
-          ? 4.26 + no.sproutScale * 0.36
+          ? 2.86 + no.sproutScale * 0.30
           : (1.76 + (firstPersonMode ? 0 : 0.30) + no.sproutScale * 0.28) * sy;
 
         if (no.bubbleTimer > 0) {
@@ -4593,9 +4969,42 @@
         }
       });
 
-      if (firstPersonMode) {
-        const headBob = moving ? Math.sin(walkClock * 2.0) * 0.032 : 0;
-        const eyeY = 1.28 + headBob;
+      if (camMode === "chase") {
+        const targetFov = isSprinting ? 61 : 56;
+        if (Math.abs(camera.fov - targetFov) > 0.05) {
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+          camera.updateProjectionMatrix();
+        }
+        const fwdX = -Math.sin(camYaw);
+        const fwdZ = -Math.cos(camYaw);
+        const rightX = Math.cos(camYaw);
+        const rightZ = -Math.sin(camYaw);
+        const pitchClamped = Math.max(-0.22, Math.min(0.58, fpPitch));
+        const chaseDist = 3.25;
+        const shoulderRight = 0.28;
+        const focusX = pPos.x + rightX * shoulderRight;
+        const focusZ = pPos.z + rightZ * shoulderRight;
+        const focusY = 1.32 + pPos.y;
+        const horizBack = chaseDist * Math.cos(pitchClamped);
+        let desiredCamX = focusX - fwdX * horizBack;
+        let desiredCamZ = focusZ - fwdZ * horizBack;
+        const desiredCamY = Math.max(0.45, Math.min(WALL_H - 0.35, focusY + chaseDist * Math.sin(pitchClamped) + 0.32));
+
+        desiredCamX = Math.max(-ROOM_W * 0.5 + 0.48, Math.min(ROOM_W * 0.5 - 0.48, desiredCamX));
+        desiredCamZ = Math.max(-ROOM_D * 0.5 + 0.48, Math.min(ROOM_D * 0.5 - 0.48, desiredCamZ));
+        if (!(labDoorOpen && doorSlide > 0.45)) {
+          if (pPos.z >= PARTITION_Z && desiredCamZ < PARTITION_Z + 0.42) desiredCamZ = PARTITION_Z + 0.42;
+          else if (pPos.z < PARTITION_Z && desiredCamZ > PARTITION_Z - 0.42) desiredCamZ = PARTITION_Z - 0.42;
+        }
+        camera.position.set(desiredCamX, desiredCamY, desiredCamZ);
+        camera.lookAt(focusX + fwdX * 1.4, focusY - Math.sin(pitchClamped) * 0.45, focusZ + fwdZ * 1.4);
+        ceilingGroup.visible = true;
+        wallGroups.forEach((wg) => {
+          wg.group.visible = true;
+        });
+      } else if (firstPersonMode) {
+        const headBob = moving && pPos.y <= 0.02 ? Math.sin(walkClock * 2.0) * 0.032 : 0;
+        const eyeY = 1.28 + pPos.y + headBob;
         const fwdX = -Math.sin(camYaw);
         const fwdZ = -Math.cos(camYaw);
         camera.position.set(pPos.x, eyeY, pPos.z);
@@ -4668,6 +5077,7 @@
       window.removeEventListener("keyup", onKeyUp);
       delete window.__pgTeleport3D;
       delete window.__pgTalkToPI;
+      delete window.__pgCycleCam;
       if (envRT) envRT.dispose();
       disposables.forEach((d) => {
         if (d && typeof d.dispose === "function") d.dispose();

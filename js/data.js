@@ -25,15 +25,36 @@ window.LAB_DATA = {
   pi: {
     nameEn: "Joonhee Kang",
     nameKo: "강준희",
-    roleEn: "Principal Investigator · Assistant Professor",
-    roleKo: "연구실 지도교수 · 조교수",
+    roleEn: "Principal Investigator · Associate Professor",
+    roleKo: "연구실 지도교수 · 부교수",
     deptEn: "Department of Nanoenergy Engineering & Dept. of Nano Fusion Technology, Pusan National University",
     deptKo: "부산대학교 나노에너지공학과 / 나노융합기술학과",
     officeEn: "Room 101, Samsung Industry-University Cooperation Bldg.",
     officeKo: "부산대학교 삼성산학협력관 101호",
     office: "Room 101, Samsung Industry-University Cooperation Bldg.",
     email: "j.kang@pusan.ac.kr",
-    photo: "assets/members_01.webp?v=pi3"
+    photo: "assets/members_01.webp?v=pi3",
+    keywordsEn: ["AI Materials Design", "Universal MLIP", "Generative Inverse Design", "First-Principles DFT"],
+    keywordsKo: ["AI 기반 소재 설계", "범용 머신러닝 포텐셜(MLIP)", "생성형 역설계", "제1원리 DFT"],
+    careerEn: [
+      "2022 – Present · Professor, Dept. of Nanoenergy Engineering / Dept. of Nano Fusion Technology, Pusan National University",
+      "2018 – 2022 · Senior Researcher, Korea Institute of Energy Research (KIER)"
+    ],
+    careerKo: [
+      "2022 – 현재 · 부산대학교 나노에너지공학과 / 나노융합기술학과 교수",
+      "2018 – 2022 · 한국에너지기술연구원 (KIER) 선임연구원"
+    ],
+    educationEn: [
+      "2016 · Ph.D. in Energy Systems Engineering, DGIST",
+      "2012 · B.S. in Physics, University of Seoul"
+    ],
+    educationKo: [
+      "2016 · 대구경북과학기술원(DGIST) 에너지시스템공학 박사",
+      "2012 · 서울시립대학교 물리학 학사"
+    ],
+    links: [
+      { label: "OpenAlex Profile", url: "https://openalex.org/authors/A5019907897" }
+    ]
   },
 
   memberGroups: [
@@ -44,16 +65,38 @@ window.LAB_DATA = {
         {
           name: "Min Kyung Kim",
           nameKo: "김민경",
+          aliases: ["Min Kyung Kim"],
           role: "Ph.D. Student, Dept. of Nano Fusion Technology (with KIER)",
           roleKo: "박사과정, 나노융합기술학과 (한국에너지기술연구원 학연)",
-          photo: "assets/members_02.webp?v=bg8"
+          photo: "assets/members_02.webp?v=bg8",
+          keywordsEn: ["Dry Thick Electrodes", "Fluorine-Free Binders", "Battery Manufacturing"],
+          keywordsKo: ["건식 후막 전극", "비불소계 바인더", "이차전지 공정"],
+          educationEn: [
+            "Ph.D. Candidate, Dept. of Nano Fusion Technology, Pusan National University",
+            "Joint Researcher, Korea Institute of Energy Research (KIER)"
+          ],
+          educationKo: [
+            "부산대학교 나노융합기술학과 박사과정",
+            "한국에너지기술연구원(KIER) 학연과정 연구원"
+          ]
         },
         {
           name: "Yeongsik Hwa",
           nameKo: "화영식",
+          aliases: ["Yeongsik Hwa"],
           role: "Ph.D. Student, Dept. of Nano Fusion Technology (with KICET)",
           roleKo: "박사과정, 나노융합기술학과 (한국세라믹기술원 학연)",
-          photo: "assets/members_03.webp?v=bg8"
+          photo: "assets/members_03.webp?v=bg8",
+          keywordsEn: ["2D Chalcogenide Sensors", "Gas Adsorption DFT", "Heterostructures"],
+          keywordsKo: ["2차원 칼코제나이드 센서", "기체 흡착 DFT", "복합 나노소재"],
+          educationEn: [
+            "Ph.D. Candidate, Dept. of Nano Fusion Technology, Pusan National University",
+            "Joint Researcher, Korea Institute of Ceramic Engineering and Technology (KICET)"
+          ],
+          educationKo: [
+            "부산대학교 나노융합기술학과 박사과정",
+            "한국세라믹기술원(KICET) 학연과정 연구원"
+          ]
         }
       ]
     },
@@ -64,30 +107,66 @@ window.LAB_DATA = {
         {
           name: "Gaheun Shin (Lab Head)",
           nameKo: "신가흔 (Lab Head)",
+          aliases: ["Gaheun Shin"],
           role: "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
           roleKo: "석박사통합과정, 나노융합기술학과",
-          photo: "assets/members_06.webp?v=bg8"
+          photo: "assets/members_06.webp?v=bg8",
+          keywordsEn: ["LLM Literature Mining", "Battery Life Prediction", "Proton Electrolytes"],
+          keywordsKo: ["LLM 문헌 마이닝", "배터리 수명 예측 AI", "프로톤 세라믹 전해질"],
+          educationEn: [
+            "Lab Head · Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          educationKo: [
+            "Lab Head · 부산대학교 나노융합기술학과 석박사통합과정"
+          ]
         },
         {
           name: "Mu Geun Son",
           nameKo: "손무근",
+          aliases: ["Mu Geun Son"],
           role: "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
           roleKo: "석박사통합과정, 나노융합기술학과",
-          photo: "assets/members_04.webp?v=bg8"
+          photo: "assets/members_04.webp?v=bg8",
+          keywordsEn: ["Li-Excess Cathodes", "Zn-Ion Batteries", "Perovskite Growth DFT"],
+          keywordsKo: ["리튬 과잉 양극소재", "수계 아연전지", "페로브스카이트 결정성장"],
+          educationEn: [
+            "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          educationKo: [
+            "부산대학교 나노융합기술학과 석박사통합과정"
+          ]
         },
         {
           name: "Hyeon Ji Shin",
           nameKo: "신현지",
+          aliases: ["Hyeon Ji Shin", "Hyeonji Shin"],
           role: "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
           roleKo: "석박사통합과정, 나노융합기술학과",
-          photo: "assets/members_05.webp?v=bg8"
+          photo: "assets/members_05.webp?v=bg8",
+          keywordsEn: ["Gas Sensing Catalysis", "Cathode Degradation", "Knowledge Graphs"],
+          keywordsKo: ["촉매·가스센서 계면", "양극 열화 메커니즘", "소재 지식그래프"],
+          educationEn: [
+            "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          educationKo: [
+            "부산대학교 나노융합기술학과 석박사통합과정"
+          ]
         },
         {
           name: "Un Hwan Lee",
           nameKo: "이운환",
+          aliases: ["Un Hwan Lee"],
           role: "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
           roleKo: "석박사통합과정, 나노융합기술학과",
-          photo: "assets/members_07.webp?v=bg8"
+          photo: "assets/members_07.webp?v=bg8",
+          keywordsEn: ["Solvation & SEI Design", "RAG-KG Electrolytes", "Li-Metal Anodes"],
+          keywordsKo: ["전해액 용매화·SEI 설계", "RAG-지식그래프 전해질", "리튬금속 음극"],
+          educationEn: [
+            "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          educationKo: [
+            "부산대학교 나노융합기술학과 석박사통합과정"
+          ]
         }
       ]
     },
@@ -98,30 +177,66 @@ window.LAB_DATA = {
         {
           name: "Soyun Lee",
           nameKo: "이소윤",
+          aliases: ["Soyun Lee"],
           role: "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
           roleKo: "학석사연계과정, 나노융합기술학과",
-          photo: "assets/members_08.webp?v=bg8"
+          photo: "assets/members_08.webp?v=bg8",
+          keywordsEn: ["Single-Atom Catalysts", "Li-Sulfur Cathodes", "Strain Engineering"],
+          keywordsKo: ["단일원자(Co-N4) 촉매", "리튬-황 양극체", "국소 변형 공학"],
+          educationEn: [
+            "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          educationKo: [
+            "부산대학교 나노융합기술학과 학석사연계과정"
+          ]
         },
         {
           name: "Seongho Lee",
           nameKo: "이성호",
+          aliases: ["Seongho Lee"],
           role: "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
           roleKo: "학석사연계과정, 나노융합기술학과",
-          photo: "assets/members_09.webp?v=bg8"
+          photo: "assets/members_09.webp?v=bg8",
+          keywordsEn: ["Attention Battery SOH", "Carbon Electrocatalysis", "Calcium Storage DFT"],
+          keywordsKo: ["어텐션 배터리 수명예측", "탄소 전기화학 촉매", "칼슘이온 저장 DFT"],
+          educationEn: [
+            "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          educationKo: [
+            "부산대학교 나노융합기술학과 학석사연계과정"
+          ]
         },
         {
           name: "Bokyeong Kim",
           nameKo: "김보경",
+          aliases: ["Bokyeong Kim"],
           role: "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
           roleKo: "학석사연계과정, 나노융합기술학과",
-          photo: "assets/members_10.webp?v=bg8"
+          photo: "assets/members_10.webp?v=bg8",
+          keywordsEn: ["Pd Nanowire Sensors", "NO2 Chemiresistors", "Surface Charge Transfer"],
+          keywordsKo: ["나노와이어 H2 센서", "NO2 가스센서 메커니즘", "표면 전하이동 DFT"],
+          educationEn: [
+            "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          educationKo: [
+            "부산대학교 나노융합기술학과 학석사연계과정"
+          ]
         },
         {
           name: "Huiyeol Lee",
           nameKo: "이희열",
+          aliases: ["Huiyeol Lee"],
           role: "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
           roleKo: "학석사연계과정, 나노융합기술학과",
-          photo: "assets/members_11.webp?v=bg8"
+          photo: "assets/members_11.webp?v=bg8",
+          keywordsEn: ["Dry Electrode Chemistry", "Li Anode Stabilization", "AI Material Agents"],
+          keywordsKo: ["건식전극 계면화학", "리튬 음극 안정화", "AI 소재 에이전트"],
+          educationEn: [
+            "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          educationKo: [
+            "부산대학교 나노융합기술학과 학석사연계과정"
+          ]
         }
       ]
     },
@@ -132,23 +247,50 @@ window.LAB_DATA = {
         {
           name: "Sohyun Suk",
           nameKo: "석소현",
+          aliases: ["Sohyun Suk", "Sohyun Seok"],
           role: "B.S. Student, School of Transdisciplinary Engineering",
           roleKo: "학사과정, 융합공학부",
-          photo: "assets/members_12.webp?v=bg8"
+          photo: "assets/members_12.webp?v=bg8",
+          keywordsEn: ["Computational Materials", "DFT Modeling"],
+          keywordsKo: ["전산재료과학", "DFT 전산모사"],
+          educationEn: [
+            "B.S. Student, School of Transdisciplinary Engineering, Pusan National University"
+          ],
+          educationKo: [
+            "부산대학교 융합공학부 학사과정"
+          ]
         },
         {
           name: "Hyeok Jin Seo",
           nameKo: "서혁진",
+          aliases: ["Hyeok Jin Seo"],
           role: "B.S. Student, School of Transdisciplinary Engineering",
           roleKo: "학사과정, 융합공학부",
-          photo: "assets/members_13.webp?v=bg8"
+          photo: "assets/members_13.webp?v=bg8",
+          keywordsEn: ["Machine Learning Potentials", "Energy Materials"],
+          keywordsKo: ["머신러닝 포텐셜", "에너지 소재 데이터"],
+          educationEn: [
+            "B.S. Student, School of Transdisciplinary Engineering, Pusan National University"
+          ],
+          educationKo: [
+            "부산대학교 융합공학부 학사과정"
+          ]
         },
         {
           name: "Chaeyun Jin",
           nameKo: "진채윤",
+          aliases: ["Chaeyun Jin"],
           role: "B.S. Student, Dept. of Chemical & Biomolecular Engineering",
           roleKo: "학사과정, 화공생명공학과",
-          photo: ""
+          photo: "",
+          keywordsEn: ["AI Materials Discovery", "Computational Chemistry"],
+          keywordsKo: ["AI 소재 탐색", "계산화학"],
+          educationEn: [
+            "B.S. Student, Dept. of Chemical & Biomolecular Engineering, Pusan National University"
+          ],
+          educationKo: [
+            "부산대학교 화공생명공학과 학사과정"
+          ]
         }
       ]
     }
@@ -168,43 +310,75 @@ window.LAB_DATA = {
     {
       num: "01",
       title: "A Holistic Process for Data-Driven Materials Discovery",
+      titleKo: "전주기 데이터·AI 기반 소재 탐색 통합 파이프라인",
       shortDesc:
         "Full-cycle data-AI materials design combining automated LLM literature extraction, ontology-based structuring, structure-property modeling, generative exploration, and ML potential synthesis simulation.",
+      shortDescKo:
+        "LLM 기반 문헌 자동 추출, 온톨로지·지식그래프 구조화, 구조-물성 상관관계 모델링, 생성형 역설계 및 MLIP 합성과정 시뮬레이션을 하나의 전주기 파이프라인으로 통합합니다.",
       description:
         "Our research focuses on developing AI-driven methodologies for materials discovery and design. This includes (1) automated literature data collection using language models, (2) ontology-based structuring of materials data, (3) AI models for analyzing and predicting structure-property relationships, (4) generative AI-driven exploration of novel materials, and (5) machine learning potential-based simulations for material synthesis, integrating a full-cycle data-AI approach to materials design.",
-      image: "assets/research_01.webp"
+      descriptionKo:
+        "문헌·실험·계산 데이터를 아우르는 데이터 기반 소재 발굴 방법론을 개발합니다. (1) 대규모 언어모델(LLM-RAG) 기반 문헌 자동 수집, (2) 지식그래프 및 온톨로지 기반 데이터 구조화, (3) 구조-물성 상관관계 예측 AI 모델, (4) 생성형 AI 기반 신규 후보 물질 탐색, (5) 범용 머신러닝 포텐셜(MLIP) 합성 동역학 검증을 유기적으로 결합합니다.",
+      image: "assets/research_p1.webp?v=orb60"
     },
     {
       num: "02",
       title: "AI-Driven Materials Generation and Inverse Design",
+      titleKo: "결정 그래프 및 생성형 AI 기반 신규 소재 역설계 (S.U.N.)",
       shortDesc:
         "Graph-based crystal structure recognition paired with LLMs, diffusion models, and flow matching to explore stable, unique, and novel (S.U.N.) materials.",
+      shortDescKo:
+        "결정구조의 SE(3) 등변 그래프 표현과 대규모 언어모델·확산 모델·Flow Matching을 결합하여 열역학적으로 안정하고 독창적인 신규(S.U.N.) 결정을 역설계합니다.",
       description:
         "Our research focuses on graph-based recognition of crystal structures to enable AI-driven materials discovery. Leveraging large language models (LLMs) and generative AI techniques such as diffusion models and flow matching, we aim to explore stable, unique, and novel (S.U.N.) materials. By integrating graph representations with generative AI, we seek to accelerate the identification and design of breakthrough materials with enhanced stability and functionality.",
-      image: "assets/research_02.webp",
-      subFigures: [
-        { caption: "Crystalline Polymers", image: "assets/research_03.webp" },
-        { caption: "Synthesis Process", image: "assets/research_04.webp" },
-        { caption: "Electrolyte Solvation Structure Analysis", image: "assets/research_05.webp" }
-      ]
+      descriptionKo:
+        "주기적 결정구조의 대칭성과 화학적 배위 환경을 등변 그래프 신경망으로 인식하고, 확산(Diffusion) 및 리만 Flow Matching·LLM 조건부 생성을 결합하여 기존 데이터베이스에 존재하지 않는 고안정성·고기능성(Stable, Unique, Novel) 차세대 에너지 소재를 역설계합니다.",
+      image: "assets/research_p2.webp?v=orb60"
     },
     {
       num: "03",
       title: "Multiscale Simulations using Machine Learning Potentials",
+      titleKo: "범용 머신러닝 포텐셜(MLIP) 기반 다중스케일 전산모사",
       shortDesc:
         "High-speed, high-accuracy fine-tuning of universal ML potentials (CHGNet_0.4.0, MACE-MPA-0, NequIP, Allegro) for atomic-to-microscale property screening and synthesis.",
+      shortDescKo:
+        "CHGNet·MACE-MPA-0·GRACE·NequIP/Allegro 등 범용 머신러닝 포텐셜을 정밀 미세조정하여 원자 단위부터 나노·메조스케일 합성 및 이온 수송 현상을 고속 시뮬레이션합니다.",
       description:
         "Our research focuses on high-speed, high-accuracy fine-tuning of universal potentials (CHGNet_0.4.0, MACE-MPA-0, NequIP, and Allegro) using graph-based structural representations. Leveraging these advanced machine learning potentials, we aim to screen material properties efficiently and simulate synthesis processes across multiple scales, from the atomic level to the microscale. This approach enables precise multiscale simulations, accelerating the discovery and design of novel materials.",
-      image: ""
+      descriptionKo:
+        "제1원리 DFT 정확도를 유지하면서도 수천 배 빠른 속도를 내는 범용 머신러닝 원자간 포텐셜(CHGNet, MACE, GRACE, NequIP, Allegro)을 고도화하여, 고체전해질의 장시간 리튬 이온 확산 경로, 결정 핵생성 합성 동역학, 고분자 및 액체 전해질 용매화 구조를 나노초 이상 스케일에서 정밀 규명합니다.",
+      image: "assets/research_p3.webp?v=orb60",
+      subFigures: [
+        {
+          caption: "Crystalline Polymer Lamellae MD",
+          captionKo: "결정성 고분자 라멜라 분자동역학",
+          image: "assets/research_sub1.webp?v=orb60"
+        },
+        {
+          caption: "Solid-Electrolyte Synthesis MD",
+          captionKo: "고체전해질 결정 핵생성 합성 MD",
+          image: "assets/research_sub2.webp?v=orb60"
+        },
+        {
+          caption: "Electrolyte Solvation Structure MD",
+          captionKo: "전해질 용매화 구조 분자동역학",
+          image: "assets/research_sub3.webp?v=orb60"
+        }
+      ]
     },
     {
       num: "04",
       title: "DFT and Physicochemical-Based Mechanism Analysis",
+      titleKo: "제1원리 DFT 기반 전자구조 및 물리화학적 메커니즘 규명",
       shortDesc:
         "First-principles density functional theory calculations elucidating reaction thermodynamics, kinetics, electrochemical stability, and electronic structure.",
+      shortDescKo:
+        "제1원리 밀도범함수이론(DFT) 계산을 바탕으로 결정장 갈라짐, 상태밀도(PDOS), 상안정성 볼록 껍질 및 전기화학 반응 자유에너지 경로의 근본 원리를 규명합니다.",
       description:
         "We conduct research to elucidate reaction mechanisms and understand the principles of material property manifestation through in-depth, multi-faceted analyses—including thermodynamic, kinetic, electrochemical, and electronic structure investigations—based on first-principles density functional theory (DFT) calculations. Our study integrates computational materials science approaches to provide fundamental insights into material behavior and performance.",
-      image: "assets/research_06.webp"
+      descriptionKo:
+        "밀도범함수이론(DFT) 기반 전자구조(PDOS·스핀 상태·결정장 왜곡), 열역학(Convex Hull·혼합 엔탈피), 반응 속도론(NEB 확산 장벽) 및 전기화학 안정성 분석을 통합 수행하여 이차전지 전극·전해질 계면과 단일원자 촉매·센서 활성점의 물성 발현 원리를 원자 수준에서 규명합니다.",
+      image: "assets/research_p4.webp?v=orb60"
     }
   ],
 
@@ -285,55 +459,78 @@ window.LAB_DATA = {
   news: [
     {
       title: "2026 대한금속 재료학회 추계학술대회 학생구두발표 우수상 수상",
+      titleEn: "Outstanding Oral Presentation Award · KIM Fall Conference 2026",
       agency: "대한금속 재료학회",
+      agencyEn: "Korean Institute of Metals & Materials (KIM)",
       category: "award",
       date: "2026.10.28 ~ 2026.10.30",
+      recipients: ["김보경", "이운환"],
       desc: "2026 대한금속 재료학회 추계학술대회에서 김보경 학생과 이운환 학생이 인공지능재료과학 분과와 전산재료과학 분과의 학생구두발표 우수상을 수상하였습니다.",
+      descEn: "Bokyeong Kim and Un Hwan Lee received Outstanding Student Oral Presentation Awards in the AI Materials Science and Computational Materials Science divisions at KIM Fall 2026.",
       images: ["assets/news_01.webp", "assets/news_02.webp"],
       links: []
     },
     {
       title: "2026 대한금속 재료학회 추계학술대회 우수 포스터상 수상",
+      titleEn: "Best Poster Award · KIM Fall Conference 2026",
       agency: "대한금속 재료학회",
+      agencyEn: "Korean Institute of Metals & Materials (KIM)",
       category: "award",
       date: "2026.10.28 ~ 2026.10.30",
+      recipients: ["신현지", "진채윤"],
       desc: "2026 대한금속 재료학회 추계학술대회에서 신현지 학생과 진채윤 학생이 인공지능재료과학 분과와 학생세션(학부생 발표) 분과의 우수 포스터로 선정되어 수상하였습니다.",
+      descEn: "Hyeon Ji Shin and Chaeyun Jin won Best Poster Awards in the AI Materials Science division and Undergraduate Student Session at KIM Fall 2026.",
       images: ["assets/news_03.jpg", "assets/news_04.webp"],
       links: []
     },
     {
       title: "NANO KOREA 2026 CONFERENCE Best Poster Award 수상",
+      titleEn: "Best Poster Award · NANO KOREA 2026 Conference",
       agency: "NANO KOREA CONFERENCE",
+      agencyEn: "NANO KOREA 2026",
       category: "award",
       date: "2026.07.08 ~ 2026.07.10",
+      recipients: ["신가흔"],
       desc: "NANO KOREA 2026 CONFERENCE에서 신가흔 학생이 Best Poster Award를 수상하였습니다.",
+      descEn: "Gaheun Shin received the Best Poster Award at NANO KOREA 2026 Conference.",
       images: ["assets/news_05.jpg"],
       links: []
     },
     {
       title: "2026년도 나노 및 소재기술개발사업 과제 수주",
+      titleEn: "National R&D Grant · Nano & Materials Technology Development (2026–2030)",
       agency: "과학기술정보통신부",
+      agencyEn: "Ministry of Science & ICT (MSIT)",
       category: "grant",
       date: "2026.07 ~ 2030.12",
       desc: "\"질소계 유해가스 제거 및 고부가화를 위한 AI-전주기 데이터 연계형 고성능 복합 촉매 및 전극소재 HUB 구축\"",
+      descEn: "Selected by MSIT to establish a full-cycle AI-data-linked materials HUB for high-performance composite catalysts and electrodes targeting nitrogenous gas valorization.",
       images: ["assets/news_06.webp"],
       links: []
     },
     {
       title: "Advanced Science Top Viewed Article 선정",
+      titleEn: "Selected as Top Viewed Article in Advanced Science",
       agency: "Wiley",
+      agencyEn: "Wiley · Advanced Science",
       category: "award",
       date: "2026.05.15",
+      recipients: ["강준희"],
       desc: "서울과학기술대학교 이은호 교수님과 함께 연구한 논문이 Advanced Science 저널에 Top Viewed Article로 선정되었습니다.",
+      descEn: "Collaborative research on polymer artificial synapses (with Prof. Eunho Lee, SeoulTech) was recognized as a Top Viewed Article in Advanced Science.",
       images: ["assets/news_07.webp"],
       links: []
     },
     {
       title: "AI Co-Scientist Challenge Korea 대상 수상",
+      titleEn: "Grand Prize (1st Place, MSIT Minister's Award) · 2026 AI Co-Scientist Challenge Korea",
       agency: "과학기술정보통신부 & 한국연구재단",
+      agencyEn: "MSIT & National Research Foundation (NRF)",
       category: "award",
       date: "2026.04.24",
+      recipients: ["강준희", "이운환", "신현지", "신가흔", "이소윤", "이성호", "박선혜", "손무근", "이희열", "김보경"],
       desc: "2026년 국내 첫 과학기술 AI 경진대회인 AI Co-Scientist Challenge Korea에서 우리 연구실(DIL)이 대상을 수상하였습니다.",
+      descEn: "Data Intelligence Lab won 1st Place (Grand Prize) at Korea's inaugural national science AI agent competition, featured on KBS News and Yonhap News.",
       images: ["assets/news_08.webp", "assets/news_09.webp", "assets/news_10.webp"],
       links: [
         { label: "KBS 뉴스", url: "https://news.kbs.co.kr/news/pc/view/view.do?ncd=8545160&ref=A" },
@@ -343,172 +540,235 @@ window.LAB_DATA = {
     },
     {
       title: "BK21 우수논문상 수상",
+      titleEn: "BK21 Outstanding Research Paper Award",
       agency: "부산대학교",
+      agencyEn: "Pusan National University (BK21)",
       category: "award",
       date: "2026.01.28",
+      recipients: ["이운환"],
       desc: "이운환 학생이 BK21 교육연구단 대학원생으로 참여하여 BK21 우수논문상 수상자로 선정되었습니다.",
+      descEn: "Un Hwan Lee was selected as a recipient of the BK21 Outstanding Graduate Research Paper Award at Pusan National University.",
       images: ["assets/news_11.webp"],
       links: []
     },
     {
       title: "2026 대한금속 재료학회 전산재료과학 동계 심포지엄 우수 포스터상 수상",
+      titleEn: "Best Poster Award · KIM Computational Materials Science Winter Symposium 2026",
       agency: "대한금속 재료학회",
+      agencyEn: "Korean Institute of Metals & Materials (KIM)",
       category: "award",
       date: "2026.01.23",
+      recipients: ["이희열"],
       desc: "2026 대한금속 재료학회 전산재료과학 동계 심포지엄에서 이희열 학생이 포스터발표 우수상을 수상하였습니다.",
+      descEn: "Huiyeol Lee won the Best Poster Presentation Award at the 2026 KIM Computational Materials Science Winter Symposium.",
       images: ["assets/news_12.jpg"],
       links: []
     },
     {
       title: "2025년도 석사우수장학금 (이공계) 선정",
+      titleEn: "2025 National Science & Engineering Master's Excellence Scholarship",
       agency: "과학기술정보통신부",
+      agencyEn: "MSIT & KOSAF",
       category: "award",
       date: "2025.12.16",
+      recipients: ["이운환"],
       desc: "이운환 학생이 과학기술정보통신부·한국장학재단이 주관하는 2025년도 석사우수(이공계) 장학생으로 선발되었습니다.",
+      descEn: "Un Hwan Lee was awarded the prestigious MSIT/KOSAF Master's Excellence Fellowship in Science & Engineering.",
       images: ["assets/news_13.webp", "assets/news_14.webp"],
       links: []
     },
     {
       title: "2025 대한금속 재료학회 추계학술대회 학생구두발표 우수상 수상",
+      titleEn: "Outstanding Oral Presentation Award · KIM Fall Conference 2025",
       agency: "대한금속 재료학회",
+      agencyEn: "Korean Institute of Metals & Materials (KIM)",
       category: "award",
       date: "2025.10.29 ~ 2025.10.31",
+      recipients: ["박선혜", "이성호"],
       desc: "2025 대한금속 재료학회 추계학술대회에서 박선혜 학생과 이성호 학생이 전산재료과학 분과와 인공지능재료과학 분과의 학생구두발표 우수상을 수상하였습니다.",
+      descEn: "Seonhye Park and Seongho Lee won Outstanding Student Oral Presentation Awards at KIM Fall 2025.",
       images: ["assets/news_15.jpg", "assets/news_16.webp"],
       links: []
     },
     {
       title: "2025년도 석사과정생 연구장려금 지원사업 과제 수주",
+      titleEn: "NRF Master's Student Research Fellowship Grant (2025–2026)",
       agency: "한국연구재단",
+      agencyEn: "National Research Foundation of Korea (NRF)",
       category: "grant",
       date: "2025.09 ~ 2026.08",
+      recipients: ["이성호"],
       desc: "이성호 학생이 \"Self-attention 메커니즘을 활용한 데이터 기반 이차전지 건강 지표 예측 기술 연구\"의 주제로 석사과정생 연구장려금 지원사업에 선정되었습니다.",
+      descEn: "Seongho Lee won an individual NRF Master's Research Grant on self-attention-based battery State-of-Health forecasting.",
       images: ["assets/news_17.webp"],
       links: []
     },
     {
       title: "2025 KRICT ChemDX Hackathon 우승",
+      titleEn: "1st Place Winner · 2025 KRICT ChemDX Hackathon",
       agency: "KRICT ChemDX Hackathon",
+      agencyEn: "KRICT ChemDX Hackathon",
       category: "award",
       date: "2025.08.19 ~ 2025.08.22",
+      recipients: ["박선혜", "이성호"],
       desc: "2025 KRICT ChemDX Hackathon에서 박선혜, 이성호 학생이 속한 팀이 우승을 수상하였습니다.",
+      descEn: "The team including Seonhye Park and Seongho Lee won 1st Place at the 2025 KRICT ChemDX Hackathon.",
       images: ["assets/news_18.webp"],
       links: [{ label: "GitHub (MatSX)", url: "https://github.com/hspark1212/MatSX" }]
     },
     {
       title: "2025년도 나노 및 소재기술개발사업 과제 수주 (산화물 반도체 M3D HUB)",
+      titleEn: "National R&D Grant · Crystalline Oxide Semiconductor HUB for M3D Devices",
       agency: "과학기술정보통신부",
+      agencyEn: "Ministry of Science & ICT (MSIT)",
       category: "grant",
       date: "2025.07 ~ 2029.12",
       desc: "\"M3D 소자 구현을 위한 전주기 데이터 연계형 결정성 산화물 반도체 소재기술 허브 구축\"",
+      descEn: "Full-cycle data-integrated crystalline oxide semiconductor materials HUB for monolithic 3D (M3D) devices.",
       images: ["assets/news_17.webp"],
       links: []
     },
     {
       title: "2025년도 나노 및 소재기술개발사업 과제 수주 (초고온 내열 세라믹 HUB)",
+      titleEn: "National R&D Grant · Ultra-High-Temperature Aerospace Ceramic Data HUB",
       agency: "과학기술정보통신부",
+      agencyEn: "Ministry of Science & ICT (MSIT)",
       category: "grant",
       date: "2025.07 ~ 2029.12",
       desc: "\"우주발사체용 초고온 내열 세라믹 소재를 위한 고속 고신뢰성 계산-실험 융합 기반 전주기 소재 데이터 HUB 개발 및 실증\"",
+      descEn: "Computation-experiment integrated materials data HUB for ultra-high-temperature ceramic thermal-protection materials in space launch vehicles.",
       images: ["assets/news_17.webp"],
       links: []
     },
     {
       title: "2025년도 전자부품산업기술개발(주력산업IT융합) 과제 수주",
+      titleEn: "MOTIE R&D Grant · AI Fast Battery Lifetime Prediction Device",
       agency: "산업통상자원부",
+      agencyEn: "Ministry of Trade, Industry & Energy (MOTIE)",
       category: "grant",
       date: "2025.06 ~ 2028.02",
       desc: "\"AI 기반 장수명 고안전성 이차전지 수명 신속 예측 디바이스 개발 및 실증\"",
+      descEn: "Development and validation of an AI-driven rapid battery lifetime & safety prediction device.",
       images: ["assets/news_19.webp"],
       links: []
     },
     {
       title: "2025 대한금속 재료학회 전산재료과학 동계 촉매 심포지엄 최우수 포스터상 수상",
+      titleEn: "Grand Best Poster Award · KIM Computational Catalysis Winter Symposium 2025",
       agency: "대한금속 재료학회",
+      agencyEn: "Korean Institute of Metals & Materials (KIM)",
       category: "award",
       date: "2025.01.09 ~ 2025.01.11",
       desc: "전산재료과학 동계 촉매 심포지엄에서 최우수 포스터상을 수상하였습니다.",
+      descEn: "DI Lab received the Best Poster Award at the 2025 KIM Computational Catalysis Winter Symposium.",
       images: ["assets/news_20.webp"],
       links: []
     },
     {
       title: "ENGE 2024 Best Oral Presentation Award 수상",
+      titleEn: "Best Oral Presentation Award · ENGE 2024",
       agency: "ENGE 2024",
+      agencyEn: "ENGE 2024",
       category: "award",
       date: "2024.11.24 ~ 2024.11.27",
       desc: "2024 Electronic Materials and Nanotechnology for Green Environment (ENGE 2024)에서 Best Oral Presentation Award를 수상하였습니다.",
+      descEn: "Received the Best Oral Presentation Award at ENGE 2024.",
       images: ["assets/news_21.webp"],
       links: []
     },
     {
       title: "2024 KRICT ChemDX Hackathon 우수상 수상",
+      titleEn: "Excellence Award · 2024 KRICT ChemDX Hackathon",
       agency: "KRICT ChemDX Hackathon",
+      agencyEn: "KRICT ChemDX Hackathon",
       category: "award",
       date: "2024.11.06 ~ 2024.11.08",
       desc: "2024 KRICT ChemDX Hackathon에서 우수상을 수상하였습니다.",
+      descEn: "DI Lab team earned the Excellence Award at the 2024 KRICT ChemDX Hackathon.",
       images: ["assets/news_22.jpg"],
       links: []
     },
     {
       title: "2024 대한금속 재료학회 추계학술대회 우수 포스터상 수상",
+      titleEn: "Best Poster Award · KIM Fall Conference 2024",
       agency: "대한금속 재료학회",
+      agencyEn: "Korean Institute of Metals & Materials (KIM)",
       category: "award",
       date: "2024.10.28 ~ 2024.10.30",
       desc: "2024 대한금속 재료학회 추계학술대회에서 우수 포스터상을 수상하였습니다.",
+      descEn: "DI Lab members won the Best Poster Award at KIM Fall Conference 2024.",
       images: ["assets/news_23.webp", "assets/news_24.webp"],
       links: []
     },
     {
       title: "2024년도 나노 및 소재기술개발사업 과제 수주",
+      titleEn: "National R&D Grant · AI Proton-Conducting Ceramic HUB for Water Electrolysis",
       agency: "과학기술정보통신부",
+      agencyEn: "Ministry of Science & ICT (MSIT)",
       category: "grant",
       date: "2024.07 ~ 2028.12",
       desc: "\"인공지능 및 데이터를 활용한 수전해용 프로톤전도성 세라믹 전해질/전극 소재 HUB 구축\"",
+      descEn: "AI and data-driven materials HUB for proton-conducting ceramic electrolytes and electrodes in green hydrogen electrolysis.",
       images: ["assets/news_17.webp"],
       links: []
     },
     {
       title: "2024년도 글로벌 기초연구실 지원사업 과제 수주",
+      titleEn: "MSIT Global Basic Research Laboratory (BRL) Grant Awarded",
       agency: "과학기술정보통신부",
+      agencyEn: "Ministry of Science & ICT (MSIT)",
       category: "grant",
       date: "2024.07 ~ 2026.07",
       desc: "과학기술정보통신부 2024년도 글로벌 기초연구실(BRL) 지원사업에 선정되었습니다.",
+      descEn: "Selected for MSIT's Global Basic Research Laboratory (BRL) collaborative program.",
       images: ["assets/news_17.webp"],
       links: []
     },
     {
       title: "2023년도 한국에너지기술연구원 용역 과제 수주",
+      titleEn: "KIER Research Contract · Polymer Electrolyte Synthesis",
       agency: "한국에너지기술연구원",
+      agencyEn: "Korea Institute of Energy Research (KIER)",
       category: "grant",
       date: "2023.06.01",
       desc: "2023년도 고분자 전해질 합성 관련 용역 과제에 선정되었습니다.",
+      descEn: "Awarded KIER research project on computational polymer electrolyte synthesis.",
       images: ["assets/news_25.webp"],
       links: []
     },
     {
       title: "2023년도 현대자동차 과제 수주",
+      titleEn: "Hyundai Motor Company Industry Research Grant · Materials Informatics",
       agency: "현대자동차",
+      agencyEn: "Hyundai Motor Company",
       category: "grant",
       date: "2023.03.06",
       desc: "2023년도 재료 정보학 관련 산학 과제에 선정되었습니다.",
+      descEn: "Awarded industry collaboration project with Hyundai Motor Company on materials informatics.",
       images: ["assets/news_26.webp"],
       links: []
     },
     {
       title: "2022년도 한국에너지기술연구원 용역 과제 수주",
+      titleEn: "KIER Research Contract · AI Materials Data Pipeline",
       agency: "한국에너지기술연구원",
+      agencyEn: "Korea Institute of Energy Research (KIER)",
       category: "grant",
       date: "2022.09.29",
       desc: "2022년도 인공지능 데이터 관련 용역 과제에 선정되었습니다.",
+      descEn: "Awarded KIER research contract on artificial intelligence materials data engineering.",
       images: ["assets/news_25.webp"],
       links: []
     },
     {
       title: "2022년도 개인연구지원사업(기본연구) 과제 수주",
+      titleEn: "MSIT / NRF Basic Research Program Grant Awarded",
       agency: "과학기술정보통신부",
+      agencyEn: "Ministry of Science & ICT (MSIT)",
       category: "grant",
       date: "2022.05.25",
       desc: "과학기술정보통신부 개인연구지원사업(기본연구) 신규과제에 선정되었습니다.",
+      descEn: "Awarded MSIT Individual Basic Research Grant upon establishing DI Lab at PNU.",
       images: ["assets/news_17.webp"],
       links: []
     }

@@ -649,7 +649,7 @@
                 ${ko ? "연도별 링 뷰" : "Timeline Rings"}
               </button>
               <button type="button" class="filter-btn" id="orb-pause-btn">
-                ${state.orbPaused ? (ko ? "▶ 재생" : "▶ Resume") : ko ? "⏸ 일시정지" : "⏸ Pause"}
+                ${state.orbPaused ? (ko ? "▶ 재생" : "▶ Resume") : ko ? "일시정지" : "Pause"}
               </button>
             </div>
           </div>
@@ -737,8 +737,8 @@
             ? "▶ 재생"
             : "▶ Resume"
           : ko
-          ? "⏸ 일시정지"
-          : "⏸ Pause";
+          ? "일시정지"
+          : "Pause";
       });
     }
 
@@ -2067,8 +2067,8 @@
       gy: 0.3,
       face: "assets/face_uv_01.jpg?v=orb27",
       color: "#0f2942",
-      quotesKo: ["어서 와! 가까이 와서 말을 걸어 보렴 ✨", "연구실 체험존은 다 둘러봤니?", "꿈에서 깨어나고 싶다면 나에게 말을 걸어!"],
-      quotes: ["Welcome! Come closer and click me to talk ✨", "Did you explore all six research zones?", "Talk to me whenever you want to wake up!"]
+      quotesKo: ["어서 와! 가까이 와서 말을 걸어 보렴", "연구실 체험존은 다 둘러봤니?", "꿈에서 깨어나고 싶다면 나에게 말을 걸어!"],
+      quotes: ["Welcome! Come closer and click me to talk", "Did you explore all six research zones?", "Talk to me whenever you want to wake up!"]
     },
     // 01 Knowledge Graph (신가흔, 김보경, 신현지, 서혁진, 석소현)
     {
@@ -2079,8 +2079,8 @@
       gy: 15.6,
       face: "assets/face_uv_06.jpg?v=orb27",
       color: "#1d4ed8",
-      quotesKo: ["지식그래프 온톨로지 동기화 완료! 🕸️", "논문 이만 편에서 합성 경로 추출 중!"],
-      quotes: ["Knowledge Graph ontology synced! 🕸️", "Mining synthesis routes from 24k papers!"]
+      quotesKo: ["지식그래프 온톨로지 동기화 완료!", "논문 이만 편에서 합성 경로 추출 중!"],
+      quotes: ["Knowledge Graph ontology synced!", "Mining synthesis routes from 24k papers!"]
     },
     {
       name: "Bokyeong",
@@ -2090,8 +2090,8 @@
       gy: 14.6,
       face: "assets/face_uv_10.jpg?v=orb27",
       color: "#0284c7",
-      quotesKo: ["소재 물성 지식그래프 검증 완료! 📚", "온톨로지 스키마 정확도 구십구 퍼센트!"],
-      quotes: ["Material-property KG triples verified! 📚", "Ontology schema precision 99%!"]
+      quotesKo: ["소재 물성 지식그래프 검증 완료!", "온톨로지 스키마 정확도 구십구 퍼센트!"],
+      quotes: ["Material-property KG triples verified!", "Ontology schema precision 99%!"]
     },
     {
       name: "Hyeon Ji",
@@ -2101,8 +2101,8 @@
       gy: 13.6,
       face: "assets/face_uv_05.jpg?v=orb27",
       color: "#1d4ed8",
-      quotesKo: ["전고체 전해질 지식그래프 탐색 중! ✨", "조성별 이온전도도 관계가 한눈에 보여요!"],
-      quotes: ["Exploring solid-electrolyte KG nodes! ✨", "Conductivity correlations mapped!"]
+      quotesKo: ["전고체 전해질 지식그래프 탐색 중!", "조성별 이온전도도 관계가 한눈에 보여요!"],
+      quotes: ["Exploring solid-electrolyte KG nodes!", "Conductivity correlations mapped!"]
     },
     {
       name: "Hyeok Jin",
@@ -2112,8 +2112,8 @@
       gy: 16.0,
       face: "assets/face_uv_13.jpg?v=orb27",
       color: "#0d9488",
-      quotesKo: ["문헌 텍스트 개체 자동 태깅 중! 🔍", "지식그래프 노드 만 이천 개 돌파!"],
-      quotes: ["Auto-tagging crystal entities! 🔍", "Over 12,400 KG nodes connected!"]
+      quotesKo: ["문헌 텍스트 개체 자동 태깅 중!", "지식그래프 노드 만 이천 개 돌파!"],
+      quotes: ["Auto-tagging crystal entities!", "Over 12,400 KG nodes connected!"]
     },
     {
       name: "Sohyun",
@@ -2123,8 +2123,8 @@
       gy: 13.2,
       face: "assets/face_uv_12.jpg?v=orb27",
       color: "#0d9488",
-      quotesKo: ["지식그래프 체험존에 오신 걸 환영해요! 💡", "우측 패널에서 그래프 탐색을 해보세요!"],
-      quotes: ["Welcome to the Knowledge Graph hub! 💡", "Try exploring triples in the side panel!"]
+      quotesKo: ["지식그래프 체험존에 오신 걸 환영해요!", "우측 패널에서 그래프 탐색을 해보세요!"],
+      quotes: ["Welcome to the Knowledge Graph hub!", "Try exploring triples in the side panel!"]
     },
     // 02 Robot Arm (진채윤)
     {
@@ -2135,8 +2135,8 @@
       gy: 12.6,
       face: "",
       color: "#ea580c",
-      quotesKo: ["육축 자율합성 로봇팔 가동 중! 🤖", "전구체 바이알 자동 배합 준비 완료!"],
-      quotes: ["6-axis auto-synth cobot active! 🤖", "Precursor vial batch ready!"]
+      quotesKo: ["육축 자율합성 로봇팔 가동 중!", "전구체 바이알 자동 배합 준비 완료!"],
+      quotes: ["6-axis auto-synth cobot active!", "Precursor vial batch ready!"]
     },
     // 03 AI Battery Performance Prediction (이성호)
     {
@@ -2147,8 +2147,8 @@
       gy: 11.2,
       face: "assets/face_uv_09.jpg?v=orb27",
       color: "#b45309",
-      quotesKo: ["배터리 수명 예측 모델 가동 중! 🔋", "초기 사이클만으로 열화 곡선을 예측해요!"],
-      quotes: ["AI battery life predictor running! 🔋", "Predicting SoH from early cycles!"]
+      quotesKo: ["배터리 수명 예측 모델 가동 중!", "초기 사이클만으로 열화 곡선을 예측해요!"],
+      quotes: ["AI battery life predictor running!", "Predicting SoH from early cycles!"]
     },
     // 04 Li-Metal Anode Liquid Electrolyte (이운환)
     {
@@ -2159,8 +2159,8 @@
       gy: 9.2,
       face: "assets/face_uv_07.jpg?v=orb27",
       color: "#0284c7",
-      quotesKo: ["리튬메탈 음극 용매화 구조 제어 중! 🧪", "무기물 풍부 계면층으로 수지상 억제!"],
-      quotes: ["Tuning LHCE Li+ solvation sheath! 🧪", "LiF-rich SEI suppresses dendrites!"]
+      quotesKo: ["리튬메탈 음극 용매화 구조 제어 중!", "무기물 풍부 계면층으로 수지상 억제!"],
+      quotes: ["Tuning LHCE Li+ solvation sheath!", "LiF-rich SEI suppresses dendrites!"]
     },
     // 05 LMO (손무근)
     {
@@ -2171,8 +2171,8 @@
       gy: 7.2,
       face: "assets/face_uv_04.jpg?v=orb27",
       color: "#4f46e5",
-      quotesKo: ["단사정계 양극재 격자변형 분석 중! 💎", "리튬 이온 확산 장벽을 낮추고 있어요!"],
-      quotes: ["Analyzing C2/m Li2MnO3 lattice strain! 💎", "Lowering Li+ hopping barriers!"]
+      quotesKo: ["단사정계 양극재 격자변형 분석 중!", "리튬 이온 확산 장벽을 낮추고 있어요!"],
+      quotes: ["Analyzing C2/m Li2MnO3 lattice strain!", "Lowering Li+ hopping barriers!"]
     },
     // 06 SAC (이소윤)
     {
@@ -2183,8 +2183,8 @@
       gy: 4.4,
       face: "assets/face_uv_08.jpg?v=orb27",
       color: "#7c3aed",
-      quotesKo: ["단일원자 촉매 스핀 상태 제어 성공! ⚛️", "지지체 변형으로 과전압 대폭 감소!"],
-      quotes: ["Co–N4 SAC spin-state tuned! ⚛️", "Strain engineering cuts overpotential!"]
+      quotesKo: ["단일원자 촉매 스핀 상태 제어 성공!", "지지체 변형으로 과전압 대폭 감소!"],
+      quotes: ["Co–N4 SAC spin-state tuned!", "Strain engineering cuts overpotential!"]
     },
     // West HPC Cluster Researcher (이희열)
     {
@@ -2195,8 +2195,8 @@
       gy: 4.8,
       face: "assets/face_uv_11.jpg?v=orb27",
       color: "#0369a1",
-      quotesKo: ["슈퍼컴퓨터 클러스터 가동 중! 💻", "분산 보정 벤치마크 계산 완료!"],
-      quotes: ["HPC GPU cluster running at 98%! 💻", "Dispersion benchmark completed!"]
+      quotesKo: ["슈퍼컴퓨터 클러스터 가동 중!", "분산 보정 벤치마크 계산 완료!"],
+      quotes: ["HPC GPU cluster running at 98%!", "Dispersion benchmark completed!"]
     }
   ];
 
@@ -2272,8 +2272,8 @@
         face: m.faceUv ? resolveAsset(m.faceUv) : "",
         memberPhoto: m.photo ? resolveAsset(m.photo) : "",
         color,
-        quotesKo: [`안녕하세요, ${cleanKo}입니다! ✨`, "DI Lab 가상 연구실에 오신 걸 환영해요!"],
-        quotes: [`Hi! I'm ${cleanEn} ✨`, "Welcome to the DI Lab virtual lab!"]
+        quotesKo: [`안녕하세요, ${cleanKo}입니다!`, "DI Lab 가상 연구실에 오신 걸 환영해요!"],
+        quotes: [`Hi! I'm ${cleanEn}`, "Welcome to the DI Lab virtual lab!"]
       });
     });
 
@@ -2386,10 +2386,10 @@
           </div>
           <div class="sim-actions" style="margin-bottom:0;">
             <button type="button" class="sim-btn" id="pg-robo-turbo">
-              ${state.pgRobotTurbo ? (ko ? "⚡ 로봇팔 터보 가동 중 (2x)" : "⚡ Cobot Turbo ON (2x)") : ko ? "로봇팔 고속 합성 가동 (2x)" : "Run High-Speed Cobot (2x)"}
+              ${state.pgRobotTurbo ? (ko ? "로봇팔 터보 가동 중 (2x)" : "Cobot Turbo ON (2x)") : ko ? "로봇팔 고속 합성 가동 (2x)" : "Run High-Speed Cobot (2x)"}
             </button>
             <button type="button" class="sim-btn secondary" id="pg-coffee-btn">
-              ${state.pgCoffeeBoost ? (ko ? "☕ 속도 부스트 ON" : "☕ Speed 1.5x ON") : ko ? "☕ 에스프레소 부스트" : "☕ Coffee Boost"}
+              ${state.pgCoffeeBoost ? (ko ? "속도 부스트 ON" : "Speed 1.5x ON") : ko ? "에스프레소 부스트" : "Coffee Boost"}
             </button>
           </div>
         </div>
@@ -2693,7 +2693,7 @@
               </div>
               <div class="pg-dream-modal" id="pg-dream-modal" aria-hidden="true" role="dialog" aria-labelledby="pg-dream-question">
                 <div class="pg-dream-card">
-                  <div class="pg-dream-speaker" id="pg-dream-speaker">${ko ? "🎓 강준희 교수님" : "🎓 Prof. Joonhee Kang"}</div>
+                  <div class="pg-dream-speaker" id="pg-dream-speaker">${ko ? "강준희 교수님" : "Prof. Joonhee Kang"}</div>
                   <div class="pg-dream-question" id="pg-dream-question">${
                     ko ? "“정말 꿈에서 깨고 싶어?”" : "“Do you really want to wake up from the dream?”"
                   }</div>
@@ -2722,12 +2722,12 @@
               <div class="metaverse-dpad">
                 <div class="metaverse-actions-group">
                   <button type="button" class="dpad-btn fp-btn" id="pg-fp-toggle" style="display:none;" title="Re-enter 1st-Person Dream">${ko ? "꿈속 재접속" : "Re-enter Dream"}</button>
-                  <span class="pikmin-hud-badge" id="pg-pikmin-badge">${ko ? "🌱 동료 0명" : "🌱 Squad: 0"}</span>
+                  <span class="pikmin-hud-badge" id="pg-pikmin-badge">${ko ? "동료 0명" : "Squad: 0"}</span>
                   <button type="button" class="dpad-btn pikmin-btn" id="pg-whistle-btn" title="Whistle Gather (R)">${ko ? "호루라기" : "Whistle(R)"}</button>
                   <button type="button" class="dpad-btn pikmin-btn" id="pg-throw-btn" title="Throw (Space)">${ko ? "던지기" : "Throw"}</button>
                   <button type="button" class="dpad-btn action-pill" id="pg-drop-btn" title="Release All (Q)">${ko ? "내려놓기" : "Drop"}</button>
                   <button type="button" class="dpad-btn action-pill" id="pg-expand-toggle" title="Expand 3D Viewport">${ko ? "와이드뷰" : "Wide Stage"}</button>
-                  <button type="button" class="dpad-btn action-pill sfx-btn" id="pg-sfx-toggle" title="Toggle Sound FX">${state.pgMuted ? "🔇" : "🔊"}</button>
+                  <button type="button" class="dpad-btn action-pill sfx-btn" id="pg-sfx-toggle" title="Toggle Sound FX">${state.pgMuted ? "SFX Off" : "SFX On"}</button>
                   <button type="button" class="dpad-btn action-pill" id="pg-cam-toggle" style="display:none;" title="Reset Overhead Whole-Lab View">${ko ? "전체뷰" : "Overview"}</button>
                 </div>
                 <div class="metaverse-arrow-pad" role="group" aria-label="Directional Controls">
@@ -2867,7 +2867,7 @@
     if (sfxBtn) {
       sfxBtn.addEventListener("click", () => {
         state.pgMuted = !state.pgMuted;
-        sfxBtn.textContent = state.pgMuted ? "🔇" : "🔊";
+        sfxBtn.textContent = state.pgMuted ? "SFX Off" : "SFX On";
       });
     }
 

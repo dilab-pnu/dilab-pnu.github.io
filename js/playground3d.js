@@ -512,7 +512,7 @@
         ctx.fillStyle = "#fde047";
         ctx.font = "700 36px Inter, 'Noto Sans KR', sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("🎓 명예의 전당 · ALUMNI HALL OF FAME", w * 0.5, 54);
+        ctx.fillText("명예의 전당 · ALUMNI HALL OF FAME", w * 0.5, 54);
         ctx.fillStyle = "#cbd5e1";
         ctx.font = "600 20px Inter, 'Noto Sans KR', sans-serif";
         ctx.fillText("DI Lab Graduates in Academic Regalia · Click Any Graduate to Chat", w * 0.5, 94);
@@ -855,7 +855,7 @@
     ];
 
     const doorPromptSprite = makeBillboardSprite(
-      getState().lang === "ko" ? "🔓 문을 클릭해 연구실 입장" : "🔓 CLICK DOOR TO OPEN",
+      getState().lang === "ko" ? "문을 클릭해 연구실 입장" : "CLICK DOOR TO OPEN",
       "#0f2942",
       "#fde047",
       24,
@@ -1434,7 +1434,7 @@
       const espBody = new THREE.Mesh(track(createRoundedBoxGeo(0.62, 0.48, 0.44, 0.03)), matBrushedSteel);
       espBody.position.set(-0.46, 1.00, -0.05);
       d.add(espBody);
-      const espScrTex = makeScreenSkin("ESPRESSO BAR", ["9 BAR · 93°C", "COFFEE BOOST ☕"], "#047857");
+      const espScrTex = makeScreenSkin("ESPRESSO BAR", ["9 BAR · 93°C", "COFFEE BOOST"], "#047857");
       const espScr = new THREE.Mesh(
         planeUnitGeo,
         track(new THREE.MeshStandardMaterial({ map: espScrTex, emissiveMap: espScrTex, emissive: 0xffffff, emissiveIntensity: 0.4 }))
@@ -2339,12 +2339,12 @@
         orgKo: "LG이노텍",
         orgEn: "LG Innotek",
         quotesKo: [
-          "LG이노텍에서 응원합니다! 후배님들 화이팅! 🎓",
+          "LG이노텍에서 응원합니다! 후배님들 화이팅!",
           "석사 논문 쓸 때 VASP 데이터 백업 꼭 미리 해두세요~!",
           "벽에 걸려있으니 연구실이 한눈에 다 보이네요 ㅎㅎ"
         ],
         quotesEn: [
-          "Cheering for DI Lab from LG Innotek! Fighting! 🎓",
+          "Cheering for DI Lab from LG Innotek! Fighting!",
           "Back up your DFT runs early before thesis season!",
           "Great view of Room 101 from up here on the wall!"
         ]
@@ -2356,14 +2356,14 @@
         orgKo: "석사 졸업",
         orgEn: "M.S. Alumni",
         quotesKo: [
-          "석사 디펜스 모두 무사 통과 기원합니다! 🎓",
+          "석사 디펜스 모두 무사 통과 기원합니다!",
           "교수님 피드백 꼼꼼히 챙기면 좋은 논문 꼭 나와요!",
-          "학위복 입고 명예의 전당에 걸려있으니 뿌듯하네요 ✨"
+          "학위복 입고 명예의 전당에 걸려있으니 뿌듯하네요"
         ],
         quotesEn: [
-          "Wishing everyone a smooth thesis defense! 🎓",
+          "Wishing everyone a smooth thesis defense!",
           "Prof. Kang's feedback always leads to great papers!",
-          "Proud to hang in the DI Lab Hall of Fame! ✨"
+          "Proud to hang in the DI Lab Hall of Fame!"
         ]
       },
       {
@@ -2373,12 +2373,12 @@
         orgKo: "SK온",
         orgEn: "SK On",
         quotesKo: [
-          "SK온 배터리 현업에서도 DI Lab 경험이 최고 자산입니다! 🔋",
+          "SK온 배터리 현업에서도 DI Lab 경험이 최고 자산입니다!",
           "양극재·고체전해질 팀 후배님들 언제나 화이팅!",
           "졸업생 명예의 전당이라니 영광입니다 ㅎㅎ"
         ],
         quotesEn: [
-          "DI Lab battery training shines every day at SK On! 🔋",
+          "DI Lab battery training shines every day at SK On!",
           "Keep pushing solid-state & cathode research!",
           "Honored to be mounted on the Hall of Fame wall!"
         ]
@@ -2390,12 +2390,12 @@
         orgKo: "LG에너지솔루션",
         orgEn: "LG Energy Sol.",
         quotesKo: [
-          "LG에너지솔루션에서 잘 지내고 있습니다! ⚡",
+          "LG에너지솔루션에서 잘 지내고 있습니다!",
           "차세대 이차전지 전산모사 화이팅하세요!",
           "부산 내려갈 때 맛있는 거 사들고 놀러 갈게요!"
         ],
         quotesEn: [
-          "Doing great at LG Energy Solution! ⚡",
+          "Doing great at LG Energy Solution!",
           "Rooting for the next-gen battery modeling team!",
           "I'll bring coffee & treats next time I visit PNU!"
         ]
@@ -2407,14 +2407,14 @@
         orgKo: "삼성SDI",
         orgEn: "Samsung SDI",
         quotesKo: [
-          "삼성SDI에서도 학부연구생 때 배운 기초가 큰 힘이 돼요! 💎",
+          "삼성SDI에서도 학부연구생 때 배운 기초가 큰 힘이 돼요!",
           "휴먼테크 대상 소식 들었어요! 역시 우리 랩 최고!",
-          "학위모 황금 수술 흔들리는 거 멋지죠? 🎓"
+          "학위모 황금 수술 흔들리는 거 멋지죠?"
         ],
         quotesEn: [
-          "What I learned in DI Lab helps every day at Samsung SDI! 💎",
+          "What I learned in DI Lab helps every day at Samsung SDI!",
           "Heard about the Grand Prize—so proud of DI Lab!",
-          "Check out my mortarboard cap & golden tassel! 🎓"
+          "Check out my mortarboard cap & golden tassel!"
         ]
       },
       {
@@ -2424,14 +2424,14 @@
         orgKo: "SK하이닉스",
         orgEn: "SK hynix",
         quotesKo: [
-          "SK하이닉스에서 인사드려요! 건강 챙기며 연구하세요 💻",
+          "SK하이닉스에서 인사드려요! 건강 챙기며 연구하세요",
           "데이터 기반 소재 설계 역량은 반도체에서도 인기 만점!",
-          "명예의 전당 자리 전망이 아주 명당인데요? ☕"
+          "명예의 전당 자리 전망이 아주 명당인데요?"
         ],
         quotesEn: [
-          "Hello from SK hynix! Stay healthy & happy coding! 💻",
+          "Hello from SK hynix! Stay healthy & happy coding!",
           "Materials informatics skills are huge in semiconductors too!",
-          "Best seat in the house right on the Hall of Fame! ☕"
+          "Best seat in the house right on the Hall of Fame!"
         ]
       },
       {
@@ -2441,12 +2441,12 @@
         orgKo: "KTL",
         orgEn: "KTL",
         quotesKo: [
-          "한국산업기술시험원(KTL)에서 DI Lab 응원합니다! 🎓",
+          "한국산업기술시험원(KTL)에서 DI Lab 응원합니다!",
           "신뢰성 검증도 탄탄한 기초 데이터에서 시작해요!",
           "후배님들 졸업할 때 옆자리 비워둘게요~!"
         ],
         quotesEn: [
-          "Cheering for DI Lab from KTL! 🎓",
+          "Cheering for DI Lab from KTL!",
           "Reliable data is the heart of every engineering test!",
           "Saving a spot on the wall for future graduates!"
         ]
@@ -2793,14 +2793,14 @@
       if (piObj) {
         piObj.av.bodyPivot.rotation.y = Math.atan2(pPos.x - piObj.wx, pPos.z - piObj.wz);
         piObj.setBubble(
-          ko ? "정말 꿈에서 깨고 싶어? 💭" : "Do you really want to wake up from the dream? 💭",
+          ko ? "정말 꿈에서 깨고 싶어?" : "Do you really want to wake up from the dream?",
           "#eab308"
         );
         piObj.bubbleTimer = 8.0;
       }
       onSelectStation("pi");
       if (dreamSpeakerEl) {
-        dreamSpeakerEl.textContent = ko ? "🎓 강준희 교수님" : "🎓 Prof. Joonhee Kang";
+        dreamSpeakerEl.textContent = ko ? "강준희 교수님" : "Prof. Joonhee Kang";
       }
       if (dreamQuestionEl) {
         dreamQuestionEl.textContent = ko
@@ -2853,7 +2853,7 @@
         const piObj = npcObjs.find((n) => n.data.role === "PI");
         if (piObj) {
           piObj.setBubble(
-            getState().lang === "ko" ? "좋은 꿈이었길 바란다! 현실에서 또 보자 ✨" : "Hope it was a great dream! Welcome back ✨",
+            getState().lang === "ko" ? "좋은 꿈이었길 바란다! 현실에서 또 보자" : "Hope it was a great dream! Welcome back",
             "#eab308"
           );
           piObj.bubbleTimer = 6.5;
@@ -2868,7 +2868,7 @@
         const piObj = npcObjs.find((n) => n.data.role === "PI");
         if (piObj) {
           piObj.setBubble(
-            getState().lang === "ko" ? "그래, 연구실 체험존들을 더 둘러보고 오렴! ☕" : "Sure, explore the lab experience zones more! ☕",
+            getState().lang === "ko" ? "그래, 연구실 체험존들을 더 둘러보고 오렴!" : "Sure, explore the lab experience zones more!",
             "#0284c7"
           );
           piObj.bubbleTimer = 5.0;
@@ -3090,36 +3090,36 @@
     const dragHitVec = new THREE.Vector3();
 
     const PLUCK_LINES_KO = [
-      "으악! 손에 잡혔다! 🌱",
+      "으악! 손에 잡혔다!",
       "어디로 배치하시나요?!",
       "잠깐만요 계산 확인만요!",
       "둥실둥실~ 출동합니다!",
       "연구실 투어 출발~!"
     ];
     const PLUCK_LINES_EN = [
-      "Whoa! Picked up! 🌱",
+      "Whoa! Picked up!",
       "Where are you deploying me?!",
       "Hold on, my job is running!",
       "Wheee! Ready to go!",
       "Ready for lab deployment!"
     ];
     const STATION_LAND_KO = {
-      pi: "교수님께 연구 결과 보고합니다! 📊",
-      kg: "지식그래프 온톨로지 트리플 연결 시작! 🕸️",
-      robot: "6축 자동합성 로봇팔 바이알 투입! 🤖",
-      aibat: "AI 배터리 수명 예측 모델 가동! 🔋",
-      lime: "리튬메탈 LHCE 용매화 분석 시작! 🧪",
-      lmo: "LMO 격자 변형 확산 시뮬레이션 가동! 💎",
-      sac: "SAC 단일원자 스핀 상태 계산 시작! ⚛️"
+      pi: "교수님께 연구 결과 보고합니다!",
+      kg: "지식그래프 온톨로지 트리플 연결 시작!",
+      robot: "6축 자동합성 로봇팔 바이알 투입!",
+      aibat: "AI 배터리 수명 예측 모델 가동!",
+      lime: "리튬메탈 LHCE 용매화 분석 시작!",
+      lmo: "LMO 격자 변형 확산 시뮬레이션 가동!",
+      sac: "SAC 단일원자 스핀 상태 계산 시작!"
     };
     const STATION_LAND_EN = {
-      pi: "Reporting latest results to Prof. Kang! 📊",
-      kg: "Linking Knowledge Graph triples! 🕸️",
-      robot: "Loading precursor vials on Cobot! 🤖",
-      aibat: "Running AI battery SoH predictor! 🔋",
-      lime: "Analyzing Li+ LHCE solvation! 🧪",
-      lmo: "Running C2/m Li2MnO3 NEB hops! 💎",
-      sac: "Computing Co–N4 SAC spin state! ⚛️"
+      pi: "Reporting latest results to Prof. Kang!",
+      kg: "Linking Knowledge Graph triples!",
+      robot: "Loading precursor vials on Cobot!",
+      aibat: "Running AI battery SoH predictor!",
+      lime: "Analyzing Li+ LHCE solvation!",
+      lmo: "Running C2/m Li2MnO3 NEB hops!",
+      sac: "Computing Co–N4 SAC spin state!"
     };
 
     function syncPikminHudBadge() {
@@ -3127,14 +3127,14 @@
       if (!badge) return;
       const total = (heldNpc ? 1 : 0) + squadList.length;
       const ko = getState().lang === "ko";
-      badge.textContent = ko ? `🌱 동료 ${total}명` : `🌱 Squad: ${total}`;
+      badge.textContent = ko ? `동료 ${total}명` : `Squad: ${total}`;
       badge.classList.toggle("active", total > 0);
     }
 
     function triggerGrabQuote(no) {
       const ko = getState().lang === "ko";
       if (no.data.role === "PI") {
-        no.setBubble(ko ? "허허, 연구실 투어 시켜주나요? 🌸" : "Haha, giving me a lab tour? 🌸", "#eab308");
+        no.setBubble(ko ? "허허, 연구실 투어 시켜주나요?" : "Haha, giving me a lab tour?", "#eab308");
       } else {
         const pool = ko ? PLUCK_LINES_KO : PLUCK_LINES_EN;
         no.setBubble(pool[(no.idx + Math.floor(performance.now() * 0.01)) % pool.length], "#16a34a");
@@ -3220,7 +3220,7 @@
       SoundFX.throwWhoosh();
 
       const ko = getState().lang === "ko";
-      thrower.setBubble(ko ? "야호~! 날아간다! 🚀" : "Wheee~! Flying! 🚀", "#0284c7");
+      thrower.setBubble(ko ? "야호~! 날아간다!" : "Wheee~! Flying!", "#0284c7");
       thrower.bubbleTimer = 2.2;
       syncPikminHudBadge();
       return true;
@@ -3265,7 +3265,7 @@
             squadList.push(no);
           }
           const ko = getState().lang === "ko";
-          no.setBubble(ko ? "집합! 🌱" : "Reporting! 🌱", "#16a34a");
+          no.setBubble(ko ? "집합!" : "Reporting!", "#16a34a");
           no.bubbleTimer = 2.0;
           gathered++;
         }
@@ -3900,7 +3900,7 @@
         syncPikminHudBadge();
         syncFpHudButton();
         if (doorPromptSprite.userData.setLabel) {
-          doorPromptSprite.userData.setLabel(koNow ? "🔓 문을 클릭해 연구실 입장" : "🔓 CLICK DOOR TO OPEN");
+          doorPromptSprite.userData.setLabel(koNow ? "문을 클릭해 연구실 입장" : "CLICK DOOR TO OPEN");
         }
         npcObjs.forEach((no) => {
           if (no.av.nameSprite.userData.setLabel) {

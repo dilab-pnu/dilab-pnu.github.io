@@ -348,7 +348,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: `[편집승인요청] @${adminState.user.login} 웹사이트 수정 권한 요청`,
-          body: `\`${ORG_NAME}\` 조직원 **@${adminState.user.login}** (${adminState.user.name}) 님이 연구실 웹사이트(\`https://dilab-pnu.github.io/#admin\`) 편집 승인을 요청했습니다.\n\nMaintainer가 \`#admin\` &rarr; **🛡️ 조직원 편집 승인** 탭에서 **[✓ 승인]** 버튼만 누르면 즉시 활성화됩니다.`
+          body: `\`${ORG_NAME}\` 조직원 **@${adminState.user.login}** (${adminState.user.name}) 님이 연구실 웹사이트(\`https://dilab-pnu.github.io/#admin\`) 편집 승인을 요청했습니다.\n\nMaintainer가 \`#admin\` &rarr; **조직원 편집 승인** 탭에서 **[✓ 승인]** 버튼만 누르면 즉시 활성화됩니다.`
         })
       });
       adminState.requestSubmitted = true;
@@ -570,7 +570,7 @@
     return `
       <div class="container admin-shell">
         <div class="admin-gate-card">
-          <div class="admin-gate-badge">🔒 DILAB-PNU ORGANIZATION · AUTHORIZED EDITORS</div>
+          <div class="admin-gate-badge">DILAB-PNU ORGANIZATION · AUTHORIZED EDITORS</div>
           <h1 class="admin-gate-title">연구실 웹사이트 편집자 로그인</h1>
           <p class="admin-gate-desc">
             <strong><code>dilab-pnu</code> GitHub 조직원</strong> 중 <strong>Maintainer가 승인한 구성원</strong>만
@@ -598,7 +598,7 @@
           </div>
 
           <details class="admin-help-box" id="adm-setup-details" ${adminState.setupOpen ? "open" : ""}>
-            <summary>⚙️ Maintainer 초기 설정 / 비상용 관리자 접속 ${relayConfigured ? "(연동됨 ✓)" : "(최초 1회 설정 필요)"}</summary>
+            <summary>Maintainer 초기 설정 / 비상용 관리자 접속 ${relayConfigured ? "(연동됨 ✓)" : "(최초 1회 설정 필요)"}</summary>
             <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px;">
               <p style="margin:0;">
                 일반 연구원들이 토큰 없이 위 <strong>GitHub 계정으로 1초 로그인</strong> 버튼만 눌러 접속하려면,
@@ -647,8 +647,8 @@
 
           ${
             adminState.requestSubmitted
-              ? `<div class="admin-alert ok">⏳ 이미 Maintainer에게 편집 승인 요청이 전달되었습니다! Maintainer가 승인한 뒤 이 페이지를 새로고침하면 즉시 모든 편집 메뉴가 열립니다.</div>`
-              : `<button type="button" class="sim-btn" id="adm-req-approve-btn" style="padding:11px 22px;font-size:15px;">🙋 Maintainer에게 편집 권한 승인 요청하기</button>`
+              ? `<div class="admin-alert ok">이미 Maintainer에게 편집 승인 요청이 전달되었습니다! Maintainer가 승인한 뒤 이 페이지를 새로고침하면 즉시 모든 편집 메뉴가 열립니다.</div>`
+              : `<button type="button" class="sim-btn" id="adm-req-approve-btn" style="padding:11px 22px;font-size:15px;">Maintainer에게 편집 권한 승인 요청하기</button>`
           }
 
           <div style="margin-top:18px;">
@@ -679,7 +679,7 @@
 
     return `
       <div class="admin-card">
-        <h2 class="admin-sec-title">${ed ? `✏️ 논문 #${ed.num} 수정` : "➕ 새 논문 추가 (Add Publication)"}</h2>
+        <h2 class="admin-sec-title">${ed ? `논문 #${ed.num} 수정` : "새 논문 추가 (Add Publication)"}</h2>
         <div class="admin-form-grid cols-3">
           <label class="admin-field">
             <span>논문 번호 (#)</span>
@@ -722,7 +722,7 @@
 
       <div class="admin-card">
         <div class="admin-list-head">
-          <h2 class="admin-sec-title" style="margin:0;">📚 등록된 논문 목록 (총 ${D.publications.length}편)</h2>
+          <h2 class="admin-sec-title" style="margin:0;">등록된 논문 목록 (총 ${D.publications.length}편)</h2>
           <input type="search" class="admin-search" id="adm-pub-search" value="${esc(adminState.pubFilter)}" placeholder="제목·저자·저널 검색...">
         </div>
         <div class="admin-item-list">
@@ -747,7 +747,7 @@
       </div>
 
       <div class="admin-card">
-        <h2 class="admin-sec-title">🖼️ 저널 표지 갤러리 (Journal Covers · ${D.covers.length}건)</h2>
+        <h2 class="admin-sec-title">저널 표지 갤러리 (Journal Covers · ${D.covers.length}건)</h2>
         <div class="admin-form-grid cols-3">
           <label class="admin-field">
             <span>학술지명</span>
@@ -787,13 +787,13 @@
     const ed = adminState.editingNewsIdx >= 0 ? D.news[adminState.editingNewsIdx] : null;
     return `
       <div class="admin-card">
-        <h2 class="admin-sec-title">${ed ? "✏️ 뉴스·수상·과제 수정" : "➕ 새 뉴스·수상·과제 등록"}</h2>
+        <h2 class="admin-sec-title">${ed ? "뉴스·수상·과제 수정" : "새 뉴스·수상·과제 등록"}</h2>
         <div class="admin-form-grid cols-3">
           <label class="admin-field">
             <span>분류 (Category)</span>
             <select id="adm-news-cat">
-              <option value="award" ${ed && ed.category === "award" ? "selected" : ""}>🏆 수상 · 학술성과 (award)</option>
-              <option value="grant" ${ed && ed.category === "grant" ? "selected" : ""}>🔬 연구과제 수주 (grant)</option>
+              <option value="award" ${ed && ed.category === "award" ? "selected" : ""}>수상 · 학술성과 (award)</option>
+              <option value="grant" ${ed && ed.category === "grant" ? "selected" : ""}>연구과제 수주 (grant)</option>
             </select>
           </label>
           <label class="admin-field">
@@ -817,7 +817,7 @@
         </div>
         <div class="admin-form-grid cols-2">
           <label class="admin-field">
-            <span>📷 첨부 사진 업로드 (여러 장 선택 가능)</span>
+            <span>첨부 사진 업로드 (여러 장 선택 가능)</span>
             <input type="file" id="adm-news-files" accept="image/*" multiple>
           </label>
           <label class="admin-field">
@@ -834,7 +834,7 @@
       </div>
 
       <div class="admin-card">
-        <h2 class="admin-sec-title">📰 등록된 뉴스·수상·과제 (${D.news.length}건)</h2>
+        <h2 class="admin-sec-title">등록된 뉴스·수상·과제 (${D.news.length}건)</h2>
         <div class="admin-item-list">
           ${D.news
             .map(
@@ -861,7 +861,7 @@
   function renderMembersTab(D) {
     return `
       <div class="admin-card">
-        <h2 class="admin-sec-title">➕ 새 연구원 추가 (Add Active Researcher)</h2>
+        <h2 class="admin-sec-title">새 연구원 추가 (Add Active Researcher)</h2>
         <div class="admin-form-grid cols-3">
           <label class="admin-field">
             <span>소속 과정 그룹</span>
@@ -890,7 +890,7 @@
             <input type="text" id="adm-mem-role-en" placeholder="예: M.S. Student, Dept. of Nano Fusion Technology">
           </label>
           <label class="admin-field">
-            <span>📷 프로필 사진 업로드 (선택 · 3D 아바타 얼굴 자동 인식)</span>
+            <span>프로필 사진 업로드 (선택 · 3D 아바타 얼굴 자동 인식)</span>
             <input type="file" id="adm-mem-file" accept="image/*">
           </label>
         </div>
@@ -899,7 +899,7 @@
       </div>
 
       <div class="admin-card">
-        <h2 class="admin-sec-title">👥 현재 재학생 구성원 관리</h2>
+        <h2 class="admin-sec-title">현재 재학생 구성원 관리</h2>
         ${D.memberGroups
           .map(
             (g, gi) => `
@@ -922,7 +922,7 @@
                     </div>
                   </div>
                   <div class="admin-mini-btns">
-                    <button type="button" class="filter-btn" data-grad-mem="${gi},${mi}" title="졸업생(Alumni) 명단으로 이동">🎓 졸업 전환</button>
+                    <button type="button" class="filter-btn" data-grad-mem="${gi},${mi}" title="졸업생(Alumni) 명단으로 이동">졸업 전환</button>
                     <button type="button" class="filter-btn danger" data-del-mem="${gi},${mi}">삭제</button>
                   </div>
                 </div>
@@ -937,7 +937,7 @@
       </div>
 
       <div class="admin-card">
-        <h2 class="admin-sec-title">🎓 졸업생 (Alumni · ${D.alumni.length}명)</h2>
+        <h2 class="admin-sec-title">졸업생 (Alumni · ${D.alumni.length}명)</h2>
         <div class="admin-form-grid cols-4">
           <label class="admin-field">
             <span>한글 성함</span>
@@ -981,7 +981,7 @@
   function renderPhotosTab(D) {
     return `
       <div class="admin-card">
-        <h2 class="admin-sec-title">➕ 새 행사·갤러리 사진 업로드</h2>
+        <h2 class="admin-sec-title">새 행사·갤러리 사진 업로드</h2>
         <div class="admin-form-grid cols-4">
           <label class="admin-field">
             <span>연도 (Year)</span>
@@ -996,7 +996,7 @@
             <input type="text" id="adm-ph-date" placeholder="예: 2026.11.28">
           </label>
           <label class="admin-field">
-            <span>📷 사진 파일 선택</span>
+            <span>사진 파일 선택</span>
             <input type="file" id="adm-ph-file" accept="image/*">
           </label>
         </div>
@@ -1004,7 +1004,7 @@
       </div>
 
       <div class="admin-card">
-        <h2 class="admin-sec-title">📸 등록된 갤러리 사진 (${D.photos.length}장)</h2>
+        <h2 class="admin-sec-title">등록된 갤러리 사진 (${D.photos.length}장)</h2>
         <div class="admin-item-list">
           ${D.photos
             .map(
@@ -1032,7 +1032,7 @@
   function renderSiteTab(D) {
     return `
       <div class="admin-card">
-        <h2 class="admin-sec-title">🏛️ 메인 홈 소개글 · 모집 공고 · 연락처 수정</h2>
+        <h2 class="admin-sec-title">메인 홈 소개글 · 모집 공고 · 연락처 수정</h2>
         <div class="admin-form-grid">
           <label class="admin-field">
             <span>홈 연구실 소개글 (국문)</span>
@@ -1073,7 +1073,7 @@
         adminState.pendingIssues.length > 0
           ? `
         <div class="admin-card" style="border-color:#f59e0b;background:#fffbeb;">
-          <h2 class="admin-sec-title" style="color:#92400e;">🔔 승인 대기 중인 조직원 요청 (${adminState.pendingIssues.length}건)</h2>
+          <h2 class="admin-sec-title" style="color:#92400e;">승인 대기 중인 조직원 요청 (${adminState.pendingIssues.length}건)</h2>
           <div class="admin-item-list">
             ${adminState.pendingIssues
               .map(
@@ -1101,7 +1101,7 @@
       }
 
       <div class="admin-card">
-        <h2 class="admin-sec-title">🏢 <code>${ORG_NAME}</code> 조직원 목록 및 편집 권한 승인 관리</h2>
+        <h2 class="admin-sec-title"><code>${ORG_NAME}</code> 조직원 목록 및 편집 권한 승인 관리</h2>
         <p style="font-size:14px;color:var(--ink-secondary);margin-bottom:16px;">
           조직원을 <strong>✓ 편집 승인</strong>하면 <code>${EDITORS_TEAM}</code> 팀에 추가되어 토큰 없이 GitHub 로그인만으로 모든 메뉴 수정이 가능해집니다.
           <strong>⭐ Maintainer 지정</strong>을 누르면 해당 구성원도 다른 연구원을 승인할 수 있습니다.
@@ -1169,7 +1169,7 @@
       </div>
 
       <div class="admin-card">
-        <h2 class="admin-sec-title">🔗 1초 GitHub 로그인(OAuth) 중계 주소 설정 (Maintainer 전용)</h2>
+        <h2 class="admin-sec-title">1초 GitHub 로그인(OAuth) 중계 주소 설정 (Maintainer 전용)</h2>
         <p style="font-size:13.5px;color:var(--ink-secondary);margin-bottom:12px;">
           여기에 OAuth Worker 주소를 입력하고 우측 상단 <strong>사이트에 저장·배포</strong>를 누르면, 모든 연구실 조직원이 토큰 없이 <strong>GitHub 계정으로 1초 로그인</strong> 버튼만으로 접속할 수 있습니다.
         </p>
@@ -1208,7 +1208,7 @@
     if (isMaintainer) {
       tabs.push({
         id: "access",
-        label: `🛡️ 조직원 편집 승인${pendingCnt > 0 ? ` (${pendingCnt})` : ""}`
+        label: `조직원 편집 승인${pendingCnt > 0 ? ` (${pendingCnt})` : ""}`
       });
     }
 
@@ -1234,7 +1234,7 @@
           </div>
           <div class="admin-topbar-actions">
             <button type="button" class="sim-btn ${adminState.dirty ? "pulse-dirty" : ""}" id="adm-publish-btn" ${adminState.saving ? "disabled" : ""}>
-              ${adminState.saving ? "배포 중..." : adminState.dirty ? "💾 변경사항 사이트에 저장·배포 *" : "💾 사이트에 저장·배포"}
+              ${adminState.saving ? "배포 중..." : adminState.dirty ? "변경사항 사이트에 저장·배포 *" : "사이트에 저장·배포"}
             </button>
             <button type="button" class="sim-btn secondary" id="adm-download-btn">data.js 백업</button>
             <button type="button" class="sim-btn secondary" id="adm-logout-btn">로그아웃</button>

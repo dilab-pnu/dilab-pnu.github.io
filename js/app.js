@@ -7,7 +7,7 @@
   const langBtn = document.getElementById("lang-toggle");
   const headerBrandSlot = document.getElementById("header-brand-mark");
 
-  const ASSET_VER = "orb57";
+  const ASSET_VER = "orb58";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
@@ -687,16 +687,14 @@
     return `
       <section class="orbital-section" id="orbital-chronicle">
         <div class="container">
-          <div class="section-head" style="margin-bottom:14px;">
+          <div class="section-head" style="margin-bottom:16px;">
             <div>
-              <div class="hero-eyebrow" style="margin-bottom:4px;">
-                ${ko ? "연구실 연혁 · 2014 – 2026" : "RESEARCH CHRONICLE · 2014 – 2026"}
+              <div class="hero-eyebrow" style="margin-bottom:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.08em;">
+                2014 – 2026 · DATA INTELLIGENCE LAB
               </div>
-              <h2 class="section-title">
-                ${ko ? "연구 주제의 확장" : "Research Evolution"}
-              </h2>
+              <h2 class="section-title">Research Chronicle Orbit</h2>
             </div>
-            <p style="margin:0;max-width:480px;font-size:13.5px;color:var(--ink-muted);line-height:1.55;">
+            <p style="margin:0;max-width:480px;font-size:13.5px;color:var(--ink-muted);line-height:1.58;">
               ${
                 ko
                   ? "제1원리 DFT 전산모사(2014+)를 기반으로 촉매·전극 계면(2018–2023), 단일원자·센서·시냅스 소자(2024–2025), 문헌 마이닝·범용 MLIP·전고체 역설계(2025–2026)로 확장되어 온 연구 흐름입니다."
@@ -723,22 +721,22 @@
                 ${ko ? "연도별 링 뷰" : "Timeline Rings"}
               </button>
               <button type="button" class="filter-btn" id="orb-pause-btn">
-                ${state.orbPaused ? (ko ? "▶ 재생" : "▶ Resume") : ko ? "일시정지" : "Pause"}
+                ${state.orbPaused ? (ko ? "재생" : "Resume") : ko ? "일시정지" : "Pause"}
               </button>
             </div>
           </div>
 
           <div class="orbital-grid">
             <div class="orbital-stage-card">
-              <canvas id="orbital-canvas" aria-label="Interactive Research Evolution Map"></canvas>
+              <canvas id="orbital-canvas" aria-label="Research Chronicle Orbit Interactive Canvas"></canvas>
               <div class="orbital-stage-foot">
                 <div class="orbital-legend">
-                  <span><i class="orbital-dot" style="background:#0f2942;"></i>${ko ? "2014+ DFT 기반" : "2014+ DFT Core"}</span>
-                  <span><i class="orbital-dot" style="background:#1d4ed8;"></i>2018–2023</span>
-                  <span><i class="orbital-dot" style="background:#6d28d9;"></i>2024–2025</span>
-                  <span><i class="orbital-dot" style="background:#0284c7;"></i>2025–2026</span>
+                  <span><i class="orbital-dot" style="background:#cbd5e1;"></i>2014+ DFT</span>
+                  <span><i class="orbital-dot" style="background:#60a5fa;"></i>2018–2023</span>
+                  <span><i class="orbital-dot" style="background:#a78bfa;"></i>2024–2025</span>
+                  <span><i class="orbital-dot" style="background:#38bdf8;"></i>2025–2026</span>
                 </div>
-                <span>${ko ? "드래그하여 회전 · 각 주제를 클릭하면 대표 연구가 표시됩니다" : "Drag to rotate · Click any topic to view milestones"}</span>
+                <span>${ko ? "드래그 회전 · 노드 클릭" : "Drag to rotate · Click node"}</span>
               </div>
             </div>
 
@@ -808,8 +806,8 @@
         const ko = state.lang === "ko";
         pauseBtn.textContent = state.orbPaused
           ? ko
-            ? "▶ 재생"
-            : "▶ Resume"
+            ? "재생"
+            : "Resume"
           : ko
           ? "일시정지"
           : "Pause";
@@ -843,22 +841,44 @@
       resizeObs.observe(canvas);
     }
 
-    // Multi-nucleon coordinates for central quantum DFT nucleus
+    // Tightly packed 20-nucleon coordinates for realistic 3D quantum DFT nucleus
     const nucleons = [
-      { x: 0, y: 0, z: 0.4, type: "p" },
-      { x: 7.5, y: -4.2, z: 4.5, type: "n" },
-      { x: -7.8, y: -3.5, z: 4.0, type: "p" },
-      { x: 0.8, y: 8.2, z: 4.2, type: "n" },
-      { x: 6.2, y: 5.8, z: -4.5, type: "p" },
-      { x: -6.8, y: 5.4, z: -4.2, type: "n" },
-      { x: -0.5, y: -8.6, z: -3.8, type: "p" },
-      { x: 11.2, y: 1.5, z: 0.2, type: "p" },
-      { x: -11.0, y: 1.2, z: 0.8, type: "n" },
-      { x: 3.8, y: -3.2, z: 9.2, type: "p" },
-      { x: -4.2, y: 3.6, z: 8.8, type: "n" },
-      { x: 3.5, y: 2.8, z: -9.0, type: "n" },
-      { x: -3.6, y: -3.0, z: -8.8, type: "p" }
+      { x: 0.0, y: 0.0, z: 0.4, type: "p" },
+      { x: 5.4, y: -3.2, z: 3.4, type: "n" },
+      { x: -5.6, y: -2.8, z: 3.0, type: "p" },
+      { x: 0.6, y: 5.9, z: 3.1, type: "n" },
+      { x: 4.6, y: 4.2, z: -3.4, type: "p" },
+      { x: -5.0, y: 4.0, z: -3.1, type: "n" },
+      { x: -0.4, y: -6.2, z: -2.8, type: "p" },
+      { x: 8.4, y: 1.0, z: 0.2, type: "p" },
+      { x: -8.3, y: 0.8, z: 0.6, type: "n" },
+      { x: 2.8, y: -2.4, z: 7.2, type: "p" },
+      { x: -3.2, y: 2.6, z: 6.9, type: "n" },
+      { x: 2.6, y: 2.2, z: -7.1, type: "n" },
+      { x: -2.8, y: -2.2, z: -6.9, type: "p" },
+      { x: 6.5, y: -5.6, z: -3.5, type: "n" },
+      { x: -6.4, y: -5.4, z: 3.8, type: "p" },
+      { x: 6.2, y: 6.0, z: 3.6, type: "n" },
+      { x: -6.2, y: 5.8, z: -3.8, type: "p" },
+      { x: 0.2, y: 8.6, z: -1.8, type: "n" },
+      { x: 0.4, y: -8.5, z: 2.1, type: "p" },
+      { x: 9.2, y: -2.2, z: 3.2, type: "p" }
     ];
+
+    const ambientSpecks = Array.from({ length: 28 }, (_, idx) => ({
+      rx: ((Math.sin(idx * 12.9898) * 43758.5453) % 1 + 1) % 1,
+      ry: ((Math.sin(idx * 78.233 + 1.5) * 43758.5453) % 1 + 1) % 1,
+      r: 0.55 + (idx % 3) * 0.35,
+      a: 0.055 + (idx % 4) * 0.025
+    }));
+
+    function studioColor(shell, fallback) {
+      if (shell === 0) return "#cbd5e1";
+      if (shell === 1) return "#60a5fa";
+      if (shell === 2) return "#a78bfa";
+      if (shell === 3) return "#38bdf8";
+      return fallback || "#60a5fa";
+    }
 
     const shellRadiiRatio = { 1: 0.205, 2: 0.322, 3: 0.435 };
     const phases = {};
@@ -1038,28 +1058,34 @@
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, width, height);
 
-      // Subtle clean scientific laboratory background gradient + coordinate grid
+      // Deep Obsidian Studio radial lighting + subtle instrument crosshair & ambient quantum field
       const bgGrad = ctx.createRadialGradient(
         width * 0.5,
-        height * 0.5,
-        12,
+        height * 0.48,
+        14,
         width * 0.5,
         height * 0.5,
-        Math.max(width, height) * 0.62
+        Math.max(width, height) * 0.65
       );
-      bgGrad.addColorStop(0, "#f4f8fd");
-      bgGrad.addColorStop(0.58, "#fbfdff");
-      bgGrad.addColorStop(1, "#ffffff");
+      bgGrad.addColorStop(0, "#0d182b");
+      bgGrad.addColorStop(0.62, "#070d18");
+      bgGrad.addColorStop(1, "#040811");
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // Faint polar azimuth ticks for scientific instrument precision
       const cx = width * 0.5;
       const cy = height * 0.5;
       const baseScale = Math.min(width * 0.92, height * 0.94);
 
-      ctx.strokeStyle = "rgba(15, 41, 66, 0.045)";
-      ctx.lineWidth = 1;
+      ambientSpecks.forEach((sp) => {
+        ctx.fillStyle = `rgba(226, 232, 240, ${sp.a})`;
+        ctx.beginPath();
+        ctx.arc(sp.rx * width, sp.ry * height, sp.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.055)";
+      ctx.lineWidth = 0.75;
       ctx.beginPath();
       ctx.moveTo(cx - baseScale * 0.52, cy);
       ctx.lineTo(cx + baseScale * 0.52, cy);
@@ -1070,82 +1096,81 @@
       const ko = state.lang === "ko";
       const filterShell = state.orbFilterShell;
 
-      // 1. Reference shell boundary rings (visible strongly in Bohr Shells mode, softly in 3D mode)
+      // 1. Hairline reference shell boundary rings + minimal monospace era index
       [1, 2, 3].forEach((shNum) => {
         const shMeta = ORBITAL_SHELLS.find((s) => s.n === shNum);
         const r = shellRadiiRatio[shNum] * baseScale;
         const isFilteredOut = filterShell !== "all" && filterShell !== String(shNum);
-        const ringAlpha = isFilteredOut ? 0.06 : 0.11 + 0.24 * modeBlend;
+        const ringAlpha = isFilteredOut ? 0.04 : 0.09 + 0.19 * modeBlend;
 
         ctx.save();
         ctx.beginPath();
         const ry = r * (1 - 0.18 * (1 - modeBlend));
         ctx.ellipse(cx, cy, r, ry, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = shMeta.color;
+        ctx.strokeStyle = studioColor(shNum, shMeta.color);
         ctx.globalAlpha = ringAlpha;
-        ctx.setLineDash([4, 5]);
-        ctx.lineWidth = 1.15;
+        ctx.setLineDash([2, 5]);
+        ctx.lineWidth = 0.75;
         ctx.stroke();
         ctx.restore();
 
-        // Era badge at top of each concentric shell
         if (!isFilteredOut) {
           ctx.save();
-          ctx.font = "600 10.5px 'Inter', 'Pretendard', sans-serif";
-          const ringText = ko ? shMeta.ringLabelKo : shMeta.ringLabelEn;
-          ctx.fillStyle = shMeta.color;
-          ctx.globalAlpha = 0.48 + 0.42 * modeBlend;
+          ctx.font = "500 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.fillStyle = studioColor(shNum, shMeta.color);
+          ctx.globalAlpha = 0.36 + 0.42 * modeBlend;
           ctx.textAlign = "center";
-          ctx.fillText(ringText, cx, cy - ry - 6);
+          ctx.fillText(shMeta.era, cx, cy - ry - 6);
           ctx.restore();
         }
       });
 
-      // 2. Individual 3D elliptical orbital paths + fading probability comet trails
+      // 2. Hairline 3D elliptical orbital paths + additive optical comet trails
       const electronNodes = ORBITAL_NODES.filter((n) => n.shell > 0);
       electronNodes.forEach((node) => {
         const isSelected = state.orbSelected === node.id;
         const isHovered = hoveredId === node.id;
         const shellDimmed = filterShell !== "all" && filterShell !== String(node.shell);
+        const lumColor = studioColor(node.shell, node.color);
 
-        // Full orbital ellipse in 3D
         if (modeBlend < 0.96) {
           ctx.save();
           ctx.beginPath();
-          const steps = 64;
+          const steps = 72;
           for (let i = 0; i <= steps; i++) {
             const ang = (i / steps) * Math.PI * 2;
             const p = projectNode3D(node, ang, baseScale, modeBlend);
             if (i === 0) ctx.moveTo(p.x, p.y);
             else ctx.lineTo(p.x, p.y);
           }
-          ctx.strokeStyle = node.color;
-          ctx.lineWidth = isSelected || isHovered ? 1.5 : 0.95;
-          ctx.globalAlpha = (1 - modeBlend) * (shellDimmed ? 0.05 : isSelected || isHovered ? 0.42 : 0.16);
+          ctx.strokeStyle = lumColor;
+          ctx.lineWidth = isSelected || isHovered ? 1.25 : 0.75;
+          ctx.globalAlpha = (1 - modeBlend) * (shellDimmed ? 0.04 : isSelected || isHovered ? 0.44 : 0.14);
           ctx.stroke();
           ctx.restore();
         }
 
-        // Comet probability tail behind each orbiting electron
         if (!shellDimmed) {
-          const tailSegments = 16;
-          const tailArc = 0.52;
+          const tailSegments = 24;
+          const tailArc = 0.62;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.lineCap = "round";
           for (let s = 0; s < tailSegments; s++) {
             const t0 = phases[node.id] - (s / tailSegments) * tailArc;
             const t1 = phases[node.id] - ((s + 1) / tailSegments) * tailArc;
             const p0 = projectNode3D(node, t0, baseScale, modeBlend);
             const p1 = projectNode3D(node, t1, baseScale, modeBlend);
             const frac = 1 - s / tailSegments;
-            ctx.save();
             ctx.beginPath();
             ctx.moveTo(p0.x, p0.y);
             ctx.lineTo(p1.x, p1.y);
-            ctx.strokeStyle = node.color;
-            ctx.lineWidth = (isSelected ? 3.2 : 2.1) * frac;
-            ctx.globalAlpha = (isSelected ? 0.55 : 0.28) * frac * frac;
+            ctx.strokeStyle = lumColor;
+            ctx.lineWidth = (isSelected ? 2.6 : 1.7) * frac;
+            ctx.globalAlpha = (isSelected ? 0.46 : 0.24) * frac * frac;
             ctx.stroke();
-            ctx.restore();
           }
+          ctx.restore();
         }
       });
 
@@ -1166,29 +1191,33 @@
 
       renderItems.sort((a, b) => a.z - b.z);
 
-      // Draw quantum excitation ray from central DFT Nucleus to currently selected electron
+      // Clean optical excitation beam from central Nucleus to currently selected electron
       const selectedItem = renderItems.find((it) => it.node.id === state.orbSelected);
       if (selectedItem && selectedItem.kind === "electron") {
+        const selColor = studioColor(selectedItem.node.shell, selectedItem.node.color);
         ctx.save();
+        ctx.globalCompositeOperation = "lighter";
         const rayGrad = ctx.createLinearGradient(cx, cy, selectedItem.x, selectedItem.y);
-        rayGrad.addColorStop(0, "rgba(15, 41, 66, 0.36)");
-        rayGrad.addColorStop(1, selectedItem.node.color);
+        rayGrad.addColorStop(0, "rgba(148, 163, 184, 0.14)");
+        rayGrad.addColorStop(1, selColor);
         ctx.strokeStyle = rayGrad;
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 0.9;
+        ctx.globalAlpha = 0.48;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
         ctx.lineTo(selectedItem.x, selectedItem.y);
         ctx.stroke();
-        ctx.setLineDash([]);
 
-        // Travelling photon packet along the nucleus -> electron ray
         const waveT = pulseProgress > 0 ? pulseProgress : (simClock * 0.45) % 1;
         const wx = cx + (selectedItem.x - cx) * waveT;
         const wy = cy + (selectedItem.y - cy) * waveT;
+        const pg = ctx.createRadialGradient(wx, wy, 0.5, wx, wy, 6);
+        pg.addColorStop(0, "#ffffff");
+        pg.addColorStop(0.4, selColor);
+        pg.addColorStop(1, "rgba(0,0,0,0)");
         ctx.beginPath();
-        ctx.arc(wx, wy, 3.6, 0, Math.PI * 2);
-        ctx.fillStyle = selectedItem.node.color;
+        ctx.arc(wx, wy, 6, 0, Math.PI * 2);
+        ctx.fillStyle = pg;
         ctx.globalAlpha = 0.85;
         ctx.fill();
         ctx.restore();
@@ -1205,160 +1234,163 @@
           const coreDimmed = filterShell !== "all" && filterShell !== "0";
 
           ctx.save();
-          ctx.globalAlpha = coreDimmed ? 0.35 : 1;
+          ctx.globalAlpha = coreDimmed ? 0.28 : 1;
 
-          // Soft quantum s-orbital halo around nucleus
-          const haloR = 38 + Math.sin(simClock * 2.1) * 2.5;
+          // Volumetric multi-layer s-orbital probability cloud
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          const haloR = 54 + Math.sin(simClock * 1.9) * 3.0;
           const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, haloR);
-          halo.addColorStop(0, "rgba(0, 90, 156, 0.28)");
-          halo.addColorStop(0.55, "rgba(15, 41, 66, 0.09)");
-          halo.addColorStop(1, "rgba(15, 41, 66, 0)");
+          halo.addColorStop(0, "rgba(56, 189, 248, 0.24)");
+          halo.addColorStop(0.42, "rgba(37, 99, 235, 0.10)");
+          halo.addColorStop(1, "rgba(7, 13, 24, 0)");
           ctx.fillStyle = halo;
           ctx.beginPath();
           ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
 
           if (coreSelected || coreHovered) {
             ctx.beginPath();
-            ctx.arc(cx, cy, 26, 0, Math.PI * 2);
-            ctx.strokeStyle = "#0f2942";
-            ctx.lineWidth = 1.8;
+            ctx.arc(cx, cy, 25, 0, Math.PI * 2);
+            ctx.strokeStyle = "rgba(226, 232, 240, 0.65)";
+            ctx.lineWidth = 0.9;
             ctx.stroke();
           }
 
-          // Rotate nucleons subtly in 3D for authentic atomic nucleus feel
+          // Realistic 3D-lit clustered nucleons with directional specular + depth AO
           const nucSorted = nucleons
             .map((nu, idx) => {
-              const ang = simClock * 0.45 + idx * 0.4;
-              const jx = nu.x + Math.cos(ang) * 0.7;
-              const jy = nu.y + Math.sin(ang * 1.1) * 0.7;
+              const ang = simClock * 0.4 + idx * 0.42;
+              const jx = nu.x + Math.cos(ang) * 0.45;
+              const jy = nu.y + Math.sin(ang * 1.1) * 0.45;
               const jz = nu.z;
-              const rx = jx * Math.cos(rotYaw * 0.6) + jz * Math.sin(rotYaw * 0.6);
-              const rz = -jx * Math.sin(rotYaw * 0.6) + jz * Math.cos(rotYaw * 0.6);
-              return { x: cx + rx, y: cy + jy, z: rz, type: nu.type };
+              const rx = jx * Math.cos(rotYaw * 0.65) + jz * Math.sin(rotYaw * 0.65);
+              const rz = -jx * Math.sin(rotYaw * 0.65) + jz * Math.cos(rotYaw * 0.65);
+              const ry = jy * Math.cos(rotPitch * 0.35) - rz * Math.sin(rotPitch * 0.35);
+              const fz = jy * Math.sin(rotPitch * 0.35) + rz * Math.cos(rotPitch * 0.35);
+              return { x: cx + rx, y: cy + ry, z: fz, type: nu.type };
             })
             .sort((a, b) => a.z - b.z);
 
           nucSorted.forEach((nu) => {
-            const nr = 6.4;
-            const g = ctx.createRadialGradient(nu.x - 2, nu.y - 2, 1, nu.x, nu.y, nr);
+            const ao = Math.max(0.55, Math.min(1.08, 0.82 + nu.z / 28));
+            const nr = 5.4 * (0.94 + Math.max(-0.1, Math.min(0.12, nu.z / 60)));
+            const g = ctx.createRadialGradient(nu.x - nr * 0.34, nu.y - nr * 0.34, nr * 0.08, nu.x, nu.y, nr);
             if (nu.type === "p") {
-              g.addColorStop(0, "#38bdf8");
-              g.addColorStop(0.45, "#005a9c");
-              g.addColorStop(1, "#0f2942");
+              g.addColorStop(0, "#e0f2fe");
+              g.addColorStop(0.28, "#38bdf8");
+              g.addColorStop(0.68, "#0284c7");
+              g.addColorStop(1, "#071b33");
             } else {
-              g.addColorStop(0, "#cbd5e1");
-              g.addColorStop(0.5, "#64748b");
-              g.addColorStop(1, "#1e293b");
+              g.addColorStop(0, "#f8fafc");
+              g.addColorStop(0.32, "#94a3b8");
+              g.addColorStop(0.74, "#334155");
+              g.addColorStop(1, "#090f1d");
             }
+            ctx.save();
+            ctx.globalAlpha *= ao;
             ctx.beginPath();
             ctx.arc(nu.x, nu.y, nr, 0, Math.PI * 2);
             ctx.fillStyle = g;
             ctx.fill();
-            ctx.strokeStyle = "rgba(255,255,255,0.45)";
-            ctx.lineWidth = 0.6;
-            ctx.stroke();
+            ctx.restore();
           });
 
-          // Core badge directly below nucleus
-          const coreLabel = ko ? "DFT 코어 (2014+)" : "DFT Core (2014+)";
-          ctx.font = "700 11px 'Inter', 'Pretendard', sans-serif";
-          const cw = ctx.measureText(coreLabel).width + 14;
-          const ch = 20;
-          const bx = cx - cw * 0.5;
-          const by = cy + 24;
-          drawRoundedPill(bx, by, cw, ch, 10);
-          ctx.fillStyle = coreSelected ? "#0f2942" : "rgba(255, 255, 255, 0.94)";
-          ctx.fill();
-          ctx.strokeStyle = "#0f2942";
-          ctx.lineWidth = coreSelected ? 1.5 : 1;
-          ctx.stroke();
-          ctx.fillStyle = coreSelected ? "#ffffff" : "#0f2942";
+          // Subtle editorial monospace core tag (no clunky box/border)
+          ctx.font = "500 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.fillStyle = coreSelected || coreHovered ? "#f8fafc" : "rgba(203, 213, 225, 0.72)";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(coreLabel, cx, by + ch * 0.5);
+          ctx.fillText("DFT · 2014+", cx, cy + 28);
 
           ctx.restore();
           nextScreenTargets.push({ id: "core", x: cx, y: cy });
           return;
         }
 
-        // Orbiting Research Electron
+        // Photorealistic Wave-Packet Electron with Depth-of-Field
         const { node, x, y, persp } = item;
         const isSelected = state.orbSelected === node.id;
         const isHovered = hoveredId === node.id;
         const shellDimmed = filterShell !== "all" && filterShell !== String(node.shell);
-        const depthAlpha = shellDimmed ? 0.16 : Math.max(0.52, Math.min(1, 0.78 + (persp - 1) * 1.4));
-        const rad = (isSelected ? 8.8 : isHovered ? 8.0 : 6.5) * Math.max(0.86, Math.min(1.16, persp));
+        const lumColor = studioColor(node.shell, node.color);
+        const depthAlpha = shellDimmed ? 0.14 : Math.max(0.34, Math.min(1, 0.70 + (persp - 1) * 1.9));
+        const rad = (isSelected ? 7.2 : isHovered ? 6.6 : 5.2) * Math.max(0.84, Math.min(1.18, persp));
 
         ctx.save();
         ctx.globalAlpha = depthAlpha;
 
-        // Outer electron wave-packet glow
+        // Soft additive volumetric wave-packet halo
         if (!shellDimmed) {
-          const glowR = isSelected || isHovered ? rad * 2.9 : rad * 2.1;
-          const eg = ctx.createRadialGradient(x, y, rad * 0.3, x, y, glowR);
-          eg.addColorStop(0, node.color + "55");
-          eg.addColorStop(1, node.color + "00");
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          const glowR = isSelected || isHovered ? rad * 4.2 : rad * 3.0;
+          const eg = ctx.createRadialGradient(x, y, rad * 0.2, x, y, glowR);
+          eg.addColorStop(0, "#ffffffcc");
+          eg.addColorStop(0.22, lumColor + "88");
+          eg.addColorStop(0.55, lumColor + "24");
+          eg.addColorStop(1, "rgba(0,0,0,0)");
           ctx.fillStyle = eg;
           ctx.beginPath();
           ctx.arc(x, y, glowR, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
         }
 
         if (isSelected || isHovered) {
           ctx.beginPath();
-          ctx.arc(x, y, rad + 4.2, 0, Math.PI * 2);
-          ctx.strokeStyle = node.color;
-          ctx.lineWidth = 1.6;
+          ctx.arc(x, y, rad + 5.0, 0, Math.PI * 2);
+          ctx.strokeStyle = lumColor;
+          ctx.lineWidth = 0.9;
           ctx.stroke();
         }
 
-        // Crisp 3D-shaded electron sphere
-        const sg = ctx.createRadialGradient(x - rad * 0.32, y - rad * 0.32, rad * 0.12, x, y, rad);
+        // Smooth incandescent core -> saturated shell color -> deep rim (no flat white stroke!)
+        const sg = ctx.createRadialGradient(x - rad * 0.25, y - rad * 0.25, rad * 0.08, x, y, rad);
         sg.addColorStop(0, "#ffffff");
-        sg.addColorStop(0.32, node.color);
-        sg.addColorStop(1, "#0f2942");
+        sg.addColorStop(0.45, lumColor);
+        sg.addColorStop(1, "#091529");
         ctx.beginPath();
         ctx.arc(x, y, rad, 0, Math.PI * 2);
         ctx.fillStyle = sg;
         ctx.fill();
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 1.1;
-        ctx.stroke();
 
         ctx.restore();
 
         nextScreenTargets.push({ id: node.id, x, y });
 
-        if (!shellDimmed) {
+        if (!shellDimmed && (width >= 480 || isSelected || isHovered || filterShell !== "all")) {
           const dirX = x >= cx ? 1 : -1;
           const text = ko ? node.shortKo : node.shortEn;
-          ctx.font = `${isSelected || isHovered ? "700" : "600"} 11px 'Inter', 'Pretendard', sans-serif`;
-          const tw = ctx.measureText(text).width + 14;
-          const th = 20;
-          const lx = dirX > 0 ? x + rad + 7 : x - rad - 7 - tw;
+          ctx.font = `${isSelected || isHovered ? "600" : "500"} 11px 'Inter', 'Pretendard', sans-serif`;
+          const tw = ctx.measureText(text).width + 6;
+          const th = 18;
+          const lx = dirX > 0 ? x + rad + 10 : x - rad - 10 - tw;
           const ly = y - th * 0.5;
           labelBoxes.push({
             node,
+            lumColor,
             ax: x,
             ay: y,
-            x: Math.max(8, Math.min(width - tw - 8, lx)),
-            y: Math.max(8, Math.min(height - th - 8, ly)),
+            x: Math.max(10, Math.min(width - tw - 10, lx)),
+            y: Math.max(10, Math.min(height - th - 14, ly)),
             w: tw,
             h: th,
             text,
             isSelected,
             isHovered,
-            alpha: depthAlpha
+            alpha: depthAlpha,
+            alignRight: dirX < 0
           });
         }
       });
 
-      // 4. Lightweight anti-overlap relaxation for floating electron labels (including nucleus obstacle)
+      // 4. Lightweight anti-overlap relaxation for borderless labels
       const coreObstacles = [
-        { x: cx - 58, y: cy + 20, w: 116, h: 24 },
-        { x: cx - 26, y: cy - 26, w: 52, h: 48 }
+        { x: cx - 44, y: cy + 20, w: 88, h: 20 },
+        { x: cx - 30, y: cy - 30, w: 60, h: 52 },
+        { x: cx - 36, y: cy - shellRadiiRatio[3] * baseScale * 0.85 - 16, w: 72, h: 24 }
       ];
       for (let iter = 0; iter < 6; iter++) {
         for (let i = 0; i < labelBoxes.length; i++) {
@@ -1368,9 +1400,9 @@
             const oy = Math.min(a.y + a.h + 3, obs.y + obs.h + 3) - Math.max(a.y, obs.y);
             if (ox > 0 && oy > 0) {
               if (a.y + a.h * 0.5 < obs.y + obs.h * 0.5) {
-                a.y = Math.max(22, obs.y - a.h - 4);
+                a.y = Math.max(20, obs.y - a.h - 4);
               } else {
-                a.y = Math.min(height - a.h - 8, obs.y + obs.h + 4);
+                a.y = Math.min(height - a.h - 14, obs.y + obs.h + 4);
               }
             }
           }
@@ -1381,48 +1413,53 @@
             if (ox > 0 && oy > 0) {
               const push = oy * 0.54;
               if (a.y <= b.y) {
-                a.y = Math.max(22, a.y - push);
-                b.y = Math.min(height - b.h - 8, b.y + push);
+                a.y = Math.max(20, a.y - push);
+                b.y = Math.min(height - b.h - 14, b.y + push);
               } else {
-                a.y = Math.min(height - a.h - 8, a.y + push);
-                b.y = Math.max(22, b.y - push);
+                a.y = Math.min(height - a.h - 14, a.y + push);
+                b.y = Math.max(20, b.y - push);
               }
             }
           }
         }
       }
 
-      // Render relaxed electron topic pills (active/hovered on top)
+      // Render borderless Swiss editorial labels (no floating pill boxes!)
       labelBoxes
         .sort((a, b) => Number(a.isSelected || a.isHovered) - Number(b.isSelected || b.isHovered))
         .forEach((lb) => {
           ctx.save();
-          ctx.globalAlpha = lb.isSelected || lb.isHovered ? 1 : lb.alpha * 0.92;
+          const active = lb.isSelected || lb.isHovered;
+          const textX = lb.alignRight ? lb.x + lb.w - 2 : lb.x + 2;
+          const midY = lb.y + lb.h * 0.5;
 
-          // Subtle leader tick from electron to displaced pill
-          const nearX = Math.abs(lb.ax - lb.x) < Math.abs(lb.ax - (lb.x + lb.w)) ? lb.x : lb.x + lb.w;
-          const nearY = lb.y + lb.h * 0.5;
-          ctx.beginPath();
-          ctx.moveTo(lb.ax, lb.ay);
-          ctx.lineTo(nearX, nearY);
-          ctx.strokeStyle = lb.node.color;
-          ctx.globalAlpha *= 0.45;
-          ctx.lineWidth = 1;
-          ctx.stroke();
+          if (active) {
+            // Precision hairline callout tick for selected / hovered topic only
+            const tickX = lb.alignRight ? lb.x + lb.w + 2 : lb.x - 2;
+            ctx.beginPath();
+            ctx.moveTo(lb.ax, lb.ay);
+            ctx.lineTo(tickX, midY);
+            ctx.strokeStyle = lb.lumColor;
+            ctx.globalAlpha = 0.72;
+            ctx.lineWidth = 0.85;
+            ctx.stroke();
+          }
 
-          ctx.globalAlpha = lb.isSelected || lb.isHovered ? 1 : lb.alpha * 0.94;
-          drawRoundedPill(lb.x, lb.y, lb.w, lb.h, 6);
-          ctx.fillStyle = lb.isSelected ? lb.node.color : "rgba(255, 255, 255, 0.92)";
-          ctx.fill();
-          ctx.strokeStyle = lb.isSelected || lb.isHovered ? lb.node.color : "rgba(15, 41, 66, 0.16)";
-          ctx.lineWidth = lb.isSelected || lb.isHovered ? 1.4 : 1;
-          ctx.stroke();
-
-          ctx.font = `${lb.isSelected || lb.isHovered ? "700" : "600"} 11px 'Inter', 'Pretendard', sans-serif`;
-          ctx.fillStyle = lb.isSelected ? "#ffffff" : "#0f2942";
-          ctx.textAlign = "center";
+          ctx.globalAlpha = active ? 1.0 : Math.max(0.36, Math.min(0.84, lb.alpha * 0.88));
+          ctx.shadowColor = "rgba(4, 8, 17, 0.92)";
+          ctx.shadowBlur = 6;
+          ctx.font = `${active ? "600" : "500"} 11px 'Inter', 'Pretendard', sans-serif`;
+          ctx.fillStyle = active ? "#ffffff" : "#cbd5e1";
+          ctx.textAlign = lb.alignRight ? "right" : "left";
           ctx.textBaseline = "middle";
-          ctx.fillText(lb.text, lb.x + lb.w * 0.5, lb.y + lb.h * 0.5 + 0.5);
+          ctx.fillText(lb.text, textX, midY);
+
+          if (active) {
+            ctx.shadowBlur = 0;
+            ctx.font = "500 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+            ctx.fillStyle = lb.lumColor;
+            ctx.fillText(lb.node.era, textX, midY + 12);
+          }
           ctx.restore();
         });
 

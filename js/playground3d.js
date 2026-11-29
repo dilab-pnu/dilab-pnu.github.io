@@ -2217,25 +2217,29 @@
           envMapIntensity: 0.20
         })
       );
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 0.755, 0);
+      bodyPivot.add(headGroup);
+
       const head = new THREE.Mesh(headSphereGeo, headMat);
-      head.position.set(0, 0.755, 0.015);
+      head.position.set(0, 0, 0.015);
       head.rotation.y = -Math.PI / 2;
       head.scale.set(1.02, 0.98, 0.96);
       head.castShadow = true;
-      bodyPivot.add(head);
+      headGroup.add(head);
 
       // Proportional SD 3D Hair Volume Cap tilted BACKWARD (+0.44 rad) so front bangs & face stay 100% uncovered!
       const hairCap = new THREE.Mesh(hairCrownGeo, hairMat);
-      hairCap.position.set(0, 0.77, -0.025);
+      hairCap.position.set(0, 0.015, -0.025);
       hairCap.rotation.x = 0.44;
       hairCap.scale.set(1.03, 0.99, 0.98);
-      bodyPivot.add(hairCap);
+      headGroup.add(hairCap);
 
       [-0.272, 0.272].forEach((ex) => {
         const ear = new THREE.Mesh(earGeo, skinMatShared);
-        ear.position.set(ex, 0.735, 0.0);
+        ear.position.set(ex, -0.02, 0.0);
         ear.scale.set(0.55, 0.95, 0.75);
-        bodyPivot.add(ear);
+        headGroup.add(ear);
       });
 
       const nameSprite = makeBillboardSprite(
@@ -2251,7 +2255,7 @@
       root.add(nameSprite);
 
       scene.add(root);
-      return { root, bodyPivot, legL, legR, armL, armR, nameSprite, sx, sy, sz };
+      return { root, bodyPivot, headGroup, legL, legR, armL, armR, nameSprite, sx, sy, sz };
     }
 
     function formatNpcLabel(n, ko) {
@@ -2280,7 +2284,18 @@
       const wx = gxToX(n.gx);
       const wz = gyToZ(n.gy);
       av.root.position.set(wx, 0, wz);
-      av.bodyPivot.rotation.y = isPI ? -0.15 : wx < 0 ? 0.92 : -0.92;
+      const baseYaw = isPI ? -0.15 : wx < 0 ? 0.92 : -0.92;
+      av.bodyPivot.rotation.y = baseYaw;
+
+      const clampPatrolZ = (zVal) => Math.max(-14.5, Math.min(12.2, zVal));
+      const patrolPoints = isPI
+        ? []
+        : [
+            { x: wx, z: wz },
+            { x: wx > 0 ? 1.65 : -1.65, z: clampPatrolZ(wz) },
+            { x: wx > 0 ? 1.55 : -1.55, z: clampPatrolZ(wz + (idx % 2 === 0 ? -5.0 : 5.0)) },
+            { x: wx > 0 ? 0.85 : -0.85, z: clampPatrolZ(wz + (idx % 2 === 0 ? -2.2 : 2.2)) }
+          ];
 
       const sprout = createPikminSprout(n.role);
       av.bodyPivot.add(sprout);
@@ -2311,6 +2326,16 @@
         wx,
         wz,
         wy: 0,
+        homeX: wx,
+        homeZ: wz,
+        baseYaw,
+        motionStyle: idx % 4,
+        motionSeed: idx * 1.73,
+        patrolPoints,
+        patrolIdx: idx % 4,
+        patrolPause: 0.6 + (idx % 5) * 0.55,
+        summonTarget: null,
+        summonTimer: 0,
         bubble: dynBubble.sprite,
         setBubble: dynBubble.updateText,
         bubbleTimer: 0,
@@ -2887,36 +2912,8 @@
     let matrixRainLast = 0;
     const MATRIX_CHARS = "01ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝψ∇ħΣΔΩ";
 
-    function initMatrixRain() {
-      if (!matrixRainCv) return;
-      const rect = canvas.getBoundingClientRect();
-      matrixRainCv.width = Math.max(320, Math.floor(rect.width));
-      matrixRainCv.height = Math.max(240, Math.floor(rect.height));
-      const cols = Math.floor(matrixRainCv.width / 15);
-      matrixDrops = Array.from({ length: cols }, () => Math.random() * -24);
-    }
-
-    function stepMatrixRain(now) {
-      if (!matrixTransitioning || !matrixRainCv) return;
-      if (now - matrixRainLast < 38) return;
-      matrixRainLast = now;
-      const ctx = matrixRainCv.getContext("2d");
-      if (!ctx) return;
-      ctx.fillStyle = "rgba(2, 8, 4, 0.22)";
-      ctx.fillRect(0, 0, matrixRainCv.width, matrixRainCv.height);
-      ctx.fillStyle = "#00ff41";
-      ctx.font = "700 14px monospace";
-      for (let i = 0; i < matrixDrops.length; i++) {
-        const ch = MATRIX_CHARS[Math.floor(Math.random() * MATRIX_CHARS.length)];
-        const x = i * 15;
-        const y = matrixDrops[i] * 15;
-        if (y >= 0) ctx.fillText(ch, x, y);
-        if (y > matrixRainCv.height && Math.random() > 0.965) {
-          matrixDrops[i] = 0;
-        }
-        matrixDrops[i] += 1.15;
-      }
-    }
+    function initMatrixRain() {}
+    function stepMatrixRain() {}
 
     function syncFpHudButton() {
       const ko = getState().lang === "ko";
@@ -2943,95 +2940,88 @@
       matrixTimers.length = 0;
 
       const targetFP = mode === "intro_fp" || mode === "enter_fp";
-      initMatrixRain();
-      if (matrixRainCv) {
-        const rCtx = matrixRainCv.getContext("2d");
-        if (rCtx) {
-          rCtx.fillStyle = "#020804";
-          rCtx.fillRect(0, 0, matrixRainCv.width, matrixRainCv.height);
-        }
-      }
-
       const ko = getState().lang === "ko";
       let seqLines = [];
       if (mode === "intro_fp") {
         seqLines = ko
           ? [
-              { text: "> [SUPERLIMINAL META LAB] Room 101 신경망 포트 접속 개시...", cls: "dim" },
-              { text: "> 파동함수 위상 정렬: H_KS ψ(r) = ε ψ(r) ... [OK]", cls: "" },
-              { text: "> 입구(Entrance) 시각 피질 및 감각 채널 매핑 중...", cls: "" },
-              { text: "> 정신을 동기화 중... [████████████] 100%", cls: "highlight" },
-              { text: "> [SYNC COMPLETE] 1인칭 탐사를 시작합니다. 안쪽으로 전진하세요!", cls: "highlight" }
+              { text: "C:\\DI_LAB> connect room101 --view=1p", cls: "dim" },
+              { text: "Room 101 가상 연구실 연결 중...", cls: "" },
+              { text: "정신 동기화 완료. 입구에서 탐사를 시작합니다.", cls: "highlight" }
             ]
           : [
-              { text: "> [SUPERLIMINAL META LAB] Booting Room 101 neural link...", cls: "dim" },
-              { text: "> Phase-locking wavefunction: H_KS ψ(r) = ε ψ(r) ... [OK]", cls: "" },
-              { text: "> Mapping Entrance optic cortex & sensory channels...", cls: "" },
-              { text: "> Synchronizing consciousness... [████████████] 100%", cls: "highlight" },
-              { text: "> [SYNC COMPLETE] First-person view engaged. Walk deeper inside!", cls: "highlight" }
+              { text: "C:\\DI_LAB> connect room101 --view=1p", cls: "dim" },
+              { text: "Connecting to Room 101 virtual lab...", cls: "" },
+              { text: "Sync complete. Entering first-person view.", cls: "highlight" }
             ];
       } else if (mode === "clear_3p") {
         seqLines = ko
           ? [
-              { text: "> [WAKE UP PROTOCOL] “정말 꿈에서 깨고 싶어?” → [네] 확인!", cls: "highlight" },
-              { text: "> Superliminal 연구실 꿈속 신경 동기화 해제 중... [OK]", cls: "" },
-              { text: "> 1인칭 시점을 종료하고 상공 3인칭 전체 카메라를 기동합니다...", cls: "" },
-              { text: "> 꿈에서 깨어나는 중... [████████████] 100%", cls: "highlight" },
-              { text: "> [AWAKE] 3인칭 상공 전체뷰로 전환되었습니다.", cls: "highlight" }
+              { text: "C:\\DI_LAB> wake --confirm=yes", cls: "dim" },
+              { text: "1인칭 동기화 해제 중...", cls: "" },
+              { text: "꿈에서 깨어났습니다. 3인칭 전체뷰로 전환합니다.", cls: "highlight" }
             ]
           : [
-              { text: "> [WAKE UP PROTOCOL] “정말 꿈에서 깨고 싶어?” → [YES] confirmed!", cls: "highlight" },
-              { text: "> Releasing Superliminal dream neural synchronization... [OK]", cls: "" },
-              { text: "> Detaching 1st-person optic link & ascending to whole-lab view...", cls: "" },
-              { text: "> Waking up from the dream... [████████████] 100%", cls: "highlight" },
-              { text: "> [AWAKE] Third-person overhead whole-lab view engaged.", cls: "highlight" }
+              { text: "C:\\DI_LAB> wake --confirm=yes", cls: "dim" },
+              { text: "Releasing first-person sync...", cls: "" },
+              { text: "Awake. Switching to overhead third-person view.", cls: "highlight" }
             ];
       } else if (mode === "enter_fp") {
         seqLines = ko
           ? [
-              { text: "> [DI-MATRIX OS v4.2] Room 101 신경망 포트 재접속 개시...", cls: "dim" },
-              { text: "> 파동함수 위상 정렬: H_KS ψ(r) = ε ψ(r) ... [OK]", cls: "" },
-              { text: "> 아바타 'me' 시각 피질 및 감각 채널 매핑 중...", cls: "" },
-              { text: "> 정신을 동기화 중... [████████████] 100%", cls: "highlight" },
-              { text: "> [SYNC COMPLETE] 1인칭 신경 시점이 활성화되었습니다.", cls: "highlight" }
+              { text: "C:\\DI_LAB> reconnect room101 --view=1p", cls: "dim" },
+              { text: "Room 101 1인칭 시점 복원 중...", cls: "" },
+              { text: "재접속 완료.", cls: "highlight" }
             ]
           : [
-              { text: "> [DI-MATRIX OS v4.2] Re-initializing Room 101 neural link...", cls: "dim" },
-              { text: "> Phase-locking wavefunction: H_KS ψ(r) = ε ψ(r) ... [OK]", cls: "" },
-              { text: "> Mapping avatar 'me' optic cortex & sensory channels...", cls: "" },
-              { text: "> Synchronizing consciousness... [████████████] 100%", cls: "highlight" },
-              { text: "> [SYNC COMPLETE] First-person neural view engaged.", cls: "highlight" }
+              { text: "C:\\DI_LAB> reconnect room101 --view=1p", cls: "dim" },
+              { text: "Restoring Room 101 first-person link...", cls: "" },
+              { text: "Reconnected.", cls: "highlight" }
             ];
       } else {
         seqLines = ko
           ? [
-              { text: "> [DI-MATRIX OS v4.2] 신경 접속 해제 프로토콜 실행...", cls: "dim" },
-              { text: "> 감각 피드백 루프 안전 분리 중... [OK]", cls: "" },
-              { text: "> 외부 관찰자 궤도 카메라 복원 중...", cls: "" },
-              { text: "> 정신 동기화 해제 중... [████████████] 100%", cls: "highlight" },
-              { text: "> [DISCONNECTED] 3인칭 시점으로 복귀합니다.", cls: "highlight" }
+              { text: "C:\\DI_LAB> disconnect --view=3p", cls: "dim" },
+              { text: "연결 종료 중...", cls: "" },
+              { text: "3인칭 시점으로 복귀합니다.", cls: "highlight" }
             ]
           : [
-              { text: "> [DI-MATRIX OS v4.2] Executing neural uplink release...", cls: "dim" },
-              { text: "> Detaching sensory feedback loop safely... [OK]", cls: "" },
-              { text: "> Restoring external orbital observer camera...", cls: "" },
-              { text: "> Desynchronizing consciousness... [████████████] 100%", cls: "highlight" },
-              { text: "> [DISCONNECTED] Returned to third-person perspective.", cls: "highlight" }
+              { text: "C:\\DI_LAB> disconnect --view=3p", cls: "dim" },
+              { text: "Closing session...", cls: "" },
+              { text: "Returned to third-person view.", cls: "highlight" }
             ];
       }
 
-      if (matrixLogEl) matrixLogEl.innerHTML = '<span class="matrix-cursor"></span>';
+      if (matrixLogEl) matrixLogEl.innerHTML = '<div class="matrix-line"><span class="matrix-cursor"></span></div>';
       if (matrixOverlay) matrixOverlay.classList.add("active");
 
-      const rendered = [];
-      seqLines.forEach((ln, idx) => {
-        const tid = setTimeout(() => {
-          rendered.push(`<div class="matrix-line ${ln.cls}">${ln.text}</div>`);
-          if (matrixLogEl) {
-            matrixLogEl.innerHTML = rendered.join("") + '<span class="matrix-cursor"></span>';
-          }
-        }, 90 + idx * 230);
-        matrixTimers.push(tid);
+      const escapeTxt = (s) =>
+        String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+      const CHAR_MS = 38;
+      const LINE_PAUSE_MS = 320;
+      let cursorMs = 220;
+      const completedHtml = [];
+
+      seqLines.forEach((ln) => {
+        const chars = Array.from(ln.text);
+        const startMs = cursorMs;
+        chars.forEach((_, ci) => {
+          const tid = setTimeout(() => {
+            if (!matrixLogEl) return;
+            const partial = escapeTxt(chars.slice(0, ci + 1).join(""));
+            matrixLogEl.innerHTML =
+              completedHtml.join("") +
+              `<div class="matrix-line ${ln.cls}">${partial}<span class="matrix-cursor"></span></div>`;
+          }, startMs + ci * CHAR_MS);
+          matrixTimers.push(tid);
+        });
+        const lineEndMs = startMs + chars.length * CHAR_MS;
+        const finTid = setTimeout(() => {
+          completedHtml.push(`<div class="matrix-line ${ln.cls}">${escapeTxt(ln.text)}</div>`);
+        }, lineEndMs + 10);
+        matrixTimers.push(finTid);
+        cursorMs = lineEndMs + LINE_PAUSE_MS;
       });
 
       const switchTid = setTimeout(() => {
@@ -3063,14 +3053,14 @@
           targetRing.visible = false;
         }
         syncFpHudButton();
-      }, 1180);
+      }, cursorMs + 80);
       matrixTimers.push(switchTid);
 
       const closeTid = setTimeout(() => {
         if (matrixOverlay) matrixOverlay.classList.remove("active");
         matrixTransitioning = false;
         canvas.focus();
-      }, 1480);
+      }, cursorMs + 420);
       matrixTimers.push(closeTid);
     }
 
@@ -3170,6 +3160,7 @@
       }
 
       removeFromPikminGroup(no);
+      no.summonTarget = null;
       if (heldNpc) {
         heldNpc.mode = "squad";
         squadList.unshift(heldNpc);
@@ -3252,6 +3243,7 @@
         if (firstPersonMode && isBlockedByClosedPartition(no.wx, no.wz)) return;
         const d = Math.hypot(no.wx - pPos.x, no.wz - pPos.z);
         if (d < 6.8) {
+          no.summonTarget = null;
           if (!heldNpc) {
             heldNpc = no;
             no.sx = no.av.root.position.x;
@@ -3345,7 +3337,31 @@
       return { x: cx, z: cz };
     }
 
+    function summonTopicAvatars(stationId) {
+      const st = stations.find((s) => s.id === stationId);
+      if (!st) return;
+      const list = npcObjs.filter((no) => no.mode === "idle" && no.data.topic === stationId);
+      if (list.length === 0) return;
+      const stX = gxToX(st.gx);
+      const stZ = gyToZ(st.gy);
+      const standX = stationId === "pi" ? 1.6 : stX > 0 ? stX - 1.55 : stX + 1.55;
+      const baseZ = stationId === "pi" ? stZ + 1.8 : stZ;
+      const ko = getState().lang === "ko";
+      list.forEach((no, k) => {
+        const spreadZ = (k - (list.length - 1) / 2) * 0.92;
+        const tz = stationId === "pi" ? Math.max(-21.5, Math.min(12.5, baseZ + spreadZ)) : Math.max(-16.5, Math.min(12.5, baseZ + spreadZ));
+        no.summonTarget = { x: standX, z: tz };
+        no.summonTimer = 14.0;
+        const pool = ko && no.data.quotesKo ? no.data.quotesKo : no.data.quotes;
+        if (pool && pool.length > 0 && k === 0) {
+          no.setBubble(pool[0], no.data.color || "#0284c7");
+          no.bubbleTimer = 5.0;
+        }
+      });
+    }
+
     function teleportToStation(stId) {
+      summonTopicAvatars(stId);
       const st = stations.find((s) => s.id === stId);
       if (!st) return;
       if (!labDoorOpen) {
@@ -3622,6 +3638,7 @@
         const stHits = raycaster.intersectObjects(stationHitMeshes, false).filter((h) => h.distance < occDist);
         if (stHits.length > 0) {
           const hitId = stHits[0].object.userData.stationId;
+          summonTopicAvatars(hitId);
           if (firstPersonMode) {
             teleportToStation(hitId);
           } else {
@@ -4224,6 +4241,14 @@
           no.bubbleTimer = Math.max(0, no.bubbleTimer - dt);
         }
 
+        if (no.mode !== "idle") {
+          no.av.bodyPivot.rotation.z *= 0.82;
+          if (no.av.headGroup) {
+            no.av.headGroup.rotation.x *= 0.82;
+            no.av.headGroup.rotation.y *= 0.82;
+            no.av.headGroup.rotation.z *= 0.82;
+          }
+        }
         if (no.mode === "dragged") {
           no.av.root.position.set(no.wx, no.wy + Math.sin(tSec * 9) * 0.05, no.wz);
           no.av.bodyPivot.position.y = 0;
@@ -4356,11 +4381,179 @@
             }
             no.bubble.visible = showNear;
           }
-          no.av.legL.rotation.x *= 0.85;
-          no.av.legR.rotation.x *= 0.85;
-          no.av.armL.rotation.x *= 0.85;
-          no.av.armR.rotation.x *= 0.85;
-          no.av.bodyPivot.position.y = Math.sin(tSec * 2.0 + no.idx) * 0.012;
+          const seed = no.motionSeed || 0;
+          const style = no.motionStyle || 0;
+          const armLerp = Math.min(1, dt * 7);
+          const turnToward = (targetYaw, rate) => {
+            let diff = targetYaw - no.av.bodyPivot.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            no.av.bodyPivot.rotation.y += diff * Math.min(1, dt * rate);
+          };
+
+          if (no.summonTarget) {
+            no.summonTimer = Math.max(0, no.summonTimer - dt);
+            const sdx = no.summonTarget.x - no.wx;
+            const sdz = no.summonTarget.z - no.wz;
+            const sdist = Math.hypot(sdx, sdz);
+            const distPlayer = Math.hypot(pPos.x - no.wx, pPos.z - no.wz);
+
+            if (sdist > 0.24) {
+              const runStep = Math.min(sdist, 4.9 * dt);
+              no.wx += (sdx / sdist) * runStep;
+              no.wz += (sdz / sdist) * runStep;
+              no.av.root.position.set(no.wx, 0, no.wz);
+              turnToward(Math.atan2(sdx, sdz), 9.5);
+              no.walkPhase += dt * 15;
+              const sw = Math.sin(no.walkPhase) * 0.62;
+              no.av.legL.rotation.x = sw;
+              no.av.legR.rotation.x = -sw;
+              no.av.armL.rotation.x = -sw * 0.78;
+              no.av.armR.rotation.x = sw * 0.78;
+              no.av.armL.rotation.z += (0.24 - no.av.armL.rotation.z) * armLerp;
+              no.av.armR.rotation.z += (-0.24 - no.av.armR.rotation.z) * armLerp;
+              no.av.bodyPivot.position.y = Math.abs(Math.cos(no.walkPhase)) * 0.05;
+              no.av.bodyPivot.rotation.z *= 0.85;
+              if (no.av.headGroup) {
+                no.av.headGroup.rotation.y *= 0.85;
+                no.av.headGroup.rotation.x += (0.08 - no.av.headGroup.rotation.x) * armLerp;
+                no.av.headGroup.rotation.z *= 0.85;
+              }
+            } else {
+              // Arrived beside clicked topic station -> face the player and greet!
+              turnToward(Math.atan2(pPos.x - no.wx, pPos.z - no.wz), 8.0);
+              no.av.legL.rotation.x *= 0.82;
+              no.av.legR.rotation.x *= 0.82;
+              no.av.bodyPivot.position.y = Math.abs(Math.sin(tSec * 3.8 + seed)) * 0.026;
+              no.av.bodyPivot.rotation.z = Math.sin(tSec * 1.8 + seed) * 0.032;
+              if (no.av.headGroup) {
+                no.av.headGroup.rotation.y += (Math.sin(tSec * 1.5 + seed) * 0.08 - no.av.headGroup.rotation.y) * armLerp;
+                no.av.headGroup.rotation.x += (Math.sin(tSec * 4.5 + seed) * 0.10 - no.av.headGroup.rotation.x) * armLerp;
+                no.av.headGroup.rotation.z += (Math.sin(tSec * 1.2 + seed) * 0.05 - no.av.headGroup.rotation.z) * armLerp;
+              }
+              no.av.armR.rotation.x += (-2.25 - no.av.armR.rotation.x) * armLerp;
+              no.av.armR.rotation.z += ((-0.35 + Math.sin(tSec * 8.5 + seed) * 0.28) - no.av.armR.rotation.z) * armLerp;
+              no.av.armL.rotation.x += (Math.sin(tSec * 2.4 + seed) * 0.14 - no.av.armL.rotation.x) * armLerp;
+              no.av.armL.rotation.z += (0.24 - no.av.armL.rotation.z) * armLerp;
+              if (no.summonTimer <= 0 && distPlayer >= 4.2) {
+                no.summonTarget = null;
+              }
+            }
+          } else if (no.patrolPoints && no.patrolPoints.length > 0) {
+            const distPlayer = Math.hypot(pPos.x - no.wx, pPos.z - no.wz);
+            const nearPlayer = firstPersonMode && distPlayer < 3.8;
+            if (no.patrolPause > 0 || nearPlayer) {
+              if (!nearPlayer) no.patrolPause = Math.max(0, no.patrolPause - dt);
+              const targetYaw = nearPlayer
+                ? Math.atan2(pPos.x - no.wx, pPos.z - no.wz)
+                : no.baseYaw + Math.sin(tSec * 0.65 + seed) * 0.24;
+              turnToward(targetYaw, 4.5);
+
+              const isSpeaking = no.bubble.visible;
+              const bounceAmp = isSpeaking ? 0.032 : nearPlayer ? 0.024 : 0.018;
+              const bounceSpd = isSpeaking ? 4.4 : 2.5 + style * 0.25;
+              no.av.bodyPivot.position.y = Math.abs(Math.sin(tSec * bounceSpd + seed)) * bounceAmp;
+              no.av.bodyPivot.rotation.z = Math.sin(tSec * 1.45 + seed) * 0.04;
+              const stepShift = Math.sin(tSec * 1.45 + seed) * 0.09;
+              no.av.legL.rotation.x += (stepShift - no.av.legL.rotation.x) * armLerp;
+              no.av.legR.rotation.x += (-stepShift - no.av.legR.rotation.x) * armLerp;
+
+              if (no.av.headGroup) {
+                const headY = nearPlayer ? Math.sin(tSec * 1.6 + seed) * 0.09 : Math.sin(tSec * 0.95 + seed * 1.4) * 0.25;
+                const headX = isSpeaking ? Math.sin(tSec * 5.2 + seed) * 0.11 : Math.sin(tSec * 1.8 + seed) * 0.06;
+                const headZ = Math.sin(tSec * 1.15 + seed * 0.7) * 0.07;
+                no.av.headGroup.rotation.y += (headY - no.av.headGroup.rotation.y) * armLerp;
+                no.av.headGroup.rotation.x += (headX - no.av.headGroup.rotation.x) * armLerp;
+                no.av.headGroup.rotation.z += (headZ - no.av.headGroup.rotation.z) * armLerp;
+              }
+
+              let tLX = 0;
+              let tRX = 0;
+              let tLZ = 0.24;
+              let tRZ = -0.24;
+              if (nearPlayer) {
+                tRX = -2.25;
+                tRZ = -0.35 + Math.sin(tSec * 8.5 + seed) * 0.28;
+                tLX = Math.sin(tSec * 2.4 + seed) * 0.14;
+              } else if (isSpeaking) {
+                tLX = -0.45 + Math.sin(tSec * 5.0 + seed) * 0.24;
+                tRX = -0.45 + Math.cos(tSec * 4.8 + seed) * 0.24;
+              } else if (style === 0) {
+                tLX = -0.58 + Math.sin(tSec * 4.2 + seed) * 0.14;
+                tRX = -0.58 + Math.cos(tSec * 4.5 + seed) * 0.14;
+              } else if (style === 1) {
+                tLX = Math.sin(tSec * 2.1 + seed) * 0.26;
+                tRX = -Math.sin(tSec * 2.1 + seed) * 0.26;
+              } else if (style === 2) {
+                tRX = -0.82 + Math.sin(tSec * 2.4 + seed) * 0.10;
+                tLX = 0.12 + Math.sin(tSec * 1.6 + seed) * 0.08;
+              } else {
+                const waveBurst = Math.sin(tSec * 0.8 + seed) > 0.74;
+                tRX = waveBurst ? -1.95 : Math.sin(tSec * 2.6 + seed) * 0.22;
+                tRZ = waveBurst ? -0.32 + Math.sin(tSec * 8.0) * 0.22 : -0.24;
+                tLX = -Math.sin(tSec * 2.6 + seed) * 0.20;
+              }
+              no.av.armL.rotation.x += (tLX - no.av.armL.rotation.x) * armLerp;
+              no.av.armR.rotation.x += (tRX - no.av.armR.rotation.x) * armLerp;
+              no.av.armL.rotation.z += (tLZ - no.av.armL.rotation.z) * armLerp;
+              no.av.armR.rotation.z += (tRZ - no.av.armR.rotation.z) * armLerp;
+            } else {
+              const wp = no.patrolPoints[no.patrolIdx];
+              const pdx = wp.x - no.wx;
+              const pdz = wp.z - no.wz;
+              const pdist = Math.hypot(pdx, pdz);
+              if (pdist > 0.18) {
+                const walkStep = Math.min(pdist, 1.65 * dt);
+                no.wx += (pdx / pdist) * walkStep;
+                no.wz += (pdz / pdist) * walkStep;
+                no.av.root.position.set(no.wx, 0, no.wz);
+                turnToward(Math.atan2(pdx, pdz), 5.5);
+                no.walkPhase += dt * 9.5;
+                const sw = Math.sin(no.walkPhase) * 0.44;
+                no.av.legL.rotation.x = sw;
+                no.av.legR.rotation.x = -sw;
+                no.av.armL.rotation.x = -sw * 0.65;
+                no.av.armR.rotation.x = sw * 0.65;
+                no.av.armL.rotation.z += (0.24 - no.av.armL.rotation.z) * armLerp;
+                no.av.armR.rotation.z += (-0.24 - no.av.armR.rotation.z) * armLerp;
+                no.av.bodyPivot.position.y = Math.abs(Math.cos(no.walkPhase)) * 0.032;
+                no.av.bodyPivot.rotation.z *= 0.85;
+                if (no.av.headGroup) {
+                  no.av.headGroup.rotation.y += (Math.sin(tSec * 0.9 + seed) * 0.14 - no.av.headGroup.rotation.y) * armLerp;
+                  no.av.headGroup.rotation.x += (Math.sin(tSec * 2.2 + seed) * 0.04 - no.av.headGroup.rotation.x) * armLerp;
+                  no.av.headGroup.rotation.z *= 0.85;
+                }
+              } else {
+                no.patrolIdx = (no.patrolIdx + 1) % no.patrolPoints.length;
+                no.patrolPause = 2.0 + ((no.idx * 7 + no.patrolIdx * 3) % 5) * 0.55;
+              }
+            }
+          } else {
+            // PI Office: stays reliably at PI desk with dignified breathing, nodding & welcoming hand gesture
+            const distPlayer = Math.hypot(pPos.x - no.wx, pPos.z - no.wz);
+            const nearPlayer = firstPersonMode && distPlayer < 5.2;
+            const isSpeaking = no.bubble.visible;
+            const targetYaw = nearPlayer
+              ? Math.atan2(pPos.x - no.wx, pPos.z - no.wz)
+              : no.baseYaw + Math.sin(tSec * 0.55 + seed) * 0.14;
+            turnToward(targetYaw, 4.0);
+            no.av.legL.rotation.x *= 0.85;
+            no.av.legR.rotation.x *= 0.85;
+            no.av.bodyPivot.position.y = Math.abs(Math.sin(tSec * 2.2 + seed)) * 0.016;
+            no.av.bodyPivot.rotation.z = Math.sin(tSec * 1.2 + seed) * 0.022;
+            if (no.av.headGroup) {
+              no.av.headGroup.rotation.y += (Math.sin(tSec * 0.9 + seed) * 0.12 - no.av.headGroup.rotation.y) * armLerp;
+              no.av.headGroup.rotation.x += ((isSpeaking ? Math.sin(tSec * 4.2 + seed) * 0.10 : Math.sin(tSec * 1.6 + seed) * 0.05) - no.av.headGroup.rotation.x) * armLerp;
+              no.av.headGroup.rotation.z *= 0.85;
+            }
+            const piRX = nearPlayer || isSpeaking ? -0.68 + Math.sin(tSec * 3.4 + seed) * 0.16 : Math.sin(tSec * 1.6 + seed) * 0.08;
+            const piLX = nearPlayer || isSpeaking ? -0.28 + Math.cos(tSec * 2.6 + seed) * 0.10 : -Math.sin(tSec * 1.6 + seed) * 0.08;
+            const piRZ = nearPlayer || isSpeaking ? -0.36 : -0.24;
+            no.av.armR.rotation.x += (piRX - no.av.armR.rotation.x) * armLerp;
+            no.av.armL.rotation.x += (piLX - no.av.armL.rotation.x) * armLerp;
+            no.av.armR.rotation.z += (piRZ - no.av.armR.rotation.z) * armLerp;
+            no.av.armL.rotation.z += (0.24 - no.av.armL.rotation.z) * armLerp;
+          }
         }
       });
 

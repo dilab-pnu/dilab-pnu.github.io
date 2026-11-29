@@ -7,7 +7,7 @@
   const langBtn = document.getElementById("lang-toggle");
   const headerBrandSlot = document.getElementById("header-brand-mark");
 
-  const ASSET_VER = "orb54";
+  const ASSET_VER = "orb55";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
     <rect x="86" y="24" width="14" height="72" rx="7" fill="#005bac"/>
@@ -2063,6 +2063,7 @@
       name: "Prof. Kang",
       nameKo: "강준희 교수님",
       role: "PI",
+      topic: "pi",
       gx: 8.1,
       gy: 0.3,
       face: "assets/face_uv_01.jpg?v=orb27",
@@ -2075,6 +2076,7 @@
       name: "Gaheun",
       nameKo: "신가흔",
       role: "Lab Head",
+      topic: "kg",
       gx: 8.8,
       gy: 15.6,
       face: "assets/face_uv_06.jpg?v=orb27",
@@ -2086,6 +2088,7 @@
       name: "Bokyeong",
       nameKo: "김보경",
       role: "B.S./M.S.",
+      topic: "kg",
       gx: 8.8,
       gy: 14.6,
       face: "assets/face_uv_10.jpg?v=orb27",
@@ -2097,6 +2100,7 @@
       name: "Hyeon Ji",
       nameKo: "신현지",
       role: "M.S./Ph.D.",
+      topic: "kg",
       gx: 8.8,
       gy: 13.6,
       face: "assets/face_uv_05.jpg?v=orb27",
@@ -2108,6 +2112,7 @@
       name: "Hyeok Jin",
       nameKo: "서혁진",
       role: "B.S.",
+      topic: "kg",
       gx: 10.6,
       gy: 16.0,
       face: "assets/face_uv_13.jpg?v=orb27",
@@ -2119,6 +2124,7 @@
       name: "Sohyun",
       nameKo: "석소현",
       role: "B.S.",
+      topic: "kg",
       gx: 10.6,
       gy: 13.2,
       face: "assets/face_uv_12.jpg?v=orb27",
@@ -2131,6 +2137,7 @@
       name: "Chaeyun",
       nameKo: "진채윤",
       role: "B.S.",
+      topic: "robot",
       gx: 3.1,
       gy: 12.6,
       face: "",
@@ -2143,6 +2150,7 @@
       name: "Seongho",
       nameKo: "이성호",
       role: "B.S./M.S.",
+      topic: "aibat",
       gx: 8.8,
       gy: 11.2,
       face: "assets/face_uv_09.jpg?v=orb27",
@@ -2155,6 +2163,7 @@
       name: "Un Hwan",
       nameKo: "이운환",
       role: "M.S./Ph.D.",
+      topic: "lime",
       gx: 3.1,
       gy: 9.2,
       face: "assets/face_uv_07.jpg?v=orb27",
@@ -2167,6 +2176,7 @@
       name: "Mu Geun",
       nameKo: "손무근",
       role: "M.S./Ph.D.",
+      topic: "lmo",
       gx: 8.7,
       gy: 7.2,
       face: "assets/face_uv_04.jpg?v=orb27",
@@ -2179,6 +2189,7 @@
       name: "Soyun",
       nameKo: "이소윤",
       role: "B.S./M.S.",
+      topic: "sac",
       gx: 8.7,
       gy: 4.4,
       face: "assets/face_uv_08.jpg?v=orb27",
@@ -2191,6 +2202,7 @@
       name: "Huiyeol",
       nameKo: "이희열",
       role: "B.S./M.S.",
+      topic: "hpc",
       gx: 3.0,
       gy: 4.8,
       face: "assets/face_uv_11.jpg?v=orb27",

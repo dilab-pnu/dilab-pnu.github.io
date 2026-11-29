@@ -115,6 +115,7 @@
     orgMembers: [], // [{ login, avatar_url, editorRole: 'maintainer'|'member'|null, isOwner }]
     pendingIssues: [], // [{ number, title, userLogin, createdAt }]
     teamLoaded: false,
+    setupOpen: false,
     pendingUploads: {}
   };
 
@@ -166,12 +167,11 @@
   function startOneClickGitHubPopup(rerender) {
     const relay = getOAuthRelayUrl();
     if (!relay) {
+      adminState.setupOpen = true;
       setBanner(
         "초기 1회 설정 안내: Maintainer(polar2251)가 아래 'Maintainer 초기 OAuth 연동 설정'에서 OAuth Worker 주소를 1회 연결하면 모든 조직원이 토큰 없이 1초 로그인할 수 있습니다.",
         "info"
       );
-      const det = document.getElementById("adm-setup-details");
-      if (det) det.open = true;
       rerender();
       return;
     }
@@ -181,7 +181,10 @@
     const h = 680;
     const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
     const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
-    window.open(authUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+    const popup = window.open(authUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+    if (!popup || popup.closed || typeof popup.closed === "undefined") {
+      window.location.href = authUrl;
+    }
   }
 
   async function authenticateWithToken(rawToken, rerender) {
@@ -252,6 +255,7 @@
 
       try {
         sessionStorage.setItem("dilab_gh_token", cleanTok);
+        localStorage.setItem("dilab_gh_token", cleanTok);
       } catch (_) {}
 
       if (!isApprovedEditor) {
@@ -312,9 +316,21 @@
     }
   }
 
-  // Auto-restore active tab session if present
+  // Auto-restore saved session or pick up mobile OAuth redirect token
   try {
-    const savedTok = sessionStorage.getItem("dilab_gh_token");
+    const params = new URLSearchParams(window.location.search);
+    const oauthTok = params.get("oauth_token");
+    if (oauthTok) {
+      params.delete("oauth_token");
+      const qs = params.toString();
+      const cleanUrl = window.location.pathname + (qs ? "?" + qs : "") + window.location.hash;
+      window.history.replaceState(null, "", cleanUrl);
+      try {
+        sessionStorage.setItem("dilab_gh_token", oauthTok);
+        localStorage.setItem("dilab_gh_token", oauthTok);
+      } catch (_) {}
+    }
+    const savedTok = oauthTok || sessionStorage.getItem("dilab_gh_token") || localStorage.getItem("dilab_gh_token");
     if (savedTok) {
       setTimeout(() => {
         if (activeRerender && adminState.stage === "logged_out") {
@@ -581,7 +597,7 @@
             }
           </div>
 
-          <details class="admin-help-box" id="adm-setup-details">
+          <details class="admin-help-box" id="adm-setup-details" ${adminState.setupOpen ? "open" : ""}>
             <summary>⚙️ Maintainer 초기 설정 / 비상용 관리자 접속 ${relayConfigured ? "(연동됨 ✓)" : "(최초 1회 설정 필요)"}</summary>
             <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px;">
               <p style="margin:0;">
@@ -1303,6 +1319,7 @@
         adminState.role = "none";
         try {
           sessionStorage.removeItem("dilab_gh_token");
+          localStorage.removeItem("dilab_gh_token");
         } catch (_) {}
         setBanner("로그아웃되었습니다.", "info");
         rerender();

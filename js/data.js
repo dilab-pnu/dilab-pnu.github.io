@@ -2,6 +2,10 @@
 // Update members, publications, news, or photos here and save.
 
 window.LAB_DATA = {
+  adminConfig: {
+    oauthRelayUrl: "https://dilab-oauth.dilab-pnu.workers.dev"
+  },
+
   home: {
     eyebrowEn: "Department of Nanoenergy Engineering · Pusan National University",
     eyebrowKo: "부산대학교 나노에너지공학과 · Data Intelligence Lab",

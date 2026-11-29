@@ -7,7 +7,8 @@
   const langBtn = document.getElementById("lang-toggle");
   const headerBrandSlot = document.getElementById("header-brand-mark");
 
-  const ASSET_VER = "orb55";
+  const ASSET_VER = "orb57";
+  const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
     <rect x="86" y="24" width="14" height="72" rx="7" fill="#005bac"/>
@@ -46,6 +47,7 @@
     orbMode: "3d",
     orbPaused: false,
     pgActiveGame: null,
+    pgLikes: {},
     pgStation: "kg",
     pgRole: "Student",
     pgVisitedZones: [],
@@ -85,6 +87,78 @@
       return true;
     }
     return false;
+  }
+
+  function isGameLiked(id) {
+    try {
+      return window.localStorage.getItem(`dilab_liked_${id}`) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setGameLiked(id, liked) {
+    try {
+      if (liked) window.localStorage.setItem(`dilab_liked_${id}`, "1");
+      else window.localStorage.removeItem(`dilab_liked_${id}`);
+    } catch (_) {}
+  }
+
+  function renderLikeButtonHtml(gameId) {
+    const liked = isGameLiked(gameId);
+    const count = typeof state.pgLikes[gameId] === "number" ? state.pgLikes[gameId] : 0;
+    const label = state.lang === "ko" ? "좋아요" : "Like";
+    return `<button type="button" class="pg-like-btn ${liked ? "liked" : ""}" data-like-game="${escapeHtml(gameId)}" aria-pressed="${liked}" aria-label="${label}" title="${label}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7-4.55-9.2-8.45C1.2 9.2 2.4 5.5 6 4.7c2.2-.48 4.45.45 6 2.3 1.55-1.85 3.8-2.78 6-2.3 3.6.8 4.8 4.5 3.2 7.35C19 15.95 12 20.5 12 20.5z" stroke-linejoin="round"/></svg>
+      <span class="pg-like-label">Liked</span>
+      <span class="pg-like-count">${count}</span>
+    </button>`;
+  }
+
+  function syncGameLikeButtons(gameId) {
+    const liked = isGameLiked(gameId);
+    const count = typeof state.pgLikes[gameId] === "number" ? state.pgLikes[gameId] : 0;
+    document.querySelectorAll(`[data-like-game="${gameId}"]`).forEach((btn) => {
+      btn.classList.toggle("liked", liked);
+      btn.setAttribute("aria-pressed", String(liked));
+      const cntEl = btn.querySelector(".pg-like-count");
+      if (cntEl) cntEl.textContent = String(count);
+    });
+  }
+
+  async function fetchGameLikes(gameId) {
+    try {
+      const res = await fetch(`${LIKES_API}?id=${encodeURIComponent(gameId)}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data.count === "number") {
+        state.pgLikes[gameId] = Math.max(0, data.count);
+        syncGameLikeButtons(gameId);
+      }
+    } catch (_) {}
+  }
+
+  async function toggleGameLike(gameId) {
+    const wasLiked = isGameLiked(gameId);
+    const nextLiked = !wasLiked;
+    const prevCount = typeof state.pgLikes[gameId] === "number" ? state.pgLikes[gameId] : 0;
+    setGameLiked(gameId, nextLiked);
+    state.pgLikes[gameId] = Math.max(0, prevCount + (nextLiked ? 1 : -1));
+    syncGameLikeButtons(gameId);
+
+    try {
+      const res = await fetch(LIKES_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: gameId, delta: nextLiked ? 1 : -1 })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data.count === "number") {
+        state.pgLikes[gameId] = Math.max(0, data.count);
+        syncGameLikeButtons(gameId);
+      }
+    } catch (_) {}
   }
 
   function escapeHtml(str) {
@@ -2644,7 +2718,10 @@
                   </div>
                   <div class="pg-game-body">
                     <div class="pg-game-badge">${escapeHtml(ko ? g.badgeKo : g.badgeEn)}</div>
-                    <h2 class="pg-game-title">${escapeHtml(ko ? g.titleKo : g.titleEn)}</h2>
+                    <div class="pg-title-row">
+                      <h2 class="pg-game-title">${escapeHtml(ko ? g.titleKo : g.titleEn)}</h2>
+                      ${renderLikeButtonHtml(g.id)}
+                    </div>
                     <p class="pg-game-desc">${escapeHtml(ko ? g.descKo : g.descEn)}</p>
                     <div class="pg-game-footer">
                       <div class="pg-game-tags">
@@ -2670,7 +2747,14 @@
             </button>
             <div class="page-eyebrow" style="margin-bottom:0;">${ko ? "3D 복도형 디지털 트윈 · 입구 → 최심부" : "3D Corridor Digital Twin · Entrance → Core"}</div>
           </div>
-          <h1 class="page-title" style="margin-top:8px;">Superliminal Meta Laboratory</h1>
+          <div class="pg-title-row" style="margin-top:8px;">
+            <h1 class="page-title">${escapeHtml(
+              ((g) => (g ? (ko ? g.titleKo : g.titleEn) : "Superliminal Meta Laboratory"))(
+                PG_GAMES.find((x) => x.id === state.pgActiveGame)
+              )
+            )}</h1>
+            ${renderLikeButtonHtml(state.pgActiveGame)}
+          </div>
           <p class="page-desc">The virtual as reality, reality as virtual.</p>
         </div>
 
@@ -3029,9 +3113,22 @@
       }
     }
 
+    // Game heart reaction buttons & Playground Hub cards
+    document.querySelectorAll("[data-like-game]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleGameLike(btn.getAttribute("data-like-game"));
+      });
+    });
+    if (state.route === "playground") {
+      PG_GAMES.filter((g) => g.playable).forEach((g) => fetchGameLikes(g.id));
+    }
+
     // Playground Game Hub launcher cards & Back-to-Hub button
     document.querySelectorAll("[data-launch-game]").forEach((card) => {
-      const launch = () => {
+      const launch = (e) => {
+        if (e && e.target && e.target.closest("[data-like-game]")) return;
         state.pgActiveGame = card.getAttribute("data-launch-game");
         state.pgStation = "kg";
         render();
@@ -3039,9 +3136,10 @@
       };
       card.addEventListener("click", launch);
       card.addEventListener("keydown", (e) => {
+        if (e.target && e.target.closest("[data-like-game]")) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          launch();
+          launch(e);
         }
       });
     });

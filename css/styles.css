@@ -3195,3 +3195,76 @@ a:hover {
   background: #0f2942;
   transform: translateY(-1px);
 }
+
+/* Minimal Game Heart Reaction Button */
+.pg-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pg-game-body .pg-title-row {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.pg-game-body .pg-title-row .pg-game-title {
+  margin-bottom: 0;
+}
+
+.pg-like-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--ink-secondary);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+}
+
+.pg-like-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  transition: transform 0.18s ease, fill 0.16s ease;
+}
+
+.pg-like-btn:hover {
+  border-color: #fda4af;
+  background: #fff1f2;
+  color: #e11d48;
+}
+
+.pg-like-btn.liked {
+  border-color: #fecdd3;
+  background: #fff1f2;
+  color: #e11d48;
+}
+
+.pg-like-btn.liked svg {
+  fill: #e11d48;
+  animation: pgHeartPop 0.28s ease;
+}
+
+.pg-like-btn:active {
+  transform: scale(0.95);
+}
+
+@keyframes pgHeartPop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}

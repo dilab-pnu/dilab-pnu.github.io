@@ -6,12 +6,17 @@
   const navToggle = document.getElementById("nav-toggle");
   const langBtn = document.getElementById("lang-toggle");
   const headerBrandSlot = document.getElementById("header-brand-mark");
+  const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb58";
+  const ASSET_VER = "orb59";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
     <rect x="86" y="24" width="14" height="72" rx="7" fill="#005bac"/>
+  </svg>`;
+  const OFFICIAL_LOGO_DARK_BG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+    <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#f8fafc"/>
+    <rect x="86" y="24" width="14" height="72" rx="7" fill="#38bdf8"/>
   </svg>`;
 
   const scriptPromiseCache = {};
@@ -48,6 +53,7 @@
     orbPaused: false,
     pgActiveGame: null,
     pgLikes: {},
+    scholarMetrics: { works: 94, citations: 2851, hIndex: 30 },
     pgStation: "kg",
     pgRole: "Student",
     pgVisitedZones: [],
@@ -159,6 +165,73 @@
         syncGameLikeButtons(gameId);
       }
     } catch (_) {}
+  }
+
+  async function fetchOpenAlexMetrics() {
+    try {
+      const res = await fetch("https://api.openalex.org/authors/A5019907897", { cache: "force-cache" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data.cited_by_count === "number" && data.cited_by_count > 0) {
+        state.scholarMetrics.citations = data.cited_by_count;
+      }
+      if (data.summary_stats && typeof data.summary_stats.h_index === "number" && data.summary_stats.h_index > 0) {
+        state.scholarMetrics.hIndex = data.summary_stats.h_index;
+      }
+      document.querySelectorAll('[data-metric="citations"]').forEach((el) => {
+        el.textContent = `${state.scholarMetrics.citations.toLocaleString()}+`;
+      });
+      document.querySelectorAll('[data-metric="hindex"]').forEach((el) => {
+        el.textContent = String(state.scholarMetrics.hIndex);
+      });
+    } catch (_) {}
+  }
+
+  function formatAuthorsHtml(authorsStr) {
+    let html = escapeHtml(authorsStr);
+    html = html.replace(/\bJoonhee Kang[*†]*/g, (m) => `<span class="pub-author-pi">${m}</span>`);
+    const memberNames = [
+      "Un Hwan Lee",
+      "Gaheun Shin",
+      "Hyeonji Shin",
+      "Hyeon Ji Shin",
+      "Mu Geun Son",
+      "Soyun Lee",
+      "Seongho Lee",
+      "Bokyeong Kim",
+      "Huiyeol Lee",
+      "Sohyun Seok",
+      "Hyeok Jin Seo",
+      "Chaeyun Jin",
+      "Min Kyung Kim",
+      "Yeongsik Hwa",
+      "Seonhye Park",
+      "Yewon Yang"
+    ];
+    const reMembers = new RegExp(`\\b(${memberNames.join("|")})(?:[*†]*)`, "g");
+    html = html.replace(reMembers, (m) => `<span class="pub-author-member">${m}</span>`);
+    return html;
+  }
+
+  function initScrollReveals() {
+    const els = Array.from(document.querySelectorAll(".reveal-on-scroll"));
+    if (els.length === 0) return;
+    if (typeof IntersectionObserver !== "function") {
+      els.forEach((el) => el.classList.add("revealed"));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("revealed");
+            io.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08, rootMargin: "0px 0px -30px 0px" }
+    );
+    els.forEach((el) => io.observe(el));
   }
 
   function escapeHtml(str) {
@@ -1484,32 +1557,56 @@
 
   function renderHome() {
     const ko = state.lang === "ko";
-    const latestNews = D.news.slice(0, 3);
+    const latestNews = D.news.slice(0, 4);
+    const flagshipNums = [91, 93, 89, 90, 84];
+    const flagshipPubs = flagshipNums
+      .map((num) => D.publications.find((p) => p.num === num))
+      .filter(Boolean);
+    const pillarThumbs = {
+      "01": "assets/research_01.webp",
+      "02": "assets/research_02.webp",
+      "03": "assets/home_argyrodite.webp?v=arg12",
+      "04": "assets/research_06.webp"
+    };
 
     return `
+      <!-- Band 1: Swiss Architectural Hero + 2x2 Scientific Bento -->
       <section class="hero-section">
         <div class="container hero-grid">
           <div>
-            <div class="hero-eyebrow">${ko ? D.home.eyebrowKo : D.home.eyebrowEn}</div>
-            <h1 class="hero-title">${D.home.title}</h1>
-            <p class="hero-text">${ko ? D.home.introKo : D.home.introEn}</p>
+            <div class="hero-eyebrow">${
+              ko ? "부산대학교 나노에너지공학과 · DATA INTELLIGENCE LAB" : "PUSAN NATIONAL UNIVERSITY · NANOENERGY ENGINEERING"
+            }</div>
+            <h1 class="hero-display-title">${
+              ko ? "양자역학적 정밀도와<br>데이터 지능의 결합" : "Atomistic Physics Meets<br>Data Intelligence."
+            }</h1>
+            <div class="hero-subline">Data Intelligence Lab · Prof. Joonhee Kang</div>
+            <p class="hero-lead">${
+              ko
+                ? "제1원리 양자 계산(DFT), 범용 머신러닝 포텐셜(MLIP), 문헌 온톨로지·생성형 AI 역설계를 결합해 차세대 이차전지와 촉매·센서 소재를 발굴합니다."
+                : "Integrating first-principles DFT, universal machine-learning potentials (MLIP), and ontology-driven generative AI to discover next-generation batteries and catalysts."
+            }</p>
             <div class="hero-actions">
-              <a href="#research" class="btn-primary">${ko ? "연구 분야 살펴보기" : "Research Areas"} &rarr;</a>
-              <a href="#publications" class="btn-secondary">${ko ? "논문 목록" : "Publications"}</a>
+              <a href="#research" class="btn-primary">${ko ? "연구 분야 탐색" : "Explore Research"} &rarr;</a>
+              <a href="#publications" class="btn-secondary">${ko ? "대표 논문" : "Publications"}</a>
+              <a href="#playground" class="btn-ghost-accent">${ko ? "3D 가상 연구실" : "3D Virtual Lab"}</a>
             </div>
           </div>
           <div class="hero-figure">
             <div class="hero-quad-grid">
               <figure class="hero-quad-tile" data-cover-img="assets/home_q3.webp?v=li2mno3_v13" data-cover-title="Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)">
                 <img src="assets/home_q3.webp?v=li2mno3_v13" alt="Monoclinic Li2MnO3 layered cathode crystal structure" decoding="async">
+                <span class="hero-tile-idx">01</span>
                 <figcaption class="hero-tile-caption">Li<sub>2</sub>MnO<sub>3</sub> Cathode</figcaption>
               </figure>
-              <figure class="hero-quad-tile" data-cover-img="assets/home_argyrodite.webp?v=arg12" data-cover-title="MLIP Synthesis MD of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026">
+              <figure class="hero-quad-tile" data-cover-img="assets/home_argyrodite.webp?v=arg12" data-cover-title="MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026">
                 <img src="assets/home_argyrodite.webp?v=arg12" alt="MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Electrolyte (Chem. Eng. J. 2026)" decoding="async">
+                <span class="hero-tile-idx">02</span>
                 <figcaption class="hero-tile-caption">Argyrodite MLIP MD</figcaption>
               </figure>
               <figure class="hero-quad-tile" data-cover-img="assets/home_sac.webp?v=sac12" data-cover-title="Planar Co–N4 Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025">
                 <img src="assets/home_sac.webp?v=sac12" alt="Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)" decoding="async">
+                <span class="hero-tile-idx">03</span>
                 <figcaption class="hero-tile-caption">Co–N<sub>4</sub> SAC</figcaption>
               </figure>
               <div class="hero-logo-tile">
@@ -1518,7 +1615,160 @@
                 <div class="hero-logo-tile-sub">Data Intelligence Lab</div>
               </div>
             </div>
-            <div class="hero-caption">${D.home.heroCaption}</div>
+            <div class="hero-caption">${escapeHtml(D.home.heroCaption)}</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 2: 4-Column Hairline Live Metrics Strip -->
+      <section class="metrics-strip">
+        <div class="container">
+          <div class="metrics-grid">
+            <div class="metric-cell">
+              <div class="metric-val">${state.scholarMetrics.works}+</div>
+              <div class="metric-label">${ko ? "SCI 학술 논문" : "SCI Publications"}</div>
+              <div class="metric-sub">${ko ? "2014–2026 심사 논문" : "Peer-reviewed articles"}</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-val" data-metric="citations">${state.scholarMetrics.citations.toLocaleString()}+</div>
+              <div class="metric-label">${ko ? "누적 피인용 수" : "Total Citations"}</div>
+              <div class="metric-sub">OpenAlex Live · A5019907897</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-val" data-metric="hindex">${state.scholarMetrics.hIndex}</div>
+              <div class="metric-label">h-index</div>
+              <div class="metric-sub">OpenAlex Scholarly Impact</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-val" style="color:var(--accent);">Grand Prize</div>
+              <div class="metric-label">2026 AI Co-Scientist Korea</div>
+              <div class="metric-sub">${ko ? "과기정통부 장관상 · 1위" : "MSIT Minister's Award · 1st"}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 3: Four Core Research Pillars (01-04) -->
+      <section class="home-pillars-section reveal-on-scroll">
+        <div class="container">
+          <div class="band-header">
+            <div>
+              <div class="band-eyebrow">${ko ? "연구 아키텍처 · 01–04" : "RESEARCH ARCHITECTURE · 01–04"}</div>
+              <h2 class="band-title">${ko ? "네 가지 핵심 연구 축" : "Four Core Research Pillars"}</h2>
+            </div>
+            <a href="#research" class="band-link">${ko ? "전체 연구 및 궤적 보기" : "Full Research & Orbit"} &rarr;</a>
+          </div>
+          <div class="pillars-grid">
+            ${D.researchAreas
+              .map(
+                (r) => `
+              <a href="#research" class="pillar-card">
+                <div>
+                  <div class="pillar-idx">PILLAR ${r.num}</div>
+                  <div class="pillar-title">${escapeHtml(r.title)}</div>
+                  <p class="pillar-desc">${escapeHtml(r.shortDesc)}</p>
+                </div>
+                <img class="pillar-fig" src="${pillarThumbs[r.num] || "assets/research_01.webp"}" alt="${escapeHtml(r.title)}" loading="lazy" decoding="async">
+              </a>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 4: Full-Bleed Obsidian Journal Covers + Flagship Publications -->
+      <section class="obsidian-band reveal-on-scroll">
+        <div class="container">
+          <div class="band-header">
+            <div>
+              <div class="obsidian-eyebrow">SELECTED JOURNAL COVERS · ${D.covers.length} ISSUES</div>
+              <h2 class="obsidian-title">${ko ? "선정 저널 표지 및 대표 성과" : "Journal Covers & Flagship Papers"}</h2>
+            </div>
+            <a href="#publications" class="obsidian-more">${ko ? "전체 94편 논문 보기" : "All Publications"} &rarr;</a>
+          </div>
+
+          <div class="cover-strip">
+            ${D.covers
+              .map(
+                (c) => `
+              <div class="cover-plate" data-cover-img="${c.image}" data-cover-title="${escapeHtml(c.journal)} (${c.year})">
+                <img src="${c.image}" alt="${escapeHtml(c.journal)}" loading="lazy" decoding="async">
+                <div class="cover-plate-meta">
+                  <div class="cover-plate-journal">${escapeHtml(c.journal)}</div>
+                  <div class="cover-plate-year">${c.year}</div>
+                </div>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+
+          <div class="flagship-pubs-block">
+            <div class="band-header" style="margin-bottom:20px;">
+              <div>
+                <div class="obsidian-eyebrow">RECENT HIGHLIGHTS · 2026</div>
+                <h3 class="obsidian-title" style="font-size:24px;">${ko ? "주요 최신 논문" : "Recent Highlighted Works"}</h3>
+              </div>
+              <a href="#publications" class="obsidian-more">${ko ? "전체 목록" : "View All"} &rarr;</a>
+            </div>
+            <div class="flagship-pubs-list">
+              ${flagshipPubs
+                .map(
+                  (p) => `
+                <div class="flagship-pub-row">
+                  <div class="flagship-pub-num">#${p.num}</div>
+                  <div>
+                    <div class="flagship-pub-title">${escapeHtml(p.title)}</div>
+                    <div class="flagship-pub-authors">${formatAuthorsHtml(p.authors)}</div>
+                    <div class="flagship-pub-journal">
+                      <em>${escapeHtml(p.journal)}</em> (${p.year})
+                      ${p.status ? `<span class="flagship-pub-badge">${escapeHtml(p.status)}</span>` : ""}
+                    </div>
+                  </div>
+                  ${
+                    p.link
+                      ? `<a class="flagship-pub-link" href="${p.link}" target="_blank" rel="noopener noreferrer">DOI &nearr;</a>`
+                      : `<span class="flagship-pub-link" style="opacity:0.55;cursor:default;">Accepted</span>`
+                  }
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 5: Interactive Lab Platforms + Quote Manifesto + News & Open Positions -->
+      <section class="interactive-band reveal-on-scroll">
+        <div class="container">
+          <div class="interactive-callout-grid">
+            <a href="#research" class="callout-card">
+              <div>
+                <div class="callout-eyebrow">INTERACTIVE VISUALIZATION · 2014–2026</div>
+                <div class="callout-title">Research Chronicle Orbit</div>
+                <p class="callout-desc">${
+                  ko
+                    ? "제1원리 DFT에서 촉매·배터리 계면, 단일원자 촉매, LLM 온톨로지와 범용 MLIP까지 연구실 12년의 진화를 3D 양자 오비탈로 탐색하세요."
+                    : "Explore how DI Lab evolved from first-principles DFT to catalysis, batteries, RAG ontologies, and universal MLIPs in a real-time 3D quantum orbit."
+                }</p>
+              </div>
+              <div class="callout-cta">${ko ? "오비탈 탐색하기" : "Open Research Orbit"} &rarr;</div>
+            </a>
+
+            <a href="#playground" class="callout-card light">
+              <div>
+                <div class="callout-eyebrow">3D DIGITAL TWIN · ROOM 101</div>
+                <div class="callout-title">Superliminal Meta Laboratory</div>
+                <p class="callout-desc">${
+                  ko
+                    ? "부산대 삼성산학협력관 101호 연구실과 지식그래프·자율합성 로봇팔·AI 배터리 체험존을 1인칭·3인칭 3D 공간에서 직접 체험하세요."
+                    : "Step inside our Room 101 digital-twin corridor featuring Knowledge Graph, Cobot Synth, LMO, SAC, and AI Battery interactive stations."
+                }</p>
+              </div>
+              <div class="callout-cta">${ko ? "3D 연구실 입장" : "Enter Virtual Lab"} &rarr;</div>
+            </a>
           </div>
         </div>
       </section>
@@ -1530,7 +1780,7 @@
         </div>
       </div>
 
-      <section class="section">
+      <section class="section reveal-on-scroll" style="padding-top:20px;">
         <div class="container two-col">
           <div>
             <div class="section-head">
@@ -1770,8 +2020,8 @@
             <li class="pub-item">
               <div class="pub-num">${p.num}.</div>
               <div>
-                <div class="pub-title">&ldquo;${escapeHtml(p.title)}&rdquo;</div>
-                <div class="pub-authors">${escapeHtml(p.authors)}</div>
+                <div class="pub-title">${escapeHtml(p.title)}</div>
+                <div class="pub-authors">${formatAuthorsHtml(p.authors)}</div>
                 <div class="pub-journal">
                   <em>${escapeHtml(p.journal)}</em> (${p.year})
                   ${p.status ? `<span class="pub-badge">${escapeHtml(p.status)}</span>` : ""}
@@ -1806,6 +2056,25 @@
               ? "총 94편의 학술 논문 중 최근 논문(#46–#94) 및 대표 저널 표지 목록입니다. 연도 필터와 검색으로 빠르게 찾아보실 수 있습니다."
               : "Peer-reviewed journal articles (94 total publications since 2014) and selected journal cover artworks."
           }</p>
+        </div>
+
+        <div class="pub-metrics-bar">
+          <div class="pub-metric-cell">
+            <div class="pub-metric-val">${state.scholarMetrics.works}+</div>
+            <div class="pub-metric-lbl">${ko ? "SCI 학술 논문" : "Journal Articles"}</div>
+          </div>
+          <div class="pub-metric-cell">
+            <div class="pub-metric-val" data-metric="citations">${state.scholarMetrics.citations.toLocaleString()}+</div>
+            <div class="pub-metric-lbl">${ko ? "누적 피인용 (OpenAlex)" : "Citations (OpenAlex)"}</div>
+          </div>
+          <div class="pub-metric-cell">
+            <div class="pub-metric-val" data-metric="hindex">${state.scholarMetrics.hIndex}</div>
+            <div class="pub-metric-lbl">h-index</div>
+          </div>
+          <div class="pub-metric-cell">
+            <div class="pub-metric-val">${D.covers.length}</div>
+            <div class="pub-metric-lbl">${ko ? "선정 저널 표지" : "Journal Covers"}</div>
+          </div>
         </div>
 
         <h2 class="group-heading">${ko ? "표지 선정 논문 (Journal Covers)" : "Selected Journal Covers"}</h2>
@@ -3134,6 +3403,7 @@
       });
     });
 
+    initScrollReveals();
     initOrbitalChronicleCanvas();
     initPlaygroundCanvas();
     if (state.route === "admin") {
@@ -3205,6 +3475,9 @@
     if (headerBrandSlot) {
       headerBrandSlot.innerHTML = OFFICIAL_LOGO_SVG;
     }
+    if (footerBrandSlot) {
+      footerBrandSlot.innerHTML = OFFICIAL_LOGO_DARK_BG_SVG;
+    }
     navLinks.forEach((link) => {
       link.classList.toggle("active", link.getAttribute("data-route") === state.route);
     });
@@ -3270,5 +3543,6 @@
   }
 
   window.addEventListener("hashchange", syncRouteFromHash);
+  fetchOpenAlexMetrics();
   syncRouteFromHash();
 })();

@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb68";
+  const ASSET_VER = "orb69";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
@@ -53,6 +53,7 @@
     orbFilterShell: "all",
     orbMode: "3d",
     orbPaused: false,
+    swTab: "gui",
     pgActiveGame: null,
     pgDrawerOpen: false,
     pgLikes: {},
@@ -1361,6 +1362,14 @@
                 )
                 .join("")}
             </div>
+
+            <a href="#software" class="hero-software-link">
+              <span class="hero-sw-left">
+                <img src="assets/abs_logo.webp?v=${ASSET_VER}" alt="Atomic Blender Studio" class="hero-sw-mini-icon">
+                <span>${ko ? "Atomic Blender Studio로 렌더링" : "Rendered with Atomic Blender Studio"}</span>
+              </span>
+              <span class="hero-sw-cta">${ko ? "설치 가이드" : "Get the Tool"} &rarr;</span>
+            </a>
           </div>
         </div>
 
@@ -1891,6 +1900,229 @@
         </div>
 
         <div id="pub-results">${buildPubResultsHtml()}</div>
+      </div>
+    `;
+  }
+
+  function renderSoftware() {
+    const ko = state.lang === "ko";
+    const repoUrl = "https://github.com/polar2251/atomic-blender-studio";
+    const releasesUrl = "https://github.com/polar2251/atomic-blender-studio/releases";
+    const pipCmd = `pip install git+${repoUrl}.git`;
+
+    const tabData = {
+      gui: {
+        labelKo: "데스크탑 스튜디오 GUI",
+        labelEn: "Desktop Studio GUI",
+        code: `pip install git+${repoUrl}.git\natomic-blender gui\n# or launch with a structure file directly:\natomic-blender-gui co_on_pt111.vasp`,
+        noteKo:
+          "CIF · POSCAR · XYZ · LAMMPS data 파일을 창에 드래그 앤 드롭하면 실시간 3D 뷰와 Blender Cycles 프리뷰, Before/After 구조 비교(Ghost Overlay) 및 view.json 저장을 바로 사용할 수 있습니다.",
+        noteEn:
+          "Drag & drop CIF, VASP POSCAR, XYZ, or LAMMPS data files for instant OpenGL 3D interaction, auto Cycles preview, Ghost Overlay structural comparison, and exact view.json camera export."
+      },
+      addon: {
+        labelKo: "Blender 4.x / 5.x 애드온",
+        labelEn: "Blender 4.x / 5.x Add-on",
+        code: `# Auto-install N-panel addon ('Atomic Studio') into Blender\natomic-blender install-addon\n\n# Or export a standalone archive for Preferences > Install from Disk\natomic-blender install-addon --zip atomic_blender_studio.zip`,
+        noteKo:
+          "Blender 3D Viewport 사이드바(N)에 'Atomic Studio' 패널로 등록되며, 기본 내장 'Atomic Blender (PDB/XYZ)'와 네임스페이스 충돌 없이 안전하게 공존합니다.",
+        noteEn:
+          "Registers cleanly under View3D > Sidebar (N) > Atomic Studio using the distinct atomic_blender_studio module namespace so it never conflicts with Blender's built-in importer."
+      },
+      cli: {
+        labelKo: "헤드리스 배치 CLI",
+        labelEn: "Headless Batch CLI",
+        code: `# Publication-grade isometric Cycles render (studio shader + bicolor bonds)\natomic-blender render fcc_cu_bulk.cif --style studio --view iso --out cu.png\n\n# Reuse saved camera view.json on another slab with automatic Z-cropping\natomic-blender render slab.vasp --view view.json --fit-view --crop-z auto --out slab.png`,
+        noteKo:
+          "동일한 style.json과 view.json을 여러 논문 그림과 슬랩·슈퍼셀 구조에 일관되게 적용해 OptiX / CUDA / CPU 환경에서 자동으로 고해상도 RGBA PNG를 렌더링합니다.",
+        noteEn:
+          "Reproduce identical camera framing, PBR Principled BSDF materials, and orthographic studio lighting across paper figures cleanly via CLI scripting on OptiX, CUDA, or CPU."
+      }
+    };
+    const activeTab = tabData[state.swTab] || tabData.gui;
+
+    const features = [
+      {
+        kicker: "UNIVERSAL ASE PARSER",
+        titleKo: "모든 원자구조 포맷 지원",
+        titleEn: "Any Structure Format via ASE",
+        descKo:
+          "VASP POSCAR/CONTCAR, CIF, XYZ/extxyz, LAMMPS data를 중립 JSON으로 변환하여 Blender 내장 Python에 ASE를 따로 설치할 필요가 없습니다.",
+        descEn:
+          "Parses VASP POSCAR/CONTCAR, CIF, XYZ/extxyz, and LAMMPS data files into clean neutral JSON via system Python + ASE without modifying Blender's embedded Python."
+      },
+      {
+        kicker: "CYCLES STUDIO SHADERS",
+        titleKo: "논문 출판용 스타일 & 다면체 프리셋",
+        titleEn: "Publication Style Presets",
+        descKo:
+          "studio · matte · ball_and_stick · default JSON 프리셋으로 AO 접합 그림자, 금속/비금속 PBR, 이색 공유결합, 배위 다면체, 12선 단위격자 와이어프레임을 즉시 제어합니다.",
+        descEn:
+          "Built-in JSON style profiles (studio, matte, ball_and_stick, default) separate element colors, bicolor split bonds, coordination polyhedra, scale bars, and AO lighting."
+      },
+      {
+        kicker: "HYBRID STUDIO CLIENT",
+        titleKo: "실시간 3D 조작 + 자동 Cycles 프리뷰",
+        titleEn: "Hybrid 3D Viewport + Auto Cycles",
+        descKo:
+          "데스크탑 앱에서 마우스로 회전·확대·이동한 시점을 멈추는 순간 동일 화각으로 Cycles 레이트레이싱 프리뷰가 갱신되며, view.json으로 그대로 재현할 수 있습니다.",
+        descEn:
+          "Orbit, pan, and zoom smoothly in the standalone client; pausing triggers an automatic Cycles preview at the exact camera transform, exportable directly as view.json."
+      },
+      {
+        kicker: "OPTIX / CUDA GPU",
+        titleKo: "Windows · macOS · Linux 크로스플랫폼",
+        titleEn: "Cross-Platform Blender Auto-Detect",
+        descKo:
+          "Blender 4.x / 5.x 실행 파일을 자동 탐지하며 NVIDIA OptiX · CUDA, Apple Metal 및 CPU 디노이징을 우선순위에 따라 자동 활성화합니다.",
+        descEn:
+          "Auto-detects Blender 4.x / 5.x installations across Windows, macOS, and Linux, enabling OptiX/CUDA GPU acceleration and denoising automatically."
+      }
+    ];
+
+    const gallery = [
+      {
+        src: `assets/abs_cu_bulk.webp?v=${ASSET_VER}`,
+        title: "3×3×3 FCC Cu Supercell",
+        subKo: "studio 스타일 · 등각 투영 · 주기 격자 박스",
+        subEn: "Studio style · Isometric ortho framing"
+      },
+      {
+        src: `assets/abs_co_pt111.webp?v=${ASSET_VER}`,
+        title: "CO / Pt(111) Slab Interface",
+        subKo: "side-oblique · --crop-z auto 진공 절단",
+        subEn: "Side-oblique · Auto Z vacuum crop"
+      },
+      {
+        src: `assets/abs_water_box.webp?v=${ASSET_VER}`,
+        title: "Periodic H2O Liquid Box",
+        subKo: "수소결합 · 이색 공유결합 렌더링",
+        subEn: "Hydrogen contacts · Bicolor bonds"
+      },
+      {
+        src: "assets/home_q3.webp?v=lmo_plum1",
+        title: "Monoclinic Li2MnO3 (Chem. Mater. 2024)",
+        subKo: "MnO6 배위 다면체 · 실제 랩 논문 출판 렌더링",
+        subEn: "MnO6 polyhedra · DI Lab publication figure"
+      }
+    ];
+
+    return `
+      <div class="container">
+        <div class="page-header">
+          <div class="page-eyebrow">${ko ? "오픈소스 연구 소프트웨어 · TOOLS" : "OPEN-SOURCE RESEARCH TOOLS"}</div>
+          <h1 class="page-title">${ko ? "Software" : "Software"}</h1>
+          <p class="page-desc">${
+            ko
+              ? "Data Intelligence Lab에서 개발·공개하는 원자구조 시각화 및 계산소재 연구 도구입니다. GitHub에서 바로 설치해 사용하실 수 있습니다."
+              : "Open-source computational materials modeling and publication rendering tools developed at DI Lab @ PNU."
+          }</p>
+        </div>
+
+        <section class="sw-hero-card">
+          <div>
+            <div class="sw-title-row">
+              <img src="assets/abs_logo.webp?v=${ASSET_VER}" alt="Atomic Blender Studio Icon" class="sw-app-icon">
+              <div>
+                <h2 class="sw-app-name">Atomic Blender Studio</h2>
+                <div class="sw-badge-row">
+                  <span class="sw-badge">v0.1.0</span>
+                  <span class="sw-badge">MIT License</span>
+                  <span class="sw-badge muted">ASE + Blender Cycles</span>
+                </div>
+              </div>
+            </div>
+
+            <p class="sw-hero-desc">${
+              ko
+                ? "ASE(원자구조 파싱·슈퍼셀·주기 경계 처리)와 Blender Cycles(일관된 PBR 재질·직교 카메라·OptiX GPU 가속)를 결합한 논문 출판용 원자구조 렌더러입니다. 독립 실행형 데스크탑 스튜디오 GUI, Blender 4.x/5.x 사이드바 애드온, 헤드리스 배치 CLI를 모두 제공합니다."
+                : "A reusable publication-quality atomic structure renderer combining ASE structural parsing with Blender Cycles GPU raytracing. Ships with a standalone Desktop Studio GUI, Blender 4.x/5.x N-panel addon, and reproducible headless CLI."
+            }</p>
+
+            <div class="sw-cmd-bar">
+              <code>${escapeHtml(pipCmd)}</code>
+              <button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(pipCmd)}">${ko ? "복사" : "Copy"}</button>
+            </div>
+
+            <div class="sw-cta-row">
+              <a href="${repoUrl}" target="_blank" rel="noopener noreferrer" class="btn-primary hero-btn-glow">GitHub Repository &nearr;</a>
+              <a href="${releasesUrl}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">GitHub Releases &nearr;</a>
+            </div>
+          </div>
+
+          <div class="sw-gui-frame" data-cover-img="assets/abs_gui.webp?v=${ASSET_VER}" data-cover-title="Atomic Blender Studio — Standalone Desktop GUI">
+            <img src="assets/abs_gui.webp?v=${ASSET_VER}" alt="Atomic Blender Studio Desktop GUI Screenshot">
+            <div class="sw-gui-caption">
+              <span>atomic-blender gui · Desktop Studio</span>
+              <span>${ko ? "클릭해 확대" : "Click to enlarge"}</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="sw-req-strip">
+          <div class="sw-req-cell">
+            <div class="sw-req-lbl">Python</div>
+            <div class="sw-req-val">&ge; 3.10</div>
+          </div>
+          <div class="sw-req-cell">
+            <div class="sw-req-lbl">Structure Engine</div>
+            <div class="sw-req-val">ASE &ge; 3.22 + NumPy</div>
+          </div>
+          <div class="sw-req-cell">
+            <div class="sw-req-lbl">Raytracer</div>
+            <div class="sw-req-val">Blender 4.x / 5.x</div>
+          </div>
+          <div class="sw-req-cell">
+            <div class="sw-req-lbl">Acceleration</div>
+            <div class="sw-req-val">OptiX · CUDA · CPU</div>
+          </div>
+        </div>
+
+        <section class="sw-workflow-card">
+          <h2 class="group-heading" style="margin-top:0;">${ko ? "설치 및 실행 가이드 (3가지 워크플로우)" : "Installation & Usage Workflows"}</h2>
+          <div class="sw-tabs" role="tablist">
+            ${Object.entries(tabData)
+              .map(
+                ([key, item]) => `
+              <button type="button" class="filter-btn ${state.swTab === key ? "active" : ""}" data-sw-tab="${key}">
+                ${escapeHtml(ko ? item.labelKo : item.labelEn)}
+              </button>`
+              )
+              .join("")}
+          </div>
+          <pre class="sw-code-block"><code>${escapeHtml(activeTab.code)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(activeTab.code)}">${ko ? "복사" : "Copy"}</button></pre>
+          <p style="margin:12px 0 0;font-size:13.5px;color:var(--ink-secondary);line-height:1.6;">${escapeHtml(ko ? activeTab.noteKo : activeTab.noteEn)}</p>
+        </section>
+
+        <h2 class="group-heading">${ko ? "주요 기능" : "Core Capabilities"}</h2>
+        <div class="sw-feature-grid">
+          ${features
+            .map(
+              (f) => `
+            <div class="sw-feature-card">
+              <div class="sw-feature-kicker">${escapeHtml(f.kicker)}</div>
+              <h3 class="sw-feature-title">${escapeHtml(ko ? f.titleKo : f.titleEn)}</h3>
+              <p class="sw-feature-desc">${escapeHtml(ko ? f.descKo : f.descEn)}</p>
+            </div>`
+            )
+            .join("")}
+        </div>
+
+        <h2 class="group-heading">${ko ? "렌더링 예시 갤러리" : "Example Publication Renders"}</h2>
+        <div class="sw-gallery-grid">
+          ${gallery
+            .map(
+              (g) => `
+            <div class="sw-gallery-card" data-cover-img="${escapeHtml(g.src)}" data-cover-title="${escapeHtml(g.title)}">
+              <img src="${escapeHtml(g.src)}" alt="${escapeHtml(g.title)}" loading="lazy">
+              <div class="sw-gallery-cap">
+                <div>${escapeHtml(g.title)}</div>
+                <div class="sw-gallery-sub">${escapeHtml(ko ? g.subKo : g.subEn)}</div>
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>
       </div>
     `;
   }
@@ -3604,6 +3836,47 @@
       });
     });
 
+    // Software page workflow tabs & one-click copy buttons
+    document.querySelectorAll("[data-sw-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.swTab = btn.getAttribute("data-sw-tab");
+        const keepY = window.scrollY;
+        render();
+        window.scrollTo(0, keepY);
+      });
+    });
+    document.querySelectorAll("[data-copy-text]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const txt = btn.getAttribute("data-copy-text") || "";
+        const koNow = state.lang === "ko";
+        let copied = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(txt);
+            copied = true;
+          }
+        } catch (_) {}
+        if (!copied) {
+          const ta = document.createElement("textarea");
+          ta.value = txt;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            copied = document.execCommand("copy");
+          } catch (_) {}
+          document.body.removeChild(ta);
+        }
+        btn.classList.add("copied");
+        btn.textContent = koNow ? "복사됨!" : "Copied!";
+        setTimeout(() => {
+          btn.classList.remove("copied");
+          btn.textContent = state.lang === "ko" ? "복사" : "Copy";
+        }, 1600);
+      });
+    });
+
     initScrollReveals();
     initHeroInteractiveShowcase();
     initOrbitalChronicleCanvas();
@@ -3704,6 +3977,9 @@
       case "publications":
         html = renderPublications();
         break;
+      case "software":
+        html = renderSoftware();
+        break;
       case "news":
         html = renderNews();
         break;
@@ -3735,7 +4011,7 @@
 
   function syncRouteFromHash() {
     const hash = (window.location.hash || "#home").replace("#", "").toLowerCase();
-    const valid = ["home", "members", "research", "publications", "news", "photo", "location", "playground", "admin"];
+    const valid = ["home", "members", "research", "publications", "software", "news", "photo", "location", "playground", "admin"];
     state.route = valid.includes(hash) ? hash : "home";
     navEl.classList.remove("open");
     navToggle.setAttribute("aria-expanded", "false");

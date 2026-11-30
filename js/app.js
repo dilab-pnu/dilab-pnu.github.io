@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb67";
+  const ASSET_VER = "orb68";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
@@ -1761,7 +1761,7 @@
     const filtered = D.publications.filter((p) => {
       const yearMatch =
         state.pubYear === "all" ||
-        (state.pubYear === "earlier" ? p.year <= 2023 : String(p.year) === state.pubYear);
+        (state.pubYear === "earlier" ? p.year <= 2021 : String(p.year) === state.pubYear);
       if (!yearMatch) return false;
       if (!q) return true;
       return (
@@ -1773,13 +1773,13 @@
 
     const grouped = {};
     filtered.forEach((p) => {
-      const key = p.year <= 2023 ? "2023 & Earlier" : String(p.year);
+      const key = p.year <= 2021 ? "2021 & Earlier" : String(p.year);
       if (!grouped[key]) grouped[key] = [];
       grouped[key].push(p);
     });
     const groupKeys = Object.keys(grouped).sort((a, b) => {
-      if (a === "2023 & Earlier") return 1;
-      if (b === "2023 & Earlier") return -1;
+      if (a === "2021 & Earlier") return 1;
+      if (b === "2021 & Earlier") return -1;
       return Number(b) - Number(a);
     });
 
@@ -1823,7 +1823,7 @@
 
   function renderPublications() {
     const ko = state.lang === "ko";
-    const years = ["all", "2026", "2025", "2024", "earlier"];
+    const years = ["all", "2026", "2025", "2024", "2023", "2022", "earlier"];
 
     return `
       <div class="container">
@@ -1832,8 +1832,8 @@
           <h1 class="page-title">Publications</h1>
           <p class="page-desc">${
             ko
-              ? "총 94편의 학술 논문 중 최근 논문(#46–#94) 및 대표 저널 표지 목록입니다. 연도 필터와 검색으로 빠르게 찾아보실 수 있습니다."
-              : "Peer-reviewed journal articles (94 total publications since 2014) and selected journal cover artworks."
+              ? "2014년부터 현재까지 발표된 전체 94편의 SCI 학술 논문(#1–#94) 및 선정 저널 표지 목록입니다. 연도 필터와 검색으로 빠르게 찾아보실 수 있습니다."
+              : "Complete list of all 94 peer-reviewed journal articles (#1–#94, 2014–2026) and selected journal cover artworks."
           }</p>
         </div>
 
@@ -1879,7 +1879,7 @@
               .map(
                 (y) => `
               <button type="button" class="filter-btn ${state.pubYear === y ? "active" : ""}" data-pub-year="${y}">
-                ${y === "all" ? "All" : y === "earlier" ? "2023 & Earlier" : y}
+                ${y === "all" ? "All" : y === "earlier" ? "2021 & Earlier" : y}
               </button>
             `
               )

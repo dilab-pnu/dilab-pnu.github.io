@@ -1565,6 +1565,11 @@ a:hover {
   border-bottom: 1px solid var(--border);
 }
 
+.pub-item > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .pub-num {
   font-weight: 700;
   font-size: 14px;

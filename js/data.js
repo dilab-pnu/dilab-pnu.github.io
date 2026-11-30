@@ -319,7 +319,7 @@ window.LAB_DATA = {
         "Our research focuses on developing AI-driven methodologies for materials discovery and design. This includes (1) automated literature data collection using language models, (2) ontology-based structuring of materials data, (3) AI models for analyzing and predicting structure-property relationships, (4) generative AI-driven exploration of novel materials, and (5) machine learning potential-based simulations for material synthesis, integrating a full-cycle data-AI approach to materials design.",
       descriptionKo:
         "문헌·실험·계산 데이터를 아우르는 데이터 기반 소재 발굴 방법론을 개발합니다. (1) 대규모 언어모델(LLM-RAG) 기반 문헌 자동 수집, (2) 지식그래프 및 온톨로지 기반 데이터 구조화, (3) 구조-물성 상관관계 예측 AI 모델, (4) 생성형 AI 기반 신규 후보 물질 탐색, (5) 범용 머신러닝 포텐셜(MLIP) 합성 동역학 검증을 유기적으로 결합합니다.",
-      image: "assets/research_p1.webp?v=orb60"
+      image: "assets/research_p1.webp?v=orb63"
     },
     {
       num: "02",
@@ -333,7 +333,7 @@ window.LAB_DATA = {
         "Our research focuses on graph-based recognition of crystal structures to enable AI-driven materials discovery. Leveraging large language models (LLMs) and generative AI techniques such as diffusion models and flow matching, we aim to explore stable, unique, and novel (S.U.N.) materials. By integrating graph representations with generative AI, we seek to accelerate the identification and design of breakthrough materials with enhanced stability and functionality.",
       descriptionKo:
         "주기적 결정구조의 대칭성과 화학적 배위 환경을 등변 그래프 신경망으로 인식하고, 확산(Diffusion) 및 리만 Flow Matching·LLM 조건부 생성을 결합하여 기존 데이터베이스에 존재하지 않는 고안정성·고기능성(Stable, Unique, Novel) 차세대 에너지 소재를 역설계합니다.",
-      image: "assets/research_p2.webp?v=orb60"
+      image: "assets/research_p2.webp?v=orb63"
     },
     {
       num: "03",
@@ -347,7 +347,7 @@ window.LAB_DATA = {
         "Our research focuses on high-speed, high-accuracy fine-tuning of universal potentials (CHGNet_0.4.0, MACE-MPA-0, NequIP, and Allegro) using graph-based structural representations. Leveraging these advanced machine learning potentials, we aim to screen material properties efficiently and simulate synthesis processes across multiple scales, from the atomic level to the microscale. This approach enables precise multiscale simulations, accelerating the discovery and design of novel materials.",
       descriptionKo:
         "제1원리 DFT 정확도를 유지하면서도 수천 배 빠른 속도를 내는 범용 머신러닝 원자간 포텐셜(CHGNet, MACE, GRACE, NequIP, Allegro)을 고도화하여, 고체전해질의 장시간 리튬 이온 확산 경로, 결정 핵생성 합성 동역학, 고분자 및 액체 전해질 용매화 구조를 나노초 이상 스케일에서 정밀 규명합니다.",
-      image: "assets/research_p3.webp?v=orb60",
+      image: "assets/research_p3.webp?v=orb63",
       subFigures: [
         {
           caption: "Crystalline Polymer Lamellae MD",
@@ -378,7 +378,7 @@ window.LAB_DATA = {
         "We conduct research to elucidate reaction mechanisms and understand the principles of material property manifestation through in-depth, multi-faceted analyses—including thermodynamic, kinetic, electrochemical, and electronic structure investigations—based on first-principles density functional theory (DFT) calculations. Our study integrates computational materials science approaches to provide fundamental insights into material behavior and performance.",
       descriptionKo:
         "밀도범함수이론(DFT) 기반 전자구조(PDOS·스핀 상태·결정장 왜곡), 열역학(Convex Hull·혼합 엔탈피), 반응 속도론(NEB 확산 장벽) 및 전기화학 안정성 분석을 통합 수행하여 이차전지 전극·전해질 계면과 단일원자 촉매·센서 활성점의 물성 발현 원리를 원자 수준에서 규명합니다.",
-      image: "assets/research_p4.webp?v=orb62"
+      image: "assets/research_p4.webp?v=orb63"
     }
   ],
 

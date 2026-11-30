@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb62";
+  const ASSET_VER = "orb63";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
@@ -73,7 +73,7 @@
     pgSacSite: "con4_strain",
     pgSacSpinAnim: true,
     pgSlurmJobs: [
-      { id: "84192", name: "mlip_lmo_nvt", nodes: "gpu-a100x4", state: "RUNNING" },
+      { id: "84192", name: "dft_lmo_strain", nodes: "cpu-epyc64", state: "RUNNING" },
       { id: "84195", name: "lhce_li_sei_md", nodes: "cpu-epyc64", state: "RUNNING" },
       { id: "84201", name: "dft_con4_spin", nodes: "gpu-v100x2", state: "RUNNING" }
     ]
@@ -1894,7 +1894,7 @@
         code: "Li2MnO3 · C2/m",
         title: ko ? "단사정계 Li₂MnO₃ 층상 양극재" : "Monoclinic Li₂MnO₃ Layered Cathode",
         journal: "Chem. Mater. 2024",
-        tag: "DFT + MLIP",
+        tag: "First-Principles DFT",
         metric: "Space Group C2/m · 4.5 V",
         img: "assets/home_q3.webp?v=lmo_plum1",
         alt: "Monoclinic Li2MnO3 layered cathode crystal structure",
@@ -3818,7 +3818,7 @@
           code: "Li2MnO3 · C2/m",
           title: ko ? "단사정계 Li₂MnO₃ 층상 양극재" : "Monoclinic Li₂MnO₃ Layered Cathode",
           journal: "Chem. Mater. 2024",
-          tag: "DFT + MLIP",
+          tag: "First-Principles DFT",
           metric: "Space Group C2/m · 4.5 V",
           img: "assets/home_q3.webp?v=lmo_plum1",
           alt: "Monoclinic Li2MnO3 layered cathode crystal structure",

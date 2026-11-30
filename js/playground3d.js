@@ -603,7 +603,7 @@
     awardFrame.position.set(ROOM_W * 0.5 - 0.04, 2.28, 9.8);
     eastGroup.add(awardFrame);
 
-    const pipelineScreen = createFramedArt(loadImgTex("assets/research_p1.webp?v=orb62"), 2.62, 1.66);
+    const pipelineScreen = createFramedArt(loadImgTex("assets/research_p1.webp?v=orb63"), 2.62, 1.66);
     pipelineScreen.rotation.y = -Math.PI / 2;
     pipelineScreen.position.set(ROOM_W * 0.5 - 0.04, 2.32, -4.2);
     eastGroup.add(pipelineScreen);
@@ -1238,7 +1238,7 @@
     const texLmo = loadImgTex("assets/home_q3.webp?v=lmo_plum1");
     const texSac = loadImgTex("assets/home_sac.webp?v=sac12");
     const texArg = loadImgTex("assets/home_argyrodite.webp?v=arg12");
-    const texDos = loadImgTex("assets/research_p4.webp?v=orb62");
+    const texDos = loadImgTex("assets/research_p4.webp?v=orb63");
 
     addBookshelf(-4.3, -23.55, 0.0);
     addBookshelf(4.3, -23.55, 0.0);

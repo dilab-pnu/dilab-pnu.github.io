@@ -1507,32 +1507,36 @@
 
       function drawRackSkin(phase) {
         const c = hpcLedCtx;
+        const activeJobs = getState().pgSlurmJobs || [];
         c.fillStyle = "#090d16";
         c.fillRect(0, 0, 256, 512);
         c.strokeStyle = "#334155";
         c.lineWidth = 8;
         c.strokeRect(4, 4, 248, 504);
         c.fillStyle = "#38bdf8";
-        c.font = "700 18px monospace";
-        c.fillText("PNU DI-LAB HPC", 42, 34);
+        c.font = "700 17px monospace";
+        c.fillText("PNU DI-LAB HPC", 36, 30);
+        c.fillStyle = "#4ade80";
+        c.font = "700 13px monospace";
+        c.fillText(`SLURM QUEUE: ${activeJobs.length} ACTIVE`, 32, 50);
         for (let row = 0; row < 10; row++) {
-          const ry = 52 + row * 44;
+          const ry = 60 + row * 43;
           c.fillStyle = "#162032";
-          c.fillRect(18, ry, 220, 34);
+          c.fillRect(18, ry, 220, 33);
           c.fillStyle = "#020617";
-          c.fillRect(26, ry + 7, 132, 20);
+          c.fillRect(26, ry + 7, 132, 19);
           const on1 = Math.sin(phase * 4 + row * 1.3) > -0.2;
           const on2 = Math.cos(phase * 5.5 + row * 2.1) > 0;
           c.fillStyle = on1 ? "#22c55e" : "#14532d";
           c.beginPath();
-          c.arc(182, ry + 17, 5.5, 0, Math.PI * 2);
+          c.arc(182, ry + 16, 5.5, 0, Math.PI * 2);
           c.fill();
           c.fillStyle = on2 ? "#38bdf8" : "#0c4a6e";
           c.beginPath();
-          c.arc(204, ry + 17, 5.5, 0, Math.PI * 2);
+          c.arc(204, ry + 16, 5.5, 0, Math.PI * 2);
           c.fill();
           c.fillStyle = "#f59e0b";
-          if (row % 3 === 0) c.fillRect(218, ry + 14, 10, 6);
+          if (row % 3 === 0) c.fillRect(218, ry + 13, 10, 6);
         }
         hpcLedTex.needsUpdate = true;
       }
@@ -1566,22 +1570,6 @@
         rGrp.add(topVent);
         scene.add(rGrp);
       });
-
-      const hpcSign = makeBillboardSprite(
-        getState().lang === "ko" ? "HPC 슈퍼컴퓨터 클러스터" : "HPC Supercomputer Cluster",
-        "#0369a1",
-        "#ffffff",
-        26,
-        30,
-        0.40,
-        false
-      );
-      hpcSign.position.set(-5.2, 4.55, hpcZ);
-      scene.add(hpcSign);
-      stationSigns.push({
-        sprite: hpcSign,
-        st: { shortKo: "HPC 슈퍼컴퓨터 클러스터", shortEn: "HPC Supercomputer Cluster" }
-      });
     })();
 
     stations.forEach((st) => {
@@ -1607,8 +1595,13 @@
         boxUnitGeo,
         track(new THREE.MeshBasicMaterial({ visible: false }))
       );
-      hitBox.position.set(sx, 1.15, sz);
-      hitBox.scale.set(isKg ? 3.2 : 2.6, 2.3, isKg ? 4.2 : 2.6);
+      if (st.id === "hpc") {
+        hitBox.position.set(sx - 0.9, 1.85, sz);
+        hitBox.scale.set(4.6, 3.7, 5.2);
+      } else {
+        hitBox.position.set(sx, 1.15, sz);
+        hitBox.scale.set(isKg ? 3.2 : 2.6, 2.3, isKg ? 4.2 : 2.6);
+      }
       hitBox.userData.stationId = st.id;
       scene.add(hitBox);
       stationHitMeshes.push(hitBox);
@@ -1976,6 +1969,30 @@
         sacSpinGrp.userData.sr1 = sr1;
         sacSpinGrp.userData.sr2 = sr2;
         scene.add(sacSpinGrp);
+      } else if (st.id === "hpc") {
+        // 07 HPC Cluster Operator Console Desk in front of the 3 West Supercomputer Racks
+        const d = addDesk(scene, sx, sz, 2.20, 0.96, false, Math.PI / 2);
+        addMonitor(
+          d,
+          -0.52,
+          0.77,
+          -0.16,
+          0.10,
+          0.78,
+          0.46,
+          makeScreenSkin("SLURM sbatch Queue", ["$ sbatch run_slurm.sh", "Nodes: EPYC-64 / A100x4", "Util: 98.4% · Online"], "#0369a1")
+        );
+        addMonitor(
+          d,
+          0.52,
+          0.77,
+          -0.16,
+          -0.10,
+          0.78,
+          0.46,
+          makeScreenSkin("HPC Cluster Telemetry", ["VASP 6.4 · KANG-D3", "MACE / SevenNet GPU", "Click to Submit Job!"], "#0284c7")
+        );
+        addChair(d, 0, -0.74, 0, "#0369a1");
       }
     });
 
@@ -3367,7 +3384,8 @@
       aibat: "AI 배터리 수명 예측 모델 가동!",
       lime: "리튬메탈 LHCE 용매화 분석 시작!",
       lmo: "LMO 격자 변형 확산 시뮬레이션 가동!",
-      sac: "SAC 단일원자 스핀 상태 계산 시작!"
+      sac: "SAC 단일원자 스핀 상태 계산 시작!",
+      hpc: "SLURM 클러스터에 VASP · MLIP 잡 제출!"
     };
     const STATION_LAND_EN = {
       pi: "Reporting latest results to Prof. Kang!",
@@ -3376,7 +3394,8 @@
       aibat: "Running AI battery SoH predictor!",
       lime: "Analyzing Li+ LHCE solvation!",
       lmo: "Running C2/m Li2MnO3 NEB hops!",
-      sac: "Computing Co–N4 SAC spin state!"
+      sac: "Computing Co–N4 SAC spin state!",
+      hpc: "Submitting VASP & MLIP jobs via sbatch!"
     };
 
     function syncPikminHudBadge() {
@@ -3918,7 +3937,7 @@
               overviewFocus.z = gyToZ(stObj.gy);
             }
           }
-          onSelectStation(hitId);
+          onSelectStation(hitId, true);
           return;
         }
 
@@ -4089,6 +4108,18 @@
     window.__pgTeleport3D = teleportToStation;
     window.__pgTalkToPI = requestTalkToProfKang;
     window.__pgCycleCam = cycleCameraMode;
+    window.__pgNotifyJobSubmit = (job) => {
+      SoundFX.discover();
+      const hpcNpc = npcObjs.find((n) => n.data.topic === "hpc");
+      if (hpcNpc && job) {
+        const ko = getState().lang === "ko";
+        hpcNpc.setBubble(
+          ko ? `잡 #${job.id} (${job.name}) 제출 완료!` : `Submitted Job #${job.id} (${job.name})!`,
+          "#0369a1"
+        );
+        hpcNpc.bubbleTimer = 4.5;
+      }
+    };
 
     // =========================================================================
     // 6. Main 60 FPS Render Loop
@@ -5078,6 +5109,7 @@
       delete window.__pgTeleport3D;
       delete window.__pgTalkToPI;
       delete window.__pgCycleCam;
+      delete window.__pgNotifyJobSubmit;
       if (envRT) envRT.dispose();
       disposables.forEach((d) => {
         if (d && typeof d.dispose === "function") d.dispose();

@@ -282,7 +282,8 @@ window.LAB_DATA = {
           aliases: ["Chaeyun Jin"],
           role: "B.S. Student, Dept. of Chemical & Biomolecular Engineering",
           roleKo: "학사과정, 화공생명공학과",
-          photo: "",
+          photo: "assets/members_14.webp?v=bg9",
+          faceUv: "assets/face_uv_14.jpg?v=orb66",
           keywordsEn: ["AI Materials Discovery", "Computational Chemistry"],
           keywordsKo: ["AI 소재 탐색", "계산화학"],
           educationEn: [

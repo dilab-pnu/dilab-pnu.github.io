@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb63";
+  const ASSET_VER = "orb66";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
@@ -72,6 +72,7 @@
     pgDiffusion: true,
     pgSacSite: "con4_strain",
     pgSacSpinAnim: true,
+    pgHpcPreset: "vasp_lmo",
     pgSlurmJobs: [
       { id: "84192", name: "dft_lmo_strain", nodes: "cpu-epyc64", state: "RUNNING" },
       { id: "84195", name: "lhce_li_sei_md", nodes: "cpu-epyc64", state: "RUNNING" },
@@ -80,7 +81,7 @@
   };
 
   function markZoneVisited(id) {
-    const RESEARCH_ZONES = ["kg", "robot", "aibat", "lime", "lmo", "sac"];
+    const RESEARCH_ZONES = ["kg", "robot", "aibat", "lime", "lmo", "sac", "hpc"];
     if (!RESEARCH_ZONES.includes(id)) return false;
     if (!state.pgVisitedZones.includes(id)) {
       state.pgVisitedZones = state.pgVisitedZones.concat(id);
@@ -88,8 +89,8 @@
       if (pill) {
         const ko = state.lang === "ko";
         const n = state.pgVisitedZones.length;
-        pill.textContent = ko ? `탐험 진행: ${n} / 6` : `Explored: ${n} / 6`;
-        pill.classList.toggle("complete", n >= 6);
+        pill.textContent = ko ? `탐험 ${n}/7` : `Explored ${n}/7`;
+        pill.classList.toggle("complete", n >= 7);
       }
       const chip = document.querySelector(`[data-pg-tp="${id}"]`);
       if (chip) chip.classList.add("visited");
@@ -2837,11 +2838,25 @@
       accent: "#7c3aed"
     },
     {
+      id: "hpc",
+      gx: 2.1,
+      gy: 5.0,
+      shortEn: "07 HPC Cluster",
+      shortKo: "07 HPC 클러스터",
+      eyebrowEn: "Zone 07 · Huiyeol Lee · Supercomputer Bay",
+      eyebrowKo: "체험존 07 · 이희열 · 슈퍼컴퓨터 클러스터",
+      titleEn: "SLURM Supercomputer & Job Submission Console",
+      titleKo: "HPC 슈퍼컴퓨터 · SLURM 잡 제출 체험존",
+      descEn: "High-performance CPU & GPU compute cluster running VASP first-principles DFT, KANG-D3 dispersion benchmarks, and MLIP molecular dynamics via SLURM sbatch.",
+      descKo: "고성능 CPU·GPU 연산 노드에 SLURM sbatch 스크립트로 VASP 제일원리 계산, KANG-D3 분산 보정, 대규모 MLIP 분자동역학 잡을 직접 제출하고 모니터링하는 구역입니다.",
+      accent: "#0369a1"
+    },
+    {
       id: "pi",
       gx: 6.0,
       gy: -0.2,
-      shortEn: "07 PI Office",
-      shortKo: "07 교수실",
+      shortEn: "08 PI Office",
+      shortKo: "08 교수실",
       eyebrowEn: "Innermost Core · Prof. Joonhee Kang",
       eyebrowKo: "복도 최심부 · 강준희 교수님",
       titleEn: "Prof. Joonhee Kang's Office",
@@ -2863,7 +2878,7 @@
       face: "assets/face_uv_01.jpg?v=orb27",
       color: "#0f2942",
       quotesKo: ["어서 와! 가까이 와서 말을 걸어 보렴", "연구실 체험존은 다 둘러봤니?", "꿈에서 깨어나고 싶다면 나에게 말을 걸어!"],
-      quotes: ["Welcome! Come closer and click me to talk", "Did you explore all six research zones?", "Talk to me whenever you want to wake up!"]
+      quotes: ["Welcome! Come closer and click me to talk", "Did you explore all seven research zones?", "Talk to me whenever you want to wake up!"]
     },
     // 01 Knowledge Graph (신가흔, 김보경, 신현지, 서혁진, 석소현)
     {
@@ -2934,7 +2949,7 @@
       topic: "robot",
       gx: 3.1,
       gy: 12.6,
-      face: "",
+      face: "assets/face_uv_14.jpg?v=orb66",
       color: "#ea580c",
       quotesKo: ["육축 자율합성 로봇팔 가동 중!", "전구체 바이알 자동 배합 준비 완료!"],
       quotes: ["6-axis auto-synth cobot active!", "Precursor vial batch ready!"]
@@ -2997,8 +3012,8 @@
       nameKo: "이희열",
       role: "B.S./M.S.",
       topic: "hpc",
-      gx: 3.0,
-      gy: 4.8,
+      gx: 2.9,
+      gy: 4.1,
       face: "assets/face_uv_11.jpg?v=orb27",
       color: "#0369a1",
       quotesKo: ["슈퍼컴퓨터 클러스터 가동 중!", "분산 보정 벤치마크 계산 완료!"],
@@ -3378,6 +3393,61 @@
           </button>
         </div>
       `;
+    } else if (st.id === "hpc") {
+      const hpcPresets = {
+        vasp_lmo: {
+          btnKo: "VASP 양극재",
+          btnEn: "VASP DFT",
+          jobName: "dft_lmo_c2m",
+          nodes: "cpu-epyc64",
+          cmd: "#SBATCH -J dft_lmo_c2m -p cpu-epyc64 -n 64\nmpirun -np 64 vasp_std # PBE+U Li2MnO3"
+        },
+        mlip_md: {
+          btnKo: "MLIP 합성MD",
+          btnEn: "MLIP MD",
+          jobName: "mlip_argyrodite",
+          nodes: "gpu-a100x4",
+          cmd: "#SBATCH -J mlip_argyrodite -p gpu-a100x4 --gpus=4\npython run_mace_npt.py --temp 820K"
+        },
+        kang_d3: {
+          btnKo: "KANG-D3 촉매",
+          btnEn: "KANG-D3 SAC",
+          jobName: "dft_kang_d3_sac",
+          nodes: "gpu-v100x2",
+          cmd: "#SBATCH -J dft_kang_d3_sac -p gpu-v100x2 --gpus=2\nmpirun vasp_gam # Co-N4 Spin + KANG-D3"
+        }
+      };
+      const curPreset = hpcPresets[state.pgHpcPreset] || hpcPresets.vasp_lmo;
+      bodyHtml = `
+        <div class="sim-box">
+          <div class="sim-box-title">${ko ? "실시간 SLURM 잡 제출 콘솔 (담당: 이희열)" : "SLURM sbatch Compute Console (Huiyeol Lee)"}</div>
+          <div class="sim-actions">
+            ${Object.entries(hpcPresets)
+              .map(
+                ([key, p]) =>
+                  `<button type="button" class="sim-btn secondary ${state.pgHpcPreset === key ? "active" : ""}" data-pg-hpc-preset="${key}">${escapeHtml(ko ? p.btnKo : p.btnEn)}</button>`
+              )
+              .join("")}
+          </div>
+          <pre style="margin:0 0 10px;white-space:pre-wrap;font-size:11.5px;background:#09111f;padding:9px 10px;border-radius:6px;border:1px solid #1e3a5f;color:#7dd3fc;">${escapeHtml(curPreset.cmd)}</pre>
+          <div class="sim-actions">
+            <button type="button" class="sim-btn" id="pg-submit-job">$ sbatch run_slurm.sh</button>
+            <button type="button" class="sim-btn secondary" id="pg-reset-jobs">${ko ? "큐 초기화" : "Reset Queue"}</button>
+          </div>
+          <div class="sim-output">
+            ${state.pgSlurmJobs
+              .map(
+                (j) => `
+              <div class="slurm-row">
+                <span>${escapeHtml(j.id)} · ${escapeHtml(j.name)} (${escapeHtml(j.nodes)})</span>
+                <span class="slurm-badge ${j.state === "PENDING" ? "pending" : ""}">${escapeHtml(j.state)}</span>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+      `;
     }
 
     return `
@@ -3476,8 +3546,8 @@
               )}</span>
               ${renderLikeButtonHtml(state.pgActiveGame)}
             </div>
-            <span class="pg-explore-pill ${state.pgVisitedZones.length >= 6 ? "complete" : ""}" id="pg-explore-pill">
-              ${ko ? `탐험 ${state.pgVisitedZones.length}/6` : `Explored ${state.pgVisitedZones.length}/6`}
+            <span class="pg-explore-pill ${state.pgVisitedZones.length >= 7 ? "complete" : ""}" id="pg-explore-pill">
+              ${ko ? `탐험 ${state.pgVisitedZones.length}/7` : `Explored ${state.pgVisitedZones.length}/7`}
             </span>
             <button type="button" class="pg-hud-btn" id="pg-cam-mode-btn" title="Switch Camera View (V)">CAM: CHASE</button>
             <button type="button" class="pg-hud-btn" id="pg-fp-toggle" style="display:none;" title="Re-enter Dream View">${ko ? "꿈속 재접속" : "Dream"}</button>
@@ -3642,6 +3712,51 @@
         refreshPlaygroundPanelOnly();
       });
     }
+    document.querySelectorAll("[data-pg-hpc-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.pgHpcPreset = btn.getAttribute("data-pg-hpc-preset");
+        refreshPlaygroundPanelOnly();
+      });
+    });
+    const submitJobBtn = document.getElementById("pg-submit-job");
+    if (submitJobBtn) {
+      submitJobBtn.addEventListener("click", () => {
+        const presetMeta = {
+          vasp_lmo: { name: "dft_lmo_c2m", nodes: "cpu-epyc64" },
+          mlip_md: { name: "mlip_argyrodite", nodes: "gpu-a100x4" },
+          kang_d3: { name: "dft_kang_d3_sac", nodes: "gpu-v100x2" }
+        };
+        const chosen = presetMeta[state.pgHpcPreset] || presetMeta.vasp_lmo;
+        const maxId = state.pgSlurmJobs.reduce((acc, j) => Math.max(acc, Number(j.id) || 84201), 84201);
+        const nextId = String(maxId + 1);
+        const promoted = state.pgSlurmJobs.map((j) =>
+          j.state === "PENDING" ? Object.assign({}, j, { state: "RUNNING" }) : j
+        );
+        const runningCount = promoted.filter((j) => j.state === "RUNNING").length;
+        const newJob = {
+          id: nextId,
+          name: chosen.name,
+          nodes: chosen.nodes,
+          state: runningCount >= 4 ? "PENDING" : "RUNNING"
+        };
+        state.pgSlurmJobs = [newJob].concat(promoted).slice(0, 6);
+        if (typeof window.__pgNotifyJobSubmit === "function") {
+          window.__pgNotifyJobSubmit(newJob);
+        }
+        refreshPlaygroundPanelOnly();
+      });
+    }
+    const resetJobsBtn = document.getElementById("pg-reset-jobs");
+    if (resetJobsBtn) {
+      resetJobsBtn.addEventListener("click", () => {
+        state.pgSlurmJobs = [
+          { id: "84192", name: "dft_lmo_strain", nodes: "cpu-epyc64", state: "RUNNING" },
+          { id: "84195", name: "lhce_li_sei_md", nodes: "cpu-epyc64", state: "RUNNING" },
+          { id: "84201", name: "dft_con4_spin", nodes: "gpu-v100x2", state: "RUNNING" }
+        ];
+        refreshPlaygroundPanelOnly();
+      });
+    }
     document.querySelectorAll("#metaverse-panel [data-cover-img]").forEach((el) => {
       el.addEventListener("click", () => {
         openLightbox(el.getAttribute("data-cover-img"), el.getAttribute("data-cover-title"), "");
@@ -3659,21 +3774,6 @@
 
     const tokenAtStart = asyncMountToken;
 
-    document.querySelectorAll("[data-pg-tp]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-pg-tp");
-        const st = PG_STATIONS.find((s) => s.id === id);
-        if (st) {
-          state.pgStation = id;
-          markZoneVisited(id);
-          if (typeof window.__pgTeleport3D === "function") {
-            window.__pgTeleport3D(id);
-          }
-          refreshPlaygroundPanelOnly();
-        }
-      });
-    });
-
     const drawerWrap = document.getElementById("pg-hud-drawer-wrap");
     const drawerBtn = document.getElementById("pg-drawer-toggle");
     const toggleDrawer = (force) => {
@@ -3686,6 +3786,24 @@
     if (drawerBtn) {
       drawerBtn.addEventListener("click", () => toggleDrawer());
     }
+
+    document.querySelectorAll("[data-pg-tp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-pg-tp");
+        const st = PG_STATIONS.find((s) => s.id === id);
+        if (st) {
+          state.pgStation = id;
+          markZoneVisited(id);
+          if (typeof window.__pgTeleport3D === "function") {
+            window.__pgTeleport3D(id);
+          }
+          if (id !== "pi") {
+            toggleDrawer(true);
+          }
+          refreshPlaygroundPanelOnly();
+        }
+      });
+    });
 
     const camModeBtn = document.getElementById("pg-cam-mode-btn");
     if (camModeBtn) {
@@ -3770,10 +3888,14 @@
         stations: PG_STATIONS,
         npcs: buildActivePlaygroundNpcs(),
         onExploreZone: (zoneId) => markZoneVisited(zoneId),
-        onSelectStation: (stationId) => {
+        onSelectStation: (stationId, fromClick) => {
           markZoneVisited(stationId);
-          if (state.pgStation !== stationId) {
-            state.pgStation = stationId;
+          const changed = state.pgStation !== stationId;
+          state.pgStation = stationId;
+          if (fromClick && stationId !== "pi") {
+            toggleDrawer(true);
+          }
+          if (changed || fromClick) {
             refreshPlaygroundPanelOnly();
           }
         }

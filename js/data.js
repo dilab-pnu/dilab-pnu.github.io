@@ -378,7 +378,7 @@ window.LAB_DATA = {
         "We conduct research to elucidate reaction mechanisms and understand the principles of material property manifestation through in-depth, multi-faceted analyses—including thermodynamic, kinetic, electrochemical, and electronic structure investigations—based on first-principles density functional theory (DFT) calculations. Our study integrates computational materials science approaches to provide fundamental insights into material behavior and performance.",
       descriptionKo:
         "밀도범함수이론(DFT) 기반 전자구조(PDOS·스핀 상태·결정장 왜곡), 열역학(Convex Hull·혼합 엔탈피), 반응 속도론(NEB 확산 장벽) 및 전기화학 안정성 분석을 통합 수행하여 이차전지 전극·전해질 계면과 단일원자 촉매·센서 활성점의 물성 발현 원리를 원자 수준에서 규명합니다.",
-      image: "assets/research_p4.webp?v=orb60"
+      image: "assets/research_p4.webp?v=orb62"
     }
   ],
 

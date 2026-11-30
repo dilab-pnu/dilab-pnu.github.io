@@ -598,12 +598,12 @@
     hofBannerE.scale.set(6.8, 0.56, 1);
     eastGroup.add(hofBannerE);
 
-    const awardFrame = createFramedArt(loadImgTex("assets/news_08.webp"), 2.1, 1.48);
+    const awardFrame = createFramedArt(loadImgTex("assets/news_08.webp"), 2.24, 1.52);
     awardFrame.rotation.y = -Math.PI / 2;
     awardFrame.position.set(ROOM_W * 0.5 - 0.04, 2.28, 9.8);
     eastGroup.add(awardFrame);
 
-    const pipelineScreen = createFramedArt(loadImgTex("assets/research_p1.webp?v=orb61"), 3.6, 1.56);
+    const pipelineScreen = createFramedArt(loadImgTex("assets/research_p1.webp?v=orb62"), 2.62, 1.66);
     pipelineScreen.rotation.y = -Math.PI / 2;
     pipelineScreen.position.set(ROOM_W * 0.5 - 0.04, 2.32, -4.2);
     eastGroup.add(pipelineScreen);
@@ -1235,10 +1235,10 @@
       scene.add(g);
     }
 
-    const texLmo = loadImgTex("assets/home_q3.webp?v=li2mno3_v13");
+    const texLmo = loadImgTex("assets/home_q3.webp?v=lmo_plum1");
     const texSac = loadImgTex("assets/home_sac.webp?v=sac12");
     const texArg = loadImgTex("assets/home_argyrodite.webp?v=arg12");
-    const texDos = loadImgTex("assets/research_p4.webp?v=orb61");
+    const texDos = loadImgTex("assets/research_p4.webp?v=orb62");
 
     addBookshelf(-4.3, -23.55, 0.0);
     addBookshelf(4.3, -23.55, 0.0);
@@ -1629,7 +1629,7 @@
 
       if (st.id === "pi") {
         const d = addDesk(scene, sx, sz - 0.25, 2.35, 1.05, true, 0);
-        addMonitor(d, -0.46, 0.77, -0.18, 0.12, 0.72, 0.44, texDos);
+        addMonitor(d, -0.46, 0.77, -0.18, 0.12, 0.72, 0.45, texDos);
         addMonitor(
           d,
           0.46,
@@ -1836,12 +1836,12 @@
         scene.add(pedBody);
         const glowLens = new THREE.Mesh(
           track(new THREE.CylinderGeometry(0.84, 0.84, 0.05, 36)),
-          track(new THREE.MeshStandardMaterial({ color: 0xc7d2fe, emissive: 0x4f46e5, emissiveIntensity: 0.78, roughness: 0.12 }))
+          track(new THREE.MeshStandardMaterial({ color: 0xf5d0fe, emissive: 0x9b148e, emissiveIntensity: 0.78, roughness: 0.12 }))
         );
         glowLens.position.set(sx, 0.86, sz);
         scene.add(glowLens);
 
-        const lmoLight = new THREE.PointLight(0x6366f1, 0.85, 5.5);
+        const lmoLight = new THREE.PointLight(0xa21caf, 0.88, 5.5);
         lmoLight.position.set(sx, 1.65, sz);
         scene.add(lmoLight);
 
@@ -1850,8 +1850,8 @@
         const octGeo = track(new THREE.OctahedronGeometry(0.21, 0));
         const mnOctMat = track(
           new THREE.MeshPhysicalMaterial({
-            color: 0x6366f1,
-            emissive: 0x3730a3,
+            color: 0x9b148e,
+            emissive: 0x6b0f60,
             emissiveIntensity: 0.48,
             roughness: 0.18,
             metalness: 0.25,
@@ -1888,7 +1888,7 @@
         });
         const holoRing = new THREE.Mesh(
           track(new THREE.TorusGeometry(0.62, 0.014, 10, 48)),
-          track(new THREE.MeshBasicMaterial({ color: 0x818cf8, transparent: true, opacity: 0.65 }))
+          track(new THREE.MeshBasicMaterial({ color: 0xc026d3, transparent: true, opacity: 0.65 }))
         );
         holoRing.rotation.x = Math.PI / 2;
         holoRing.position.y = -0.34;

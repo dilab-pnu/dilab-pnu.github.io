@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb61";
+  const ASSET_VER = "orb62";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
@@ -868,7 +868,7 @@
       id: "e4",
       shell: 2,
       era: "2024",
-      color: "#7c3aed",
+      color: "#9b148e",
       angle0: 0.85,
       speed: 0.31,
       incX: 0.38,
@@ -881,7 +881,7 @@
         "Resolved monoclinic C2/m Li2MnO3 honeycomb ordering, MnO6 octahedral distortion, and strain-coupled Li-ion hopping barriers governing initial activation in Li-rich layered oxides.",
       descKo:
         "단사정계(C2/m) Li2MnO3 층상 양극의 MnO6 팔면체 국소 변형과 리튬 확산 장벽 간의 상관관계를 원자 단위로 규명하여 고용량 양극 활성화 전략을 제시했습니다.",
-      thumb: "assets/home_q3.webp?v=li2mno3_v13",
+      thumb: "assets/home_q3.webp?v=lmo_plum1",
       papers: [
         "Chem. Mater. 2024, 36, 11065 — Local Strain & Li+ Transport in Monoclinic Li2MnO3",
         "J. Mater. Chem. A 2024 — Cation-Disorder & Oxygen Redox Stabilization"
@@ -1896,7 +1896,7 @@
         journal: "Chem. Mater. 2024",
         tag: "DFT + MLIP",
         metric: "Space Group C2/m · 4.5 V",
-        img: "assets/home_q3.webp?v=li2mno3_v13",
+        img: "assets/home_q3.webp?v=lmo_plum1",
         alt: "Monoclinic Li2MnO3 layered cathode crystal structure",
         coverTitle: "Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)"
       },
@@ -2820,7 +2820,7 @@
       titleKo: "리튬 과잉 LMO 양극재 체험존",
       descEn: "Investigates monoclinic C2/m honeycomb ordering, local MnO6 octahedral strain, and Li-ion hopping barriers in high-capacity Li-rich cathodes.",
       descKo: "고용량 리튬 과잉 층상계 양극재의 국소 격자 변형에 따른 리튬 이온 확산 장벽과 산소 레독스 안정성을 3D 홀로그램으로 체험합니다.",
-      accent: "#4f46e5"
+      accent: "#9b148e"
     },
     {
       id: "sac",
@@ -3324,7 +3324,7 @@
       bodyHtml = `
         <div class="sim-box">
           <div class="sim-box-title">${ko ? "LMO 격자 변형 & Li+ 확산 홀로그램 (담당: 손무근)" : "LMO Lattice Strain & Li+ Hopping (Mu Geun Son)"}</div>
-          <img src="assets/home_q3.webp?v=li2mno3_v13" alt="Monoclinic Li2MnO3" class="crystal-preview-mini">
+          <img src="assets/home_q3.webp?v=lmo_plum1" alt="Monoclinic Li2MnO3" class="crystal-preview-mini">
           <div style="font-weight:700;font-size:13px;color:var(--navy);margin-bottom:6px;">${escapeHtml(sm.label)}</div>
           <div class="sim-actions">
             <button type="button" class="sim-btn secondary ${state.pgLmoStrain === "-2" ? "active" : ""}" data-pg-strain="-2">${ko ? "압축 -2%" : "Strain -2%"}</button>
@@ -3820,7 +3820,7 @@
           journal: "Chem. Mater. 2024",
           tag: "DFT + MLIP",
           metric: "Space Group C2/m · 4.5 V",
-          img: "assets/home_q3.webp?v=li2mno3_v13",
+          img: "assets/home_q3.webp?v=lmo_plum1",
           alt: "Monoclinic Li2MnO3 layered cathode crystal structure",
           coverTitle: "Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)"
         },

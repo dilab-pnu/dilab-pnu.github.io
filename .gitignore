@@ -18,3 +18,8 @@ assets/home_kg.png
 assets/home_q1.png
 assets/home_q2.png
 assets/li2mno3_cm4c01879.png
+
+# Build caches for generator scripts
+tools/_build/
+__pycache__/
+*.pyc

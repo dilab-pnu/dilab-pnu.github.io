@@ -59,6 +59,8 @@
       const scale = Math.min(1, maxDim / Math.max(natW, natH));
       const cw = Math.max(16, Math.round(natW * scale));
       const ch = Math.max(16, Math.round(natH * scale));
+      const scaleX = cw / natW;
+      const scaleY = ch / natH;
       const cv = document.createElement("canvas");
       cv.width = cw;
       cv.height = ch;
@@ -153,10 +155,10 @@
 
         if (rawBoxW >= minCanvasDim * 0.12 && rawBoxH >= minCanvasDim * 0.12) {
           return {
-            x: x0 / scale,
-            y: y0 / scale,
-            w: rawBoxW / scale,
-            h: rawBoxH / scale,
+            x: x0 / scaleX,
+            y: y0 / scaleY,
+            w: rawBoxW / scaleX,
+            h: rawBoxH / scaleY,
             method: "skin"
           };
         }
@@ -287,52 +289,59 @@
       tmpCtx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
     }
 
-    // Apply soft elliptical cosine feather mask on intermediate canvas using destination-in
-    const maskCv = document.createElement("canvas");
-    maskCv.width = tmpSize;
-    maskCv.height = tmpSize;
-    const maskCtx = maskCv.getContext("2d");
-    const maskData = maskCtx.createImageData(tmpSize, tmpSize);
-    const md = maskData.data;
-    const half = tmpSize * 0.5;
-    for (let y = 0; y < tmpSize; y++) {
-      const ny = (y - half) / (half * 0.96);
-      for (let x = 0; x < tmpSize; x++) {
-        const nx = (x - half) / (half * 0.92);
-        const r = Math.hypot(nx, ny);
-        let alpha = 1;
-        if (r >= 1.0) {
-          alpha = 0;
-        } else if (r > 0.76) {
-          const t = (r - 0.76) / 0.24;
-          alpha = 0.5 * (1 + Math.cos(Math.PI * t));
+    // Cache invariant 240x240 soft elliptical cosine feather mask across calls
+    const tmpCtx2 = tmpCtx;
+    if (!bakeEquirectFaceCanvas._maskCv) {
+      const maskCv = document.createElement("canvas");
+      maskCv.width = tmpSize;
+      maskCv.height = tmpSize;
+      const maskCtx = maskCv.getContext("2d");
+      const maskData = maskCtx.createImageData(tmpSize, tmpSize);
+      const md = maskData.data;
+      const half = tmpSize * 0.5;
+      for (let y = 0; y < tmpSize; y++) {
+        const ny = (y - half) / (half * 0.96);
+        for (let x = 0; x < tmpSize; x++) {
+          const nx = (x - half) / (half * 0.92);
+          const r = Math.hypot(nx, ny);
+          let alpha = 1;
+          if (r >= 1.0) {
+            alpha = 0;
+          } else if (r > 0.76) {
+            const t = (r - 0.76) / 0.24;
+            alpha = 0.5 * (1 + Math.cos(Math.PI * t));
+          }
+          const p = (y * tmpSize + x) * 4;
+          md[p] = 255;
+          md[p + 1] = 255;
+          md[p + 2] = 255;
+          md[p + 3] = Math.round(alpha * 255);
         }
-        const p = (y * tmpSize + x) * 4;
-        md[p] = 255;
-        md[p + 1] = 255;
-        md[p + 2] = 255;
-        md[p + 3] = Math.round(alpha * 255);
       }
+      maskCtx.putImageData(maskData, 0, 0);
+      bakeEquirectFaceCanvas._maskCv = maskCv;
     }
-    maskCtx.putImageData(maskData, 0, 0);
-    tmpCtx.globalCompositeOperation = "destination-in";
-    tmpCtx.drawImage(maskCv, 0, 0);
-    tmpCtx.globalCompositeOperation = "source-over";
+    tmpCtx2.globalCompositeOperation = "destination-in";
+    tmpCtx2.drawImage(bakeEquirectFaceCanvas._maskCv, 0, 0);
+    tmpCtx2.globalCompositeOperation = "source-over";
 
     // Draw feathered face centered at (256, 128) with rx=114, ry=100 (228x200)
     outCtx.drawImage(tmpCv, 256 - 114, 128 - 100, 228, 200);
 
-    let dataUrl = "";
-    try {
-      dataUrl = outCv.toDataURL("image/jpeg", 0.90);
-    } catch (_) {}
-
-    return { canvas: outCv, dataUrl, faceBox: box };
+    return { canvas: outCv, faceBox: box };
   }
 
-  async function detectAndBakeFromImage(img) {
+  async function detectAndBakeFromImage(img, withDataUrl) {
     const faceBox = await detectFaceBox(img);
-    return bakeEquirectFaceCanvas(img, faceBox);
+    const res = bakeEquirectFaceCanvas(img, faceBox);
+    if (withDataUrl) {
+      try {
+        res.dataUrl = res.canvas.toDataURL("image/jpeg", 0.90);
+      } catch (_) {
+        res.dataUrl = "";
+      }
+    }
+    return res;
   }
 
   function detectAndBakeFromFile(file) {
@@ -344,7 +353,7 @@
         img.onerror = () => reject(new Error("이미지 형식이 올바르지 않습니다."));
         img.onload = async () => {
           try {
-            const result = await detectAndBakeFromImage(img);
+            const result = await detectAndBakeFromImage(img, true);
             resolve(result);
           } catch (err) {
             reject(err);
@@ -372,7 +381,7 @@
     img.crossOrigin = "anonymous";
     img.onload = async () => {
       try {
-        const baked = await detectAndBakeFromImage(img);
+        const baked = await detectAndBakeFromImage(img, false);
         const destCv = tex.image;
         if (destCv && typeof destCv.getContext === "function") {
           const ctx = destCv.getContext("2d");

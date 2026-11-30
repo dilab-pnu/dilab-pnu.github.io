@@ -6,6 +6,9 @@
   <title>DI Lab @ PNU | Data Intelligence Lab (Kang Group)</title>
   <meta name="description" content="Data Intelligence Lab (Kang Research Group), Department of Nanoenergy Engineering, Pusan National University. Data-driven energy materials modeling, machine learning potentials, generative design, and first-principles DFT.">
   <meta name="theme-color" content="#0f2942">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="DI Lab">
   <link rel="canonical" href="https://dilab-pnu.github.io/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DI Lab @ PNU">
@@ -14,16 +17,24 @@
   <meta property="og:url" content="https://dilab-pnu.github.io/">
   <meta property="og:image" content="https://dilab-pnu.github.io/assets/logos/logo_w4_512.png">
   <meta name="twitter:card" content="summary">
-  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_w4_bauhaus_di.svg?v=orb54">
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/logos/logo_w4_512.png?v=orb54">
-  <link rel="apple-touch-icon" href="assets/logos/logo_w4_512.png?v=orb54">
-  <link rel="preload" as="image" href="assets/home_q3.webp?v=lmo_plum1">
-  <link rel="preload" as="image" href="assets/home_argyrodite.webp?v=arg12">
-  <link rel="preload" as="image" href="assets/home_sac.webp?v=sac12">
+  <link rel="manifest" href="manifest.webmanifest?v=orb72">
+  <link rel="icon" href="favicon.ico?v=orb72" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_w4_bauhaus_di.svg?v=orb72">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/logos/logo_w4_512.png?v=orb72">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=orb72">
+  <script>
+    if (!location.hash || location.hash === "#home") {
+      var l = document.createElement("link");
+      l.rel = "preload";
+      l.as = "image";
+      l.href = "assets/home_q3.webp?v=lmo_plum1";
+      document.head.appendChild(l);
+    }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=orb71">
+  <link rel="stylesheet" href="css/styles.css?v=orb72">
 </head>
 <body>
   <header class="site-header">
@@ -50,6 +61,15 @@
         </nav>
 
         <button type="button" class="lang-btn" id="lang-toggle" title="Switch language (KO / EN)">KO</button>
+
+        <a href="#calendar" class="header-icon-btn" id="header-cal-link" data-route="calendar" title="Lab Calendar (DI Lab Members Only)" aria-label="Lab Calendar (DI Lab Members Only)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+        </a>
 
         <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
           <span></span><span></span><span></span>
@@ -94,6 +114,7 @@
           <div><a href="https://openalex.org/authors/A5019907897" target="_blank" rel="noopener noreferrer">OpenAlex Profile &nearr;</a></div>
           <div class="footer-copy">
             &copy; 2026 Kang Group @ PNU.
+            &middot; <a href="#calendar" class="footer-admin-link" title="DI Lab Members Only Calendar">Calendar</a>
             &middot; <a href="#admin" class="footer-admin-link" title="Authorized Lab Editor Sign-In">Admin</a>
           </div>
         </div>
@@ -102,12 +123,12 @@
   </footer>
 
   <!-- Lightbox Modal for Photos & Award Certificates -->
-  <div class="lightbox" id="lightbox" aria-hidden="true" role="dialog" aria-modal="true">
+  <div class="lightbox" id="lightbox" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
     <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close">&times;</button>
     <button type="button" class="lightbox-nav prev" id="lightbox-prev" aria-label="Previous image">&lsaquo;</button>
     <button type="button" class="lightbox-nav next" id="lightbox-next" aria-label="Next image">&rsaquo;</button>
     <div class="lightbox-inner">
-      <img id="lightbox-img" src="" alt="" referrerpolicy="no-referrer">
+      <img id="lightbox-img" alt="" referrerpolicy="no-referrer">
       <div class="lightbox-caption">
         <div>
           <div id="lightbox-title" class="lightbox-title"></div>
@@ -119,13 +140,13 @@
   </div>
 
   <!-- Member Profile Dossier Modal (Career, Matched Publications, Matched Awards) -->
-  <div class="dossier-modal" id="member-dossier-modal" aria-hidden="true" role="dialog" aria-modal="true">
+  <div class="dossier-modal" id="member-dossier-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Member Profile">
     <div class="dossier-dialog" id="member-dossier-body"></div>
   </div>
 
   <!-- On initial load, only load lightweight content + UI router (~190 KB);
-       Three.js + Playground3D (754 KB) and Admin Studio (70 KB) load on demand. -->
-  <script src="js/data.js?v=orb69"></script>
-  <script src="js/app.js?v=orb69"></script>
+       Three.js + 3D engines, Calendar, and Admin Studio load cleanly on demand. -->
+  <script src="js/data.js?v=orb72"></script>
+  <script src="js/app.js?v=orb72"></script>
 </body>
 </html>

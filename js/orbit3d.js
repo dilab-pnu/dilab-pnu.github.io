@@ -624,12 +624,26 @@
       return outVec;
     }
 
+    let activePointerId = null;
+    let downX = 0;
+    let downY = 0;
+    let lastOrbitBlend = -999;
+    let isCanvasVisible = true;
+    const labelWidthCache = new Map();
+
     function onPointerDown(e) {
+      if (activePointerId !== null && activePointerId !== e.pointerId) return;
       const rect = webglCanvas.getBoundingClientRect();
+      activePointerId = e.pointerId;
       dragging = true;
       dragMoved = false;
-      lastX = e.clientX - rect.left;
-      lastY = e.clientY - rect.top;
+      downX = e.clientX - rect.left;
+      downY = e.clientY - rect.top;
+      lastX = downX;
+      lastY = downY;
+      try {
+        webglCanvas.setPointerCapture?.(e.pointerId);
+      } catch (_) {}
     }
 
     function onPointerMove(e) {
@@ -639,10 +653,10 @@
       pointerX = mx;
       pointerY = my;
 
-      if (dragging) {
+      if (dragging && (activePointerId === null || e.pointerId === activePointerId)) {
         const dx = mx - lastX;
         const dy = my - lastY;
-        if (Math.hypot(dx, dy) > 3) dragMoved = true;
+        if (Math.hypot(mx - downX, my - downY) > 6) dragMoved = true;
         if (getState().orbMode === "3d") {
           rotYaw += dx * 0.0075;
           rotPitch = Math.max(-0.85, Math.min(0.95, rotPitch + dy * 0.0065));
@@ -654,6 +668,11 @@
 
     function onPointerUp(e) {
       if (!dragging) return;
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      try {
+        webglCanvas.releasePointerCapture?.(e.pointerId);
+      } catch (_) {}
+      activePointerId = null;
       dragging = false;
       if (!dragMoved) {
         const rect = webglCanvas.getBoundingClientRect();
@@ -675,8 +694,15 @@
       }
     }
 
-    function onPointerLeave() {
+    function onPointerCancel(e) {
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      activePointerId = null;
       dragging = false;
+      dragMoved = false;
+    }
+
+    function onPointerLeave() {
+      if (dragging) return;
       pointerX = -9999;
       pointerY = -9999;
       hoveredId = null;
@@ -685,11 +711,13 @@
     webglCanvas.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
     webglCanvas.addEventListener("pointerleave", onPointerLeave);
     window.addEventListener("resize", syncSize);
 
     const tmpVec = new THREE.Vector3();
     const tmpWorld = new THREE.Vector3();
+    const tmpRingVec = new THREE.Vector3();
     const projVec = new THREE.Vector3();
 
     function projectWorldToScreen(worldV) {
@@ -782,6 +810,9 @@
         if (pulseProgress > 1) pulseProgress = 0;
       }
 
+      const rebuildOrbits = Math.abs(modeBlend - lastOrbitBlend) > 1e-4;
+      if (rebuildOrbits) lastOrbitBlend = modeBlend;
+
       // Update Electrons (revolution + brisk 3D axial self-spin + gyro bead + trail)
       let selectedObj = null;
       const nextScreenTargets = [{ id: "core", x: width * 0.5, y: height * 0.5 }];
@@ -795,13 +826,15 @@
         const shellDimmed = filterShell !== "all" && filterShell !== String(node.shell);
         if (isSelected) selectedObj = eo;
 
-        // Orbit loop geometry when tilt changes
-        for (let i = 0; i < ORBIT_SEGS; i++) {
-          const ang = (i / ORBIT_SEGS) * Math.PI * 2;
-          computeLocalOrbitPoint(node, ang, modeBlend, tmpVec);
-          eo.orbitPosAttr.setXYZ(i, tmpVec.x, tmpVec.y, tmpVec.z);
+        // Recompute orbit loop geometry ONLY when modeBlend changes
+        if (rebuildOrbits) {
+          for (let i = 0; i < ORBIT_SEGS; i++) {
+            const ang = (i / ORBIT_SEGS) * Math.PI * 2;
+            computeLocalOrbitPoint(node, ang, modeBlend, tmpVec);
+            eo.orbitPosAttr.setXYZ(i, tmpVec.x, tmpVec.y, tmpVec.z);
+          }
+          eo.orbitPosAttr.needsUpdate = true;
         }
-        eo.orbitPosAttr.needsUpdate = true;
         eo.orbitLine.visible = modeBlend < 0.96;
         eo.orbitMat.opacity = (1 - modeBlend) * (shellDimmed ? 0.04 : isSelected || isHovered ? 0.44 : 0.14);
 
@@ -909,9 +942,9 @@
       // Era labels along shell rings
       shellRings.forEach((sr) => {
         if (filterShell !== "all" && filterShell !== String(sr.shNum)) return;
-        const topLocal = new THREE.Vector3(0, sr.rad * (1 - 0.14 * tiltFactor), 0);
-        topLocal.applyMatrix4(worldRoot.matrixWorld);
-        const pt = projectWorldToScreen(topLocal);
+        tmpRingVec.set(0, sr.rad * (1 - 0.14 * tiltFactor), 0);
+        tmpRingVec.applyMatrix4(worldRoot.matrixWorld);
+        const pt = projectWorldToScreen(tmpRingVec);
         labelCtx.save();
         labelCtx.font = "500 10px ui-monospace, SFMono-Regular, Menlo, monospace";
         labelCtx.fillStyle = sr.shMeta.color;
@@ -941,8 +974,14 @@
         const scr = eo._screen;
         const dirX = scr.x >= cxScreen ? 1 : -1;
         const text = ko ? eo.node.shortKo : eo.node.shortEn;
-        labelCtx.font = `${eo._active ? "600" : "500"} 11px 'Inter', 'Pretendard', sans-serif`;
-        const tw = labelCtx.measureText(text).width + 6;
+        const fontStr = `${eo._active ? "600" : "500"} 11px 'Inter', 'Pretendard', sans-serif`;
+        const cacheKey = `${eo._active ? 1 : 0}:${text}`;
+        let tw = labelWidthCache.get(cacheKey);
+        if (typeof tw !== "number") {
+          labelCtx.font = fontStr;
+          tw = labelCtx.measureText(text).width + 6;
+          labelWidthCache.set(cacheKey, tw);
+        }
         const th = 18;
         const radPx = eo._active ? 16 : 13;
         const lx = dirX > 0 ? scr.x + radPx : scr.x - radPx - tw;
@@ -1025,24 +1064,68 @@
         });
 
       labelCtx.restore();
-      rafId = requestAnimationFrame(frame);
+      rafId = 0;
+      if (!document.hidden && isCanvasVisible) {
+        rafId = requestAnimationFrame(frame);
+      }
     }
 
+    function resumeOrbitRaf() {
+      if (!document.hidden && isCanvasVisible && rafId === 0) {
+        lastTs = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    }
+
+    function onVisibilityChange() {
+      if (!document.hidden && isCanvasVisible) {
+        resumeOrbitRaf();
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    let orbVisIo = null;
+    if (typeof IntersectionObserver === "function") {
+      orbVisIo = new IntersectionObserver(
+        (entries) => {
+          isCanvasVisible = Boolean(entries[0] && entries[0].isIntersecting);
+          if (isCanvasVisible) resumeOrbitRaf();
+          else if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        },
+        { threshold: 0.02 }
+      );
+      orbVisIo.observe(webglCanvas);
+    }
+
+    lastTs = performance.now();
     rafId = requestAnimationFrame(frame);
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
       if (resizeObs) resizeObs.disconnect();
+      if (orbVisIo) orbVisIo.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       delete window.__triggerOrbPulse;
       webglCanvas.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
       webglCanvas.removeEventListener("pointerleave", onPointerLeave);
       window.removeEventListener("resize", syncSize);
       disposables.forEach((d) => {
         if (d && typeof d.dispose === "function") d.dispose();
       });
       renderer.dispose();
+      try {
+        renderer.forceContextLoss?.();
+      } catch (_) {}
     };
   };
 })();

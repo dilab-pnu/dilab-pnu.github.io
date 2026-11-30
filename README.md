@@ -3,11 +3,20 @@
 Official website of **Data Intelligence Lab**, Department of Nanoenergy Engineering, Pusan National University.
 
 - **Live Website:** https://dilab-pnu.github.io/
+- **Lab Calendar (DI Lab Members Only):** https://dilab-pnu.github.io/#calendar
 - **Web Admin Studio (Authorized Editors):** https://dilab-pnu.github.io/#admin
 
-## Editing Content & Managing Permissions
+## Editing Content, Calendar & Managing Permissions
 
-1. **Granting Edit Access (Admin):**
-   - Sign in at `#admin` → **`🛡️ 편집 권한 승인`** tab (or visit `Settings → Collaborators and teams` on GitHub) and invite a lab member's GitHub username with **Write** permission.
-2. **Updating Papers, News, Members, or Photos:**
-   - Approved editors sign in at `#admin` using a GitHub Fine-grained Personal Access Token (`Contents: Read and write` scoped to `dilab-pnu/dilab-pnu.github.io`), edit items visually, and click **`사이트에 저장·배포`**.
+1. **1-Click GitHub OAuth & Organization Approval (`#admin`):**
+   - Lab members sign in with 1-click GitHub OAuth via the `dilab-pnu` GitHub Organization.
+   - New org members click **`편집 승인 요청하기`**, and the Maintainer approves them in 1 click under **`#admin` → `조직원 편집 승인`** (`website-editors` team).
+2. **Updating Papers, News, Members, Photos, or Site Info:**
+   - Approved editors modify structured entries in `js/data.js` directly through `#admin` and click **`사이트에 저장·배포`** to publish to GitHub.
+3. **Lab-Members-Only Calendar (`#calendar`):**
+   - Accessible exclusively to verified `dilab-pnu` Organization members (lab meetings, conferences, lectures, deadlines) via `js/calendar.js`.
+
+## Asset Generators & MetaLab 3D Object Modules
+
+- **3D MetaLab Object Library:** [`js/metalab_objects.js`](js/metalab_objects.js) consolidates all 3D room architecture, Hangar sliding doors, beveled PBR furniture, Cobot robotic arm, HPC cluster racks, Research Zone rigs, SD avatars, and Alumni Hall of Fame builders for easy editing and reuse.
+- **Figure, Portrait & Icon Scripts:** [`tools/README.md`](tools/README.md) indexes all Blender Cycles renders, Matplotlib composite scripts, portrait/3D face UV bakers, photo gallery sync scripts, and PWA icon generators.

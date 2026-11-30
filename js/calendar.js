@@ -1,0 +1,662 @@
+// DI Lab @ PNU — Lab-Members-Only Schedule Calendar (#calendar)
+// Access Gate: GitHub Organization 'dilab-pnu' members (reuses 1-click OAuth relay & sessionStorage token).
+// Designed as a clean, modular skeleton so features (backend sync, recurring meetings, reminders, ICS export)
+// can be added incrementally without touching public LAB_DATA.
+
+(function () {
+  const ORG_NAME = "dilab-pnu";
+  const REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
+  const STORE_KEY = "dilab_cal_skeleton_v1";
+
+  // 1. Extensible Event Categories (add/edit categories here)
+  const CALENDAR_CATEGORIES = {
+    meeting: { label: "랩미팅", en: "Lab Meeting", color: "#0284c7" },
+    conference: { label: "학회·세미나", en: "Conference", color: "#7c3aed" },
+    class: { label: "수업·강의", en: "Class / Lecture", color: "#059669" },
+    deadline: { label: "마감·과제", en: "Deadline", color: "#d97706" },
+    general: { label: "기타 일정", en: "General", color: "#475569" }
+  };
+
+  // 2. Pluggable Storage Adapter (currently browser localStorage; swap to Private Repo / Worker D1 later)
+  const CalendarStore = {
+    loadEvents() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (!raw) return [];
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) {
+        return [];
+      }
+    },
+    saveEvents(events) {
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify(events));
+      } catch (_) {}
+    },
+    addEvent(evItem) {
+      const list = this.loadEvents();
+      list.push(evItem);
+      list.sort((a, b) => (a.date + " " + (a.time || "")).localeCompare(b.date + " " + (b.time || "")));
+      this.saveEvents(list);
+      return list;
+    },
+    deleteEvent(id) {
+      const next = this.loadEvents().filter((ev) => ev.id !== id);
+      this.saveEvents(next);
+      return next;
+    }
+  };
+
+  function getOAuthRelayUrl() {
+    if (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) {
+      return window.LAB_DATA.adminConfig.oauthRelayUrl;
+    }
+    return "";
+  }
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatDateISO(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function isLocalhostEnv() {
+    return window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  }
+
+  const nowDate = new Date();
+  const calState = {
+    stage: "logged_out", // logged_out | checking | authorized | local_preview
+    token: "",
+    user: null,
+    statusMsg: "",
+    statusType: "info",
+    viewYear: nowDate.getFullYear(),
+    viewMonth: nowDate.getMonth(), // 0..11
+    selectedDate: formatDateISO(nowDate),
+    viewMode: "month", // month | list
+    catFilter: "all",
+    events: []
+  };
+
+  let activeRoot = null;
+  let activePopupWin = null;
+  let listenerBound = false;
+
+  function setStatus(msg, type) {
+    calState.statusMsg = msg || "";
+    calState.statusType = type || "info";
+  }
+
+  async function ghFetch(path) {
+    const headers = {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28"
+    };
+    if (calState.token) {
+      headers.Authorization = `Bearer ${calState.token}`;
+    }
+    const res = await fetch(`https://api.github.com${path}`, { headers });
+    const txt = await res.text();
+    let json = null;
+    try {
+      json = txt ? JSON.parse(txt) : null;
+    } catch (_) {
+      json = { message: txt };
+    }
+    if (!res.ok) {
+      const err = new Error((json && json.message) || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return json;
+  }
+
+  async function verifyLabMemberToken(rawToken) {
+    const cleanTok = String(rawToken || "").trim();
+    if (!cleanTok) {
+      setStatus("인증 토큰이 비어 있습니다.", "err");
+      renderCalendar();
+      return;
+    }
+
+    calState.token = cleanTok;
+    calState.stage = "checking";
+    setStatus("GitHub dilab-pnu 연구실 구성원 소속 여부를 확인하고 있습니다...", "info");
+    renderCalendar();
+
+    try {
+      const user = await ghFetch("/user");
+      let inOrg = false;
+      try {
+        const mem = await ghFetch(`/user/memberships/orgs/${ORG_NAME}`);
+        if (mem && mem.state === "active") inOrg = true;
+      } catch (_) {
+        try {
+          await ghFetch(`/orgs/${ORG_NAME}/members/${encodeURIComponent(user.login)}`);
+          inOrg = true;
+        } catch (__) {}
+      }
+
+      let hasRepoPush = false;
+      try {
+        const repoInfo = await ghFetch(`/repos/${REPO_SLUG}`);
+        const perms = (repoInfo && repoInfo.permissions) || {};
+        hasRepoPush = Boolean(perms.admin || perms.maintain || perms.push);
+      } catch (_) {}
+
+      if (!inOrg && !hasRepoPush) {
+        calState.token = "";
+        calState.user = null;
+        calState.stage = "logged_out";
+        setStatus(
+          `접근 제한: @${user.login} 계정은 '${ORG_NAME}' 연구실 GitHub Organization 구성원이 아닙니다.`,
+          "err"
+        );
+        renderCalendar();
+        return;
+      }
+
+      try {
+        sessionStorage.setItem("dilab_gh_token", cleanTok);
+        localStorage.removeItem("dilab_gh_token");
+      } catch (_) {}
+
+      calState.user = { login: user.login, name: user.name || user.login, avatar_url: user.avatar_url || "" };
+      calState.stage = "authorized";
+      calState.events = CalendarStore.loadEvents();
+      setStatus("", "info");
+      renderCalendar();
+    } catch (err) {
+      calState.token = "";
+      calState.user = null;
+      calState.stage = "logged_out";
+      setStatus(`로그인 확인 실패: ${err.message}`, "err");
+      renderCalendar();
+    }
+  }
+
+  function startOrgLogin() {
+    const relay = getOAuthRelayUrl();
+    if (!relay) {
+      setStatus("OAuth Relay 주소가 설정되지 않았습니다. #admin에서 먼저 연동해 주세요.", "err");
+      renderCalendar();
+      return;
+    }
+    const cleanRelay = relay.replace(/\/+$/, "");
+    const authUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}`;
+    const w = 540;
+    const h = 680;
+    const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
+    const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
+    activePopupWin = window.open(authUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+    if (!activePopupWin || activePopupWin.closed || typeof activePopupWin.closed === "undefined") {
+      window.location.href = authUrl;
+    }
+  }
+
+  function bindGlobalOAuthMessageOnce() {
+    if (listenerBound) return;
+    listenerBound = true;
+    window.addEventListener("message", (ev) => {
+      if (!activeRoot || !document.body.contains(activeRoot)) return;
+      if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
+      const relay = getOAuthRelayUrl();
+      if (relay) {
+        try {
+          if (ev.origin !== new URL(relay).origin) return;
+        } catch (_) {
+          return;
+        }
+      }
+      if (activePopupWin && ev.source !== activePopupWin) return;
+      if (ev.data.token) {
+        verifyLabMemberToken(ev.data.token);
+      } else if (ev.data.error) {
+        setStatus(`GitHub 로그인 실패: ${ev.data.error}`, "err");
+        renderCalendar();
+      }
+    });
+  }
+
+  function renderGateHtml() {
+    const devPreviewBtn = isLocalhostEnv()
+      ? `<button type="button" class="filter-btn" id="cal-local-preview-btn">로컬 개발 미리보기 열기 (localhost 전용)</button>`
+      : "";
+
+    return `
+      <div class="page-header">
+        <div class="page-eyebrow">DI Lab Internal · Schedule Skeleton</div>
+        <h1 class="page-title">Lab Calendar</h1>
+        <p class="page-desc">랩미팅, 학회·세미나, 수업 및 과제 일정을 연구실 구성원만 조회·등록할 수 있는 비공개 캘린더입니다.</p>
+      </div>
+      ${
+        calState.statusMsg
+          ? `<div class="admin-banner ${esc(calState.statusType)}">${esc(calState.statusMsg)}</div>`
+          : ""
+      }
+      <div class="admin-card cal-gate-card">
+        <h2 class="admin-sec-title">DI Lab Members Only · 연구실 구성원 인증</h2>
+        <p class="cal-gate-desc">
+          <strong>${ORG_NAME}</strong> GitHub Organization에 소속된 구성원 계정으로 1초 로그인하면 캘린더가 열립니다.
+          (${calState.stage === "checking" ? "소속 확인 중..." : "외부 방문자에게는 일정이 공개되지 않습니다."})
+        </p>
+        <div class="cal-gate-actions">
+          <button type="button" class="sim-btn" id="cal-login-btn" ${calState.stage === "checking" ? "disabled" : ""}>
+            GitHub 조직원 로그인 (${ORG_NAME})
+          </button>
+          ${devPreviewBtn}
+        </div>
+      </div>
+    `;
+  }
+
+  function buildMonthMatrix(year, month) {
+    const firstDay = new Date(year, month, 1);
+    const startWeekday = firstDay.getDay(); // 0 (Sun) .. 6 (Sat)
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < startWeekday; i++) {
+      cells.push(null);
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const mStr = String(month + 1).padStart(2, "0");
+      const dStr = String(d).padStart(2, "0");
+      cells.push({ day: d, iso: `${year}-${mStr}-${dStr}` });
+    }
+    while (cells.length % 7 !== 0) {
+      cells.push(null);
+    }
+    return cells;
+  }
+
+  function renderWorkspaceHtml() {
+    const todayIso = formatDateISO(new Date());
+    const cells = buildMonthMatrix(calState.viewYear, calState.viewMonth);
+    const visibleEvents = calState.events.filter(
+      (ev) => calState.catFilter === "all" || ev.category === calState.catFilter
+    );
+
+    const byDate = {};
+    visibleEvents.forEach((ev) => {
+      if (!byDate[ev.date]) byDate[ev.date] = [];
+      byDate[ev.date].push(ev);
+    });
+
+    const selectedEvents = byDate[calState.selectedDate] || [];
+    const monthPrefix = `${calState.viewYear}-${String(calState.viewMonth + 1).padStart(2, "0")}`;
+    const monthEvents = visibleEvents.filter((ev) => String(ev.date || "").startsWith(monthPrefix));
+
+    const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+
+    const calendarMainHtml =
+      calState.viewMode === "month"
+        ? `
+          <div class="cal-grid-wrap">
+            <div class="cal-weekdays">
+              ${weekdays.map((wd, i) => `<div class="cal-wd ${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${wd}</div>`).join("")}
+            </div>
+            <div class="cal-grid">
+              ${cells
+                .map((cell) => {
+                  if (!cell) return `<div class="cal-day-cell empty"></div>`;
+                  const dayEvs = byDate[cell.iso] || [];
+                  const isToday = cell.iso === todayIso;
+                  const isSel = cell.iso === calState.selectedDate;
+                  const dow = new Date(cell.iso + "T00:00:00").getDay();
+                  return `
+                    <button
+                      type="button"
+                      class="cal-day-cell ${isToday ? "today" : ""} ${isSel ? "selected" : ""} ${dow === 0 ? "sun" : dow === 6 ? "sat" : ""}"
+                      data-cal-day="${cell.iso}"
+                    >
+                      <span class="cal-day-num">${cell.day}</span>
+                      <div class="cal-day-pills">
+                        ${dayEvs
+                          .slice(0, 3)
+                          .map((ev) => {
+                            const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
+                            return `<span class="cal-event-pill" style="--cat-col:${cat.color}" title="${esc(ev.title)}">${esc(ev.title)}</span>`;
+                          })
+                          .join("")}
+                        ${dayEvs.length > 3 ? `<span class="cal-day-more">+${dayEvs.length - 3}</span>` : ""}
+                      </div>
+                    </button>
+                  `;
+                })
+                .join("")}
+            </div>
+          </div>
+        `
+        : `
+          <div class="admin-card cal-list-card">
+            <h2 class="admin-sec-title">${calState.viewYear}년 ${calState.viewMonth + 1}월 전체 일정 (${monthEvents.length}건)</h2>
+            ${
+              monthEvents.length === 0
+                ? `<div class="cal-empty-msg">이번 달에 등록된 일정이 없습니다. 우측 폼에서 첫 일정을 추가해 보세요.</div>`
+                : `<div class="cal-agenda-list">
+                    ${monthEvents
+                      .map((ev) => {
+                        const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
+                        return `
+                          <div class="cal-agenda-row">
+                            <span class="cal-cat-dot" style="background:${cat.color}"></span>
+                            <div class="cal-agenda-main">
+                              <div class="cal-agenda-meta">
+                                <span class="mono">${esc(ev.date)}</span>
+                                ${ev.time ? `<span>· ${esc(ev.time)}</span>` : ""}
+                                <span class="cal-cat-tag" style="color:${cat.color}">${esc(cat.label)}</span>
+                              </div>
+                              <div class="cal-agenda-title">${esc(ev.title)}</div>
+                              ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
+                            </div>
+                            <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
+                          </div>
+                        `;
+                      })
+                      .join("")}
+                  </div>`
+            }
+          </div>
+        `;
+
+    return `
+      <div class="cal-top-bar">
+        <div>
+          <div class="page-eyebrow">DI Lab Members Only · Schedule Skeleton</div>
+          <h1 class="page-title" style="margin-bottom:2px;">Lab Calendar</h1>
+          <div class="cal-auth-sub">
+            ${
+              calState.stage === "local_preview"
+                ? "로컬 개발 미리보기 모드 (브라우저 임시 저장소 사용)"
+                : `인증됨: @${esc(calState.user && calState.user.login)} · ${ORG_NAME} 구성원 전용`
+            }
+          </div>
+        </div>
+        <div class="cal-top-actions">
+          <a href="#admin" class="filter-btn">웹 관리자</a>
+          <button type="button" class="filter-btn" id="cal-logout-btn">${calState.stage === "local_preview" ? "미리보기 종료" : "로그아웃"}</button>
+        </div>
+      </div>
+
+      ${
+        calState.statusMsg
+          ? `<div class="admin-banner ${esc(calState.statusType)}">${esc(calState.statusMsg)}</div>`
+          : ""
+      }
+
+      <div class="cal-toolbar">
+        <div class="cal-month-nav">
+          <button type="button" class="filter-btn" id="cal-prev-month" aria-label="이전 달">&lsaquo;</button>
+          <strong class="cal-month-label">${calState.viewYear}년 ${calState.viewMonth + 1}월</strong>
+          <button type="button" class="filter-btn" id="cal-next-month" aria-label="다음 달">&rsaquo;</button>
+          <button type="button" class="filter-btn" id="cal-today-btn">오늘</button>
+        </div>
+
+        <div class="cal-cat-chips">
+          <button type="button" class="filter-btn ${calState.catFilter === "all" ? "active" : ""}" data-cal-cat="all">전체</button>
+          ${Object.entries(CALENDAR_CATEGORIES)
+            .map(
+              ([k, c]) => `
+            <button type="button" class="filter-btn ${calState.catFilter === k ? "active" : ""}" data-cal-cat="${k}">
+              <span class="cal-cat-dot" style="background:${c.color}"></span>${esc(c.label)}
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+
+        <div class="cal-view-switch">
+          <button type="button" class="filter-btn ${calState.viewMode === "month" ? "active" : ""}" data-cal-view="month">월간</button>
+          <button type="button" class="filter-btn ${calState.viewMode === "list" ? "active" : ""}" data-cal-view="list">목록</button>
+        </div>
+      </div>
+
+      <div class="cal-layout">
+        <div class="cal-primary">
+          ${calendarMainHtml}
+        </div>
+
+        <aside class="cal-side-panel">
+          <div class="admin-card">
+            <h2 class="admin-sec-title">선택일 일정 · <span class="mono">${esc(calState.selectedDate)}</span></h2>
+            ${
+              selectedEvents.length === 0
+                ? `<p class="cal-empty-msg">선택한 날짜에 등록된 일정이 없습니다.</p>`
+                : `<div class="cal-agenda-list">
+                    ${selectedEvents
+                      .map((ev) => {
+                        const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
+                        return `
+                          <div class="cal-agenda-row compact">
+                            <span class="cal-cat-dot" style="background:${cat.color}"></span>
+                            <div class="cal-agenda-main">
+                              <div class="cal-agenda-meta">
+                                <span class="cal-cat-tag" style="color:${cat.color}">${esc(cat.label)}</span>
+                                ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
+                              </div>
+                              <div class="cal-agenda-title">${esc(ev.title)}</div>
+                              ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
+                              ${ev.author ? `<div class="cal-agenda-author">작성: @${esc(ev.author)}</div>` : ""}
+                            </div>
+                            <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
+                          </div>
+                        `;
+                      })
+                      .join("")}
+                  </div>`
+            }
+          </div>
+
+          <div class="admin-card">
+            <h2 class="admin-sec-title">새 일정 등록 (기본 틀)</h2>
+            <form id="cal-add-form" class="cal-add-form">
+              <label class="admin-field">
+                <span>날짜</span>
+                <input type="date" id="cal-in-date" value="${esc(calState.selectedDate)}" required>
+              </label>
+              <div class="cal-form-row2">
+                <label class="admin-field">
+                  <span>일정 분류</span>
+                  <select id="cal-in-cat">
+                    ${Object.entries(CALENDAR_CATEGORIES)
+                      .map(([k, c]) => `<option value="${k}">${esc(c.label)}</option>`)
+                      .join("")}
+                  </select>
+                </label>
+                <label class="admin-field">
+                  <span>시간 (선택)</span>
+                  <input type="text" id="cal-in-time" placeholder="예: 14:00 ~ 15:30">
+                </label>
+              </div>
+              <label class="admin-field">
+                <span>일정 제목 *</span>
+                <input type="text" id="cal-in-title" placeholder="예: 주간 랩미팅 / 대한금속재료학회 발표 / 수업" required>
+              </label>
+              <label class="admin-field">
+                <span>장소 / 메모 (선택)</span>
+                <input type="text" id="cal-in-loc" placeholder="예: 삼성산학협력관 101호 / Zoom">
+              </label>
+              <button type="submit" class="sim-btn" style="width:100%;">+ 일정 추가</button>
+            </form>
+            <p class="cal-store-note">
+              * 현재는 브라우저 임시 저장(<code>localStorage</code>) 연결 상태이며, <code>js/calendar.js</code>의 <code>CalendarStore</code>에 원격 공유 DB를 바로 연결할 수 있는 구조입니다.
+            </p>
+          </div>
+        </aside>
+      </div>
+    `;
+  }
+
+  function bindEvents() {
+    if (!activeRoot) return;
+
+    const loginBtn = document.getElementById("cal-login-btn");
+    if (loginBtn) loginBtn.addEventListener("click", startOrgLogin);
+
+    const previewBtn = document.getElementById("cal-local-preview-btn");
+    if (previewBtn && isLocalhostEnv()) {
+      previewBtn.addEventListener("click", () => {
+        calState.stage = "local_preview";
+        calState.events = CalendarStore.loadEvents();
+        setStatus("로컬 개발 미리보기 모드로 열렸습니다.", "info");
+        renderCalendar();
+      });
+    }
+
+    const logoutBtn = document.getElementById("cal-logout-btn");
+    if (logoutBtn) {
+      logoutBtn.addEventListener("click", () => {
+        calState.stage = "logged_out";
+        calState.token = "";
+        calState.user = null;
+        try {
+          sessionStorage.removeItem("dilab_gh_token");
+          localStorage.removeItem("dilab_gh_token");
+        } catch (_) {}
+        setStatus("로그아웃되었습니다.", "info");
+        renderCalendar();
+      });
+    }
+
+    const prevBtn = document.getElementById("cal-prev-month");
+    if (prevBtn) {
+      prevBtn.addEventListener("click", () => {
+        calState.viewMonth -= 1;
+        if (calState.viewMonth < 0) {
+          calState.viewMonth = 11;
+          calState.viewYear -= 1;
+        }
+        renderCalendar();
+      });
+    }
+
+    const nextBtn = document.getElementById("cal-next-month");
+    if (nextBtn) {
+      nextBtn.addEventListener("click", () => {
+        calState.viewMonth += 1;
+        if (calState.viewMonth > 11) {
+          calState.viewMonth = 0;
+          calState.viewYear += 1;
+        }
+        renderCalendar();
+      });
+    }
+
+    const todayBtn = document.getElementById("cal-today-btn");
+    if (todayBtn) {
+      todayBtn.addEventListener("click", () => {
+        const d = new Date();
+        calState.viewYear = d.getFullYear();
+        calState.viewMonth = d.getMonth();
+        calState.selectedDate = formatDateISO(d);
+        renderCalendar();
+      });
+    }
+
+    activeRoot.querySelectorAll("[data-cal-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        calState.catFilter = btn.getAttribute("data-cal-cat") || "all";
+        renderCalendar();
+      });
+    });
+
+    activeRoot.querySelectorAll("[data-cal-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        calState.viewMode = btn.getAttribute("data-cal-view") === "list" ? "list" : "month";
+        renderCalendar();
+      });
+    });
+
+    activeRoot.querySelectorAll("[data-cal-day]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        calState.selectedDate = btn.getAttribute("data-cal-day");
+        renderCalendar();
+      });
+    });
+
+    activeRoot.querySelectorAll("[data-cal-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-cal-del");
+        calState.events = CalendarStore.deleteEvent(id);
+        setStatus("일정이 삭제되었습니다.", "ok");
+        renderCalendar();
+      });
+    });
+
+    const addForm = document.getElementById("cal-add-form");
+    if (addForm) {
+      addForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const dateVal = (document.getElementById("cal-in-date").value || "").trim();
+        const catVal = (document.getElementById("cal-in-cat").value || "general").trim();
+        const timeVal = (document.getElementById("cal-in-time").value || "").trim();
+        const titleVal = (document.getElementById("cal-in-title").value || "").trim();
+        const locVal = (document.getElementById("cal-in-loc").value || "").trim();
+        if (!dateVal || !titleVal) return;
+
+        const item = {
+          id: `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          date: dateVal,
+          category: CALENDAR_CATEGORIES[catVal] ? catVal : "general",
+          time: timeVal,
+          title: titleVal,
+          location: locVal,
+          author: (calState.user && calState.user.login) || "localhost"
+        };
+        calState.events = CalendarStore.addEvent(item);
+        const parts = dateVal.split("-");
+        if (parts.length === 3) {
+          calState.viewYear = Number(parts[0]) || calState.viewYear;
+          calState.viewMonth = (Number(parts[1]) || 1) - 1;
+          calState.selectedDate = dateVal;
+        }
+        setStatus(`'${titleVal}' 일정이 추가되었습니다.`, "ok");
+        renderCalendar();
+      });
+    }
+  }
+
+  function renderCalendar() {
+    if (!activeRoot) return;
+    if (calState.stage === "authorized" || calState.stage === "local_preview") {
+      activeRoot.innerHTML = renderWorkspaceHtml();
+    } else {
+      activeRoot.innerHTML = renderGateHtml();
+    }
+    bindEvents();
+  }
+
+  window.initDILabCalendar = function initDILabCalendar(rootEl) {
+    activeRoot = rootEl;
+    bindGlobalOAuthMessageOnce();
+
+    if (calState.stage === "logged_out") {
+      let savedTok = "";
+      try {
+        savedTok = sessionStorage.getItem("dilab_gh_token") || "";
+      } catch (_) {}
+      if (savedTok) {
+        verifyLabMemberToken(savedTok);
+        return;
+      }
+    }
+    renderCalendar();
+  };
+
+  window.DILabCalendarConfig = {
+    CATEGORIES: CALENDAR_CATEGORIES,
+    Store: CalendarStore
+  };
+})();

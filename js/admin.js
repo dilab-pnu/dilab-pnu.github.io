@@ -51,7 +51,24 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeUrlInput(u) {
+    const s = String(u || "").trim();
+    if (!s) return "";
+    if (/^(https?:\/\/|mailto:)/i.test(s)) return s;
+    return "";
+  }
+
+  function makeUploadPath(prefix, origName) {
+    const safeBase = String(origName || "")
+      .replace(/\.[^.]+$/, "")
+      .replace(/[^a-zA-Z0-9_-]/g, "_")
+      .slice(0, 28);
+    const rand = Math.random().toString(36).slice(2, 6);
+    return `assets/uploads/${prefix}${Date.now()}_${rand}_${safeBase || "img"}.jpg`;
   }
 
   function compressImageFile(file, maxDim, quality) {
@@ -83,11 +100,7 @@
           ctx.drawImage(img, 0, 0, w, h);
           const dataUrl = cv.toDataURL("image/jpeg", quality || 0.88);
           const base64 = dataUrl.split(",")[1];
-          const safeBase = file.name
-            .replace(/\.[^.]+$/, "")
-            .replace(/[^a-zA-Z0-9_-]/g, "_")
-            .slice(0, 32);
-          const targetPath = `assets/uploads/${Date.now()}_${safeBase || "img"}.jpg`;
+          const targetPath = makeUploadPath("", file.name);
           resolve({ targetPath, base64, previewUrl: dataUrl });
         };
         img.src = reader.result;
@@ -101,6 +114,8 @@
     token: "",
     repo: REPO_SLUG,
     branch: "develop",
+    baseDataSha: "",
+    syncFailed: false,
     user: null, // { login, avatar_url, name }
     role: "none", // maintainer | editor | pending_org | external
     requestSubmitted: false,
@@ -120,6 +135,7 @@
   };
 
   let activeRerender = null;
+  let activeOAuthPopup = null;
 
   function setBanner(msg, type) {
     adminState.statusMsg = msg;
@@ -153,9 +169,19 @@
     return json;
   }
 
-  // Listen for 1-click OAuth Popup callback message
+  // Listen for 1-click OAuth Popup callback message (strict origin & popup check)
   window.addEventListener("message", (ev) => {
     if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
+    const relay = getOAuthRelayUrl();
+    if (relay) {
+      try {
+        if (ev.origin !== new URL(relay).origin) return;
+      } catch (_) {
+        return;
+      }
+    }
+    if (activeOAuthPopup && ev.source !== activeOAuthPopup) return;
+    activeOAuthPopup = null;
     if (ev.data.token) {
       authenticateWithToken(ev.data.token, activeRerender || (() => {}));
     } else if (ev.data.error) {
@@ -181,8 +207,9 @@
     const h = 680;
     const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
     const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
-    const popup = window.open(authUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
-    if (!popup || popup.closed || typeof popup.closed === "undefined") {
+    activeOAuthPopup = window.open(authUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+    if (!activeOAuthPopup || activeOAuthPopup.closed || typeof activeOAuthPopup.closed === "undefined") {
+      activeOAuthPopup = null;
       window.location.href = authUrl;
     }
   }
@@ -255,7 +282,7 @@
 
       try {
         sessionStorage.setItem("dilab_gh_token", cleanTok);
-        localStorage.setItem("dilab_gh_token", cleanTok);
+        localStorage.removeItem("dilab_gh_token");
       } catch (_) {}
 
       if (!isApprovedEditor) {
@@ -278,23 +305,41 @@
       adminState.role = isMaintainer ? "maintainer" : "editor";
       adminState.stage = "editor";
       adminState.teamLoaded = false;
+      adminState.syncFailed = false;
+      adminState.baseDataSha = "";
 
-      // Sync freshest js/data.js from GitHub
+      // Sync freshest js/data.js from GitHub and retain SHA for optimistic locking
       try {
         const fileData = await ghFetch(
           `/repos/${REPO_SLUG}/contents/js/data.js?ref=${encodeURIComponent(adminState.branch)}`
         );
-        if (fileData && fileData.content) {
-          const decoded = base64ToUtf8(fileData.content);
+        let rawContentB64 = fileData && fileData.content ? fileData.content : "";
+        if (!rawContentB64 && fileData && fileData.sha) {
+          const blob = await ghFetch(`/repos/${REPO_SLUG}/git/blobs/${encodeURIComponent(fileData.sha)}`);
+          rawContentB64 = (blob && blob.content) || "";
+        }
+        if (fileData && fileData.sha) {
+          adminState.baseDataSha = fileData.sha;
+        }
+        if (rawContentB64) {
+          const decoded = base64ToUtf8(rawContentB64);
           const match = decoded.match(/window\.LAB_DATA\s*=\s*([\s\S]+?);\s*$/);
           if (match) {
-            const parsed = new Function(`return (${match[1]});`)();
+            const parsed = JSON.parse(match[1]);
             if (parsed && parsed.publications) {
               Object.assign(window.LAB_DATA, parsed);
             }
           }
         }
-      } catch (_) {}
+      } catch (syncErr) {
+        adminState.syncFailed = true;
+        setBanner(
+          `주의: 최신 js/data.js 동기화에 실패했습니다 (${syncErr.message}). 다른 편집자 변경분을 덮어쓰지 않도록 '다시 동기화' 후 저장해 주세요.`,
+          "err"
+        );
+        rerender();
+        return;
+      }
 
       // If Maintainer, pre-load org members & pending requests so badge count shows immediately!
       if (isMaintainer) {
@@ -316,21 +361,10 @@
     }
   }
 
-  // Auto-restore saved session or pick up mobile OAuth redirect token
+  // Auto-restore saved session token
   try {
-    const params = new URLSearchParams(window.location.search);
-    const oauthTok = params.get("oauth_token");
-    if (oauthTok) {
-      params.delete("oauth_token");
-      const qs = params.toString();
-      const cleanUrl = window.location.pathname + (qs ? "?" + qs : "") + window.location.hash;
-      window.history.replaceState(null, "", cleanUrl);
-      try {
-        sessionStorage.setItem("dilab_gh_token", oauthTok);
-        localStorage.setItem("dilab_gh_token", oauthTok);
-      } catch (_) {}
-    }
-    const savedTok = oauthTok || sessionStorage.getItem("dilab_gh_token") || localStorage.getItem("dilab_gh_token");
+    localStorage.removeItem("dilab_gh_token");
+    const savedTok = sessionStorage.getItem("dilab_gh_token");
     if (savedTok) {
       setTimeout(() => {
         if (activeRerender && adminState.stage === "logged_out") {
@@ -477,7 +511,6 @@
   function serializeLabData() {
     return (
       "// Data Intelligence Lab (Kang Group @ PNU) — Structured Lab Content\n" +
-      "// Managed via DI Lab Web Admin Studio (#admin)\n\n" +
       "window.LAB_DATA = " +
       JSON.stringify(window.LAB_DATA, null, 2) +
       ";\n"
@@ -506,6 +539,11 @@
       rerender();
       return;
     }
+    if (adminState.syncFailed || !adminState.baseDataSha) {
+      setBanner("초기 js/data.js SHA를 확인하지 못했습니다. 상단 '다시 동기화' 후 저장해 주세요.", "err");
+      rerender();
+      return;
+    }
 
     adminState.saving = true;
     setBanner("이미지 및 변경 데이터를 GitHub에 저장·배포하는 중입니다...", "info");
@@ -528,29 +566,35 @@
         delete adminState.pendingUploads[upPath];
       }
 
-      const curFile = await ghFetch(
-        `/repos/${REPO_SLUG}/contents/js/data.js?ref=${encodeURIComponent(adminState.branch)}`
-      );
       const newContentB64 = utf8ToBase64(serializeLabData());
-
-      await ghFetch(`/repos/${REPO_SLUG}/contents/js/data.js`, {
+      const putRes = await ghFetch(`/repos/${REPO_SLUG}/contents/js/data.js`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: "chore: update lab website data via admin studio",
           content: newContentB64,
-          sha: curFile.sha,
+          sha: adminState.baseDataSha,
           branch: adminState.branch
         })
       });
 
+      if (putRes && putRes.content && putRes.content.sha) {
+        adminState.baseDataSha = putRes.content.sha;
+      }
       adminState.saving = false;
       adminState.dirty = false;
       setBanner("✓ 저장 및 배포 완료! 약 30~60초 내에 https://dilab-pnu.github.io/ 전체에 반영됩니다.", "ok");
       rerender();
     } catch (e) {
       adminState.saving = false;
-      setBanner(`저장 중 오류 발생: ${e.message}`, "err");
+      if (e && (e.status === 409 || e.status === 422)) {
+        setBanner(
+          "저장 충돌(409): 다른 편집자가 먼저 js/data.js를 수정했습니다. 'data.js 백업' 후 상단 '다시 동기화'를 눌러 최신본을 불러오세요.",
+          "err"
+        );
+      } else {
+        setBanner(`저장 중 오류 발생: ${e.message}`, "err");
+      }
       rerender();
     }
   }
@@ -660,7 +704,7 @@
     `;
   }
 
-  function renderPublicationsTab(D) {
+  function renderPubListRowsHtml(D) {
     const q = adminState.pubFilter.trim().toLowerCase();
     const list = D.publications
       .map((p, idx) => ({ p, idx }))
@@ -673,7 +717,26 @@
           String(p.year || "").includes(q)
         );
       });
+    return list
+      .slice(0, 40)
+      .map(
+        ({ p, idx }) => `
+      <div class="admin-list-row">
+        <div class="admin-list-main">
+          <strong>#${esc(p.num)} (${esc(p.year)})</strong> ${esc(p.title)}
+          <div class="admin-list-sub">${esc(p.authors)} — <em>${esc(p.journal)}</em> ${p.status ? `[${esc(p.status)}]` : ""}</div>
+        </div>
+        <div class="admin-mini-btns">
+          <button type="button" class="filter-btn" data-edit-pub="${idx}">수정</button>
+          <button type="button" class="filter-btn danger" data-del-pub="${idx}">삭제</button>
+        </div>
+      </div>
+    `
+      )
+      .join("");
+  }
 
+  function renderPublicationsTab(D) {
     const nextNum = D.publications.reduce((m, p) => Math.max(m, Number(p.num) || 0), 0) + 1;
     const ed = adminState.editingPubIdx >= 0 ? D.publications[adminState.editingPubIdx] : null;
 
@@ -725,24 +788,8 @@
           <h2 class="admin-sec-title" style="margin:0;">등록된 논문 목록 (총 ${D.publications.length}편)</h2>
           <input type="search" class="admin-search" id="adm-pub-search" value="${esc(adminState.pubFilter)}" placeholder="제목·저자·저널 검색...">
         </div>
-        <div class="admin-item-list">
-          ${list
-            .slice(0, 40)
-            .map(
-              ({ p, idx }) => `
-            <div class="admin-list-row">
-              <div class="admin-list-main">
-                <strong>#${esc(p.num)} (${esc(p.year)})</strong> ${esc(p.title)}
-                <div class="admin-list-sub">${esc(p.authors)} — <em>${esc(p.journal)}</em> ${p.status ? `[${esc(p.status)}]` : ""}</div>
-              </div>
-              <div class="admin-mini-btns">
-                <button type="button" class="filter-btn" data-edit-pub="${idx}">수정</button>
-                <button type="button" class="filter-btn danger" data-del-pub="${idx}">삭제</button>
-              </div>
-            </div>
-          `
-            )
-            .join("")}
+        <div class="admin-item-list" id="adm-pub-list-container">
+          ${renderPubListRowsHtml(D)}
         </div>
       </div>
 
@@ -807,12 +854,32 @@
         </div>
         <div class="admin-form-grid">
           <label class="admin-field">
-            <span>제목 (Title)</span>
+            <span>제목 (Title · 국문)</span>
             <input type="text" id="adm-news-title" value="${esc(ed ? ed.title : "")}" placeholder="소식 제목 입력">
           </label>
           <label class="admin-field">
-            <span>상세 내용 (Description)</span>
+            <span>상세 내용 (Description · 국문)</span>
             <textarea id="adm-news-desc" rows="3" placeholder="수상자 및 상세 소식 설명">${esc(ed ? ed.desc : "")}</textarea>
+          </label>
+        </div>
+        <div class="admin-form-grid cols-2">
+          <label class="admin-field">
+            <span>영문 제목 (Title EN · 선택)</span>
+            <input type="text" id="adm-news-title-en" value="${esc(ed ? ed.titleEn : "")}" placeholder="English title (preserved if left blank on edit)">
+          </label>
+          <label class="admin-field">
+            <span>영문 기관명 (Agency EN · 선택)</span>
+            <input type="text" id="adm-news-agency-en" value="${esc(ed ? ed.agencyEn : "")}" placeholder="English agency name">
+          </label>
+        </div>
+        <div class="admin-form-grid cols-2">
+          <label class="admin-field">
+            <span>영문 요약 (Description EN · 선택)</span>
+            <input type="text" id="adm-news-desc-en" value="${esc(ed ? ed.descEn : "")}" placeholder="English summary">
+          </label>
+          <label class="admin-field">
+            <span>수상·관련 멤버 이름 (쉼표 구분 · 프로필 자동 연동)</span>
+            <input type="text" id="adm-news-recipients" value="${esc(ed && Array.isArray(ed.recipients) ? ed.recipients.join(", ") : "")}" placeholder="예: 손무근, 이성호">
           </label>
         </div>
         <div class="admin-form-grid cols-2">
@@ -995,9 +1062,13 @@
   }
 
   function renderPhotosTab(D) {
+    const totalCount = D.photos.reduce(
+      (sum, ph) => sum + (Array.isArray(ph.images) && ph.images.length ? ph.images.length : 1),
+      0
+    );
     return `
       <div class="admin-card">
-        <h2 class="admin-sec-title">새 행사·갤러리 사진 업로드</h2>
+        <h2 class="admin-sec-title">새 행사·갤러리 사진 업로드 (여러 장 선택 가능)</h2>
         <div class="admin-form-grid cols-4">
           <label class="admin-field">
             <span>연도 (Year)</span>
@@ -1012,33 +1083,34 @@
             <input type="text" id="adm-ph-date" placeholder="예: 2026.11.28">
           </label>
           <label class="admin-field">
-            <span>사진 파일 선택</span>
-            <input type="file" id="adm-ph-file" accept="image/*">
+            <span>사진 파일 선택 (다중 선택)</span>
+            <input type="file" id="adm-ph-file" accept="image/*" multiple>
           </label>
         </div>
         <button type="button" class="sim-btn" id="adm-ph-add">+ 갤러리에 사진 추가</button>
       </div>
 
       <div class="admin-card">
-        <h2 class="admin-sec-title">등록된 갤러리 사진 (${D.photos.length}장)</h2>
+        <h2 class="admin-sec-title">등록된 갤러리 행사 (${D.photos.length}개 행사 · 총 ${totalCount}장)</h2>
         <div class="admin-item-list">
           ${D.photos
-            .map(
-              (ph, idx) => `
+            .map((ph, idx) => {
+              const cnt = Array.isArray(ph.images) && ph.images.length ? ph.images.length : 1;
+              return `
             <div class="admin-list-row">
               <div class="admin-list-main" style="display:flex;align-items:center;gap:12px;">
                 <img src="${esc(resolvePreviewSrc(ph.image))}" alt="" style="width:56px;height:40px;object-fit:cover;border-radius:4px;border:1px solid var(--border);">
                 <div>
                   <strong>[${esc(ph.year)}] ${esc(ph.title)}</strong>
-                  <div class="admin-list-sub">${esc(ph.date)}</div>
+                  <div class="admin-list-sub">${esc(ph.date)} · 사진 ${cnt}장</div>
                 </div>
               </div>
               <div class="admin-mini-btns">
                 <button type="button" class="filter-btn danger" data-del-ph="${idx}">삭제</button>
               </div>
             </div>
-          `
-            )
+          `;
+            })
             .join("")}
         </div>
       </div>
@@ -1067,10 +1139,14 @@
             <textarea id="adm-site-open-en" rows="2">${esc(D.home.openPositionsEn)}</textarea>
           </label>
         </div>
-        <div class="admin-form-grid cols-2">
+        <div class="admin-form-grid cols-3">
           <label class="admin-field">
             <span>연구실 주소 (국문)</span>
             <input type="text" id="adm-site-addr-ko" value="${esc(D.location.addressKo)}">
+          </label>
+          <label class="admin-field">
+            <span>연구실 주소 (영문)</span>
+            <input type="text" id="adm-site-addr-en" value="${esc(D.location.addressEn)}">
           </label>
           <label class="admin-field">
             <span>대표 이메일</span>
@@ -1249,7 +1325,13 @@
             </div>
           </div>
           <div class="admin-topbar-actions">
-            <button type="button" class="sim-btn ${adminState.dirty ? "pulse-dirty" : ""}" id="adm-publish-btn" ${adminState.saving ? "disabled" : ""}>
+            <a href="#calendar" class="sim-btn secondary">연구실 캘린더</a>
+            ${
+              adminState.syncFailed
+                ? `<button type="button" class="sim-btn" id="adm-resync-btn">최신 data.js 다시 동기화</button>`
+                : ""
+            }
+            <button type="button" class="sim-btn ${adminState.dirty ? "pulse-dirty" : ""}" id="adm-publish-btn" ${adminState.saving || adminState.syncFailed ? "disabled" : ""}>
               ${adminState.saving ? "배포 중..." : adminState.dirty ? "변경사항 사이트에 저장·배포 *" : "사이트에 저장·배포"}
             </button>
             <button type="button" class="sim-btn secondary" id="adm-download-btn">data.js 백업</button>
@@ -1355,6 +1437,9 @@
       });
     });
 
+    const resyncBtn = document.getElementById("adm-resync-btn");
+    if (resyncBtn) resyncBtn.addEventListener("click", () => authenticateWithToken(adminState.token, rerender));
+
     const pubBtn = document.getElementById("adm-publish-btn");
     if (pubBtn) pubBtn.addEventListener("click", () => publishChangesToGitHub(rerender));
 
@@ -1365,6 +1450,12 @@
     const savePubBtn = document.getElementById("adm-pub-save-item");
     if (savePubBtn) {
       savePubBtn.addEventListener("click", () => {
+        const rawLink = document.getElementById("adm-pub-link").value.trim();
+        if (rawLink && !safeUrlInput(rawLink)) {
+          setBanner("DOI / 논문 링크는 https:// 또는 http:// 주소만 허용됩니다.", "err");
+          rerender();
+          return;
+        }
         const item = {
           num: Number(document.getElementById("adm-pub-num").value) || D.publications.length + 1,
           year: Number(document.getElementById("adm-pub-year").value) || new Date().getFullYear(),
@@ -1372,19 +1463,20 @@
           title: document.getElementById("adm-pub-title").value.trim(),
           journal: document.getElementById("adm-pub-journal").value.trim(),
           status: document.getElementById("adm-pub-status").value.trim(),
-          link: document.getElementById("adm-pub-link").value.trim()
+          link: safeUrlInput(rawLink)
         };
         if (!item.title || !item.authors) {
           setBanner("논문 제목과 저자를 입력해 주세요.", "err");
           rerender();
           return;
         }
-        if (adminState.editingPubIdx >= 0) {
+        if (adminState.editingPubIdx >= 0 && D.publications[adminState.editingPubIdx]) {
           D.publications[adminState.editingPubIdx] = item;
           adminState.editingPubIdx = -1;
           setBanner(`논문 #${item.num} 정보가 수정되었습니다. 우측 상단 '사이트에 저장·배포'를 눌러 반영하세요.`, "ok");
         } else {
           D.publications.unshift(item);
+          adminState.editingPubIdx = -1;
           setBanner(`새 논문 #${item.num} 추가 완료! 우측 상단 '사이트에 저장·배포'를 눌러 반영하세요.`, "ok");
         }
         adminState.dirty = true;
@@ -1400,31 +1492,42 @@
       });
     }
 
+    function bindPubListRowButtons() {
+      const container = document.getElementById("adm-pub-list-container");
+      if (!container) return;
+      container.querySelectorAll("[data-edit-pub]").forEach((b) => {
+        b.addEventListener("click", () => {
+          adminState.editingPubIdx = Number(b.getAttribute("data-edit-pub"));
+          window.scrollTo({ top: 120, behavior: "smooth" });
+          rerender();
+        });
+      });
+      container.querySelectorAll("[data-del-pub]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const idx = Number(b.getAttribute("data-del-pub"));
+          if (!D.publications[idx]) return;
+          if (!confirm(`논문 #${D.publications[idx].num} 항목을 삭제하시겠습니까?`)) return;
+          D.publications.splice(idx, 1);
+          if (adminState.editingPubIdx === idx) adminState.editingPubIdx = -1;
+          else if (adminState.editingPubIdx > idx) adminState.editingPubIdx -= 1;
+          adminState.dirty = true;
+          rerender();
+        });
+      });
+    }
+
     const pubSearch = document.getElementById("adm-pub-search");
     if (pubSearch) {
       pubSearch.addEventListener("input", (e) => {
         adminState.pubFilter = e.target.value;
-        rerender();
+        const container = document.getElementById("adm-pub-list-container");
+        if (container) {
+          container.innerHTML = renderPubListRowsHtml(D);
+          bindPubListRowButtons();
+        }
       });
     }
-
-    document.querySelectorAll("[data-edit-pub]").forEach((b) => {
-      b.addEventListener("click", () => {
-        adminState.editingPubIdx = Number(b.getAttribute("data-edit-pub"));
-        window.scrollTo({ top: 120, behavior: "smooth" });
-        rerender();
-      });
-    });
-
-    document.querySelectorAll("[data-del-pub]").forEach((b) => {
-      b.addEventListener("click", () => {
-        const idx = Number(b.getAttribute("data-del-pub"));
-        if (!confirm(`논문 #${D.publications[idx].num} 항목을 삭제하시겠습니까?`)) return;
-        D.publications.splice(idx, 1);
-        adminState.dirty = true;
-        rerender();
-      });
-    });
+    bindPubListRowButtons();
 
     const addCovBtn = document.getElementById("adm-cov-add");
     if (addCovBtn) {
@@ -1459,11 +1562,16 @@
     const saveNewsBtn = document.getElementById("adm-news-save");
     if (saveNewsBtn) {
       saveNewsBtn.addEventListener("click", async () => {
+        const targetIdx = adminState.editingNewsIdx;
         const title = document.getElementById("adm-news-title").value.trim();
         const agency = document.getElementById("adm-news-agency").value.trim();
         const category = document.getElementById("adm-news-cat").value;
         const date = document.getElementById("adm-news-date").value.trim();
         const desc = document.getElementById("adm-news-desc").value.trim();
+        const titleEn = (document.getElementById("adm-news-title-en")?.value || "").trim();
+        const agencyEn = (document.getElementById("adm-news-agency-en")?.value || "").trim();
+        const descEn = (document.getElementById("adm-news-desc-en")?.value || "").trim();
+        const recRaw = (document.getElementById("adm-news-recipients")?.value || "").trim();
         const rawLinks = document.getElementById("adm-news-links").value.trim();
         const fInput = document.getElementById("adm-news-files");
 
@@ -1477,12 +1585,12 @@
           ? rawLinks
               .split(",")
               .map((s) => s.trim().split("|"))
-              .filter((p) => p.length >= 2)
-              .map(([label, url]) => ({ label: label.trim(), url: url.trim() }))
+              .filter((p) => p.length >= 2 && safeUrlInput(p[1]))
+              .map(([label, url]) => ({ label: label.trim(), url: safeUrlInput(url) }))
           : [];
 
-        const existingImgs =
-          adminState.editingNewsIdx >= 0 ? (D.news[adminState.editingNewsIdx].images || []).slice() : [];
+        const prevItem = targetIdx >= 0 && D.news[targetIdx] ? D.news[targetIdx] : null;
+        const existingImgs = prevItem ? (prevItem.images || []).slice() : [];
         if (fInput && fInput.files.length > 0) {
           for (let i = 0; i < fInput.files.length; i++) {
             const up = await compressImageFile(fInput.files[i], 1500, 0.88);
@@ -1491,11 +1599,28 @@
           }
         }
 
-        const item = { title, agency, category, date, desc, images: existingImgs, links };
-        if (adminState.editingNewsIdx >= 0) {
-          D.news[adminState.editingNewsIdx] = item;
+        const item = Object.assign({}, prevItem || {}, {
+          title,
+          agency,
+          category,
+          date,
+          desc,
+          images: existingImgs,
+          links
+        });
+        if (titleEn) item.titleEn = titleEn;
+        if (agencyEn) item.agencyEn = agencyEn;
+        if (descEn) item.descEn = descEn;
+        if (recRaw) {
+          item.recipients = recRaw.split(",").map((s) => s.trim()).filter(Boolean);
+        } else if (prevItem && !recRaw) {
+          delete item.recipients;
+        }
+
+        if (prevItem) {
+          D.news[targetIdx] = item;
           adminState.editingNewsIdx = -1;
-          setBanner("뉴스 항목이 수정되었습니다.", "ok");
+          setBanner("뉴스 항목이 수정되었습니다 (영문·수상 연동 필드 유지).", "ok");
         } else {
           D.news.unshift(item);
           setBanner("새 뉴스가 등록되었습니다! '사이트에 저장·배포'를 눌러 반영하세요.", "ok");
@@ -1524,8 +1649,11 @@
     document.querySelectorAll("[data-del-news]").forEach((b) => {
       b.addEventListener("click", () => {
         const idx = Number(b.getAttribute("data-del-news"));
+        if (!D.news[idx]) return;
         if (!confirm(`'${D.news[idx].title}' 항목을 삭제하시겠습니까?`)) return;
         D.news.splice(idx, 1);
+        if (adminState.editingNewsIdx === idx) adminState.editingNewsIdx = -1;
+        else if (adminState.editingNewsIdx > idx) adminState.editingNewsIdx -= 1;
         adminState.dirty = true;
         rerender();
       });
@@ -1537,6 +1665,7 @@
     if (memFileInput && memFacePreview) {
       memFileInput.addEventListener("change", async () => {
         const f = memFileInput.files && memFileInput.files[0];
+        memFileInput._cachedBake = null;
         if (!f) {
           memFacePreview.style.display = "none";
           memFacePreview.innerHTML = "";
@@ -1547,6 +1676,7 @@
           memFacePreview.innerHTML = `<span style="font-size:13px;color:var(--ink-secondary);">얼굴 부위를 자동 인식하고 크롭하는 중...</span>`;
           try {
             const baked = await window.DILabFaceCrop.detectAndBakeFromFile(f);
+            memFileInput._cachedBake = { file: f, baked };
             // Render crisp circular preview directly from center of 512x256 baked canvas
             const prevCv = document.createElement("canvas");
             prevCv.width = 128;
@@ -1594,19 +1724,19 @@
         let photoPath = "";
         let faceUvPath = "";
         if (fInput && fInput.files.length > 0) {
-          const up = await compressImageFile(fInput.files[0], 800, 0.9);
+          const selFile = fInput.files[0];
+          const up = await compressImageFile(selFile, 800, 0.9);
           adminState.pendingUploads[up.targetPath] = up;
           photoPath = up.targetPath;
 
           if (window.DILabFaceCrop && typeof window.DILabFaceCrop.detectAndBakeFromFile === "function") {
             try {
-              const baked = await window.DILabFaceCrop.detectAndBakeFromFile(fInput.files[0]);
+              const baked =
+                memFileInput._cachedBake && memFileInput._cachedBake.file === selFile
+                  ? memFileInput._cachedBake.baked
+                  : await window.DILabFaceCrop.detectAndBakeFromFile(selFile);
               if (baked && baked.dataUrl) {
-                const safeBase = fInput.files[0].name
-                  .replace(/\.[^.]+$/, "")
-                  .replace(/[^a-zA-Z0-9_-]/g, "_")
-                  .slice(0, 24);
-                faceUvPath = `assets/uploads/face_uv_${Date.now()}_${safeBase || "avatar"}.jpg`;
+                faceUvPath = makeUploadPath("face_uv_", selFile.name);
                 adminState.pendingUploads[faceUvPath] = {
                   targetPath: faceUvPath,
                   base64: baked.dataUrl.split(",")[1],
@@ -1728,11 +1858,15 @@
           rerender();
           return;
         }
-        const up = await compressImageFile(fInput.files[0], 1600, 0.88);
-        adminState.pendingUploads[up.targetPath] = up;
-        D.photos.unshift({ year, title, date, image: up.targetPath });
+        const imgPaths = [];
+        for (let i = 0; i < fInput.files.length; i++) {
+          const up = await compressImageFile(fInput.files[i], 1440, 0.86);
+          adminState.pendingUploads[up.targetPath] = up;
+          imgPaths.push(up.targetPath);
+        }
+        D.photos.unshift({ year, title, date, image: imgPaths[0], images: imgPaths });
         adminState.dirty = true;
-        setBanner("행사 사진이 갤러리에 추가되었습니다! '사이트에 저장·배포'를 눌러 업로드하세요.", "ok");
+        setBanner(`행사 사진 ${imgPaths.length}장이 갤러리에 추가되었습니다! '사이트에 저장·배포'를 눌러 업로드하세요.`, "ok");
         rerender();
       });
     }
@@ -1754,6 +1888,7 @@
         D.home.openPositionsKo = document.getElementById("adm-site-open-ko").value.trim();
         D.home.openPositionsEn = document.getElementById("adm-site-open-en").value.trim();
         D.location.addressKo = document.getElementById("adm-site-addr-ko").value.trim();
+        D.location.addressEn = (document.getElementById("adm-site-addr-en")?.value || D.location.addressEn).trim();
         D.location.email = document.getElementById("adm-site-email").value.trim();
         D.pi.email = D.location.email;
         adminState.dirty = true;

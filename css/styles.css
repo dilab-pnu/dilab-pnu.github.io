@@ -3393,18 +3393,39 @@ a:hover {
   box-shadow: 0 18px 42px rgba(7, 13, 24, 0.14);
 }
 
+.orbital-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: 470px;
+  min-height: 470px;
+  flex: 1 1 auto;
+  background: #050a14;
+  overflow: hidden;
+}
+
 #orbital-canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  flex: 1 1 auto;
-  min-height: 470px;
-  height: 470px;
-  background: #070d18;
+  height: 100%;
+  min-height: 0;
+  background: #050a14;
   cursor: grab;
+  z-index: 1;
 }
 
 #orbital-canvas:active {
   cursor: grabbing;
+}
+
+.orbital-labels-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .orbital-stage-foot {
@@ -3545,8 +3566,9 @@ a:hover {
   .orbital-grid {
     grid-template-columns: 1fr;
   }
-  #orbital-canvas {
+  .orbital-canvas-wrap {
     height: 410px;
+    min-height: 410px;
   }
 }
 

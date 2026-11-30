@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb66";
+  const ASSET_VER = "orb67";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
@@ -1121,15 +1121,18 @@
 
           <div class="orbital-grid">
             <div class="orbital-stage-card">
-              <canvas id="orbital-canvas" aria-label="Research Chronicle Orbit Interactive Canvas"></canvas>
+              <div class="orbital-canvas-wrap">
+                <canvas id="orbital-canvas" aria-label="Research Chronicle Orbit 3D Hologram Canvas"></canvas>
+                <canvas id="orbital-labels-canvas" class="orbital-labels-canvas" aria-hidden="true"></canvas>
+              </div>
               <div class="orbital-stage-foot">
                 <div class="orbital-legend">
-                  <span><i class="orbital-dot" style="background:#cbd5e1;"></i>2014+ DFT</span>
+                  <span><i class="orbital-dot" style="background:#38bdf8;"></i>2014+ DFT Core</span>
                   <span><i class="orbital-dot" style="background:#60a5fa;"></i>2018–2023</span>
                   <span><i class="orbital-dot" style="background:#a78bfa;"></i>2024–2025</span>
-                  <span><i class="orbital-dot" style="background:#38bdf8;"></i>2025–2026</span>
+                  <span><i class="orbital-dot" style="background:#0ea5e9;"></i>2025–2026</span>
                 </div>
-                <span>${ko ? "드래그 회전 · 노드 클릭" : "Drag to rotate · Click node"}</span>
+                <span>${ko ? "드래그 3D 회전 · 노드 클릭" : "Drag 3D orbit · Click node"}</span>
               </div>
             </div>
 
@@ -1160,12 +1163,15 @@
     });
   }
 
-  function initOrbitalChronicleCanvas() {
-    const canvas = document.getElementById("orbital-canvas");
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+  async function initOrbitalChronicleCanvas() {
+    if (orbCleanupFn) {
+      orbCleanupFn();
+      orbCleanupFn = null;
+    }
+    const webglCanvas = document.getElementById("orbital-canvas");
+    const labelCanvas = document.getElementById("orbital-labels-canvas");
+    if (!webglCanvas || !labelCanvas) return;
 
-    // Bind toolbar controls without tearing down canvas animation
     document.querySelectorAll("[data-orb-shell]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const sh = btn.getAttribute("data-orb-shell");
@@ -1209,672 +1215,39 @@
 
     refreshOrbitalDetailOnly();
 
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let width = 720;
-    let height = 450;
-
-    function syncSize() {
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width < 20 || rect.height < 20) return;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = rect.width;
-      height = rect.height;
-      const cw = Math.round(width * dpr);
-      const ch = Math.round(height * dpr);
-      if (canvas.width !== cw || canvas.height !== ch) {
-        canvas.width = cw;
-        canvas.height = ch;
+    const tokenAtStart = asyncMountToken;
+    try {
+      if (typeof THREE === "undefined") {
+        await loadScriptOnce(`js/three.min.js?v=${ASSET_VER}`);
       }
-    }
-    syncSize();
-
-    let resizeObs = null;
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObs = new ResizeObserver(() => syncSize());
-      resizeObs.observe(canvas);
-    }
-
-    // Tightly packed 20-nucleon coordinates for realistic 3D quantum DFT nucleus
-    const nucleons = [
-      { x: 0.0, y: 0.0, z: 0.4, type: "p" },
-      { x: 5.4, y: -3.2, z: 3.4, type: "n" },
-      { x: -5.6, y: -2.8, z: 3.0, type: "p" },
-      { x: 0.6, y: 5.9, z: 3.1, type: "n" },
-      { x: 4.6, y: 4.2, z: -3.4, type: "p" },
-      { x: -5.0, y: 4.0, z: -3.1, type: "n" },
-      { x: -0.4, y: -6.2, z: -2.8, type: "p" },
-      { x: 8.4, y: 1.0, z: 0.2, type: "p" },
-      { x: -8.3, y: 0.8, z: 0.6, type: "n" },
-      { x: 2.8, y: -2.4, z: 7.2, type: "p" },
-      { x: -3.2, y: 2.6, z: 6.9, type: "n" },
-      { x: 2.6, y: 2.2, z: -7.1, type: "n" },
-      { x: -2.8, y: -2.2, z: -6.9, type: "p" },
-      { x: 6.5, y: -5.6, z: -3.5, type: "n" },
-      { x: -6.4, y: -5.4, z: 3.8, type: "p" },
-      { x: 6.2, y: 6.0, z: 3.6, type: "n" },
-      { x: -6.2, y: 5.8, z: -3.8, type: "p" },
-      { x: 0.2, y: 8.6, z: -1.8, type: "n" },
-      { x: 0.4, y: -8.5, z: 2.1, type: "p" },
-      { x: 9.2, y: -2.2, z: 3.2, type: "p" }
-    ];
-
-    const ambientSpecks = Array.from({ length: 28 }, (_, idx) => ({
-      rx: ((Math.sin(idx * 12.9898) * 43758.5453) % 1 + 1) % 1,
-      ry: ((Math.sin(idx * 78.233 + 1.5) * 43758.5453) % 1 + 1) % 1,
-      r: 0.55 + (idx % 3) * 0.35,
-      a: 0.055 + (idx % 4) * 0.025
-    }));
-
-    function studioColor(shell, fallback) {
-      if (shell === 0) return "#cbd5e1";
-      if (shell === 1) return "#60a5fa";
-      if (shell === 2) return "#a78bfa";
-      if (shell === 3) return "#38bdf8";
-      return fallback || "#60a5fa";
+      if (typeof window.initDILabOrbit3D !== "function") {
+        await loadScriptOnce(`js/orbit3d.js?v=${ASSET_VER}`);
+      }
+    } catch (err) {
+      console.error("Failed to load 3D Orbit engine:", err);
+      return;
     }
 
-    const shellRadiiRatio = { 1: 0.205, 2: 0.322, 3: 0.435 };
-    const phases = {};
-    ORBITAL_NODES.forEach((n) => {
-      if (n.shell > 0) phases[n.id] = n.angle0;
+    if (
+      tokenAtStart !== asyncMountToken ||
+      !document.getElementById("orbital-canvas") ||
+      typeof window.initDILabOrbit3D !== "function"
+    ) {
+      return;
+    }
+
+    orbCleanupFn = window.initDILabOrbit3D({
+      webglCanvas,
+      labelCanvas,
+      getState: () => state,
+      shells: ORBITAL_SHELLS,
+      nodes: ORBITAL_NODES,
+      onSelectNode: (id) => {
+        state.orbSelected = id;
+        refreshOrbitalDetailOnly();
+      }
     });
-
-    let rotYaw = -0.28;
-    let rotPitch = 0.42;
-    let modeBlend = state.orbMode === "shells" ? 1 : 0; // 0 = 3D orbitals, 1 = concentric Bohr shells
-    let dragging = false;
-    let dragMoved = false;
-    let lastX = 0;
-    let lastY = 0;
-    let pointerX = -9999;
-    let pointerY = -9999;
-    let hoveredId = null;
-    let pulseProgress = 0;
-    let simClock = 0;
-    let lastTs = performance.now();
-    let rafId = null;
-    let screenTargets = [];
-
-    window.__triggerOrbPulse = () => {
-      pulseProgress = 0.01;
-    };
-
-    function projectNode3D(node, theta, baseScale, blend) {
-      const r = shellRadiiRatio[node.shell] * baseScale;
-      const lx = r * Math.cos(theta);
-      const ly = r * Math.sin(theta);
-
-      // Local orbital tilt (attenuated to 0 when blend -> 1 for planar Bohr shells)
-      const tiltFactor = 1 - blend;
-      const ix = (node.incX || 0) * tiltFactor;
-      const iz = (node.incZ || 0) * tiltFactor;
-
-      // Rotate around X by ix, then around Z by iz
-      const y1 = ly * Math.cos(ix);
-      const z1 = ly * Math.sin(ix);
-      const x2 = lx * Math.cos(iz) - y1 * Math.sin(iz);
-      const y2 = lx * Math.sin(iz) + y1 * Math.cos(iz);
-      const z2 = z1;
-
-      // Global camera rotation (yaw around Y, pitch around X), smoothly flattened when blend -> 1
-      const yaw = rotYaw * tiltFactor;
-      const pitch = rotPitch * tiltFactor;
-
-      const x3 = x2 * Math.cos(yaw) + z2 * Math.sin(yaw);
-      const z3 = -x2 * Math.sin(yaw) + z2 * Math.cos(yaw);
-      const y4 = y2 * Math.cos(pitch) - z3 * Math.sin(pitch);
-      const z4 = y2 * Math.sin(pitch) + z3 * Math.cos(pitch);
-
-      const fov = 680;
-      const persp = fov / (fov - z4 * 0.55);
-      return {
-        x: width * 0.5 + x3 * persp,
-        y: height * 0.5 + y4 * persp * (1 - 0.14 * tiltFactor),
-        z: z4,
-        persp
-      };
-    }
-
-    function onPointerDown(e) {
-      const rect = canvas.getBoundingClientRect();
-      dragging = true;
-      dragMoved = false;
-      lastX = e.clientX - rect.left;
-      lastY = e.clientY - rect.top;
-    }
-
-    function onPointerMove(e) {
-      const rect = canvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      pointerX = mx;
-      pointerY = my;
-
-      if (dragging) {
-        const dx = mx - lastX;
-        const dy = my - lastY;
-        if (Math.hypot(dx, dy) > 3) dragMoved = true;
-        if (state.orbMode === "3d") {
-          rotYaw += dx * 0.0075;
-          rotPitch = Math.max(-0.85, Math.min(0.95, rotPitch + dy * 0.0065));
-        }
-        lastX = mx;
-        lastY = my;
-      }
-    }
-
-    function onPointerUp(e) {
-      if (!dragging) return;
-      dragging = false;
-      if (!dragMoved) {
-        const rect = canvas.getBoundingClientRect();
-        const mx = e.clientX - rect.left;
-        const my = e.clientY - rect.top;
-        let best = null;
-        let bestDist = 32;
-        for (const t of screenTargets) {
-          const d = Math.hypot(mx - t.x, my - t.y);
-          if (d < bestDist) {
-            bestDist = d;
-            best = t;
-          }
-        }
-        if (best) {
-          state.orbSelected = best.id;
-          pulseProgress = 0.01;
-          refreshOrbitalDetailOnly();
-        }
-      }
-    }
-
-    function onPointerLeave() {
-      dragging = false;
-      pointerX = -9999;
-      pointerY = -9999;
-      hoveredId = null;
-    }
-
-    canvas.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    canvas.addEventListener("pointerleave", onPointerLeave);
-    window.addEventListener("resize", syncSize);
-
-    function drawRoundedPill(x, y, w, h, r) {
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-      ctx.lineTo(x + r, y + h);
-      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-      ctx.lineTo(x, y + r);
-      ctx.quadraticCurveTo(x, y, x + r, y);
-      ctx.closePath();
-    }
-
-    function frame(now) {
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
-      lastTs = now;
-
-      const targetBlend = state.orbMode === "shells" ? 1 : 0;
-      modeBlend += (targetBlend - modeBlend) * Math.min(1, dt * 7.5);
-
-      // Hover detection & gentle time dilation when aiming at an electron
-      hoveredId = null;
-      let minHoverDist = 999;
-      for (const t of screenTargets) {
-        const d = Math.hypot(pointerX - t.x, pointerY - t.y);
-        if (d < minHoverDist) minHoverDist = d;
-        if (d < (t.id === "core" ? 30 : 24)) {
-          hoveredId = t.id;
-        }
-      }
-      canvas.style.cursor = hoveredId ? "pointer" : dragging ? "grabbing" : "grab";
-
-      const speedScale = state.orbPaused ? 0 : minHoverDist < 42 ? 0.14 : 1.0;
-      simClock += dt * (state.orbPaused ? 0.35 : 1.0);
-
-      ORBITAL_NODES.forEach((n) => {
-        if (n.shell > 0) {
-          phases[n.id] = (phases[n.id] + n.speed * dt * speedScale) % (Math.PI * 2);
-        }
-      });
-
-      if (pulseProgress > 0) {
-        pulseProgress += dt * 1.45;
-        if (pulseProgress > 1) pulseProgress = 0;
-      }
-
-      ctx.save();
-      ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, width, height);
-
-      // Deep Obsidian Studio radial lighting + subtle instrument crosshair & ambient quantum field
-      const bgGrad = ctx.createRadialGradient(
-        width * 0.5,
-        height * 0.48,
-        14,
-        width * 0.5,
-        height * 0.5,
-        Math.max(width, height) * 0.65
-      );
-      bgGrad.addColorStop(0, "#0d182b");
-      bgGrad.addColorStop(0.62, "#070d18");
-      bgGrad.addColorStop(1, "#040811");
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, width, height);
-
-      const cx = width * 0.5;
-      const cy = height * 0.5;
-      const baseScale = Math.min(width * 0.92, height * 0.94);
-
-      ambientSpecks.forEach((sp) => {
-        ctx.fillStyle = `rgba(226, 232, 240, ${sp.a})`;
-        ctx.beginPath();
-        ctx.arc(sp.rx * width, sp.ry * height, sp.r, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.055)";
-      ctx.lineWidth = 0.75;
-      ctx.beginPath();
-      ctx.moveTo(cx - baseScale * 0.52, cy);
-      ctx.lineTo(cx + baseScale * 0.52, cy);
-      ctx.moveTo(cx, cy - baseScale * 0.48);
-      ctx.lineTo(cx, cy + baseScale * 0.48);
-      ctx.stroke();
-
-      const ko = state.lang === "ko";
-      const filterShell = state.orbFilterShell;
-
-      // 1. Hairline reference shell boundary rings + minimal monospace era index
-      [1, 2, 3].forEach((shNum) => {
-        const shMeta = ORBITAL_SHELLS.find((s) => s.n === shNum);
-        const r = shellRadiiRatio[shNum] * baseScale;
-        const isFilteredOut = filterShell !== "all" && filterShell !== String(shNum);
-        const ringAlpha = isFilteredOut ? 0.04 : 0.09 + 0.19 * modeBlend;
-
-        ctx.save();
-        ctx.beginPath();
-        const ry = r * (1 - 0.18 * (1 - modeBlend));
-        ctx.ellipse(cx, cy, r, ry, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = studioColor(shNum, shMeta.color);
-        ctx.globalAlpha = ringAlpha;
-        ctx.setLineDash([2, 5]);
-        ctx.lineWidth = 0.75;
-        ctx.stroke();
-        ctx.restore();
-
-        if (!isFilteredOut) {
-          ctx.save();
-          ctx.font = "500 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-          ctx.fillStyle = studioColor(shNum, shMeta.color);
-          ctx.globalAlpha = 0.36 + 0.42 * modeBlend;
-          ctx.textAlign = "center";
-          ctx.fillText(shMeta.era, cx, cy - ry - 6);
-          ctx.restore();
-        }
-      });
-
-      // 2. Hairline 3D elliptical orbital paths + additive optical comet trails
-      const electronNodes = ORBITAL_NODES.filter((n) => n.shell > 0);
-      electronNodes.forEach((node) => {
-        const isSelected = state.orbSelected === node.id;
-        const isHovered = hoveredId === node.id;
-        const shellDimmed = filterShell !== "all" && filterShell !== String(node.shell);
-        const lumColor = studioColor(node.shell, node.color);
-
-        if (modeBlend < 0.96) {
-          ctx.save();
-          ctx.beginPath();
-          const steps = 72;
-          for (let i = 0; i <= steps; i++) {
-            const ang = (i / steps) * Math.PI * 2;
-            const p = projectNode3D(node, ang, baseScale, modeBlend);
-            if (i === 0) ctx.moveTo(p.x, p.y);
-            else ctx.lineTo(p.x, p.y);
-          }
-          ctx.strokeStyle = lumColor;
-          ctx.lineWidth = isSelected || isHovered ? 1.25 : 0.75;
-          ctx.globalAlpha = (1 - modeBlend) * (shellDimmed ? 0.04 : isSelected || isHovered ? 0.44 : 0.14);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        if (!shellDimmed) {
-          const tailSegments = 24;
-          const tailArc = 0.62;
-          ctx.save();
-          ctx.globalCompositeOperation = "lighter";
-          ctx.lineCap = "round";
-          for (let s = 0; s < tailSegments; s++) {
-            const t0 = phases[node.id] - (s / tailSegments) * tailArc;
-            const t1 = phases[node.id] - ((s + 1) / tailSegments) * tailArc;
-            const p0 = projectNode3D(node, t0, baseScale, modeBlend);
-            const p1 = projectNode3D(node, t1, baseScale, modeBlend);
-            const frac = 1 - s / tailSegments;
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.lineTo(p1.x, p1.y);
-            ctx.strokeStyle = lumColor;
-            ctx.lineWidth = (isSelected ? 2.6 : 1.7) * frac;
-            ctx.globalAlpha = (isSelected ? 0.46 : 0.24) * frac * frac;
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
-      });
-
-      // Compute current 3D positions of all electrons + central nucleus for depth-sorted rendering
-      const renderItems = [];
-      electronNodes.forEach((node) => {
-        const pos = projectNode3D(node, phases[node.id], baseScale, modeBlend);
-        renderItems.push({ kind: "electron", node, ...pos });
-      });
-      renderItems.push({
-        kind: "nucleus",
-        node: ORBITAL_NODES[0],
-        x: cx,
-        y: cy,
-        z: 0,
-        persp: 1
-      });
-
-      renderItems.sort((a, b) => a.z - b.z);
-
-      // Clean optical excitation beam from central Nucleus to currently selected electron
-      const selectedItem = renderItems.find((it) => it.node.id === state.orbSelected);
-      if (selectedItem && selectedItem.kind === "electron") {
-        const selColor = studioColor(selectedItem.node.shell, selectedItem.node.color);
-        ctx.save();
-        ctx.globalCompositeOperation = "lighter";
-        const rayGrad = ctx.createLinearGradient(cx, cy, selectedItem.x, selectedItem.y);
-        rayGrad.addColorStop(0, "rgba(148, 163, 184, 0.14)");
-        rayGrad.addColorStop(1, selColor);
-        ctx.strokeStyle = rayGrad;
-        ctx.lineWidth = 0.9;
-        ctx.globalAlpha = 0.48;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(selectedItem.x, selectedItem.y);
-        ctx.stroke();
-
-        const waveT = pulseProgress > 0 ? pulseProgress : (simClock * 0.45) % 1;
-        const wx = cx + (selectedItem.x - cx) * waveT;
-        const wy = cy + (selectedItem.y - cy) * waveT;
-        const pg = ctx.createRadialGradient(wx, wy, 0.5, wx, wy, 6);
-        pg.addColorStop(0, "#ffffff");
-        pg.addColorStop(0.4, selColor);
-        pg.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.beginPath();
-        ctx.arc(wx, wy, 6, 0, Math.PI * 2);
-        ctx.fillStyle = pg;
-        ctx.globalAlpha = 0.85;
-        ctx.fill();
-        ctx.restore();
-      }
-
-      const nextScreenTargets = [];
-      const labelBoxes = [];
-
-      // 3. Render depth-sorted Nucleus & Electrons
-      renderItems.forEach((item) => {
-        if (item.kind === "nucleus") {
-          const coreSelected = state.orbSelected === "core";
-          const coreHovered = hoveredId === "core";
-          const coreDimmed = filterShell !== "all" && filterShell !== "0";
-
-          ctx.save();
-          ctx.globalAlpha = coreDimmed ? 0.28 : 1;
-
-          // Volumetric multi-layer s-orbital probability cloud
-          ctx.save();
-          ctx.globalCompositeOperation = "lighter";
-          const haloR = 54 + Math.sin(simClock * 1.9) * 3.0;
-          const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, haloR);
-          halo.addColorStop(0, "rgba(56, 189, 248, 0.24)");
-          halo.addColorStop(0.42, "rgba(37, 99, 235, 0.10)");
-          halo.addColorStop(1, "rgba(7, 13, 24, 0)");
-          ctx.fillStyle = halo;
-          ctx.beginPath();
-          ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-
-          if (coreSelected || coreHovered) {
-            ctx.beginPath();
-            ctx.arc(cx, cy, 25, 0, Math.PI * 2);
-            ctx.strokeStyle = "rgba(226, 232, 240, 0.65)";
-            ctx.lineWidth = 0.9;
-            ctx.stroke();
-          }
-
-          // Realistic 3D-lit clustered nucleons with directional specular + depth AO
-          const nucSorted = nucleons
-            .map((nu, idx) => {
-              const ang = simClock * 0.4 + idx * 0.42;
-              const jx = nu.x + Math.cos(ang) * 0.45;
-              const jy = nu.y + Math.sin(ang * 1.1) * 0.45;
-              const jz = nu.z;
-              const rx = jx * Math.cos(rotYaw * 0.65) + jz * Math.sin(rotYaw * 0.65);
-              const rz = -jx * Math.sin(rotYaw * 0.65) + jz * Math.cos(rotYaw * 0.65);
-              const ry = jy * Math.cos(rotPitch * 0.35) - rz * Math.sin(rotPitch * 0.35);
-              const fz = jy * Math.sin(rotPitch * 0.35) + rz * Math.cos(rotPitch * 0.35);
-              return { x: cx + rx, y: cy + ry, z: fz, type: nu.type };
-            })
-            .sort((a, b) => a.z - b.z);
-
-          nucSorted.forEach((nu) => {
-            const ao = Math.max(0.55, Math.min(1.08, 0.82 + nu.z / 28));
-            const nr = 5.4 * (0.94 + Math.max(-0.1, Math.min(0.12, nu.z / 60)));
-            const g = ctx.createRadialGradient(nu.x - nr * 0.34, nu.y - nr * 0.34, nr * 0.08, nu.x, nu.y, nr);
-            if (nu.type === "p") {
-              g.addColorStop(0, "#e0f2fe");
-              g.addColorStop(0.28, "#38bdf8");
-              g.addColorStop(0.68, "#0284c7");
-              g.addColorStop(1, "#071b33");
-            } else {
-              g.addColorStop(0, "#f8fafc");
-              g.addColorStop(0.32, "#94a3b8");
-              g.addColorStop(0.74, "#334155");
-              g.addColorStop(1, "#090f1d");
-            }
-            ctx.save();
-            ctx.globalAlpha *= ao;
-            ctx.beginPath();
-            ctx.arc(nu.x, nu.y, nr, 0, Math.PI * 2);
-            ctx.fillStyle = g;
-            ctx.fill();
-            ctx.restore();
-          });
-
-          // Subtle editorial monospace core tag (no clunky box/border)
-          ctx.font = "500 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-          ctx.fillStyle = coreSelected || coreHovered ? "#f8fafc" : "rgba(203, 213, 225, 0.72)";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText("DFT · 2014+", cx, cy + 28);
-
-          ctx.restore();
-          nextScreenTargets.push({ id: "core", x: cx, y: cy });
-          return;
-        }
-
-        // Photorealistic Wave-Packet Electron with Depth-of-Field
-        const { node, x, y, persp } = item;
-        const isSelected = state.orbSelected === node.id;
-        const isHovered = hoveredId === node.id;
-        const shellDimmed = filterShell !== "all" && filterShell !== String(node.shell);
-        const lumColor = studioColor(node.shell, node.color);
-        const depthAlpha = shellDimmed ? 0.14 : Math.max(0.34, Math.min(1, 0.70 + (persp - 1) * 1.9));
-        const rad = (isSelected ? 7.2 : isHovered ? 6.6 : 5.2) * Math.max(0.84, Math.min(1.18, persp));
-
-        ctx.save();
-        ctx.globalAlpha = depthAlpha;
-
-        // Soft additive volumetric wave-packet halo
-        if (!shellDimmed) {
-          ctx.save();
-          ctx.globalCompositeOperation = "lighter";
-          const glowR = isSelected || isHovered ? rad * 4.2 : rad * 3.0;
-          const eg = ctx.createRadialGradient(x, y, rad * 0.2, x, y, glowR);
-          eg.addColorStop(0, "#ffffffcc");
-          eg.addColorStop(0.22, lumColor + "88");
-          eg.addColorStop(0.55, lumColor + "24");
-          eg.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = eg;
-          ctx.beginPath();
-          ctx.arc(x, y, glowR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
-        if (isSelected || isHovered) {
-          ctx.beginPath();
-          ctx.arc(x, y, rad + 5.0, 0, Math.PI * 2);
-          ctx.strokeStyle = lumColor;
-          ctx.lineWidth = 0.9;
-          ctx.stroke();
-        }
-
-        // Smooth incandescent core -> saturated shell color -> deep rim (no flat white stroke!)
-        const sg = ctx.createRadialGradient(x - rad * 0.25, y - rad * 0.25, rad * 0.08, x, y, rad);
-        sg.addColorStop(0, "#ffffff");
-        sg.addColorStop(0.45, lumColor);
-        sg.addColorStop(1, "#091529");
-        ctx.beginPath();
-        ctx.arc(x, y, rad, 0, Math.PI * 2);
-        ctx.fillStyle = sg;
-        ctx.fill();
-
-        ctx.restore();
-
-        nextScreenTargets.push({ id: node.id, x, y });
-
-        if (!shellDimmed && (width >= 480 || isSelected || isHovered || filterShell !== "all")) {
-          const dirX = x >= cx ? 1 : -1;
-          const text = ko ? node.shortKo : node.shortEn;
-          ctx.font = `${isSelected || isHovered ? "600" : "500"} 11px 'Inter', 'Pretendard', sans-serif`;
-          const tw = ctx.measureText(text).width + 6;
-          const th = 18;
-          const lx = dirX > 0 ? x + rad + 10 : x - rad - 10 - tw;
-          const ly = y - th * 0.5;
-          labelBoxes.push({
-            node,
-            lumColor,
-            ax: x,
-            ay: y,
-            x: Math.max(10, Math.min(width - tw - 10, lx)),
-            y: Math.max(10, Math.min(height - th - 14, ly)),
-            w: tw,
-            h: th,
-            text,
-            isSelected,
-            isHovered,
-            alpha: depthAlpha,
-            alignRight: dirX < 0
-          });
-        }
-      });
-
-      // 4. Lightweight anti-overlap relaxation for borderless labels
-      const coreObstacles = [
-        { x: cx - 44, y: cy + 20, w: 88, h: 20 },
-        { x: cx - 30, y: cy - 30, w: 60, h: 52 },
-        { x: cx - 36, y: cy - shellRadiiRatio[3] * baseScale * 0.85 - 16, w: 72, h: 24 }
-      ];
-      for (let iter = 0; iter < 6; iter++) {
-        for (let i = 0; i < labelBoxes.length; i++) {
-          const a = labelBoxes[i];
-          for (const obs of coreObstacles) {
-            const ox = Math.min(a.x + a.w, obs.x + obs.w) - Math.max(a.x, obs.x);
-            const oy = Math.min(a.y + a.h + 3, obs.y + obs.h + 3) - Math.max(a.y, obs.y);
-            if (ox > 0 && oy > 0) {
-              if (a.y + a.h * 0.5 < obs.y + obs.h * 0.5) {
-                a.y = Math.max(20, obs.y - a.h - 4);
-              } else {
-                a.y = Math.min(height - a.h - 14, obs.y + obs.h + 4);
-              }
-            }
-          }
-          for (let j = i + 1; j < labelBoxes.length; j++) {
-            const b = labelBoxes[j];
-            const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-            const oy = Math.min(a.y + a.h + 4, b.y + b.h + 4) - Math.max(a.y, b.y);
-            if (ox > 0 && oy > 0) {
-              const push = oy * 0.54;
-              if (a.y <= b.y) {
-                a.y = Math.max(20, a.y - push);
-                b.y = Math.min(height - b.h - 14, b.y + push);
-              } else {
-                a.y = Math.min(height - a.h - 14, a.y + push);
-                b.y = Math.max(20, b.y - push);
-              }
-            }
-          }
-        }
-      }
-
-      // Render borderless Swiss editorial labels (no floating pill boxes!)
-      labelBoxes
-        .sort((a, b) => Number(a.isSelected || a.isHovered) - Number(b.isSelected || b.isHovered))
-        .forEach((lb) => {
-          ctx.save();
-          const active = lb.isSelected || lb.isHovered;
-          const textX = lb.alignRight ? lb.x + lb.w - 2 : lb.x + 2;
-          const midY = lb.y + lb.h * 0.5;
-
-          if (active) {
-            // Precision hairline callout tick for selected / hovered topic only
-            const tickX = lb.alignRight ? lb.x + lb.w + 2 : lb.x - 2;
-            ctx.beginPath();
-            ctx.moveTo(lb.ax, lb.ay);
-            ctx.lineTo(tickX, midY);
-            ctx.strokeStyle = lb.lumColor;
-            ctx.globalAlpha = 0.72;
-            ctx.lineWidth = 0.85;
-            ctx.stroke();
-          }
-
-          ctx.globalAlpha = active ? 1.0 : Math.max(0.36, Math.min(0.84, lb.alpha * 0.88));
-          ctx.shadowColor = "rgba(4, 8, 17, 0.92)";
-          ctx.shadowBlur = 6;
-          ctx.font = `${active ? "600" : "500"} 11px 'Inter', 'Pretendard', sans-serif`;
-          ctx.fillStyle = active ? "#ffffff" : "#cbd5e1";
-          ctx.textAlign = lb.alignRight ? "right" : "left";
-          ctx.textBaseline = "middle";
-          ctx.fillText(lb.text, textX, midY);
-
-          if (active) {
-            ctx.shadowBlur = 0;
-            ctx.font = "500 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-            ctx.fillStyle = lb.lumColor;
-            ctx.fillText(lb.node.era, textX, midY + 12);
-          }
-          ctx.restore();
-        });
-
-      screenTargets = nextScreenTargets;
-      ctx.restore();
-      rafId = requestAnimationFrame(frame);
-    }
-
-    rafId = requestAnimationFrame(frame);
-
-    orbCleanupFn = () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      if (resizeObs) resizeObs.disconnect();
-      canvas.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      canvas.removeEventListener("pointerleave", onPointerLeave);
-      window.removeEventListener("resize", syncSize);
-      delete window.__triggerOrbPulse;
-    };
   }
-
   function renderHome() {
     const ko = state.lang === "ko";
     const latestNews = D.news.slice(0, 4);

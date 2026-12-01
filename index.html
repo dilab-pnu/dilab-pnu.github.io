@@ -17,24 +17,24 @@
   <meta property="og:url" content="https://dilab-pnu.github.io/">
   <meta property="og:image" content="https://dilab-pnu.github.io/assets/logos/logo_w4_512.png">
   <meta name="twitter:card" content="summary">
-  <link rel="manifest" href="manifest.webmanifest?v=orb84">
-  <link rel="icon" href="favicon.ico?v=orb84" sizes="any">
-  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_w4_bauhaus_di.svg?v=orb84">
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/logos/logo_w4_512.png?v=orb84">
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=orb84">
+  <link rel="manifest" href="manifest.webmanifest?v=orb85">
+  <link rel="icon" href="favicon.ico?v=orb85" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_w4_bauhaus_di.svg?v=orb85">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/logos/logo_w4_512.png?v=orb85">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=orb85">
   <script>
     if (!location.hash || location.hash === "#home") {
       var l = document.createElement("link");
       l.rel = "preload";
       l.as = "image";
-      l.href = "assets/home_q3.webp?v=orb84";
+      l.href = "assets/home_q3.webp?v=orb85";
       document.head.appendChild(l);
     }
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=orb84">
+  <link rel="stylesheet" href="css/styles.css?v=orb85">
 </head>
 <body>
   <header class="site-header">
@@ -68,6 +68,14 @@
             <line x1="16" y1="2" x2="16" y2="6"></line>
             <line x1="8" y1="2" x2="8" y2="6"></line>
             <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+        </a>
+
+        <a href="#board" class="header-icon-btn" id="header-board-link" data-route="board" title="Lab Board · 건의사항 게시판 (DI Lab Members Only)" aria-label="Lab Board (DI Lab Members Only)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            <line x1="8" y1="9" x2="16" y2="9"></line>
+            <line x1="8" y1="13" x2="13" y2="13"></line>
           </svg>
         </a>
 
@@ -116,6 +124,7 @@
           <div class="footer-copy">
             &copy; 2026 Kang Group @ PNU.
             &middot; <a href="#calendar" class="footer-admin-link" title="DI Lab Members Only Calendar">Calendar</a>
+            &middot; <a href="#board" class="footer-admin-link" title="DI Lab Members Only Suggestion Board">Board</a>
             &middot; <a href="#admin" class="footer-admin-link" title="Authorized Lab Editor Sign-In">Admin</a>
           </div>
         </div>
@@ -148,7 +157,7 @@
 
   <!-- On initial load, only load lightweight content + UI router (~190 KB);
        Three.js + 3D engines, Calendar, and Admin Studio load cleanly on demand. -->
-  <script src="js/data.js?v=orb84"></script>
-  <script src="js/app.js?v=orb84"></script>
+  <script src="js/data.js?v=orb85"></script>
+  <script src="js/app.js?v=orb85"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb84";
+  const ASSET_VER = "orb85";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -27,6 +27,7 @@
   const OPENALEX_CACHE_KEY = "dilab_openalex_metrics_v1";
   const OPENALEX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
   const headerCalLink = document.getElementById("header-cal-link");
+  const headerBoardLink = document.getElementById("header-board-link");
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
     <rect x="86" y="24" width="14" height="72" rx="7" fill="#005bac"/>
@@ -894,8 +895,8 @@
       syncPlaygroundHudTranslations();
       return;
     }
-    if (state.route === "admin" || state.route === "calendar") {
-      // Do not wipe active Admin / Calendar forms on header language toggle
+    if (state.route === "admin" || state.route === "calendar" || state.route === "board") {
+      // Do not wipe active Admin / Calendar / Board forms on header language toggle
       return;
     }
     render();
@@ -4719,6 +4720,28 @@
             });
         }
       }
+    } else if (state.route === "board") {
+      const boardRoot = document.getElementById("board-app-root");
+      if (boardRoot) {
+        if (typeof window.initDILabBoard === "function") {
+          window.initDILabBoard(boardRoot);
+        } else {
+          const tokenAtStart = asyncMountToken;
+          loadScriptOnce(`js/board.js?v=${ASSET_VER}`)
+            .then(() => {
+              const curRoot = document.getElementById("board-app-root");
+              if (tokenAtStart === asyncMountToken && state.route === "board" && curRoot && typeof window.initDILabBoard === "function") {
+                window.initDILabBoard(curRoot);
+              }
+            })
+            .catch((err) => {
+              if (tokenAtStart !== asyncMountToken || state.route !== "board") return;
+              main.innerHTML = `<div class="container admin-shell"><div class="admin-gate-card"><div class="admin-gate-badge">ERROR</div><p style="margin:0 0 14px;color:var(--ink-secondary);">${escapeHtml(err && err.message ? err.message : "Failed to load Lab Board.")}</p><button type="button" class="sim-btn" id="board-retry-load">Retry</button></div></div>`;
+              const retry = document.getElementById("board-retry-load");
+              if (retry) retry.addEventListener("click", render);
+            });
+        }
+      }
     } else if (state.route === "location") {
       mountLocationMap();
     }
@@ -4800,6 +4823,9 @@
     if (headerCalLink) {
       headerCalLink.classList.toggle("active", state.route === "calendar");
     }
+    if (headerBoardLink) {
+      headerBoardLink.classList.toggle("active", state.route === "board");
+    }
 
     let html = "";
     switch (state.route) {
@@ -4832,6 +4858,11 @@
           state.lang === "ko" ? "연구실 캘린더를 불러오는 중입니다..." : "Loading Lab Calendar..."
         }</p></div></div>`;
         break;
+      case "board":
+        html = `<div id="board-app-root" class="container admin-shell"><div class="admin-gate-card"><div class="admin-gate-badge">DI LAB BOARD</div><p style="margin:0;color:var(--ink-secondary);">${
+          state.lang === "ko" ? "연구실 건의 게시판을 불러오는 중입니다..." : "Loading Lab Suggestion Board..."
+        }</p></div></div>`;
+        break;
       case "admin":
         html =
           typeof window.renderDILabAdmin === "function"
@@ -4854,7 +4885,7 @@
     closeLightbox();
     closeMemberDossier();
     const hash = (window.location.hash || "#home").replace("#", "").toLowerCase();
-    const valid = ["home", "members", "research", "publications", "software", "news", "photo", "location", "playground", "calendar", "admin"];
+    const valid = ["home", "members", "research", "publications", "software", "news", "photo", "location", "playground", "calendar", "board", "admin"];
     state.route = valid.includes(hash) ? hash : "home";
     navEl.classList.remove("open");
     navToggle.setAttribute("aria-expanded", "false");

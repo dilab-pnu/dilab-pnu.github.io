@@ -1,4 +1,4 @@
-// DI Lab @ PNU — Cloudflare Worker: GitHub OAuth Relay + Playground Likes + Shared D1 Lab Calendar
+// DI Lab @ PNU — Cloudflare Worker: GitHub OAuth Relay + Playground Likes + Shared D1 Calendar & Board
 // Deployed to: https://dilab-oauth.pages.dev
 // Bindings required:
 //   - Secret Text: GITHUB_CLIENT_ID
@@ -9,6 +9,9 @@
 const ORG_NAME = "dilab-pnu";
 const REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
 const ALLOWED_CATEGORIES = new Set(["meeting", "conference", "class", "deadline", "general"]);
+const ALLOWED_BOARD_CATEGORIES = new Set(["suggestion", "equipment", "environment", "seminar", "free"]);
+const ALLOWED_BOARD_STATUSES = new Set(["open", "reviewing", "resolved"]);
+const ALLOWED_NEXT = new Set(["admin", "calendar", "board"]);
 const ALLOWED_ORIGINS = [
   "https://dilab-pnu.github.io",
   "https://dilab.pusan.ac.kr",
@@ -61,7 +64,7 @@ async function verifyLabMember(request, env) {
   }
 
   const tokenHash = await sha256Hex(token);
-  const cacheKey = `cal_auth:${tokenHash}`;
+  const cacheKey = `lab_auth_v2:${tokenHash}`;
   if (env.LIKES_KV) {
     try {
       const cached = await env.LIKES_KV.get(cacheKey, "json");
@@ -78,25 +81,34 @@ async function verifyLabMember(request, env) {
   const user = userRes.data;
 
   let authorized = false;
+  let isMaintainer = user.login.toLowerCase() === "polar2251";
+
   const memRes = await ghApi(`/user/memberships/orgs/${ORG_NAME}`, token);
   if (memRes.ok && memRes.data && memRes.data.state === "active") {
     authorized = true;
+    if (memRes.data.role === "admin") isMaintainer = true;
   }
   if (!authorized) {
     const pubMem = await ghApi(`/orgs/${ORG_NAME}/members/${encodeURIComponent(user.login)}`, token);
     if (pubMem.status === 204) authorized = true;
   }
-  if (!authorized) {
+  if (!authorized || !isMaintainer) {
     const repoRes = await ghApi(`/repos/${REPO_SLUG}`, token);
     const perms = (repoRes.ok && repoRes.data && repoRes.data.permissions) || {};
     if (perms.admin || perms.maintain || perms.push) authorized = true;
+    if (perms.admin || perms.maintain) isMaintainer = true;
   }
 
   if (!authorized) {
     return { ok: false, status: 403, error: `User @${user.login} is not an active ${ORG_NAME} member` };
   }
 
-  const member = { login: user.login, name: user.name || user.login };
+  const member = {
+    login: user.login,
+    name: user.name || user.login,
+    avatarUrl: user.avatar_url || "",
+    isMaintainer
+  };
   if (env.LIKES_KV) {
     try {
       await env.LIKES_KV.put(cacheKey, JSON.stringify(member), { expirationTtl: 600 });
@@ -148,6 +160,68 @@ function upsertStatement(db, ev) {
          updated_at = datetime('now')`
     )
     .bind(ev.id, ev.date, ev.endDate, ev.category, ev.time, ev.title, ev.location, ev.author);
+}
+
+function parseUpvotesJson(raw) {
+  try {
+    const arr = JSON.parse(raw || "[]");
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string" && x.trim()) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function listBoardPosts(db, viewerLogin) {
+  const [postsRes, commentsRes] = await Promise.all([
+    db
+      .prepare(
+        "SELECT id, category, status, pinned, title, body, author_login, author_name, author_avatar, upvotes_json, created_at, updated_at FROM board_posts ORDER BY pinned DESC, created_at DESC LIMIT 200"
+      )
+      .all(),
+    db
+      .prepare(
+        "SELECT id, post_id, body, author_login, author_name, author_avatar, created_at, updated_at FROM board_comments ORDER BY created_at ASC"
+      )
+      .all()
+  ]);
+
+  const commentsByPost = {};
+  const commentRows = Array.isArray(commentsRes && commentsRes.results) ? commentsRes.results : [];
+  for (const c of commentRows) {
+    if (!commentsByPost[c.post_id]) commentsByPost[c.post_id] = [];
+    commentsByPost[c.post_id].push({
+      id: c.id,
+      postId: c.post_id,
+      body: c.body,
+      authorLogin: c.author_login,
+      authorName: c.author_name,
+      authorAvatar: c.author_avatar || "",
+      createdAt: c.created_at,
+      updatedAt: c.updated_at
+    });
+  }
+
+  const postRows = Array.isArray(postsRes && postsRes.results) ? postsRes.results : [];
+  return postRows.map((p) => {
+    const upvotes = parseUpvotesJson(p.upvotes_json);
+    return {
+      id: p.id,
+      category: ALLOWED_BOARD_CATEGORIES.has(p.category) ? p.category : "suggestion",
+      status: ALLOWED_BOARD_STATUSES.has(p.status) ? p.status : "open",
+      pinned: Boolean(p.pinned),
+      title: p.title,
+      body: p.body,
+      authorLogin: p.author_login,
+      authorName: p.author_name,
+      authorAvatar: p.author_avatar || "",
+      upvotes,
+      upvoteCount: upvotes.length,
+      upvotedByMe: upvotes.includes(viewerLogin),
+      comments: commentsByPost[p.id] || [],
+      createdAt: p.created_at,
+      updatedAt: p.updated_at
+    };
+  });
 }
 
 export default {
@@ -270,13 +344,223 @@ export default {
       return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
     }
 
+    if (url.pathname === "/board") {
+      if (request.method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: corsHeaders });
+      }
+      if (!env.CALENDAR_DB) {
+        return Response.json({ error: "CALENDAR_DB not bound" }, { status: 500, headers: corsHeaders });
+      }
+
+      const authCheck = await verifyLabMember(request, env);
+      if (!authCheck.ok) {
+        return Response.json(
+          { error: authCheck.error },
+          { status: authCheck.status, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+        );
+      }
+      const member = authCheck.member;
+
+      if (request.method === "GET") {
+        const posts = await listBoardPosts(env.CALENDAR_DB, member.login);
+        return Response.json(
+          { ok: true, member, posts },
+          { headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+        );
+      }
+
+      if (request.method === "POST") {
+        let body = {};
+        try {
+          body = await request.json();
+        } catch (_) {
+          return Response.json({ error: "Invalid JSON body" }, { status: 400, headers: corsHeaders });
+        }
+
+        const action = String((body && body.action) || "").trim();
+
+        if (action === "create_post") {
+          const rawCat = String(body.category || "suggestion").trim();
+          const category = ALLOWED_BOARD_CATEGORIES.has(rawCat) ? rawCat : "suggestion";
+          const title = String(body.title || "").trim().slice(0, 160);
+          const content = String(body.body || "").trim().slice(0, 4000);
+          if (!title || !content) {
+            return Response.json({ error: "제목과 내용을 모두 입력해 주세요." }, { status: 400, headers: corsHeaders });
+          }
+          const id = `brd_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          await env.CALENDAR_DB
+            .prepare(
+              `INSERT INTO board_posts (id, category, status, pinned, title, body, author_login, author_name, author_avatar, upvotes_json, created_at, updated_at)
+               VALUES (?, ?, 'open', 0, ?, ?, ?, ?, ?, '[]', datetime('now'), datetime('now'))`
+            )
+            .bind(id, category, title, content, member.login, member.name, member.avatarUrl || "")
+            .run();
+        } else if (action === "update_post") {
+          const id = String(body.id || "").trim();
+          if (!/^[a-zA-Z0-9_-]{3,64}$/.test(id)) {
+            return Response.json({ error: "Invalid post id" }, { status: 400, headers: corsHeaders });
+          }
+          const existing = await env.CALENDAR_DB
+            .prepare("SELECT id, author_login FROM board_posts WHERE id = ?")
+            .bind(id)
+            .first();
+          if (!existing) {
+            return Response.json({ error: "게시글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
+          }
+          if (existing.author_login !== member.login && !member.isMaintainer) {
+            return Response.json({ error: "작성자 본인 또는 관리자만 수정할 수 있습니다." }, { status: 403, headers: corsHeaders });
+          }
+          const rawCat = String(body.category || "suggestion").trim();
+          const category = ALLOWED_BOARD_CATEGORIES.has(rawCat) ? rawCat : "suggestion";
+          const title = String(body.title || "").trim().slice(0, 160);
+          const content = String(body.body || "").trim().slice(0, 4000);
+          if (!title || !content) {
+            return Response.json({ error: "제목과 내용을 모두 입력해 주세요." }, { status: 400, headers: corsHeaders });
+          }
+          await env.CALENDAR_DB
+            .prepare("UPDATE board_posts SET category = ?, title = ?, body = ?, updated_at = datetime('now') WHERE id = ?")
+            .bind(category, title, content, id)
+            .run();
+        } else if (action === "delete_post") {
+          const id = String(body.id || "").trim();
+          if (!/^[a-zA-Z0-9_-]{3,64}$/.test(id)) {
+            return Response.json({ error: "Invalid post id" }, { status: 400, headers: corsHeaders });
+          }
+          const existing = await env.CALENDAR_DB
+            .prepare("SELECT id, author_login FROM board_posts WHERE id = ?")
+            .bind(id)
+            .first();
+          if (!existing) {
+            return Response.json({ error: "게시글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
+          }
+          if (existing.author_login !== member.login && !member.isMaintainer) {
+            return Response.json({ error: "작성자 본인 또는 관리자만 삭제할 수 있습니다." }, { status: 403, headers: corsHeaders });
+          }
+          await env.CALENDAR_DB.batch([
+            env.CALENDAR_DB.prepare("DELETE FROM board_comments WHERE post_id = ?").bind(id),
+            env.CALENDAR_DB.prepare("DELETE FROM board_posts WHERE id = ?").bind(id)
+          ]);
+        } else if (action === "set_status") {
+          const id = String(body.id || "").trim();
+          if (!/^[a-zA-Z0-9_-]{3,64}$/.test(id)) {
+            return Response.json({ error: "Invalid post id" }, { status: 400, headers: corsHeaders });
+          }
+          const existing = await env.CALENDAR_DB
+            .prepare("SELECT id, status, pinned, author_login FROM board_posts WHERE id = ?")
+            .bind(id)
+            .first();
+          if (!existing) {
+            return Response.json({ error: "게시글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
+          }
+          const hasStatusUpdate = body.status !== undefined;
+          const hasPinUpdate = body.pinned !== undefined;
+          if (!hasStatusUpdate && !hasPinUpdate) {
+            return Response.json({ error: "변경할 상태 또는 고정 값이 없습니다." }, { status: 400, headers: corsHeaders });
+          }
+          let nextStatus = existing.status;
+          if (hasStatusUpdate) {
+            if (existing.author_login !== member.login && !member.isMaintainer) {
+              return Response.json({ error: "작성자 본인 또는 관리자만 상태를 변경할 수 있습니다." }, { status: 403, headers: corsHeaders });
+            }
+            const reqStatus = String(body.status || "").trim();
+            if (!ALLOWED_BOARD_STATUSES.has(reqStatus)) {
+              return Response.json({ error: "유효하지 않은 상태 값입니다." }, { status: 400, headers: corsHeaders });
+            }
+            nextStatus = reqStatus;
+          }
+          let nextPinned = existing.pinned ? 1 : 0;
+          if (hasPinUpdate) {
+            if (!member.isMaintainer) {
+              return Response.json({ error: "상단 고정은 관리자만 변경할 수 있습니다." }, { status: 403, headers: corsHeaders });
+            }
+            nextPinned = body.pinned ? 1 : 0;
+          }
+          await env.CALENDAR_DB
+            .prepare("UPDATE board_posts SET status = ?, pinned = ?, updated_at = datetime('now') WHERE id = ?")
+            .bind(nextStatus, nextPinned, id)
+            .run();
+        } else if (action === "toggle_upvote") {
+          const id = String(body.id || "").trim();
+          if (!/^[a-zA-Z0-9_-]{3,64}$/.test(id)) {
+            return Response.json({ error: "Invalid post id" }, { status: 400, headers: corsHeaders });
+          }
+          const existing = await env.CALENDAR_DB
+            .prepare("SELECT id, upvotes_json FROM board_posts WHERE id = ?")
+            .bind(id)
+            .first();
+          if (!existing) {
+            return Response.json({ error: "게시글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
+          }
+          const list = parseUpvotesJson(existing.upvotes_json);
+          const idx = list.indexOf(member.login);
+          if (idx >= 0) {
+            list.splice(idx, 1);
+          } else {
+            list.push(member.login);
+          }
+          await env.CALENDAR_DB
+            .prepare("UPDATE board_posts SET upvotes_json = ? WHERE id = ?")
+            .bind(JSON.stringify(list), id)
+            .run();
+        } else if (action === "add_comment") {
+          const postId = String(body.postId || "").trim();
+          const content = String(body.body || "").trim().slice(0, 1500);
+          if (!/^[a-zA-Z0-9_-]{3,64}$/.test(postId) || !content) {
+            return Response.json({ error: "댓글 내용을 입력해 주세요." }, { status: 400, headers: corsHeaders });
+          }
+          const existingPost = await env.CALENDAR_DB
+            .prepare("SELECT id FROM board_posts WHERE id = ?")
+            .bind(postId)
+            .first();
+          if (!existingPost) {
+            return Response.json({ error: "원본 게시글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
+          }
+          const commentId = `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          await env.CALENDAR_DB
+            .prepare(
+              `INSERT INTO board_comments (id, post_id, body, author_login, author_name, author_avatar, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+            )
+            .bind(commentId, postId, content, member.login, member.name, member.avatarUrl || "")
+            .run();
+        } else if (action === "delete_comment") {
+          const commentId = String(body.commentId || "").trim();
+          if (!/^[a-zA-Z0-9_-]{3,64}$/.test(commentId)) {
+            return Response.json({ error: "Invalid comment id" }, { status: 400, headers: corsHeaders });
+          }
+          const existing = await env.CALENDAR_DB
+            .prepare("SELECT id, author_login FROM board_comments WHERE id = ?")
+            .bind(commentId)
+            .first();
+          if (!existing) {
+            return Response.json({ error: "댓글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
+          }
+          if (existing.author_login !== member.login && !member.isMaintainer) {
+            return Response.json({ error: "댓글 작성자 본인 또는 관리자만 삭제할 수 있습니다." }, { status: 403, headers: corsHeaders });
+          }
+          await env.CALENDAR_DB.prepare("DELETE FROM board_comments WHERE id = ?").bind(commentId).run();
+        } else {
+          return Response.json({ error: "Unsupported board action" }, { status: 400, headers: corsHeaders });
+        }
+
+        const posts = await listBoardPosts(env.CALENDAR_DB, member.login);
+        return Response.json(
+          { ok: true, member, posts },
+          { headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+        );
+      }
+
+      return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
+    }
+
     if (url.pathname === "/auth") {
       if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) {
         return new Response("OAuth secrets not configured yet.", { status: 503 });
       }
       const origin = url.searchParams.get("origin") || "https://dilab-pnu.github.io";
       const safeOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : "https://dilab-pnu.github.io";
-      const nextRoute = url.searchParams.get("next") === "calendar" ? "calendar" : "admin";
+      const rawNext = url.searchParams.get("next") || "admin";
+      const nextRoute = ALLOWED_NEXT.has(rawNext) ? rawNext : "admin";
       const ghUrl = new URL("https://github.com/login/oauth/authorize");
       ghUrl.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
       ghUrl.searchParams.set("scope", "repo admin:org");
@@ -290,7 +574,7 @@ export default {
       const rawState = url.searchParams.get("state") || "https://dilab-pnu.github.io|admin";
       const [rawOrigin, rawNext] = rawState.split("|");
       const safeOrigin = ALLOWED_ORIGINS.includes(rawOrigin) ? rawOrigin : "https://dilab-pnu.github.io";
-      const targetHash = rawNext === "calendar" ? "#calendar" : "#admin";
+      const targetHash = ALLOWED_NEXT.has(rawNext) ? `#${rawNext}` : "#admin";
       if (!code) {
         return new Response("Missing OAuth code", { status: 400 });
       }
@@ -325,6 +609,6 @@ export default {
       return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
 
-    return new Response("DI Lab OAuth & Calendar Worker OK");
+    return new Response("DI Lab OAuth, Calendar & Board Worker OK");
   }
 };

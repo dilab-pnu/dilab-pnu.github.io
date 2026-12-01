@@ -1,0 +1,193 @@
+{
+  "name": "di_lab_lips_synthesis_md",
+  "description": "DI Lab Chem. Eng. J. 2026: Li2S nanocrystal reacting with melted PxSy thiophosphate clusters under MLIP MD.",
+  "elements": {
+    "colors": {
+      "Li": "#FAFCFA",
+      "S": "#EFD730",
+      "P": "#FC9527"
+    },
+    "site_colors": {
+      "Li": "#FAFCFA",
+      "S_cryst": "#F3DF38",
+      "S_melt": "#EFD730",
+      "S_bridge": "#EFD730",
+      "P": "#FC9527"
+    },
+    "radii": {
+      "Li": 0.992,
+      "S": 0.864,
+      "P": 0.8
+    },
+    "site_radii": {
+      "Li": 0.992,
+      "S_cryst": 0.736,
+      "S_melt": 0.864,
+      "S_bridge": 0.832,
+      "P": 0.8
+    },
+    "radius_scale": 1.0
+  },
+  "material": {
+    "metallic": 0.04,
+    "roughness": 0.29,
+    "specular": 0.53,
+    "coat_weight": 0.16,
+    "coat_roughness": 0.03,
+    "ao_factor": 0.0,
+    "metal": {
+      "metallic": 0.03,
+      "roughness": 0.26,
+      "specular": 0.55,
+      "coat_weight": 0.18,
+      "coat_roughness": 0.03
+    },
+    "nonmetal": {
+      "metallic": 0.05,
+      "roughness": 0.3,
+      "specular": 0.52,
+      "coat_weight": 0.16,
+      "coat_roughness": 0.03
+    }
+  },
+  "atom_mesh": {
+    "segments": 32,
+    "ring_count": 16,
+    "smooth": true
+  },
+  "bonds": {
+    "enabled": true,
+    "mode": "table",
+    "color_mode": "single",
+    "color": "#E2BC38",
+    "radius": 0.1344,
+    "roughness": 0.3,
+    "specular": 0.45,
+    "segments": 10,
+    "smooth": true,
+    "skip_pbc": false,
+    "cutoffs": {
+      "P-S": 2.37
+    }
+  },
+  "cell": {
+    "enabled": false
+  },
+  "polyhedra": {
+    "enabled": false
+  },
+  "lighting": {
+    "sun": {
+      "enabled": true,
+      "energy": 3.1,
+      "angle_deg": 4.0,
+      "color": [
+        1.0,
+        0.98,
+        0.93
+      ],
+      "offset": [
+        -40.4962,
+        -77.3109,
+        84.6738
+      ]
+    },
+    "fill": {
+      "enabled": true,
+      "type": "AREA",
+      "energy": 14848.0,
+      "size": 70.4,
+      "color": [
+        0.97,
+        0.99,
+        1.0
+      ],
+      "target": [
+        0.64,
+        0.0,
+        -0.16
+      ],
+      "offset": [
+        44.8,
+        -83.2,
+        32.0
+      ]
+    },
+    "rim": {
+      "enabled": true,
+      "type": "AREA",
+      "energy": 23552.0,
+      "size": 25.6,
+      "size_y": 57.6,
+      "color": [
+        1.0,
+        0.99,
+        1.0
+      ],
+      "target": [
+        0.64,
+        0.0,
+        -0.16
+      ],
+      "offset": [
+        -70.4,
+        -32.0,
+        51.2
+      ]
+    },
+    "extra_lights": [
+      {
+        "name": "BottomBounce",
+        "type": "AREA",
+        "energy": 9011.2,
+        "size": 64.0,
+        "color": [
+          1.0,
+          0.97,
+          0.91
+        ],
+        "target": [
+          0.64,
+          0.0,
+          -0.16
+        ],
+        "offset": [
+          0.0,
+          -57.6,
+          -51.2
+        ]
+      }
+    ]
+  },
+  "world": {
+    "color": [
+      0.9,
+      0.93,
+      0.98,
+      1.0
+    ],
+    "strength": 0.3
+  },
+  "render": {
+    "engine": "CYCLES",
+    "device_priority": [
+      "OPTIX",
+      "CUDA",
+      "HIP",
+      "ONEAPI",
+      "METAL",
+      "CPU"
+    ],
+    "samples": 128,
+    "use_denoising": true,
+    "max_bounces": 10,
+    "diffuse_bounces": 4,
+    "glossy_bounces": 4,
+    "transparent_max_bounces": 16,
+    "film_transparent": true,
+    "background": "white",
+    "view_transform": "AgX",
+    "look": "AgX - Medium High Contrast",
+    "exposure": 0.04
+  }
+}

@@ -1,0 +1,253 @@
+{
+  "name": "di_lab_li2mno3_c2m",
+  "description": "DI Lab Chem. Mater. 2024 Fig. 1a: Monoclinic Li2MnO3 (C2/m) with Wyckoff site colors and glossy beveled MnO6 octahedra.",
+  "elements": {
+    "colors": {
+      "Mn": "#901681",
+      "O": "#EA555D",
+      "Li": "#4BA8EA"
+    },
+    "site_colors": {
+      "Mn": "#901681",
+      "O": "#EA555D",
+      "Li_4h": "#4BA8EA",
+      "Li_2c": "#F7AD45",
+      "Li_2b": "#55C57E"
+    },
+    "radii": {
+      "Mn": 0.41,
+      "O": 0.33,
+      "Li": 0.5
+    },
+    "site_radii": {
+      "Mn": 0.41,
+      "O": 0.33,
+      "Li_4h": 0.5,
+      "Li_2c": 0.5,
+      "Li_2b": 0.5
+    },
+    "radius_scale": 1.0
+  },
+  "material": {
+    "metallic": 0.045,
+    "roughness": 0.35,
+    "specular": 0.5,
+    "coat_weight": 0.085,
+    "coat_roughness": 0.03,
+    "ao_factor": 0.0,
+    "metal": {
+      "metallic": 0.06,
+      "roughness": 0.34,
+      "specular": 0.5,
+      "coat_weight": 0.1,
+      "coat_roughness": 0.03
+    },
+    "nonmetal": {
+      "metallic": 0.04,
+      "roughness": 0.36,
+      "specular": 0.5,
+      "coat_weight": 0.08,
+      "coat_roughness": 0.03
+    }
+  },
+  "atom_mesh": {
+    "segments": 40,
+    "ring_count": 20,
+    "smooth": true
+  },
+  "bonds": {
+    "enabled": false,
+    "mode": "none"
+  },
+  "cell": {
+    "enabled": false
+  },
+  "polyhedra": {
+    "enabled": true,
+    "centers": [
+      "Mn"
+    ],
+    "ligands": [
+      "O"
+    ],
+    "cutoff": 2.35,
+    "min_vertices": 6,
+    "max_vertices": 6,
+    "color": "#AD1F9B",
+    "alpha": 0.46,
+    "roughness": 0.055,
+    "metallic": 0.0,
+    "coat_weight": 0.78,
+    "coat_roughness": 0.025,
+    "ior": 1.64,
+    "specular": 0.58,
+    "bevel_width": 0.032,
+    "bevel_segments": 3,
+    "inset_scale": 0.997,
+    "edge_radius": 0.04,
+    "edge_color": "#6F1065",
+    "edge_metallic": 0.22,
+    "edge_roughness": 0.2,
+    "show_center_bonds": true,
+    "center_bond_radius": 0.035
+  },
+  "lighting": {
+    "sun": {
+      "enabled": true,
+      "energy": 3.1,
+      "angle_deg": 4.0,
+      "color": [
+        1.0,
+        0.96,
+        0.9
+      ],
+      "offset": [
+        11.47555,
+        -16.77196,
+        22.06837
+      ]
+    },
+    "fill": {
+      "enabled": true,
+      "type": "AREA",
+      "energy": 1150.0,
+      "size": 18.0,
+      "color": [
+        0.96,
+        0.98,
+        1.0
+      ],
+      "target": [
+        3.29201,
+        10.77875,
+        4.77845
+      ],
+      "offset": [
+        18.0,
+        -20.0,
+        8.0
+      ]
+    },
+    "rim": {
+      "enabled": true,
+      "type": "AREA",
+      "energy": 750.0,
+      "size": 16.0,
+      "color": [
+        1.0,
+        0.95,
+        0.89
+      ],
+      "target": [
+        3.29201,
+        10.77875,
+        4.77845
+      ],
+      "offset": [
+        14.0,
+        14.0,
+        -14.0
+      ]
+    },
+    "extra_lights": [
+      {
+        "name": "EdgeStripRight",
+        "type": "AREA",
+        "energy": 3200.0,
+        "size": 4.2,
+        "size_y": 18.0,
+        "color": [
+          0.98,
+          0.96,
+          1.0
+        ],
+        "target": [
+          3.29201,
+          10.77875,
+          4.77845
+        ],
+        "offset": [
+          6.0,
+          25.0,
+          18.0
+        ]
+      },
+      {
+        "name": "EdgeStripLeft",
+        "type": "AREA",
+        "energy": 2600.0,
+        "size": 4.0,
+        "size_y": 16.0,
+        "color": [
+          0.95,
+          0.97,
+          1.0
+        ],
+        "target": [
+          3.29201,
+          10.77875,
+          4.77845
+        ],
+        "offset": [
+          4.0,
+          -25.0,
+          20.0
+        ]
+      },
+      {
+        "name": "TopCrownRim",
+        "type": "AREA",
+        "energy": 2400.0,
+        "size": 6.0,
+        "size_y": 16.0,
+        "color": [
+          1.0,
+          0.98,
+          1.0
+        ],
+        "target": [
+          3.29201,
+          10.77875,
+          4.77845
+        ],
+        "offset": [
+          10.0,
+          4.0,
+          27.0
+        ]
+      }
+    ]
+  },
+  "world": {
+    "color": [
+      0.96,
+      0.95,
+      0.97,
+      1.0
+    ],
+    "strength": 0.24
+  },
+  "render": {
+    "engine": "CYCLES",
+    "device_priority": [
+      "OPTIX",
+      "CUDA",
+      "HIP",
+      "ONEAPI",
+      "METAL",
+      "CPU"
+    ],
+    "samples": 112,
+    "use_denoising": true,
+    "max_bounces": 12,
+    "diffuse_bounces": 4,
+    "glossy_bounces": 4,
+    "transmission_bounces": 12,
+    "transparent_max_bounces": 24,
+    "film_transparent": true,
+    "background": "white",
+    "view_transform": "AgX",
+    "look": "AgX - Medium High Contrast",
+    "exposure": -0.06
+  }
+}

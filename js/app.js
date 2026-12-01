@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb72";
+  const ASSET_VER = "orb73";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
   const OPENALEX_CACHE_KEY = "dilab_openalex_metrics_v1";
   const OPENALEX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -1070,7 +1070,7 @@
         "Resolved monoclinic C2/m Li2MnO3 honeycomb ordering, MnO6 octahedral distortion, and strain-coupled Li-ion hopping barriers governing initial activation in Li-rich layered oxides.",
       descKo:
         "단사정계(C2/m) Li2MnO3 층상 양극의 MnO6 팔면체 국소 변형과 리튬 확산 장벽 간의 상관관계를 원자 단위로 규명하여 고용량 양극 활성화 전략을 제시했습니다.",
-      thumb: "assets/home_q3.webp?v=lmo_plum1",
+      thumb: `assets/home_q3.webp?v=${ASSET_VER}`,
       papers: [
         "Chem. Mater. 2024, 36, 11065 — Local Strain & Li+ Transport in Monoclinic Li2MnO3",
         "J. Mater. Chem. A 2024 — Cation-Disorder & Oxygen Redox Stabilization"
@@ -1093,7 +1093,7 @@
         "Demonstrated d-orbital spin-state switching and strain/ligand tuning of Co–N4 and Mn–N4 active centers on graphene to break conventional scaling relations in OER/ORR.",
       descKo:
         "그래핀 위 Co–N4·Mn–N4 단일원자 활성점의 국소 변형·배위 구조와 3d 스핀 상태를 제어하여 산소 발생·환원 반응의 스케일링 한계를 돌파했습니다.",
-      thumb: "assets/home_sac.webp?v=sac12",
+      thumb: `assets/home_sac.webp?v=${ASSET_VER}`,
       papers: [
         "J. Am. Chem. Soc. 2024 (Cover) — Spin-State Regulation in Mn–N4 Single-Atom Catalysts",
         "Adv. Sci. 2025 & Nanoscale 2026 — Ligand & Strain Engineering of Co–N4 Catalysts"
@@ -1160,7 +1160,7 @@
         "Scaled quantum accuracy to tens of thousands of atoms and nanosecond reactive trajectories, capturing crystallization and phase competition during lithium thiophosphate / argyrodite solid-electrolyte synthesis.",
       descKo:
         "MACE·GRACE·CHGNet 등 범용 머신러닝 원자간 포텐셜을 도메인 미세조정하여 황화물계·아지로다이트 고체전해질의 실제 합성·결정화 동역학(MD)을 수만 원자 스케일에서 모사합니다.",
-      thumb: "assets/home_argyrodite.webp?v=arg12",
+      thumb: `assets/home_argyrodite.webp?v=${ASSET_VER}`,
       papers: [
         "Chem. Eng. J. 2026 — Atomic-Scale Synthesis Dynamics of Lithium Thiophosphate Electrolytes via MLIPs",
         "J. Appl. Phys. 2025 — Atomistic Ion Conduction Mechanisms in Li10GeP2S12 via MLIPs"
@@ -1458,7 +1458,7 @@
         journal: "Chem. Mater. 2024",
         tag: "First-Principles DFT",
         metric: "Space Group C2/m · 4.5 V",
-        img: "assets/home_q3.webp?v=lmo_plum1",
+        img: `assets/home_q3.webp?v=${ASSET_VER}`,
         alt: "Monoclinic Li2MnO3 layered cathode crystal structure",
         coverTitle: "Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)"
       },
@@ -1469,7 +1469,7 @@
         journal: "Chem. Eng. J. 2026",
         tag: "Synthesis MD",
         metric: "10,000+ Atoms · Nanosecond Scale",
-        img: "assets/home_argyrodite.webp?v=arg12",
+        img: `assets/home_argyrodite.webp?v=${ASSET_VER}`,
         alt: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Electrolyte (Chem. Eng. J. 2026)",
         coverTitle: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026"
       },
@@ -1480,9 +1480,9 @@
         journal: "Nanoscale 2026 · Adv. Sci. 2025",
         tag: "Spin & d-Band",
         metric: "Spin-Polarized Charge Transfer",
-        img: "assets/home_sac.webp?v=sac12",
+        img: `assets/home_sac.webp?v=${ASSET_VER}`,
         alt: "Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)",
-        coverTitle: "Planar Co–N4 Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025"
+        coverTitle: "Planar Co–N₄ Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025"
       }
     ];
     const activeSpec = heroSpecimens[state.heroSpecimen] || heroSpecimens[0];
@@ -1557,7 +1557,7 @@
                 <img src="assets/abs_logo.webp?v=${ASSET_VER}" alt="Atomic Blender Studio" class="hero-sw-mini-icon">
                 <span>${ko ? "Atomic Blender Studio로 렌더링" : "Rendered with Atomic Blender Studio"}</span>
               </span>
-              <span class="hero-sw-cta">${ko ? "설치 가이드" : "Get the Tool"} &rarr;</span>
+              <span class="hero-sw-cta">${ko ? "설치 · 재현 예제 받기" : "Get Tool &amp; Examples"} &rarr;</span>
             </a>
           </div>
         </div>
@@ -2192,10 +2192,65 @@
         subEn: "Hydrogen contacts · Bicolor bonds"
       },
       {
-        src: "assets/home_q3.webp?v=lmo_plum1",
+        src: `assets/home_q3.webp?v=${ASSET_VER}`,
         title: "Monoclinic Li2MnO3 (Chem. Mater. 2024)",
         subKo: "MnO6 배위 다면체 · 실제 랩 논문 출판 렌더링",
         subEn: "MnO6 polyhedra · DI Lab publication figure"
+      }
+    ];
+
+    const specimenPacks = [
+      {
+        id: "01_li2mno3_c2m",
+        badge: "01 · Chem. Mater. 2024",
+        titleKo: "단사정계 Li₂MnO₃ (C2/m) 다면체 슬랩",
+        titleEn: "Monoclinic Li₂MnO₃ (C2/m) Slab",
+        img: `assets/home_q3.webp?v=${ASSET_VER}`,
+        coverTitle: "01 — Monoclinic Li2MnO3 (C2/m) rendered by Atomic Blender Studio",
+        descKo: "Wyckoff 사이트별 Li(4h/2c/2b) 색상 분리, 베벨 처리된 유리 질감 MnO₆ 배위 다면체, 엣지 실린더·내부 결합선을 그대로 재현합니다.",
+        descEn: "Reproduces Wyckoff Li(4h/2c/2b) site colors, beveled glossy MnO₆ polyhedra with edge cylinders, and PERSP f/3.2 depth-of-field.",
+        cli: "atomic-blender render 01_li2mno3_c2m.extxyz --style 01_li2mno3_c2m.style.json --view 01_li2mno3_c2m.view.json --no-cell -o li2mno3.png",
+        zipUrl: "examples/atomic_blender_studio/01_li2mno3_c2m.zip",
+        files: [
+          { label: ".extxyz", href: "examples/atomic_blender_studio/01_li2mno3_c2m/01_li2mno3_c2m.extxyz" },
+          { label: ".cif", href: "examples/atomic_blender_studio/01_li2mno3_c2m/01_li2mno3_unitcell.cif" },
+          { label: "style.json", href: "examples/atomic_blender_studio/01_li2mno3_c2m/01_li2mno3_c2m.style.json" },
+          { label: "view.json", href: "examples/atomic_blender_studio/01_li2mno3_c2m/01_li2mno3_c2m.view.json" }
+        ]
+      },
+      {
+        id: "02_lips_synthesis_md",
+        badge: "02 · Chem. Eng. J. 2026",
+        titleKo: "Li₂S + PₓSᵧ 반응성 용융 합성 MD",
+        titleEn: "Li₂S + PₓSᵧ Synthesis MD",
+        img: `assets/home_argyrodite.webp?v=${ASSET_VER}`,
+        coverTitle: "02 — Li2S + PxSy Synthesis MD rendered by Atomic Blender Studio",
+        descKo: "결정질 Li₂S 나노결정과 용융 PₓSᵧ 클러스터의 사이트별 색상·크기 구분, 선택적 P–S 결합 컷오프, 원근 DoF 보케를 구현합니다.",
+        descEn: "Site-differentiated crystalline Li₂S + melted PₓSᵧ oligomers, selective P–S bond cutoffs, and soft 3-point PERSP bokeh lighting.",
+        cli: "atomic-blender render 02_lips_synthesis_md.extxyz --style 02_lips_synthesis_md.style.json --view 02_lips_synthesis_md.view.json --no-cell -o lips_md.png",
+        zipUrl: "examples/atomic_blender_studio/02_lips_synthesis_md.zip",
+        files: [
+          { label: ".extxyz", href: "examples/atomic_blender_studio/02_lips_synthesis_md/02_lips_synthesis_md.extxyz" },
+          { label: "style.json", href: "examples/atomic_blender_studio/02_lips_synthesis_md/02_lips_synthesis_md.style.json" },
+          { label: "view.json", href: "examples/atomic_blender_studio/02_lips_synthesis_md/02_lips_synthesis_md.view.json" }
+        ]
+      },
+      {
+        id: "03_con4_graphene_sac",
+        badge: "03 · Nanoscale 2026",
+        titleKo: "평면형 Co–N₄ / 그래핀 단일원자 촉매",
+        titleEn: "Planar Co–N₄ / Graphene SAC",
+        img: `assets/home_sac.webp?v=${ASSET_VER}`,
+        coverTitle: "03 — Planar Co-N4 Single-Atom Catalyst rendered by Atomic Blender Studio",
+        descKo: "중심 Co 원자의 방사형 발광 헤일로·핀 스팟라이트, 구 표면 기준 이색 결합 분할(bicolor_split: surface), 쌍별 결합 두께를 포함합니다.",
+        descEn: "Radial Co emitter halo + pin spotlight, surface-balanced bicolor bonds (bicolor_split: surface), and pair-specific C–H/Co–N bond radii.",
+        cli: "atomic-blender render 03_con4_graphene_sac.extxyz --style 03_con4_graphene_sac.style.json --view 03_con4_graphene_sac.view.json --no-cell -o con4_sac.png",
+        zipUrl: "examples/atomic_blender_studio/03_con4_graphene_sac.zip",
+        files: [
+          { label: ".extxyz", href: "examples/atomic_blender_studio/03_con4_graphene_sac/03_con4_graphene_sac.extxyz" },
+          { label: "style.json", href: "examples/atomic_blender_studio/03_con4_graphene_sac/03_con4_graphene_sac.style.json" },
+          { label: "view.json", href: "examples/atomic_blender_studio/03_con4_graphene_sac/03_con4_graphene_sac.view.json" }
+        ]
       }
     ];
 
@@ -2299,6 +2354,56 @@
             )
             .join("")}
         </div>
+
+        <section class="sw-packs-section" id="sw-specimen-packs">
+          <div class="sw-packs-head">
+            <div>
+              <h2 class="group-heading" style="margin:0 0 6px;">${
+                ko ? "홈 스페시맨 100% 재현 예제 패키지 (다운로드)" : "Reproducible Hero Specimen Packs"
+              }</h2>
+              <p class="sw-packs-sub">${
+                ko
+                  ? "메인 페이지의 3가지 원자구조 그림은 모두 아래 배포 파일(.extxyz + .style.json + .view.json)을 Atomic Blender Studio로 직접 렌더링한 결과물입니다. ZIP을 받아 .extxyz 파일을 GUI 창에 끌어다 놓거나 아래 1줄 CLI 명령으로 똑같이 재현할 수 있습니다."
+                  : "All three specimen figures on our homepage were rendered directly with Atomic Blender Studio from these public bundles. Download any pack and drag its .extxyz file onto the Desktop GUI window (companion style/view JSON auto-loads) or run the 1-line CLI command."
+              }</p>
+            </div>
+            <a href="examples/atomic_blender_studio/dilab_abs_specimens_all.zip" download class="btn-primary hero-btn-glow sw-pack-all-btn">
+              ${ko ? "전체 3종 번들 (.zip)" : "Download All 3 Packs (.zip)"} &darr;
+            </a>
+          </div>
+
+          <div class="sw-pack-grid">
+            ${specimenPacks
+              .map(
+                (p) => `
+              <article class="sw-pack-card">
+                <div class="sw-pack-thumb" data-cover-img="${escapeHtml(p.img)}" data-cover-title="${escapeHtml(p.coverTitle)}" role="button" tabindex="0">
+                  <img src="${escapeHtml(p.img)}" alt="${escapeHtml(ko ? p.titleKo : p.titleEn)}" loading="lazy">
+                  <span class="sw-pack-badge">${escapeHtml(p.badge)}</span>
+                </div>
+                <div class="sw-pack-body">
+                  <h3 class="sw-pack-title">${escapeHtml(ko ? p.titleKo : p.titleEn)}</h3>
+                  <p class="sw-pack-desc">${escapeHtml(ko ? p.descKo : p.descEn)}</p>
+                  <div class="sw-pack-cli">
+                    <code>${escapeHtml(p.cli)}</code>
+                    <button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(p.cli)}">${ko ? "복사" : "Copy"}</button>
+                  </div>
+                  <div class="sw-pack-actions">
+                    <a href="${escapeHtml(p.zipUrl)}" download class="sim-btn sw-pack-zip-btn">${ko ? "예제 ZIP 받기" : "Download ZIP"} &darr;</a>
+                    <div class="sw-pack-files">
+                      ${p.files
+                        .map(
+                          (f) => `<a href="${escapeHtml(f.href)}" download class="sw-file-pill">${escapeHtml(f.label)}</a>`
+                        )
+                        .join("")}
+                    </div>
+                  </div>
+                </div>
+              </article>`
+              )
+              .join("")}
+          </div>
+        </section>
 
         <h2 class="group-heading">${ko ? "렌더링 예시 갤러리" : "Example Publication Renders"}</h2>
         <div class="sw-gallery-grid">
@@ -3158,7 +3263,7 @@
       bodyHtml = `
         <div class="sim-box">
           <div class="sim-box-title">${ko ? "LMO 격자 변형 & Li+ 확산 홀로그램 (담당: 손무근)" : "LMO Lattice Strain & Li+ Hopping (Mu Geun Son)"}</div>
-          <img src="assets/home_q3.webp?v=lmo_plum1" alt="Monoclinic Li2MnO3" class="crystal-preview-mini">
+          <img src="assets/home_q3.webp?v=${ASSET_VER}" alt="Monoclinic Li2MnO3" class="crystal-preview-mini">
           <div style="font-weight:700;font-size:13px;color:var(--navy);margin-bottom:6px;">${escapeHtml(sm.label)}</div>
           <div class="sim-actions">
             <button type="button" class="sim-btn secondary ${state.pgLmoStrain === "-2" ? "active" : ""}" data-pg-strain="-2">${ko ? "압축 -2%" : "Strain -2%"}</button>
@@ -3196,7 +3301,7 @@
       bodyHtml = `
         <div class="sim-box">
           <div class="sim-box-title">${ko ? "SAC 단일원자 스핀·변형 탐색기 (담당: 이소윤)" : "SAC Spin & Strain Explorer (Soyun Lee)"}</div>
-          <img src="assets/home_sac.webp?v=sac12" alt="Planar Co-N4 SAC" class="crystal-preview-mini">
+          <img src="assets/home_sac.webp?v=${ASSET_VER}" alt="Planar Co-N4 SAC" class="crystal-preview-mini">
           <div style="font-weight:700;font-size:13px;color:var(--navy);margin-bottom:6px;">${escapeHtml(sc.name)}</div>
           <div class="sim-actions">
             <button type="button" class="sim-btn secondary ${state.pgSacSite === "con4_strain" ? "active" : ""}" data-pg-sac="con4_strain">${ko ? "변형 Co–N4" : "Strained Co–N4"}</button>
@@ -3786,7 +3891,7 @@
           journal: "Chem. Mater. 2024",
           tag: "First-Principles DFT",
           metric: "Space Group C2/m · 4.5 V",
-          img: "assets/home_q3.webp?v=lmo_plum1",
+          img: `assets/home_q3.webp?v=${ASSET_VER}`,
           alt: "Monoclinic Li2MnO3 layered cathode crystal structure",
           coverTitle: "Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)"
         },
@@ -3796,7 +3901,7 @@
           journal: "Chem. Eng. J. 2026",
           tag: "Synthesis MD",
           metric: "10,000+ Atoms · Nanosecond Scale",
-          img: "assets/home_argyrodite.webp?v=arg12",
+          img: `assets/home_argyrodite.webp?v=${ASSET_VER}`,
           alt: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Electrolyte (Chem. Eng. J. 2026)",
           coverTitle: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026"
         },
@@ -3806,9 +3911,9 @@
           journal: "Nanoscale 2026 · Adv. Sci. 2025",
           tag: "Spin & d-Band",
           metric: "Spin-Polarized Charge Transfer",
-          img: "assets/home_sac.webp?v=sac12",
+          img: `assets/home_sac.webp?v=${ASSET_VER}`,
           alt: "Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)",
-          coverTitle: "Planar Co–N4 Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025"
+          coverTitle: "Planar Co–N₄ Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025"
         }
       ];
       tabBtns.forEach((btn) => {
@@ -3842,7 +3947,7 @@
     }
 
     const prefetchSlides = () => {
-      ["assets/home_argyrodite.webp?v=arg12", "assets/home_sac.webp?v=sac12"].forEach((src) => {
+      [`assets/home_argyrodite.webp?v=${ASSET_VER}`, `assets/home_sac.webp?v=${ASSET_VER}`].forEach((src) => {
         const pre = new Image();
         pre.src = src;
       });

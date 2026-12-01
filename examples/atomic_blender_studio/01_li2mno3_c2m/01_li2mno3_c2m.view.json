@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "camera_type": "PERSP",
+  "lens": 56.0,
+  "sensor_fit": "VERTICAL",
+  "sensor_width": 36.0,
+  "sensor_height": 36.0,
+  "location": [
+    32.770539,
+    -1.280647,
+    15.162932
+  ],
+  "rotation_quaternion": [
+    0.6719352,
+    0.48766742,
+    0.32739615,
+    0.45110457
+  ],
+  "clip_start": 0.5,
+  "clip_end": 500.0,
+  "resolution": [
+    900,
+    900
+  ],
+  "fit_to_scene": false,
+  "dof_enabled": true,
+  "dof_focus_distance": 32.7,
+  "dof_fstop": 3.2
+}

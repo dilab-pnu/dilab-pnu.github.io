@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "camera_type": "ORTHO",
+  "ortho_scale": 12.72,
+  "sensor_fit": "VERTICAL",
+  "sensor_width": 36.0,
+  "sensor_height": 24.0,
+  "location": [
+    0.0,
+    0.0,
+    20.0
+  ],
+  "rotation_quaternion": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "clip_start": 1.0,
+  "clip_end": 100.0,
+  "resolution": [
+    900,
+    900
+  ],
+  "fit_to_scene": false,
+  "dof_enabled": false
+}

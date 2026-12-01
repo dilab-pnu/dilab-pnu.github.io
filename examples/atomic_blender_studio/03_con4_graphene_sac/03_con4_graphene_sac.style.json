@@ -1,0 +1,190 @@
+{
+  "name": "di_lab_con4_graphene_sac",
+  "description": "DI Lab Nanoscale 2026: Planar Co-N4 single-atom catalyst on graphene with royal-blue Co radial halo and surface-split bicolor bonds.",
+  "elements": {
+    "colors": {
+      "Co": "#243AC5",
+      "N": "#9ED3F9",
+      "C": "#F9F7CE",
+      "H": "#F6F9FF"
+    },
+    "radii": {
+      "Co": 0.66,
+      "N": 0.39,
+      "C": 0.37,
+      "H": 0.22
+    },
+    "radius_scale": 1.0
+  },
+  "material": {
+    "metallic": 0.04,
+    "roughness": 0.26,
+    "specular": 0.54,
+    "coat_weight": 0.26,
+    "coat_roughness": 0.03,
+    "ao_factor": 0.0,
+    "metal": {
+      "metallic": 0.14,
+      "roughness": 0.13,
+      "specular": 0.9,
+      "coat_weight": 1.0,
+      "coat_roughness": 0.012
+    },
+    "nonmetal": {
+      "metallic": 0.04,
+      "roughness": 0.26,
+      "specular": 0.54,
+      "coat_weight": 0.26,
+      "coat_roughness": 0.03
+    }
+  },
+  "light_sources": [
+    {
+      "element": "Co",
+      "color": "#245CFF",
+      "intensity": 0.92,
+      "halo": 1.12
+    }
+  ],
+  "atom_mesh": {
+    "segments": 40,
+    "ring_count": 20,
+    "smooth": true
+  },
+  "bonds": {
+    "enabled": true,
+    "mode": "table",
+    "color_mode": "bicolor",
+    "bicolor_split": "surface",
+    "radius": 0.09,
+    "roughness": 0.26,
+    "specular": 0.52,
+    "segments": 20,
+    "smooth": true,
+    "skip_pbc": false,
+    "pair_radii": {
+      "Co-N": 0.098,
+      "N-C": 0.09,
+      "C-C": 0.09,
+      "C-H": 0.068
+    },
+    "single_color_pairs": [
+      "C-C"
+    ],
+    "cutoffs": {
+      "Co-N": 2.15,
+      "N-C": 1.75,
+      "C-C": 1.75,
+      "C-H": 1.18
+    }
+  },
+  "cell": {
+    "enabled": false
+  },
+  "polyhedra": {
+    "enabled": false
+  },
+  "lighting": {
+    "sun": {
+      "enabled": false
+    },
+    "fill": {
+      "enabled": true,
+      "type": "AREA",
+      "energy": 1360.0,
+      "size": 16.0,
+      "color": [
+        1.0,
+        0.995,
+        0.98
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "location": [
+        -9.5,
+        9.5,
+        18.0
+      ]
+    },
+    "rim": {
+      "enabled": true,
+      "type": "AREA",
+      "energy": 780.0,
+      "size": 20.0,
+      "color": [
+        0.95,
+        0.97,
+        1.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "location": [
+        8.0,
+        -9.0,
+        18.0
+      ]
+    },
+    "extra_lights": [
+      {
+        "name": "MetalPinSpot",
+        "type": "SPOT",
+        "energy": 1850.0,
+        "spot_size_deg": 17.0,
+        "spot_blend": 0.68,
+        "shadow_soft_size": 0.45,
+        "color": [
+          0.92,
+          0.96,
+          1.0
+        ],
+        "target": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "location": [
+          -2.2,
+          2.2,
+          11.5
+        ]
+      }
+    ]
+  },
+  "world": {
+    "color": [
+      0.88,
+      0.91,
+      0.96,
+      1.0
+    ],
+    "strength": 0.24
+  },
+  "render": {
+    "engine": "CYCLES",
+    "device_priority": [
+      "OPTIX",
+      "CUDA",
+      "HIP",
+      "ONEAPI",
+      "METAL",
+      "CPU"
+    ],
+    "samples": 128,
+    "use_denoising": true,
+    "max_bounces": 10,
+    "diffuse_bounces": 4,
+    "glossy_bounces": 4,
+    "transparent_max_bounces": 16,
+    "film_transparent": true,
+    "background": "white",
+    "view_transform": "AgX",
+    "look": "AgX - Medium High Contrast",
+    "exposure": -0.02
+  }
+}

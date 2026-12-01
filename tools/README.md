@@ -7,9 +7,7 @@
 ```text
 tools/
 ├── figures/                    # 홈 Hero·Research·Software·행사 사진 생성/동기화 스크립트
-│   ├── render_hero_li2mno3.py      # Blender Cycles: 단사정계 Li2MnO3 (assets/home_q3.webp)
-│   ├── render_hero_argyrodite.py   # Blender Cycles: Li6PS5Cl 고체전해질 (assets/home_argyrodite.webp)
-│   ├── render_hero_sac_con4.py     # Blender Cycles: Co-N4 단일원자 촉매 (assets/home_sac.webp)
+│   ├── build_abs_hero_examples.py  # Atomic Blender Studio 예제 3종 빌드·렌더 (assets/home_*.webp + examples/atomic_blender_studio/*.zip)
 │   ├── render_research_3d.py       # Research 탭 및 서브피규어용 3D 서브렌더 일괄 생성
 │   ├── compose_research_figures.py # Matplotlib + 3D 합성 (research_p1..p4.webp, research_sub1..3.webp)
 │   ├── build_software_assets.py    # Atomic Blender Studio 에셋 변환 (assets/abs_*.webp)

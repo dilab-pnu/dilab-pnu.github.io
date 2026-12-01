@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb85";
+  const ASSET_VER = "orb86";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -27,7 +27,6 @@
   const OPENALEX_CACHE_KEY = "dilab_openalex_metrics_v1";
   const OPENALEX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
   const headerCalLink = document.getElementById("header-cal-link");
-  const headerBoardLink = document.getElementById("header-board-link");
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
     <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
     <rect x="86" y="24" width="14" height="72" rx="7" fill="#005bac"/>
@@ -4820,11 +4819,19 @@
     navLinks.forEach((link) => {
       link.classList.toggle("active", link.getAttribute("data-route") === state.route);
     });
-    if (headerCalLink) {
-      headerCalLink.classList.toggle("active", state.route === "calendar");
+    if (state.route === "calendar" || state.route === "board") {
+      try {
+        sessionStorage.setItem("dilab_members_last_tab", state.route);
+      } catch (_) {}
     }
-    if (headerBoardLink) {
-      headerBoardLink.classList.toggle("active", state.route === "board");
+    if (headerCalLink) {
+      let lastTab = "calendar";
+      try {
+        const saved = sessionStorage.getItem("dilab_members_last_tab");
+        if (saved === "calendar" || saved === "board") lastTab = saved;
+      } catch (_) {}
+      headerCalLink.classList.toggle("active", state.route === "calendar" || state.route === "board");
+      headerCalLink.setAttribute("href", `#${lastTab}`);
     }
 
     let html = "";

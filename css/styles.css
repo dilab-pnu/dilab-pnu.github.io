@@ -6864,3 +6864,68 @@ body.pg-immersive-active .main-content {
     align-items: stretch;
   }
 }
+
+/* ==========================================================================
+   Unified Lab Members Hub Tabs (#calendar & #board)
+   ========================================================================== */
+.members-hub-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  margin: 14px 0 18px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.members-hub-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.members-hub-tab:hover {
+  color: var(--navy);
+  background: rgba(255, 255, 255, 0.7);
+  text-decoration: none;
+}
+
+.members-hub-tab.active {
+  background: #ffffff;
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(15, 41, 66, 0.08), 0 0 0 1px rgba(0, 91, 172, 0.16);
+}
+
+.members-hub-tab-en {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.members-hub-tab.active .members-hub-tab-en {
+  color: #3b82f6;
+}
+
+@media (max-width: 720px) {
+  .members-hub-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .members-hub-tab {
+    justify-content: center;
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+  .members-hub-tab-en {
+    display: none;
+  }
+}

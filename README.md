@@ -3,8 +3,7 @@
 Official website of **Data Intelligence Lab**, Department of Nanoenergy Engineering, Pusan National University.
 
 - **Live Website:** https://dilab-pnu.github.io/
-- **Lab Calendar (DI Lab Members Only):** https://dilab-pnu.github.io/#calendar
-- **Lab Suggestion Board (DI Lab Members Only):** https://dilab-pnu.github.io/#board
+- **Lab Members Hub — Calendar & Suggestion Board (DI Lab Members Only):** https://dilab-pnu.github.io/#calendar · https://dilab-pnu.github.io/#board
 - **Web Admin Studio (Authorized Editors):** https://dilab-pnu.github.io/#admin
 
 ## Editing Content, Calendar & Managing Permissions

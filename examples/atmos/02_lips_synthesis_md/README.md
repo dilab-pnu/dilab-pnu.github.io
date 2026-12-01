@@ -1,6 +1,6 @@
 # 02 — Li2S + PxSy Reactive Melt Synthesis MD
 
-MLIP molecular dynamics snapshot from **Chem. Eng. J. 2026** reproduced cleanly via **Atomic Blender Studio**.
+MLIP molecular dynamics snapshot from **Chem. Eng. J. 2026** reproduced cleanly via **ATMOS**.
 
 ## Highlights
 - Physical Ångström coordinates with `site_label` differentiation (`Li`, crystalline `S_cryst`, melt `S_melt`/`S_bridge`, `P`)
@@ -11,10 +11,10 @@ MLIP molecular dynamics snapshot from **Chem. Eng. J. 2026** reproduced cleanly 
 
 ### Option A — 1-Drag Desktop GUI
 ```bash
-atomic-blender-gui 02_lips_synthesis_md.extxyz
+atmos-gui 02_lips_synthesis_md.extxyz
 ```
 
 ### Option B — 1-Line Headless CLI
 ```bash
-atomic-blender render 02_lips_synthesis_md.extxyz --style 02_lips_synthesis_md.style.json --view 02_lips_synthesis_md.view.json --no-cell -o lips_md.png
+atmos render 02_lips_synthesis_md.extxyz --style 02_lips_synthesis_md.style.json --view 02_lips_synthesis_md.view.json --no-cell -o lips_md.png
 ```

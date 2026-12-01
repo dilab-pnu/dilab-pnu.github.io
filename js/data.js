@@ -215,17 +215,19 @@ window.LAB_DATA = {
           "roleKo": "석박사통합과정, 나노융합기술학과",
           "photo": "assets/members_07.webp?v=bg8",
           "keywordsEn": [
-            "Solvation & SEI Design",
-            "RAG-KG Electrolytes",
-            "Li-Metal Anodes"
+            "계산재료과학",
+            "머신러닝 포텐셜",
+            "AI 기반 소재 설계",
+            "차세대 배터리"
           ],
           "keywordsKo": [
-            "전해액 용매화·SEI 설계",
-            "RAG-지식그래프 전해질",
-            "리튬금속 음극"
+            "계산재료과학",
+            "머신러닝 포텐셜",
+            "AI 기반 소재 설계",
+            "차세대 배터리"
           ],
           "educationEn": [
-            "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU"
+            "부산대학교 나노융합기술학과 석박사통합과정"
           ],
           "educationKo": [
             "부산대학교 나노융합기술학과 석박사통합과정"

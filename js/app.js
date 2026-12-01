@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb76";
+  const ASSET_VER = "orb79";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3060,7 +3060,7 @@
       topic: "pi",
       gx: 8.1,
       gy: 0.3,
-      face: "assets/face_uv_01.jpg?v=orb27",
+      face: `assets/face_uv_01.jpg?v=${ASSET_VER}`,
       color: "#0f2942",
       quotesKo: ["어서 와! 가까이 와서 말을 걸어 보렴", "연구실 체험존은 다 둘러봤니?", "꿈에서 깨어나고 싶다면 나에게 말을 걸어!"],
       quotes: ["Welcome! Come closer and click me to talk", "Did you explore all seven research zones?", "Talk to me whenever you want to wake up!"]
@@ -3073,7 +3073,7 @@
       topic: "kg",
       gx: 8.8,
       gy: 15.6,
-      face: "assets/face_uv_06.jpg?v=orb27",
+      face: `assets/face_uv_06.jpg?v=${ASSET_VER}`,
       color: "#1d4ed8",
       quotesKo: ["지식그래프 온톨로지 동기화 완료!", "논문 이만 편에서 합성 경로 추출 중!"],
       quotes: ["Knowledge Graph ontology synced!", "Mining synthesis routes from 24k papers!"]
@@ -3085,7 +3085,7 @@
       topic: "kg",
       gx: 8.8,
       gy: 14.6,
-      face: "assets/face_uv_10.jpg?v=orb27",
+      face: `assets/face_uv_10.jpg?v=${ASSET_VER}`,
       color: "#0284c7",
       quotesKo: ["소재 물성 지식그래프 검증 완료!", "온톨로지 스키마 정확도 구십구 퍼센트!"],
       quotes: ["Material-property KG triples verified!", "Ontology schema precision 99%!"]
@@ -3097,7 +3097,7 @@
       topic: "kg",
       gx: 8.8,
       gy: 13.6,
-      face: "assets/face_uv_05.jpg?v=orb27",
+      face: `assets/face_uv_05.jpg?v=${ASSET_VER}`,
       color: "#1d4ed8",
       quotesKo: ["전고체 전해질 지식그래프 탐색 중!", "조성별 이온전도도 관계가 한눈에 보여요!"],
       quotes: ["Exploring solid-electrolyte KG nodes!", "Conductivity correlations mapped!"]
@@ -3109,7 +3109,7 @@
       topic: "kg",
       gx: 10.6,
       gy: 16.0,
-      face: "assets/face_uv_13.jpg?v=orb27",
+      face: `assets/face_uv_13.jpg?v=${ASSET_VER}`,
       color: "#0d9488",
       quotesKo: ["문헌 텍스트 개체 자동 태깅 중!", "지식그래프 노드 만 이천 개 돌파!"],
       quotes: ["Auto-tagging crystal entities!", "Over 12,400 KG nodes connected!"]
@@ -3121,7 +3121,7 @@
       topic: "kg",
       gx: 10.6,
       gy: 13.2,
-      face: "assets/face_uv_12.jpg?v=orb27",
+      face: `assets/face_uv_12.jpg?v=${ASSET_VER}`,
       color: "#0d9488",
       quotesKo: ["지식그래프 체험존에 오신 걸 환영해요!", "우측 패널에서 그래프 탐색을 해보세요!"],
       quotes: ["Welcome to the Knowledge Graph hub!", "Try exploring triples in the side panel!"]
@@ -3134,7 +3134,7 @@
       topic: "robot",
       gx: 3.1,
       gy: 12.6,
-      face: "assets/face_uv_14.jpg?v=orb66",
+      face: `assets/face_uv_14.jpg?v=${ASSET_VER}`,
       color: "#ea580c",
       quotesKo: ["육축 자율합성 로봇팔 가동 중!", "전구체 바이알 자동 배합 준비 완료!"],
       quotes: ["6-axis auto-synth cobot active!", "Precursor vial batch ready!"]
@@ -3147,7 +3147,7 @@
       topic: "aibat",
       gx: 8.8,
       gy: 11.2,
-      face: "assets/face_uv_09.jpg?v=orb27",
+      face: `assets/face_uv_09.jpg?v=${ASSET_VER}`,
       color: "#b45309",
       quotesKo: ["배터리 수명 예측 모델 가동 중!", "초기 사이클만으로 열화 곡선을 예측해요!"],
       quotes: ["AI battery life predictor running!", "Predicting SoH from early cycles!"]
@@ -3160,7 +3160,7 @@
       topic: "lime",
       gx: 3.1,
       gy: 9.2,
-      face: "assets/face_uv_07.jpg?v=orb27",
+      face: `assets/face_uv_07.jpg?v=${ASSET_VER}`,
       color: "#0284c7",
       quotesKo: ["리튬메탈 음극 용매화 구조 제어 중!", "무기물 풍부 계면층으로 수지상 억제!"],
       quotes: ["Tuning LHCE Li+ solvation sheath!", "LiF-rich SEI suppresses dendrites!"]
@@ -3173,7 +3173,7 @@
       topic: "lmo",
       gx: 8.7,
       gy: 7.2,
-      face: "assets/face_uv_04.jpg?v=orb27",
+      face: `assets/face_uv_04.jpg?v=${ASSET_VER}`,
       color: "#4f46e5",
       quotesKo: ["단사정계 양극재 격자변형 분석 중!", "리튬 이온 확산 장벽을 낮추고 있어요!"],
       quotes: ["Analyzing C2/m Li2MnO3 lattice strain!", "Lowering Li+ hopping barriers!"]
@@ -3186,7 +3186,7 @@
       topic: "sac",
       gx: 8.7,
       gy: 4.4,
-      face: "assets/face_uv_08.jpg?v=orb27",
+      face: `assets/face_uv_08.jpg?v=${ASSET_VER}`,
       color: "#7c3aed",
       quotesKo: ["단일원자 촉매 스핀 상태 제어 성공!", "지지체 변형으로 과전압 대폭 감소!"],
       quotes: ["Co–N4 SAC spin-state tuned!", "Strain engineering cuts overpotential!"]
@@ -3199,7 +3199,7 @@
       topic: "hpc",
       gx: 2.9,
       gy: 4.1,
-      face: "assets/face_uv_11.jpg?v=orb27",
+      face: `assets/face_uv_11.jpg?v=${ASSET_VER}`,
       color: "#0369a1",
       quotesKo: ["슈퍼컴퓨터 클러스터 가동 중!", "분산 보정 벤치마크 계산 완료!"],
       quotes: ["HPC GPU cluster running at 98%!", "Dispersion benchmark completed!"]

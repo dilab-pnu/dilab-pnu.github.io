@@ -370,7 +370,7 @@
         ctx.fillStyle = "#fde047";
         ctx.font = "700 36px Inter, 'Noto Sans KR', sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("명예의 전당 · ALUMNI HALL OF FAME", w * 0.5, 54);
+        ctx.fillText("ALUMNI HALL OF FAME", w * 0.5, 54);
         ctx.fillStyle = "#cbd5e1";
         ctx.font = "600 20px Inter, 'Noto Sans KR', sans-serif";
         ctx.fillText("DI Lab Graduates in Academic Regalia · Click Any Graduate to Chat", w * 0.5, 94);
@@ -2261,51 +2261,51 @@
         })
       );
       const headGroup = new THREE.Group();
-      headGroup.position.set(0, 0.755, 0);
+      headGroup.position.set(0, 0.715, 0);
       bodyPivot.add(headGroup);
 
       const head = new THREE.Mesh(headSphereGeo, headMat);
-      head.position.set(0, 0, 0.015);
+      head.position.set(0, 0, 0.012);
       head.rotation.y = -Math.PI / 2;
-      head.scale.set(1.02, 0.98, 0.96);
+      head.scale.set(0.82, 0.89, 0.82);
       head.castShadow = true;
       headGroup.add(head);
 
       // Proportional 3D Hair Volume + Side Locks / Back Drape for Female Researchers + 3D Spectacles for PI
       const hairCap = new THREE.Mesh(hairCrownGeo, hairMat);
-      hairCap.position.set(0, 0.018, -0.028);
-      hairCap.rotation.x = 0.46;
-      hairCap.scale.set(1.04, 1.00, 0.99);
+      hairCap.position.set(0, 0.014, -0.022);
+      hairCap.rotation.x = -0.38;
+      hairCap.scale.set(0.84, 0.91, 0.84);
       headGroup.add(hairCap);
 
       if (isFemale) {
         const backHair = new THREE.Mesh(track(new THREE.SphereGeometry(0.24, 16, 12)), hairMat);
-        backHair.position.set(0, -0.10, -0.11);
-        backHair.scale.set(1.02, 1.25, 0.72);
+        backHair.position.set(0, -0.09, -0.092);
+        backHair.scale.set(0.84, 1.12, 0.62);
         headGroup.add(backHair);
-        [-0.22, 0.22].forEach((fx) => {
-          const lock = new THREE.Mesh(track(createRoundedBoxGeo(0.075, 0.21, 0.095, 0.03)), hairMat);
-          lock.position.set(fx, -0.06, -0.02);
+        [-0.192, 0.192].forEach((fx) => {
+          const lock = new THREE.Mesh(track(createRoundedBoxGeo(0.054, 0.185, 0.078, 0.024)), hairMat);
+          lock.position.set(fx, -0.055, -0.042);
           headGroup.add(lock);
         });
       }
 
       if (isPI) {
-        const lensRimGeo = track(new THREE.TorusGeometry(0.055, 0.008, 8, 22));
-        [-0.076, 0.076].forEach((gx) => {
+        const lensRimGeo = track(new THREE.TorusGeometry(0.046, 0.007, 8, 22));
+        [-0.062, 0.062].forEach((gx) => {
           const rim = new THREE.Mesh(lensRimGeo, goldRimMatShared);
-          rim.position.set(gx, 0.018, 0.275);
+          rim.position.set(gx, 0.016, 0.228);
           headGroup.add(rim);
         });
-        const bridge = new THREE.Mesh(track(new THREE.BoxGeometry(0.044, 0.008, 0.008)), goldRimMatShared);
-        bridge.position.set(0, 0.022, 0.276);
+        const bridge = new THREE.Mesh(track(new THREE.BoxGeometry(0.036, 0.007, 0.007)), goldRimMatShared);
+        bridge.position.set(0, 0.020, 0.229);
         headGroup.add(bridge);
       }
 
-      [-0.272, 0.272].forEach((ex) => {
+      [-0.220, 0.220].forEach((ex) => {
         const ear = new THREE.Mesh(earGeo, skinMatShared);
-        ear.position.set(ex, -0.02, 0.0);
-        ear.scale.set(0.55, 0.95, 0.75);
+        ear.position.set(ex, -0.018, 0.0);
+        ear.scale.set(0.48, 0.86, 0.66);
         headGroup.add(ear);
       });
 
@@ -2318,7 +2318,7 @@
         isPI ? 0.52 : isPlayer ? 0.30 : 0.40,
         isPlayer
       );
-      nameSprite.position.set(0, isPI ? 2.18 : 1.28 * sy, 0);
+      nameSprite.position.set(0, isPI ? 2.04 : 1.19 * sy, 0);
       root.add(nameSprite);
 
       scene.add(root);

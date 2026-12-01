@@ -2,12 +2,39 @@
 
 > **중요**: PNU DNS 등록이 완료되기 전까지 저장소 루트 `CNAME` 파일은 생성하지 않습니다. 현재 `https://dilab-pnu.github.io/` 서비스가 중단 없이 유지됩니다.
 
+## 0. 공인 IP(NAT) 먼저 신청하기 (학생 신청 가능 · Mac Studio 유선 연결)
+
+1. **맥 스튜디오 유선 랜선(Ethernet) 연결**: 와이파이(사설 대역·MAC 고정 어려움) 대신 연구실(공동연구기기동 311동 410B호) 벽면 유선 랜 포트로 연결합니다.
+2. **사설 IP / 유선 MAC 주소 확인 (macOS 터미널)**:
+   ```bash
+   ipconfig getifaddr en0
+   networksetup -listallhardwareports | grep -A2 "Ethernet"
+   ```
+3. **PNU AX·정보화혁신본부 → 서비스 신청 → 공인 IP(NAT) 신청** (학생 계정 신청 가능):
+   - 장소: **공동연구기기동(311동) 410B호** (Data Intelligence Lab)
+   - 개방 요청 포트: **`TCP 80` (HTTP), `TCP 443` (HTTPS)**
+   - 사유: Data Intelligence Lab 공식 연구실 홈페이지 (`dilab.pusan.ac.kr`) 리버스 프록시 운영
+4. **맥 스튜디오 상시 운영 및 자동 HTTPS 프록시 (`Caddy`)**:
+   ```bash
+   brew install caddy
+   sudo pmset -a sleep 0 displaysleep 10 disablesleep 1 autorestart 1
+   ```
+   `/opt/homebrew/etc/Caddyfile`:
+   ```caddyfile
+   dilab.pusan.ac.kr {
+       reverse_proxy https://dilab-pnu.github.io {
+           header_up Host dilab-pnu.github.io
+       }
+   }
+   ```
+   `brew services start caddy` 실행 후 발급받은 공인 IP로 도메인 신청을 진행합니다.
+
 ## 1. PNU AX·정보화혁신본부 도메인 신청 정보
 
 - 포털 URL: https://uitc.pusan.ac.kr/uitc/12149/subview.do
 - 권장 신청 도메인명: **`dilab.pusan.ac.kr`** (약칭 `dilab.pnu.edu` 동시 요청 가능 시 추가)
 - 연구실명 / 용도: **Data Intelligence Lab (강준희 교수 연구실) 공식 연구실 홈페이지**
-- 담당 교수(책임자): 강준희 교수 (`j.kang@pusan.ac.kr`, 나노에너지공학과 / 제10공학관 10205호)
+- 담당 교수(책임자): 강준희 교수 (`j.kang@pusan.ac.kr`, 나노에너지공학과 / 공동연구기기동 311동 410B호 · 삼성산학협력관 508동 101호)
 
 ### Case A — 외부 호스팅(CNAME) 등록을 허용해 주는 경우 (가장 간단)
 PNU DNS 관리자에게 아래 레코드 1줄 등록을 요청합니다:

@@ -8,8 +8,8 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb83";
-  const LIKES_API = "https://dilab-oauth.core-deck.workers.dev/likes";
+  const ASSET_VER = "orb84";
+  const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
   if (!window.__dilabInstallListenersBound) {

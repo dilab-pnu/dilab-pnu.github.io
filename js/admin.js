@@ -650,7 +650,7 @@
               </p>
               <label class="admin-field">
                 <span>OAuth 중계 Worker URL (설정 후 저장하면 모든 접속자에게 자동 적용)</span>
-                <input type="url" id="adm-relay-url-input" value="${esc(getOAuthRelayUrl())}" placeholder="https://dilab-oauth.<계정>.workers.dev">
+                <input type="url" id="adm-relay-url-input" value="${esc(getOAuthRelayUrl())}" placeholder="https://dilab-oauth.pages.dev">
               </label>
               <label class="admin-field">
                 <span>Maintainer 비상용 토큰 접속 (초기 설정 시에만 사용)</span>
@@ -1278,7 +1278,7 @@
         <div class="admin-form-grid cols-2" style="align-items:end;">
           <label class="admin-field">
             <span>OAuth Worker URL</span>
-            <input type="url" id="adm-cfg-relay" value="${esc(curRelay)}" placeholder="https://dilab-oauth.<계정>.workers.dev">
+            <input type="url" id="adm-cfg-relay" value="${esc(curRelay)}" placeholder="https://dilab-oauth.pages.dev">
           </label>
           <div>
             <button type="button" class="sim-btn secondary" id="adm-cfg-relay-save">주소 적용 (저장·배포 필요)</button>

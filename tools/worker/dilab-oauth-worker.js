@@ -1,5 +1,5 @@
 // DI Lab @ PNU — Cloudflare Worker: GitHub OAuth Relay + Playground Likes + Shared D1 Lab Calendar
-// Deployed to: https://dilab-oauth.core-deck.workers.dev
+// Deployed to: https://dilab-oauth.pages.dev
 // Bindings required:
 //   - Secret Text: GITHUB_CLIENT_ID
 //   - Secret Text: GITHUB_CLIENT_SECRET

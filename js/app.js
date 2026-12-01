@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb74";
+  const ASSET_VER = "orb75";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -53,9 +53,27 @@
     return scriptPromiseCache[src];
   }
 
+  const stylePromiseCache = {};
+  function loadStyleOnce(href) {
+    if (stylePromiseCache[href]) return stylePromiseCache[href];
+    stylePromiseCache[href] = new Promise((resolve, reject) => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      link.onload = () => resolve();
+      link.onerror = () => {
+        delete stylePromiseCache[href];
+        reject(new Error("Failed to load stylesheet: " + href));
+      };
+      document.head.appendChild(link);
+    });
+    return stylePromiseCache[href];
+  }
+
   let pgCleanupFn = null;
   let orbCleanupFn = null;
   let heroCleanupFn = null;
+  let locMapCleanupFn = null;
   let revealObserver = null;
   let activeDossierMemberId = null;
   let lastFocusedBeforeModal = null;
@@ -2603,6 +2621,122 @@
     `;
   }
 
+  async function mountLocationMap() {
+    const mapEl = document.getElementById("loc-leaflet-map");
+    if (!mapEl) return;
+    const tokenAtStart = asyncMountToken;
+    const ko = state.lang === "ko";
+    const lat = Number(D.location && D.location.lat) || 35.232842;
+    const lng = Number(D.location && D.location.lng) || 129.0782;
+
+    try {
+      await Promise.all([
+        loadStyleOnce(`css/leaflet.min.css?v=${ASSET_VER}`),
+        typeof window.L === "undefined" ? loadScriptOnce(`js/leaflet.min.js?v=${ASSET_VER}`) : Promise.resolve()
+      ]);
+    } catch (err) {
+      console.error("Failed to load Leaflet map:", err);
+      return;
+    }
+
+    const activeMapEl = document.getElementById("loc-leaflet-map");
+    if (
+      tokenAtStart !== asyncMountToken ||
+      state.route !== "location" ||
+      !activeMapEl ||
+      typeof window.L === "undefined"
+    ) {
+      return;
+    }
+
+    const L = window.L;
+    const map = L.map(activeMapEl, {
+      center: [lat, lng],
+      zoom: 17,
+      zoomControl: false,
+      attributionControl: false,
+      scrollWheelZoom: false
+    });
+
+    L.control.zoom({ position: "topright" }).addTo(map);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      crossOrigin: true
+    }).addTo(map);
+
+    const pinIcon = L.divIcon({
+      className: "loc-pin-wrapper",
+      iconSize: [40, 40],
+      iconAnchor: [20, 36],
+      html: `
+        <span class="loc-pin-pulse" aria-hidden="true"></span>
+        <svg class="loc-pin-svg" viewBox="0 0 36 42" width="32" height="38" aria-hidden="true">
+          <path d="M18 1C9.16 1 2 8.16 2 17c0 11.4 13.72 22.74 15.16 23.89a1.35 1.35 0 0 0 1.68 0C20.28 39.74 34 28.4 34 17 34 8.16 26.84 1 18 1Z" fill="#0f2942" stroke="#ffffff" stroke-width="2.4"/>
+          <circle cx="18" cy="16.5" r="6.2" fill="#38bdf8" stroke="#ffffff" stroke-width="2"/>
+        </svg>
+      `
+    });
+
+    const marker = L.marker([lat, lng], { icon: pinIcon }).addTo(map);
+    marker.bindTooltip(
+      `<div class="loc-pin-tip-title">Data Intelligence Lab</div><div class="loc-pin-tip-sub">${
+        ko ? "삼성산학협력관 101호" : "Samsung Coop. Bldg. Rm 101"
+      }</div>`,
+      {
+        permanent: true,
+        direction: "top",
+        offset: [0, -34],
+        className: "loc-pin-tooltip"
+      }
+    );
+
+    const recenter = () => map.flyTo([lat, lng], 17, { duration: 0.55 });
+    marker.on("click", recenter);
+
+    const resetBtn = document.getElementById("loc-reset-view-btn");
+    if (resetBtn) {
+      resetBtn.addEventListener("click", recenter);
+    }
+
+    map.on("click", () => map.scrollWheelZoom.enable());
+    map.on("mouseout", () => map.scrollWheelZoom.disable());
+
+    const attribEl = document.getElementById("loc-map-attrib");
+    const attribBtn = document.getElementById("loc-map-attrib-btn");
+    const collapseAttrib = () => {
+      const el = document.getElementById("loc-map-attrib");
+      if (el) el.classList.add("is-collapsed");
+    };
+    const collapseTimer = window.setTimeout(collapseAttrib, 4500);
+    map.once("movestart", collapseAttrib);
+    map.once("zoomstart", collapseAttrib);
+
+    if (attribBtn && attribEl) {
+      attribBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (attribEl.classList.contains("is-collapsed")) {
+          attribEl.classList.toggle("is-pinned");
+        } else {
+          attribEl.classList.add("is-collapsed");
+          attribEl.classList.remove("is-pinned");
+        }
+      });
+    }
+
+    window.requestAnimationFrame(() => {
+      try {
+        map.invalidateSize();
+      } catch (_) {}
+    });
+
+    locMapCleanupFn = () => {
+      window.clearTimeout(collapseTimer);
+      try {
+        map.remove();
+      } catch (_) {}
+    };
+  }
+
   function renderLocation() {
     const ko = state.lang === "ko";
     return `
@@ -2618,16 +2752,30 @@
         </div>
 
         <div class="location-grid">
-          <div>
-            <iframe
-              class="map-frame"
-              title="Pusan National University Samsung Industry-University Cooperation Building"
-              src="${escapeHtml(safeUrl(D.location.mapSrc))}"
-              loading="lazy">
-            </iframe>
-            <div style="margin-top:10px;display:flex;gap:14px;font-size:13.5px;font-weight:600;">
-              <a href="${escapeHtml(safeUrl(D.location.googleMapUrl))}" target="_blank" rel="noopener noreferrer">Google Maps &nearr;</a>
-              <a href="${escapeHtml(safeUrl(D.location.naverMapUrl))}" target="_blank" rel="noopener noreferrer">Naver Map &nearr;</a>
+          <div class="loc-map-column">
+            <div class="loc-map-card">
+              <div id="loc-leaflet-map" class="loc-leaflet-map" role="region" aria-label="${ko ? "Data Intelligence Lab 위치 지도" : "Data Intelligence Lab Campus Map"}"></div>
+              <div class="loc-map-chip">
+                <span class="loc-map-chip-dot" aria-hidden="true"></span>
+                <span>${ko ? "부산대학교 삼성산학협력관 101호" : "PNU · Samsung Coop. Bldg. Rm 101"}</span>
+              </div>
+              <div class="loc-map-attrib" id="loc-map-attrib">
+                <button type="button" class="loc-map-attrib-btn" id="loc-map-attrib-btn" aria-label="${ko ? "지도 저작권 정보" : "Map attribution"}" title="${ko ? "지도 출처 보기" : "Map attribution"}">i</button>
+                <span class="loc-map-attrib-text">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></span>
+              </div>
+            </div>
+            <div class="loc-map-actions">
+              <a class="loc-map-btn loc-map-btn-naver" href="${escapeHtml(safeUrl(D.location.naverMapUrl))}" target="_blank" rel="noopener noreferrer">
+                <span class="loc-naver-badge" aria-hidden="true">N</span>
+                <span>${ko ? "네이버 지도에서 열기" : "Open in Naver Map"} &nearr;</span>
+              </a>
+              <a class="loc-map-btn loc-map-btn-google" href="${escapeHtml(safeUrl(D.location.googleMapUrl))}" target="_blank" rel="noopener noreferrer">
+                <span class="loc-google-badge" aria-hidden="true">G</span>
+                <span>${ko ? "Google 지도에서 열기" : "Open in Google Maps"} &nearr;</span>
+              </a>
+              <button type="button" class="loc-map-reset-btn" id="loc-reset-view-btn">
+                ${ko ? "위치 초기화" : "Reset View"}
+              </button>
             </div>
           </div>
 
@@ -4374,6 +4522,8 @@
             });
         }
       }
+    } else if (state.route === "location") {
+      mountLocationMap();
     }
 
     // Game heart reaction buttons & Playground Hub cards
@@ -4436,6 +4586,10 @@
     if (orbCleanupFn) {
       orbCleanupFn();
       orbCleanupFn = null;
+    }
+    if (locMapCleanupFn) {
+      locMapCleanupFn();
+      locMapCleanupFn = null;
     }
     if (headerBrandSlot) {
       headerBrandSlot.innerHTML = OFFICIAL_LOGO_SVG;

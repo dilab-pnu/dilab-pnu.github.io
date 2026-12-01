@@ -1,7 +1,7 @@
 // Data Intelligence Lab (Kang Group @ PNU) — Structured Lab Content
 window.LAB_DATA = {
   "adminConfig": {
-    "oauthRelayUrl": "https://dilab-oauth.core-deck.workers.dev"
+    "oauthRelayUrl": "https://dilab-oauth.pages.dev"
   },
   "home": {
     "eyebrowEn": "Department of Nanoenergy Engineering · Pusan National University",

@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb80";
+  const ASSET_VER = "orb81";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -679,10 +679,49 @@
   let lbGallery = [];
   let lbIndex = 0;
 
+  function activateInlineVideos(root = document) {
+    if (!root || typeof root.querySelectorAll !== "function") return;
+    root.querySelectorAll("video[autoplay]").forEach((v) => {
+      v.muted = true;
+      v.defaultMuted = true;
+      v.loop = true;
+      v.playsInline = true;
+      const p = v.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    });
+  }
+
   function renderLightboxItem() {
     const item = lbGallery[lbIndex];
     if (!item) return;
-    document.getElementById("lightbox-img").src = resolveAsset(item.src);
+    const lbImg = document.getElementById("lightbox-img");
+    const lbVideo = document.getElementById("lightbox-video");
+    if (item.video && lbVideo) {
+      if (lbImg) {
+        lbImg.style.display = "none";
+        lbImg.removeAttribute("src");
+      }
+      lbVideo.style.display = "block";
+      lbVideo.src = resolveAsset(item.video);
+      if (item.src) lbVideo.poster = resolveAsset(item.src);
+      lbVideo.muted = true;
+      lbVideo.defaultMuted = true;
+      lbVideo.loop = true;
+      lbVideo.playsInline = true;
+      const p = lbVideo.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } else {
+      if (lbVideo) {
+        lbVideo.pause();
+        lbVideo.removeAttribute("src");
+        lbVideo.removeAttribute("poster");
+        lbVideo.style.display = "none";
+      }
+      if (lbImg) {
+        lbImg.style.display = "block";
+        lbImg.src = resolveAsset(item.src);
+      }
+    }
     document.getElementById("lightbox-title").textContent = item.title || "";
     document.getElementById("lightbox-date").textContent = item.date || "";
     const prevBtn = document.getElementById("lightbox-prev");
@@ -720,7 +759,18 @@
     if (!lb || !lb.classList.contains("open")) return;
     lb.classList.remove("open");
     lb.setAttribute("aria-hidden", "true");
-    document.getElementById("lightbox-img").removeAttribute("src");
+    const lbImg = document.getElementById("lightbox-img");
+    if (lbImg) {
+      lbImg.removeAttribute("src");
+      lbImg.style.display = "block";
+    }
+    const lbVideo = document.getElementById("lightbox-video");
+    if (lbVideo) {
+      lbVideo.pause();
+      lbVideo.removeAttribute("src");
+      lbVideo.removeAttribute("poster");
+      lbVideo.style.display = "none";
+    }
     lbGallery = [];
     if (!document.getElementById("member-dossier-modal")?.classList.contains("open")) {
       document.body.style.overflow = "";
@@ -1481,6 +1531,9 @@
       "03": `assets/research_p3.webp?v=${ASSET_VER}`,
       "04": `assets/research_p4.webp?v=${ASSET_VER}`
     };
+    const pillarVideos = {
+      "02": `assets/research_p2_sdl.mp4?v=${ASSET_VER}`
+    };
 
     const heroSpecimens = [
       {
@@ -1536,9 +1589,9 @@
             <p class="hero-lead hero-lead-dark">${escapeHtml(
               ko
                 ? (D.home && D.home.introKo) ||
-                  "제1원리 양자 계산(DFT), 범용 머신러닝 포텐셜(MLIP), 문헌 온톨로지·생성형 AI 역설계를 결합해 차세대 이차전지와 촉매·센서 소재를 발굴합니다."
+                  "제1원리 양자 계산(DFT), 범용 머신러닝 포텐셜(MLIP), 문헌 온톨로지·가상 자율실험실(Virtual SDL)을 결합해 차세대 이차전지와 촉매·센서 소재를 발굴합니다."
                 : (D.home && D.home.introEn) ||
-                  "Integrating first-principles DFT, universal machine-learning potentials (MLIP), and ontology-driven generative AI to discover next-generation batteries and catalysts."
+                  "Integrating first-principles DFT, universal machine-learning potentials (MLIP), and ontology-driven virtual self-driving laboratory workflows to discover next-generation batteries and catalysts."
             )}</p>
             <div class="hero-actions hero-actions-dark">
               <a href="#research" class="btn-primary hero-btn-glow">${ko ? "연구 분야 탐색" : "Explore Research"} &rarr;</a>
@@ -1636,16 +1689,25 @@
           <div class="pillars-grid">
             ${D.researchAreas
               .map(
-                (r) => `
+                (r) => {
+                  const pTitle = ko ? r.titleKo || r.title : r.title;
+                  const pThumb = resolveAsset(pillarThumbs[r.num] || r.image || `assets/research_p1.webp?v=${ASSET_VER}`);
+                  const pVideo = r.video ? resolveAsset(r.video) : pillarVideos[r.num] ? resolveAsset(pillarVideos[r.num]) : "";
+                  return `
               <a href="#research" class="pillar-card">
                 <div>
                   <div class="pillar-idx">PILLAR ${r.num}</div>
-                  <div class="pillar-title">${escapeHtml(ko ? r.titleKo || r.title : r.title)}</div>
+                  <div class="pillar-title">${escapeHtml(pTitle)}</div>
                   <p class="pillar-desc">${escapeHtml(ko ? r.shortDescKo || r.shortDesc : r.shortDesc)}</p>
                 </div>
-                <img class="pillar-fig" src="${escapeHtml(resolveAsset(pillarThumbs[r.num] || `assets/research_p1.webp?v=${ASSET_VER}`))}" alt="${escapeHtml(ko ? r.titleKo || r.title : r.title)}" loading="lazy" decoding="async">
+                ${
+                  pVideo
+                    ? `<video class="pillar-fig" src="${escapeHtml(pVideo)}" poster="${escapeHtml(pThumb)}" autoplay loop muted playsinline preload="auto" aria-label="${escapeHtml(pTitle)}"></video>`
+                    : `<img class="pillar-fig" src="${escapeHtml(pThumb)}" alt="${escapeHtml(pTitle)}" loading="lazy" decoding="async">`
+                }
               </a>
-            `
+            `;
+                }
               )
               .join("")}
           </div>
@@ -1928,8 +1990,8 @@
           <h1 class="page-title">Research Areas</h1>
           <p class="page-desc">${
             ko
-              ? "문헌 데이터 구조화, 생성형 AI 소재 역설계, 범용 머신러닝 포텐셜(MLIP) 다중스케일 시뮬레이션, 제1원리 DFT 메커니즘 규명을 통합 수행합니다."
-              : "Integrating LLM-enabled data structuring, generative inverse design, machine learning interatomic potentials, and first-principles DFT analysis."
+              ? "문헌 데이터 구조화, 로봇 자동화·디지털 트윈 기반 가상 자율실험실, 범용 머신러닝 포텐셜(MLIP) 다중스케일 시뮬레이션, 제1원리 DFT 메커니즘 규명을 통합 수행합니다."
+              : "Integrating LLM-enabled data structuring, virtual self-driving laboratory automation, machine learning interatomic potentials, and first-principles DFT analysis."
           }</p>
         </div>
       </div>
@@ -1942,18 +2004,22 @@
             .map((r) => {
               const rTitle = ko ? r.titleKo || r.title : r.title;
               const rDesc = ko ? r.descriptionKo || r.description : r.description;
-              const hasImg = Boolean(r.image);
+              const hasMedia = Boolean(r.image || r.video);
+              const posterSrc = r.image ? resolveAsset(r.image) : "";
+              const videoSrc = r.video ? resolveAsset(r.video) : "";
               return `
               <section>
-                <div class="research-block ${hasImg ? "" : "single-col"}">
+                <div class="research-block ${hasMedia ? "" : "single-col"}">
                   <div>
                     <div class="research-num">Research Area ${r.num}</div>
                     <h2>${escapeHtml(rTitle)}</h2>
                     <p>${escapeHtml(rDesc)}</p>
                   </div>
                   ${
-                    hasImg
-                      ? `<div class="research-fig" data-cover-img="${escapeHtml(resolveAsset(r.image))}" data-cover-title="Research Area ${escapeHtml(r.num)} · ${escapeHtml(rTitle)}" role="button" tabindex="0"><img src="${escapeHtml(resolveAsset(r.image))}" alt="${escapeHtml(rTitle)}" referrerpolicy="no-referrer" loading="lazy" decoding="async"></div>`
+                    hasMedia
+                      ? videoSrc
+                        ? `<div class="research-fig" data-cover-img="${escapeHtml(posterSrc)}" data-cover-video="${escapeHtml(videoSrc)}" data-cover-title="Research Area ${escapeHtml(r.num)} · ${escapeHtml(rTitle)}" role="button" tabindex="0"><video src="${escapeHtml(videoSrc)}" poster="${escapeHtml(posterSrc)}" autoplay loop muted playsinline preload="auto" aria-label="${escapeHtml(rTitle)}"></video></div>`
+                        : `<div class="research-fig" data-cover-img="${escapeHtml(posterSrc)}" data-cover-title="Research Area ${escapeHtml(r.num)} · ${escapeHtml(rTitle)}" role="button" tabindex="0"><img src="${escapeHtml(posterSrc)}" alt="${escapeHtml(rTitle)}" referrerpolicy="no-referrer" loading="lazy" decoding="async"></div>`
                       : ""
                   }
                 </div>
@@ -4437,18 +4503,20 @@
       });
     });
 
-    // Cover cards, Hero quad tiles, and Research figures (multi-image gallery enabled)
+    // Cover cards, Hero quad tiles, and Research figures (multi-image/video gallery enabled)
     const coverEls = Array.from(document.querySelectorAll("[data-cover-img]"));
     const coverGallery = coverEls.map((el) => ({
       src: el.getAttribute("data-cover-img"),
+      video: el.getAttribute("data-cover-video") || "",
       title: el.getAttribute("data-cover-title") || "",
       date: ""
     }));
     coverEls.forEach((el, idx) => {
       const openItem = () => {
         const curSrc = el.getAttribute("data-cover-img");
+        const curVideo = el.getAttribute("data-cover-video") || "";
         const curTitle = el.getAttribute("data-cover-title") || "";
-        coverGallery[idx] = { src: curSrc, title: curTitle, date: "" };
+        coverGallery[idx] = { src: curSrc, video: curVideo, title: curTitle, date: "" };
         openLightbox(curSrc, curTitle, "", coverGallery, idx);
       };
       el.addEventListener("click", openItem);
@@ -4779,6 +4847,7 @@
 
     main.innerHTML = html;
     bindDynamicEvents();
+    activateInlineVideos(main);
   }
 
   function syncRouteFromHash() {

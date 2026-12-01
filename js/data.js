@@ -7,8 +7,8 @@ window.LAB_DATA = {
     "eyebrowEn": "Department of Nanoenergy Engineering · Pusan National University",
     "eyebrowKo": "부산대학교 나노에너지공학과 · Data Intelligence Lab",
     "title": "Data Intelligence Lab.",
-    "introEn": "Kang Group develops and employs advanced methodologies for structuring literature, experimental, and computational data, combined with artificial intelligence-driven correlation analysis. Our primary goal is to elucidate design principles, predict material properties, and develop novel materials for secondary batteries, catalytic systems, sensors, and artificial synapses. Our research integrates state-of-the-art machine learning algorithms—including deep learning and graph neural networks—with high-throughput screening and inverse design strategies, connecting relationships across scales with quantum mechanics-level atomic precision.",
-    "introKo": "부산대학교 나노에너지공학과 Data Intelligence Lab(강준희 교수 연구실)은 문헌·실험·계산 데이터를 구조화하고 인공지능 기반 상관관계 분석과 결합하여 이차전지, 촉매, 가스 센서, 인공 시냅스 소자를 위한 차세대 소재의 설계 원리를 규명하고 신규 소재를 개발합니다. 딥러닝·그래프 신경망(GNN)·생성형 AI 역설계와 범용 머신러닝 포텐셜, 제1원리 DFT 계산을 연계하여 원자 스케일부터 매크로 스케일까지 정밀한 가상 실험을 수행합니다.",
+    "introEn": "Kang Group develops and employs advanced methodologies for structuring literature, experimental, and computational data, combined with artificial intelligence-driven correlation analysis. Our primary goal is to elucidate design principles, predict material properties, and develop novel materials for secondary batteries, catalytic systems, sensors, and artificial synapses. Our research integrates state-of-the-art machine learning algorithms—including deep learning and graph neural networks—with virtual self-driving laboratory workflows and high-throughput screening, connecting relationships across scales with quantum mechanics-level atomic precision.",
+    "introKo": "부산대학교 나노에너지공학과 Data Intelligence Lab(강준희 교수 연구실)은 문헌·실험·계산 데이터를 구조화하고 인공지능 기반 상관관계 분석과 결합하여 이차전지, 촉매, 가스 센서, 인공 시냅스 소자를 위한 차세대 소재의 설계 원리를 규명하고 신규 소재를 개발합니다. 딥러닝·그래프 신경망(GNN)·가상 자율실험실(Virtual Self-Driving Laboratory)과 범용 머신러닝 포텐셜, 제1원리 DFT 계산을 연계하여 원자 스케일부터 매크로 스케일까지 정밀한 가상·자율 실험을 수행합니다.",
     "openPositionsEn": "We are always looking for motivated undergraduate interns, M.S., and Ph.D. students. Most projects combine renewable energy systems, materials science, density functional theory (DFT) simulations, and machine learning.",
     "openPositionsKo": "신재생에너지 소재, 제1원리(DFT) 전산모사, 인공지능/머신러닝 융합 연구에 관심 있는 열정적인 학부연구생, 석사 및 박사/석박통합과정 학생을 상시 모집하고 있습니다."
   },
@@ -27,13 +27,13 @@ window.LAB_DATA = {
     "keywordsEn": [
       "AI Materials Design",
       "Universal MLIP",
-      "Generative Inverse Design",
+      "Virtual Self-Driving Lab",
       "First-Principles DFT"
     ],
     "keywordsKo": [
       "AI 기반 소재 설계",
       "범용 머신러닝 포텐셜(MLIP)",
-      "생성형 역설계",
+      "가상 자율실험실 (SDL)",
       "제1원리 DFT"
     ],
     "careerEn": [
@@ -487,21 +487,22 @@ window.LAB_DATA = {
       "num": "01",
       "title": "A Holistic Process for Data-Driven Materials Discovery",
       "titleKo": "전주기 데이터·AI 기반 소재 탐색 통합 파이프라인",
-      "shortDesc": "Full-cycle data-AI materials design combining automated LLM literature extraction, ontology-based structuring, structure-property modeling, generative exploration, and ML potential synthesis simulation.",
-      "shortDescKo": "LLM 기반 문헌 자동 추출, 온톨로지·지식그래프 구조화, 구조-물성 상관관계 모델링, 생성형 역설계 및 MLIP 합성과정 시뮬레이션을 하나의 전주기 파이프라인으로 통합합니다.",
+      "shortDesc": "Full-cycle data-AI materials design combining automated LLM literature extraction, ontology-based structuring, structure-property modeling, and ML potential synthesis simulation.",
+      "shortDescKo": "LLM 기반 문헌 자동 추출, 온톨로지·지식그래프 구조화, 구조-물성 상관관계 모델링 및 MLIP 합성과정 시뮬레이션을 하나의 전주기 파이프라인으로 통합합니다.",
       "description": "Our research focuses on developing AI-driven methodologies for materials discovery and design. This includes (1) automated literature data collection using language models, (2) ontology-based structuring of materials data, (3) AI models for analyzing and predicting structure-property relationships, (4) generative AI-driven exploration of novel materials, and (5) machine learning potential-based simulations for material synthesis, integrating a full-cycle data-AI approach to materials design.",
       "descriptionKo": "문헌·실험·계산 데이터를 아우르는 데이터 기반 소재 발굴 방법론을 개발합니다. (1) 대규모 언어모델(LLM-RAG) 기반 문헌 자동 수집, (2) 지식그래프 및 온톨로지 기반 데이터 구조화, (3) 구조-물성 상관관계 예측 AI 모델, (4) 생성형 AI 기반 신규 후보 물질 탐색, (5) 범용 머신러닝 포텐셜(MLIP) 합성 동역학 검증을 유기적으로 결합합니다.",
-      "image": "assets/research_p1.webp?v=orb72"
+      "image": "assets/research_p1.webp?v=orb81"
     },
     {
       "num": "02",
-      "title": "AI-Driven Materials Generation and Inverse Design",
-      "titleKo": "결정 그래프 및 생성형 AI 기반 신규 소재 역설계 (S.U.N.)",
-      "shortDesc": "Graph-based crystal structure recognition paired with LLMs, diffusion models, and flow matching to explore stable, unique, and novel (S.U.N.) materials.",
-      "shortDescKo": "결정구조의 SE(3) 등변 그래프 표현과 대규모 언어모델·확산 모델·Flow Matching을 결합하여 열역학적으로 안정하고 독창적인 신규(S.U.N.) 결정을 역설계합니다.",
-      "description": "Our research focuses on graph-based recognition of crystal structures to enable AI-driven materials discovery. Leveraging large language models (LLMs) and generative AI techniques such as diffusion models and flow matching, we aim to explore stable, unique, and novel (S.U.N.) materials. By integrating graph representations with generative AI, we seek to accelerate the identification and design of breakthrough materials with enhanced stability and functionality.",
-      "descriptionKo": "주기적 결정구조의 대칭성과 화학적 배위 환경을 등변 그래프 신경망으로 인식하고, 확산(Diffusion) 및 리만 Flow Matching·LLM 조건부 생성을 결합하여 기존 데이터베이스에 존재하지 않는 고안정성·고기능성(Stable, Unique, Novel) 차세대 에너지 소재를 역설계합니다.",
-      "image": "assets/research_p2.webp?v=orb72"
+      "title": "Virtual Self-Driving Laboratory",
+      "titleKo": "로봇 자동화·디지털 트윈 기반 가상 자율실험실 (Virtual SDL)",
+      "shortDesc": "Closed-loop autonomous experimentation integrating AI active-learning agents, MLIP digital twins, articulated robotic synthesis, and automated in-situ characterization.",
+      "shortDescKo": "AI 능동학습 에이전트와 MLIP 디지털 트윈 가상 검증, 다관절 로봇팔 자동 합성 및 실시간(In-situ) 분석 장비를 폐루프(Closed-loop)로 통합한 가상 자율실험실을 구축합니다.",
+      "description": "We develop a closed-loop Virtual Self-Driving Laboratory (SDL) that bridges computational digital twins with autonomous robotic experimentation. AI active-learning and Bayesian optimization agents propose candidate compositions and processing recipes, pre-validate synthesis pathways in virtual space using universal ML potentials, and orchestrate articulated robotic arms, automated precursor dispensers, thermal synthesis furnaces, and in-situ electrochemical and structural characterization modules—continuously feeding experimental measurements back into the AI surrogate without human intervention.",
+      "descriptionKo": "전산모사 디지털 트윈과 실험 자동화 로보틱스를 하나로 결합한 폐루프(Closed-loop) 가상 자율실험실(Virtual Self-Driving Laboratory)을 연구합니다. AI 능동학습 및 베이지안 최적화 에이전트가 최적의 소재 조성과 합성 공정을 제안하고 범용 머신러닝 포텐셜(MLIP) 가상 실험으로 사전 검증한 뒤, 다관절 로봇팔·자동 전구체 분주기·열처리 합성로·실시간(In-situ) 전기화학 및 구조 분석 장비를 자율 제어하여 측정 데이터를 다시 AI 모델에 실시간 피드백하는 무인 자율 소재 탐색 루프를 구현합니다.",
+      "image": "assets/research_p2.webp?v=orb81",
+      "video": "assets/research_p2_sdl.mp4?v=orb81"
     },
     {
       "num": "03",
@@ -511,7 +512,7 @@ window.LAB_DATA = {
       "shortDescKo": "CHGNet·MACE-MPA-0·GRACE·NequIP/Allegro 등 범용 머신러닝 포텐셜을 정밀 미세조정하여 원자 단위부터 나노·메조스케일 합성 및 이온 수송 현상을 고속 시뮬레이션합니다.",
       "description": "Our research focuses on high-speed, high-accuracy fine-tuning of universal potentials (CHGNet_0.4.0, MACE-MPA-0, NequIP, and Allegro) using graph-based structural representations. Leveraging these advanced machine learning potentials, we aim to screen material properties efficiently and simulate synthesis processes across multiple scales, from the atomic level to the microscale. This approach enables precise multiscale simulations, accelerating the discovery and design of novel materials.",
       "descriptionKo": "제1원리 DFT 정확도를 유지하면서도 수천 배 빠른 속도를 내는 범용 머신러닝 원자간 포텐셜(CHGNet, MACE, GRACE, NequIP, Allegro)을 고도화하여, 고체전해질의 장시간 리튬 이온 확산 경로, 결정 핵생성 합성 동역학, 고분자 및 액체 전해질 용매화 구조를 나노초 이상 스케일에서 정밀 규명합니다.",
-      "image": "assets/research_p3.webp?v=orb72",
+      "image": "assets/research_p3.webp?v=orb81",
       "subFigures": [
         {
           "caption": "Crystalline Polymer Lamellae MD",
@@ -538,7 +539,7 @@ window.LAB_DATA = {
       "shortDescKo": "제1원리 밀도범함수이론(DFT) 계산을 바탕으로 결정장 갈라짐, 상태밀도(PDOS), 상안정성 볼록 껍질 및 전기화학 반응 자유에너지 경로의 근본 원리를 규명합니다.",
       "description": "We conduct research to elucidate reaction mechanisms and understand the principles of material property manifestation through in-depth, multi-faceted analyses—including thermodynamic, kinetic, electrochemical, and electronic structure investigations—based on first-principles density functional theory (DFT) calculations. Our study integrates computational materials science approaches to provide fundamental insights into material behavior and performance.",
       "descriptionKo": "밀도범함수이론(DFT) 기반 전자구조(PDOS·스핀 상태·결정장 왜곡), 열역학(Convex Hull·혼합 엔탈피), 반응 속도론(NEB 확산 장벽) 및 전기화학 안정성 분석을 통합 수행하여 이차전지 전극·전해질 계면과 단일원자 촉매·센서 활성점의 물성 발현 원리를 원자 수준에서 규명합니다.",
-      "image": "assets/research_p4.webp?v=orb72"
+      "image": "assets/research_p4.webp?v=orb81"
     }
   ],
   "covers": [

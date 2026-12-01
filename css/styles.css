@@ -5700,6 +5700,13 @@ body.pg-immersive-active .main-content {
   flex: 1 1 auto;
 }
 
+.cal-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .cal-agenda-title {
   margin-top: 6px;
   font-size: 14.5px;
@@ -5758,6 +5765,11 @@ body.pg-immersive-active .main-content {
   font-size: 12px;
   line-height: 1.5;
   color: var(--ink-muted);
+}
+
+.cal-store-note.synced {
+  color: #047857;
+  font-weight: 500;
 }
 
 .cal-empty-msg {

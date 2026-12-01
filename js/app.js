@@ -8,8 +8,8 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb82";
-  const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
+  const ASSET_VER = "orb83";
+  const LIKES_API = "https://dilab-oauth.core-deck.workers.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
   if (!window.__dilabInstallListenersBound) {
@@ -4875,6 +4875,12 @@
   window.addEventListener("hashchange", syncRouteFromHash);
   fetchOpenAlexMetrics();
   try {
+    const urlParams = new URLSearchParams(window.location.search);
+    const oauthTok = urlParams.get("oauth_token");
+    if (oauthTok) {
+      sessionStorage.setItem("dilab_gh_token", oauthTok);
+      window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    }
     const isStandalonePwa = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
     if (isStandalonePwa && !window.location.hash && localStorage.getItem("dilab_pwa_start_calendar") === "1") {
       window.history.replaceState(null, "", "#calendar");

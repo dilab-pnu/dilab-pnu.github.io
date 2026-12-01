@@ -1,12 +1,12 @@
 // DI Lab @ PNU — Lab-Members-Only Schedule Calendar (#calendar)
 // Access Gate: GitHub Organization 'dilab-pnu' members (reuses 1-click OAuth relay & sessionStorage token).
-// Designed as a clean, modular skeleton so features (backend sync, recurring meetings, reminders, ICS export)
-// can be added incrementally without touching public LAB_DATA.
+// Storage: Shared remote Cloudflare D1 database via Worker '/calendar' endpoint (+ localhost preview localStorage fallback).
 
 (function () {
   const ORG_NAME = "dilab-pnu";
   const REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
-  const STORE_KEY = "dilab_cal_skeleton_v1";
+  const LEGACY_LOCAL_KEY = "dilab_cal_skeleton_v1";
+  const REMOTE_CACHE_KEY = "dilab_cal_remote_cache_v1";
   const PWA_START_KEY = "dilab_pwa_start_calendar";
 
   function isPwaStartCalendarEnabled() {
@@ -82,34 +82,112 @@
     general: { label: "기타 일정", en: "General", color: "#475569" }
   };
 
-  // 2. Pluggable Storage Adapter (currently browser localStorage; swap to Private Repo / Worker D1 later)
+  // 2. Pluggable Storage Adapter (Shared Cloudflare D1 remote DB + local cache / localhost preview fallback)
+  function sortEvents(list) {
+    return (Array.isArray(list) ? list : [])
+      .slice()
+      .sort((a, b) => (String(a.date || "") + " " + String(a.time || "")).localeCompare(String(b.date || "") + " " + String(b.time || "")));
+  }
+
+  function readStorageJson(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeStorageJson(key, events) {
+    try {
+      localStorage.setItem(key, JSON.stringify(sortEvents(events)));
+    } catch (_) {}
+  }
+
+  function getCalendarEndpoint() {
+    const relay = getOAuthRelayUrl();
+    return relay ? `${relay.replace(/\/+$/, "")}/calendar` : "";
+  }
+
+  async function remoteRequest(token, method, bodyObj) {
+    const endpoint = getCalendarEndpoint();
+    if (!endpoint) throw new Error("원격 캘린더 서버 주소가 설정되지 않았습니다.");
+    const headers = {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`
+    };
+    const opts = { method, headers, cache: "no-store" };
+    if (bodyObj !== undefined) {
+      headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(bodyObj);
+    }
+    const res = await fetch(endpoint, opts);
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err = new Error((json && json.error) || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return Array.isArray(json && json.events) ? sortEvents(json.events) : [];
+  }
+
   const CalendarStore = {
-    loadEvents() {
-      try {
-        const raw = localStorage.getItem(STORE_KEY);
-        if (!raw) return [];
-        const arr = JSON.parse(raw);
-        return Array.isArray(arr) ? arr : [];
-      } catch (_) {
-        return [];
+    loadLocal() {
+      return sortEvents(readStorageJson(LEGACY_LOCAL_KEY));
+    },
+    saveLocal(events) {
+      writeStorageJson(LEGACY_LOCAL_KEY, events);
+    },
+    upsertLocal(evItem) {
+      const list = this.loadLocal();
+      const idx = list.findIndex((ev) => ev.id === evItem.id);
+      if (idx >= 0) {
+        list[idx] = Object.assign({}, list[idx], evItem);
+      } else {
+        list.push(evItem);
       }
+      const sorted = sortEvents(list);
+      this.saveLocal(sorted);
+      return sorted;
     },
-    saveEvents(events) {
-      try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(events));
-      } catch (_) {}
-    },
-    addEvent(evItem) {
-      const list = this.loadEvents();
-      list.push(evItem);
-      list.sort((a, b) => (a.date + " " + (a.time || "")).localeCompare(b.date + " " + (b.time || "")));
-      this.saveEvents(list);
-      return list;
-    },
-    deleteEvent(id) {
-      const next = this.loadEvents().filter((ev) => ev.id !== id);
-      this.saveEvents(next);
+    deleteLocal(id) {
+      const next = this.loadLocal().filter((ev) => ev.id !== id);
+      this.saveLocal(next);
       return next;
+    },
+    loadRemoteCache() {
+      return sortEvents(readStorageJson(REMOTE_CACHE_KEY));
+    },
+    saveRemoteCache(events) {
+      writeStorageJson(REMOTE_CACHE_KEY, events);
+    },
+    async fetchRemote(token) {
+      const events = await remoteRequest(token, "GET");
+      this.saveRemoteCache(events);
+      return events;
+    },
+    async saveRemoteEvent(token, evItem) {
+      const events = await remoteRequest(token, "POST", { event: evItem });
+      this.saveRemoteCache(events);
+      return events;
+    },
+    async migrateRemoteBatch(token, evList) {
+      const events = await remoteRequest(token, "POST", { events: evList });
+      this.saveRemoteCache(events);
+      try {
+        localStorage.removeItem(LEGACY_LOCAL_KEY);
+      } catch (_) {}
+      return events;
+    },
+    async deleteRemoteEvent(token, id) {
+      const events = await remoteRequest(token, "POST", { action: "delete", id });
+      this.saveRemoteCache(events);
+      return events;
+    },
+    loadEvents() {
+      return this.loadLocal();
     }
   };
 
@@ -152,6 +230,9 @@
     selectedDate: formatDateISO(nowDate),
     viewMode: "month", // month | list
     catFilter: "all",
+    syncing: false,
+    lastSyncedAt: "",
+    editingId: "",
     events: []
   };
 
@@ -240,14 +321,44 @@
 
       calState.user = { login: user.login, name: user.name || user.login, avatar_url: user.avatar_url || "" };
       calState.stage = "authorized";
-      calState.events = CalendarStore.loadEvents();
-      setStatus("", "info");
+      calState.editingId = "";
+      calState.events = CalendarStore.loadRemoteCache();
+      setStatus("공유 DB(Cloudflare D1)와 일정을 동기화하고 있습니다...", "info");
       renderCalendar();
+      await syncFromRemote(true);
     } catch (err) {
       calState.token = "";
       calState.user = null;
       calState.stage = "logged_out";
       setStatus(`로그인 확인 실패: ${err.message}`, "err");
+      renderCalendar();
+    }
+  }
+
+  async function syncFromRemote(allowMigrate) {
+    if (calState.stage !== "authorized" || !calState.token) return;
+    calState.syncing = true;
+    renderCalendar();
+    try {
+      const legacyItems = allowMigrate ? CalendarStore.loadLocal() : [];
+      let events = await CalendarStore.fetchRemote(calState.token);
+      let migratedCount = 0;
+      if (legacyItems.length > 0) {
+        events = await CalendarStore.migrateRemoteBatch(calState.token, legacyItems);
+        migratedCount = legacyItems.length;
+      }
+      calState.events = events;
+      calState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+      setStatus(
+        migratedCount > 0
+          ? `브라우저에 있던 기존 일정 ${migratedCount}건을 연구실 공유 DB로 자동 이관했습니다.`
+          : "",
+        migratedCount > 0 ? "ok" : "info"
+      );
+    } catch (err) {
+      setStatus(`공유 DB 동기화 실패: ${err.message} (새로고침 또는 ↻ 동기화 버튼을 눌러주세요)`, "err");
+    } finally {
+      calState.syncing = false;
       renderCalendar();
     }
   }
@@ -260,7 +371,7 @@
       return;
     }
     const cleanRelay = relay.replace(/\/+$/, "");
-    const authUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}`;
+    const authUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=calendar`;
     const w = 540;
     const h = 680;
     const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
@@ -302,9 +413,9 @@
 
     return `
       <div class="page-header">
-        <div class="page-eyebrow">DI Lab Internal · Schedule Skeleton</div>
+        <div class="page-eyebrow">DI Lab Members Only · Shared Cloud Schedule</div>
         <h1 class="page-title">Lab Calendar</h1>
-        <p class="page-desc">랩미팅, 학회·세미나, 수업 및 과제 일정을 연구실 구성원만 조회·등록할 수 있는 비공개 캘린더입니다.</p>
+        <p class="page-desc">랩미팅, 학회·세미나, 수업 및 과제 일정을 연구실 구성원만 조회·공유할 수 있는 비공개 연구실 캘린더입니다.</p>
       </div>
       ${
         calState.statusMsg
@@ -430,7 +541,10 @@
                               <div class="cal-agenda-title">${esc(ev.title)}</div>
                               ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
                             </div>
-                            <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
+                            <div class="cal-row-actions">
+                              <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
+                              <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
+                            </div>
                           </div>
                         `;
                       })
@@ -440,20 +554,33 @@
           </div>
         `;
 
+    const editingEv = calState.editingId
+      ? calState.events.find((ev) => ev.id === calState.editingId) || null
+      : null;
+
     return `
       <div class="cal-top-bar">
         <div>
-          <div class="page-eyebrow">DI Lab Members Only · Schedule Skeleton</div>
+          <div class="page-eyebrow">DI Lab Members Only · Shared Cloud Schedule</div>
           <h1 class="page-title" style="margin-bottom:2px;">Lab Calendar</h1>
           <div class="cal-auth-sub">
             ${
               calState.stage === "local_preview"
                 ? "로컬 개발 미리보기 모드 (브라우저 임시 저장소 사용)"
-                : `인증됨: @${esc(calState.user && calState.user.login)} · ${ORG_NAME} 구성원 전용`
+                : `인증됨: @${esc(calState.user && calState.user.login)} · ${ORG_NAME} 공유 DB 연동${
+                    calState.lastSyncedAt ? ` (${esc(calState.lastSyncedAt)} 동기화)` : ""
+                  }`
             }
           </div>
         </div>
         <div class="cal-top-actions">
+          ${
+            calState.stage === "authorized"
+              ? `<button type="button" class="filter-btn" id="cal-sync-btn" ${calState.syncing ? "disabled" : ""}>${
+                  calState.syncing ? "동기화 중..." : "&#8635; 동기화"
+                }</button>`
+              : ""
+          }
           <button type="button" class="filter-btn" id="cal-open-pwa-guide-btn">웹앱 추가 방법</button>
           <a href="#admin" class="filter-btn">웹 관리자</a>
           <button type="button" class="filter-btn" id="cal-logout-btn">${calState.stage === "local_preview" ? "미리보기 종료" : "로그아웃"}</button>
@@ -520,7 +647,10 @@
                               ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
                               ${ev.author ? `<div class="cal-agenda-author">작성: @${esc(ev.author)}</div>` : ""}
                             </div>
-                            <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
+                            <div class="cal-row-actions">
+                              <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
+                              <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
+                            </div>
                           </div>
                         `;
                       })
@@ -530,38 +660,54 @@
           </div>
 
           <div class="admin-card">
-            <h2 class="admin-sec-title">새 일정 등록 (기본 틀)</h2>
+            <h2 class="admin-sec-title">${editingEv ? "일정 수정" : "새 일정 등록"}</h2>
             <form id="cal-add-form" class="cal-add-form">
               <label class="admin-field">
                 <span>날짜</span>
-                <input type="date" id="cal-in-date" value="${esc(calState.selectedDate)}" required>
+                <input type="date" id="cal-in-date" value="${esc(editingEv ? editingEv.date : calState.selectedDate)}" required>
               </label>
               <div class="cal-form-row2">
                 <label class="admin-field">
                   <span>일정 분류</span>
                   <select id="cal-in-cat">
                     ${Object.entries(CALENDAR_CATEGORIES)
-                      .map(([k, c]) => `<option value="${k}">${esc(c.label)}</option>`)
+                      .map(([k, c]) => {
+                        const selCat = editingEv ? editingEv.category : "meeting";
+                        return `<option value="${k}" ${selCat === k ? "selected" : ""}>${esc(c.label)}</option>`;
+                      })
                       .join("")}
                   </select>
                 </label>
                 <label class="admin-field">
                   <span>시간 (선택)</span>
-                  <input type="text" id="cal-in-time" placeholder="예: 14:00 ~ 15:30">
+                  <input type="text" id="cal-in-time" value="${esc(editingEv ? editingEv.time || "" : "")}" placeholder="예: 14:00 ~ 15:30">
                 </label>
               </div>
               <label class="admin-field">
                 <span>일정 제목 *</span>
-                <input type="text" id="cal-in-title" placeholder="예: 주간 랩미팅 / 대한금속재료학회 발표 / 수업" required>
+                <input type="text" id="cal-in-title" value="${esc(editingEv ? editingEv.title || "" : "")}" placeholder="예: 주간 랩미팅 / 대한금속재료학회 발표 / 수업" required>
               </label>
               <label class="admin-field">
                 <span>장소 / 메모 (선택)</span>
-                <input type="text" id="cal-in-loc" placeholder="예: 공동연구기기동 410B호 / 삼성산학협력관 101호 / Zoom">
+                <input type="text" id="cal-in-loc" value="${esc(editingEv ? editingEv.location || "" : "")}" placeholder="예: 공동연구기기동 410B호 / 삼성산학협력관 101호 / Zoom">
               </label>
-              <button type="submit" class="sim-btn" style="width:100%;">+ 일정 추가</button>
+              <div style="display:flex;gap:8px;">
+                <button type="submit" class="sim-btn" id="cal-submit-btn" style="flex:1 1 auto;">${
+                  editingEv ? "수정 저장" : "+ 일정 추가"
+                }</button>
+                ${
+                  editingEv
+                    ? `<button type="button" class="filter-btn" id="cal-cancel-edit-btn">취소</button>`
+                    : ""
+                }
+              </div>
             </form>
-            <p class="cal-store-note">
-              * 현재는 브라우저 임시 저장(<code>localStorage</code>) 연결 상태이며, <code>js/calendar.js</code>의 <code>CalendarStore</code>에 원격 공유 DB를 바로 연결할 수 있는 구조입니다.
+            <p class="cal-store-note ${calState.stage === "authorized" ? "synced" : ""}">
+              ${
+                calState.stage === "authorized"
+                  ? "&#10003; 연구실 전용 원격 공유 DB(Cloudflare D1)에 연결되어 등록·수정·삭제한 일정이 모든 dilab-pnu 구성원의 PC·아이폰·갤럭시에서 즉시 동기화됩니다."
+                  : "* 현재 로컬 미리보기 모드(브라우저 임시 저장)입니다. 실제 배포 사이트에서 GitHub 조직원 로그인 시 연구실 공유 DB(Cloudflare D1)와 실시간 동기화됩니다."
+              }
             </p>
           </div>
 
@@ -683,8 +829,25 @@
     if (previewBtn && isLocalhostEnv()) {
       previewBtn.addEventListener("click", () => {
         calState.stage = "local_preview";
-        calState.events = CalendarStore.loadEvents();
+        calState.editingId = "";
+        calState.events = CalendarStore.loadLocal();
         setStatus("로컬 개발 미리보기 모드로 열렸습니다.", "info");
+        renderCalendar();
+      });
+    }
+
+    const syncBtn = document.getElementById("cal-sync-btn");
+    if (syncBtn) {
+      syncBtn.addEventListener("click", () => {
+        syncFromRemote(false);
+      });
+    }
+
+    const cancelEditBtn = document.getElementById("cal-cancel-edit-btn");
+    if (cancelEditBtn) {
+      cancelEditBtn.addEventListener("click", () => {
+        calState.editingId = "";
+        setStatus("", "info");
         renderCalendar();
       });
     }
@@ -695,6 +858,8 @@
         calState.stage = "logged_out";
         calState.token = "";
         calState.user = null;
+        calState.editingId = "";
+        calState.lastSyncedAt = "";
         try {
           sessionStorage.removeItem("dilab_gh_token");
           localStorage.removeItem("dilab_gh_token");
@@ -760,10 +925,37 @@
       });
     });
 
-    activeRoot.querySelectorAll("[data-cal-del]").forEach((btn) => {
+    activeRoot.querySelectorAll("[data-cal-edit]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-cal-edit") || "";
+        const targetEv = calState.events.find((ev) => ev.id === id);
+        if (!targetEv) return;
+        calState.editingId = id;
+        calState.selectedDate = targetEv.date;
+        renderCalendar();
+        const formEl = document.getElementById("cal-add-form");
+        if (formEl) formEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    });
+
+    activeRoot.querySelectorAll("[data-cal-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
         const id = btn.getAttribute("data-cal-del");
-        calState.events = CalendarStore.deleteEvent(id);
+        if (!id) return;
+        if (calState.editingId === id) calState.editingId = "";
+        if (calState.stage === "authorized" && calState.token) {
+          btn.disabled = true;
+          try {
+            calState.events = await CalendarStore.deleteRemoteEvent(calState.token, id);
+            calState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+            setStatus("일정이 삭제되어 공유 DB에 반영되었습니다.", "ok");
+          } catch (err) {
+            setStatus(`일정 삭제 실패: ${err.message}`, "err");
+          }
+          renderCalendar();
+          return;
+        }
+        calState.events = CalendarStore.deleteLocal(id);
         setStatus("일정이 삭제되었습니다.", "ok");
         renderCalendar();
       });
@@ -771,7 +963,7 @@
 
     const addForm = document.getElementById("cal-add-form");
     if (addForm) {
-      addForm.addEventListener("submit", (e) => {
+      addForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const dateVal = (document.getElementById("cal-in-date").value || "").trim();
         const catVal = (document.getElementById("cal-in-cat").value || "general").trim();
@@ -780,23 +972,51 @@
         const locVal = (document.getElementById("cal-in-loc").value || "").trim();
         if (!dateVal || !titleVal) return;
 
+        const isEdit = Boolean(calState.editingId);
+        const existing = isEdit ? calState.events.find((ev) => ev.id === calState.editingId) : null;
         const item = {
-          id: `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: existing ? existing.id : `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           date: dateVal,
           category: CALENDAR_CATEGORIES[catVal] ? catVal : "general",
           time: timeVal,
           title: titleVal,
           location: locVal,
-          author: (calState.user && calState.user.login) || "localhost"
+          author: (existing && existing.author) || (calState.user && calState.user.login) || "localhost"
         };
-        calState.events = CalendarStore.addEvent(item);
+
+        if (calState.stage === "authorized" && calState.token) {
+          const submitBtn = document.getElementById("cal-submit-btn");
+          if (submitBtn) submitBtn.disabled = true;
+          try {
+            calState.events = await CalendarStore.saveRemoteEvent(calState.token, item);
+            calState.editingId = "";
+            calState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+            const parts = dateVal.split("-");
+            if (parts.length === 3) {
+              calState.viewYear = Number(parts[0]) || calState.viewYear;
+              calState.viewMonth = (Number(parts[1]) || 1) - 1;
+              calState.selectedDate = dateVal;
+            }
+            setStatus(
+              isEdit ? `'${titleVal}' 일정이 수정되었습니다.` : `'${titleVal}' 일정이 공유 DB에 저장되었습니다.`,
+              "ok"
+            );
+          } catch (err) {
+            setStatus(`일정 저장 실패: ${err.message}`, "err");
+          }
+          renderCalendar();
+          return;
+        }
+
+        calState.events = CalendarStore.upsertLocal(item);
+        calState.editingId = "";
         const parts = dateVal.split("-");
         if (parts.length === 3) {
           calState.viewYear = Number(parts[0]) || calState.viewYear;
           calState.viewMonth = (Number(parts[1]) || 1) - 1;
           calState.selectedDate = dateVal;
         }
-        setStatus(`'${titleVal}' 일정이 추가되었습니다.`, "ok");
+        setStatus(isEdit ? `'${titleVal}' 일정이 수정되었습니다.` : `'${titleVal}' 일정이 추가되었습니다.`, "ok");
         renderCalendar();
       });
     }
@@ -812,9 +1032,23 @@
     bindEvents();
   }
 
+  let visibilityHooked = false;
   window.initDILabCalendar = function initDILabCalendar(rootEl) {
     activeRoot = rootEl;
     bindGlobalOAuthMessageOnce();
+    if (!visibilityHooked) {
+      visibilityHooked = true;
+      document.addEventListener("visibilitychange", () => {
+        if (
+          document.visibilityState === "visible" &&
+          calState.stage === "authorized" &&
+          activeRoot &&
+          document.body.contains(activeRoot)
+        ) {
+          syncFromRemote(false);
+        }
+      });
+    }
 
     if (calState.stage === "logged_out") {
       let savedTok = "";

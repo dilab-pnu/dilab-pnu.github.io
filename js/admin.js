@@ -190,6 +190,22 @@
     }
   });
 
+  window.addEventListener("storage", (ev) => {
+    if (ev.key === "dilab_gh_token" && ev.newValue && adminState.stage === "logged_out" && activeRerender) {
+      authenticateWithToken(ev.newValue, activeRerender);
+    }
+  });
+  if (typeof BroadcastChannel === "function") {
+    try {
+      const admAuthBc = new BroadcastChannel("dilab_auth");
+      admAuthBc.addEventListener("message", (ev) => {
+        if (ev.data && ev.data.type === "dilab_github_oauth" && ev.data.token && adminState.stage === "logged_out" && activeRerender) {
+          authenticateWithToken(ev.data.token, activeRerender);
+        }
+      });
+    } catch (_) {}
+  }
+
   function startOneClickGitHubPopup(rerender) {
     const relay = getOAuthRelayUrl();
     if (!relay) {
@@ -202,15 +218,24 @@
       return;
     }
     const cleanRelay = relay.replace(/\/+$/, "");
-    const authUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}`;
+    const baseAuthUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=admin`;
+    const isStandaloneOrMobile =
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true ||
+      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
+    if (isStandaloneOrMobile) {
+      window.location.assign(baseAuthUrl);
+      return;
+    }
+    const popupUrl = `${baseAuthUrl}&popup=1`;
     const w = 540;
     const h = 680;
     const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
     const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
-    activeOAuthPopup = window.open(authUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+    activeOAuthPopup = window.open(popupUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
     if (!activeOAuthPopup || activeOAuthPopup.closed || typeof activeOAuthPopup.closed === "undefined") {
       activeOAuthPopup = null;
-      window.location.href = authUrl;
+      window.location.assign(baseAuthUrl);
     }
   }
 
@@ -281,8 +306,8 @@
       }
 
       try {
+        localStorage.setItem("dilab_gh_token", cleanTok);
         sessionStorage.setItem("dilab_gh_token", cleanTok);
-        localStorage.removeItem("dilab_gh_token");
       } catch (_) {}
 
       if (!isApprovedEditor) {
@@ -356,16 +381,25 @@
     } catch (e) {
       adminState.token = "";
       adminState.stage = "logged_out";
+      if (e && (e.status === 401 || e.status === 403)) {
+        try {
+          sessionStorage.removeItem("dilab_gh_token");
+          localStorage.removeItem("dilab_gh_token");
+        } catch (_) {}
+      }
       setBanner(`로그인 확인 실패: ${e.message}`, "err");
       rerender();
     }
   }
 
-  // Auto-restore saved session token
+  // Auto-restore saved session token (persistent across PWA restarts)
   try {
-    localStorage.removeItem("dilab_gh_token");
-    const savedTok = sessionStorage.getItem("dilab_gh_token");
+    const savedTok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token");
     if (savedTok) {
+      try {
+        localStorage.setItem("dilab_gh_token", savedTok);
+        sessionStorage.setItem("dilab_gh_token", savedTok);
+      } catch (_) {}
       setTimeout(() => {
         if (activeRerender && adminState.stage === "logged_out") {
           authenticateWithToken(savedTok, activeRerender);

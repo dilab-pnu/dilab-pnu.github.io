@@ -375,6 +375,32 @@
     return `<span class="${cls} fallback" aria-hidden="true">${esc(initials)}</span>`;
   }
 
+  function renderHubTabsHtml(activeTab) {
+    return `
+      <div class="members-hub-tabs" role="tablist" aria-label="DI Lab Members Workspace">
+        <a href="#calendar" class="members-hub-tab ${activeTab === "calendar" ? "active" : ""}" role="tab" aria-selected="${activeTab === "calendar" ? "true" : "false"}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span>연구실 캘린더</span>
+          <span class="members-hub-tab-en">Schedule</span>
+        </a>
+        <a href="#board" class="members-hub-tab ${activeTab === "board" ? "active" : ""}" role="tab" aria-selected="${activeTab === "board" ? "true" : "false"}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            <line x1="8" y1="9" x2="16" y2="9"></line>
+            <line x1="8" y1="13" x2="13" y2="13"></line>
+          </svg>
+          <span>건의 게시판</span>
+          <span class="members-hub-tab-en">Suggestions</span>
+        </a>
+      </div>
+    `;
+  }
+
   function renderGateHtml() {
     const devPreviewBtn = isLocalhostEnv()
       ? `<button type="button" class="filter-btn" id="board-local-preview-btn">로컬 개발 미리보기 열기 (localhost 전용)</button>`
@@ -382,10 +408,11 @@
 
     return `
       <div class="page-header">
-        <div class="page-eyebrow">DI Lab Members Only · Real-Name Suggestion Board</div>
-        <h1 class="page-title">Lab Suggestion Board</h1>
-        <p class="page-desc">연구실 장비·서버(HPC), 환경·비품, 랩미팅 운영 등 건의사항과 아이디어를 연구실 구성원끼리 실명으로 공유·논의하는 비공개 게시판입니다.</p>
+        <div class="page-eyebrow">DI Lab Members Only · Shared Cloud Workspace</div>
+        <h1 class="page-title">Lab Members Hub</h1>
+        <p class="page-desc">랩미팅·학회 일정 공유 캘린더와 연구실 건의사항 실명 게시판을 연구실 구성원만 이용할 수 있는 비공개 공간입니다.</p>
       </div>
+      ${renderHubTabsHtml("board")}
       ${
         boardState.statusMsg
           ? `<div class="admin-banner ${esc(boardState.statusType)}">${esc(boardState.statusMsg)}</div>`
@@ -394,14 +421,13 @@
       <div class="admin-card cal-gate-card">
         <h2 class="admin-sec-title">DI Lab Members Only · 연구실 구성원 인증</h2>
         <p class="cal-gate-desc">
-          <strong>${ORG_NAME}</strong> GitHub Organization에 소속된 구성원 계정으로 로그인하면 게시판이 열립니다.
+          <strong>${ORG_NAME}</strong> GitHub Organization에 소속된 구성원 계정으로 로그인하면 캘린더와 건의 게시판이 모두 열립니다.
           (${boardState.stage === "checking" ? "소속 확인 중..." : "모든 글과 댓글은 GitHub 실명(@아이디)으로만 등록되며, 외부 방문자에게는 공개되지 않습니다."})
         </p>
         <div class="cal-gate-actions">
           <button type="button" class="sim-btn" id="board-login-btn" ${boardState.stage === "checking" ? "disabled" : ""}>
             GitHub 조직원 로그인 (${ORG_NAME})
           </button>
-          <a href="#calendar" class="filter-btn">연구실 캘린더</a>
           ${devPreviewBtn}
         </div>
       </div>
@@ -593,13 +619,13 @@
     return `
       <div class="cal-top-bar">
         <div>
-          <div class="page-eyebrow">DI Lab Members Only · Real-Name Suggestion Board</div>
-          <h1 class="page-title" style="margin-bottom:2px;">Lab Suggestion Board</h1>
+          <div class="page-eyebrow">DI Lab Members Only · Shared Cloud Workspace</div>
+          <h1 class="page-title" style="margin-bottom:2px;">Lab Members Hub</h1>
           <div class="cal-auth-sub">
             ${
               boardState.stage === "local_preview"
                 ? `로컬 미리보기 모드 · 실명: ${esc(user.name)} (@${esc(user.login)})`
-                : `인증됨: ${esc(user.name)} (@${esc(user.login)}) · ${ORG_NAME} 실명 게시판${
+                : `인증됨: ${esc(user.name)} (@${esc(user.login)}) · ${ORG_NAME} 공유 DB 연동${
                     boardState.lastSyncedAt ? ` (${esc(boardState.lastSyncedAt)} 동기화)` : ""
                   }`
             }
@@ -616,13 +642,14 @@
                 }</button>`
               : ""
           }
-          <a href="#calendar" class="filter-btn">연구실 캘린더</a>
           <a href="#admin" class="filter-btn">웹 관리자</a>
           <button type="button" class="filter-btn" id="board-logout-btn">${
             boardState.stage === "local_preview" ? "미리보기 종료" : "로그아웃"
           }</button>
         </div>
       </div>
+
+      ${renderHubTabsHtml("board")}
 
       ${
         boardState.statusMsg
@@ -875,6 +902,9 @@
         boardState.editingPostId = "";
         boardState.composeOpen = false;
         boardState.posts = BoardStore.loadLocal();
+        try {
+          sessionStorage.setItem("dilab_hub_local_preview", "1");
+        } catch (_) {}
         setStatus("로컬 개발 미리보기 모드로 열렸습니다.", "info");
         renderBoard();
       });
@@ -910,17 +940,16 @@
     const logoutBtn = document.getElementById("board-logout-btn");
     if (logoutBtn) {
       logoutBtn.addEventListener("click", () => {
-        boardState.stage = "logged_out";
-        boardState.token = "";
-        boardState.user = null;
-        boardState.posts = [];
-        boardState.composeOpen = false;
-        boardState.editingPostId = "";
-        boardState.lastSyncedAt = "";
+        if (typeof window.__resetDILabBoardAuth === "function") {
+          window.__resetDILabBoardAuth();
+        }
+        if (typeof window.__resetDILabCalendarAuth === "function") {
+          window.__resetDILabCalendarAuth();
+        }
         try {
           sessionStorage.removeItem("dilab_gh_token");
           localStorage.removeItem("dilab_gh_token");
-          sessionStorage.removeItem(REMOTE_CACHE_KEY);
+          sessionStorage.removeItem("dilab_hub_local_preview");
         } catch (_) {}
         setStatus("로그아웃되었습니다.", "info");
         renderBoard();
@@ -989,6 +1018,20 @@
     bindEvents();
   }
 
+  window.__resetDILabBoardAuth = function resetDILabBoardAuth() {
+    boardState.stage = "logged_out";
+    boardState.token = "";
+    boardState.user = null;
+    boardState.posts = [];
+    boardState.composeOpen = false;
+    boardState.editingPostId = "";
+    boardState.lastSyncedAt = "";
+    try {
+      sessionStorage.removeItem(REMOTE_CACHE_KEY);
+    } catch (_) {}
+    setStatus("", "info");
+  };
+
   window.initDILabBoard = function initDILabBoard(rootEl) {
     activeRoot = rootEl;
     bindGlobalOAuthMessageOnce();
@@ -1008,11 +1051,22 @@
 
     if (boardState.stage === "logged_out") {
       let savedTok = "";
+      let hubPreview = false;
       try {
         savedTok = sessionStorage.getItem("dilab_gh_token") || "";
+        hubPreview = sessionStorage.getItem("dilab_hub_local_preview") === "1";
       } catch (_) {}
       if (savedTok) {
         verifyLabMemberToken(savedTok);
+        return;
+      }
+      if (isLocalhostEnv() && hubPreview) {
+        boardState.stage = "local_preview";
+        boardState.user = Object.assign({}, LOCAL_MOCK_USER);
+        boardState.editingPostId = "";
+        boardState.composeOpen = false;
+        boardState.posts = BoardStore.loadLocal();
+        renderBoard();
         return;
       }
     }

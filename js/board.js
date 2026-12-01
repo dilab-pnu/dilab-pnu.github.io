@@ -1,0 +1,1027 @@
+// DI Lab @ PNU — Lab-Members-Only Real-Name Suggestion Board (#board)
+// Access Gate: GitHub Organization 'dilab-pnu' members (reuses 1-click OAuth relay & sessionStorage token).
+// Author Policy: Real-name only (verified GitHub name & @login enforced server-side).
+// Storage: Shared remote Cloudflare D1 database via Worker '/board' endpoint (+ localhost preview localStorage fallback).
+
+(function () {
+  const ORG_NAME = "dilab-pnu";
+  const LOCAL_PREVIEW_KEY = "dilab_board_local_preview_v1";
+  const REMOTE_CACHE_KEY = "dilab_board_remote_cache_v1";
+
+  const BOARD_CATEGORIES = {
+    suggestion: { label: "건의사항", color: "#0284c7" },
+    equipment: { label: "장비·서버(HPC)", color: "#0d9488" },
+    environment: { label: "연구실 환경·비품", color: "#059669" },
+    seminar: { label: "랩미팅·세미나", color: "#9f1239" },
+    free: { label: "자유·공유", color: "#475569" }
+  };
+
+  const BOARD_STATUSES = {
+    open: { label: "접수됨", cls: "open" },
+    reviewing: { label: "검토중", cls: "reviewing" },
+    resolved: { label: "반영완료", cls: "resolved" }
+  };
+
+  const LOCAL_MOCK_USER = {
+    login: "polar2251",
+    name: "Huiyeol Lee",
+    avatarUrl: "",
+    isMaintainer: true
+  };
+
+  function getOAuthRelayUrl() {
+    if (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) {
+      return window.LAB_DATA.adminConfig.oauthRelayUrl;
+    }
+    return "";
+  }
+
+  function getBoardEndpoint() {
+    const relay = getOAuthRelayUrl();
+    return relay ? `${relay.replace(/\/+$/, "")}/board` : "";
+  }
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function isLocalhostEnv() {
+    return window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  }
+
+  function formatTimestamp(raw) {
+    if (!raw) return "";
+    const str = String(raw).trim();
+    const isoLike = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(str)
+      ? str.replace(" ", "T") + "Z"
+      : str;
+    const d = new Date(isoLike);
+    if (Number.isNaN(d.getTime())) return str.slice(0, 16);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mi = String(d.getMinutes()).padStart(2, "0");
+    return `${yyyy}.${mm}.${dd} ${hh}:${mi}`;
+  }
+
+  function sortPosts(posts) {
+    return (Array.isArray(posts) ? posts : [])
+      .slice()
+      .sort((a, b) => {
+        const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+        if (pinDiff !== 0) return pinDiff;
+        return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+      });
+  }
+
+  function readStorageList(storage, key) {
+    try {
+      const raw = storage.getItem(key);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeStorageList(storage, key, posts) {
+    try {
+      storage.setItem(key, JSON.stringify(sortPosts(posts)));
+    } catch (_) {}
+  }
+
+  async function remoteBoardRequest(token, method, bodyObj) {
+    const endpoint = getBoardEndpoint();
+    if (!endpoint) throw new Error("원격 게시판 서버 주소가 설정되지 않았습니다.");
+    const headers = {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`
+    };
+    const opts = { method, headers, cache: "no-store" };
+    if (bodyObj !== undefined) {
+      headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(bodyObj);
+    }
+    const res = await fetch(endpoint, opts);
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err = new Error((json && json.error) || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return {
+      member: (json && json.member) || null,
+      posts: sortPosts((json && json.posts) || [])
+    };
+  }
+
+  const BoardStore = {
+    loadRemoteCache() {
+      return sortPosts(readStorageList(window.sessionStorage, REMOTE_CACHE_KEY));
+    },
+    saveRemoteCache(posts) {
+      writeStorageList(window.sessionStorage, REMOTE_CACHE_KEY, posts);
+    },
+    async fetchRemote(token) {
+      const data = await remoteBoardRequest(token, "GET");
+      this.saveRemoteCache(data.posts);
+      return data;
+    },
+    async postRemote(token, payload) {
+      const data = await remoteBoardRequest(token, "POST", payload);
+      this.saveRemoteCache(data.posts);
+      return data;
+    },
+    loadLocal() {
+      return sortPosts(readStorageList(window.localStorage, LOCAL_PREVIEW_KEY));
+    },
+    saveLocal(posts) {
+      const sorted = sortPosts(posts);
+      writeStorageList(window.localStorage, LOCAL_PREVIEW_KEY, sorted);
+      return sorted;
+    },
+    mutateLocal(payload, user) {
+      const list = this.loadLocal();
+      const nowIso = new Date().toISOString();
+      const action = payload.action;
+      if (action === "create_post") {
+        list.unshift({
+          id: `brd_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          category: BOARD_CATEGORIES[payload.category] ? payload.category : "suggestion",
+          status: "open",
+          pinned: false,
+          title: String(payload.title || "").trim().slice(0, 160),
+          body: String(payload.body || "").trim().slice(0, 4000),
+          authorLogin: user.login,
+          authorName: user.name,
+          authorAvatar: user.avatarUrl || "",
+          upvotes: [],
+          upvoteCount: 0,
+          upvotedByMe: false,
+          comments: [],
+          createdAt: nowIso,
+          updatedAt: nowIso
+        });
+      } else if (action === "update_post") {
+        const target = list.find((p) => p.id === payload.id);
+        if (target) {
+          target.category = BOARD_CATEGORIES[payload.category] ? payload.category : "suggestion";
+          target.title = String(payload.title || "").trim().slice(0, 160);
+          target.body = String(payload.body || "").trim().slice(0, 4000);
+          target.updatedAt = nowIso;
+        }
+      } else if (action === "delete_post") {
+        return this.saveLocal(list.filter((p) => p.id !== payload.id));
+      } else if (action === "set_status") {
+        const target = list.find((p) => p.id === payload.id);
+        if (target) {
+          if (payload.status !== undefined && BOARD_STATUSES[payload.status]) {
+            target.status = payload.status;
+          }
+          if (payload.pinned !== undefined) {
+            target.pinned = Boolean(payload.pinned);
+          }
+          target.updatedAt = nowIso;
+        }
+      } else if (action === "toggle_upvote") {
+        const target = list.find((p) => p.id === payload.id);
+        if (target) {
+          const ups = Array.isArray(target.upvotes) ? target.upvotes.slice() : [];
+          const idx = ups.indexOf(user.login);
+          if (idx >= 0) ups.splice(idx, 1);
+          else ups.push(user.login);
+          target.upvotes = ups;
+          target.upvoteCount = ups.length;
+          target.upvotedByMe = ups.includes(user.login);
+        }
+      } else if (action === "add_comment") {
+        const target = list.find((p) => p.id === payload.postId);
+        if (target) {
+          if (!Array.isArray(target.comments)) target.comments = [];
+          target.comments.push({
+            id: `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            postId: target.id,
+            body: String(payload.body || "").trim().slice(0, 1500),
+            authorLogin: user.login,
+            authorName: user.name,
+            authorAvatar: user.avatarUrl || "",
+            createdAt: nowIso,
+            updatedAt: nowIso
+          });
+        }
+      } else if (action === "delete_comment") {
+        list.forEach((p) => {
+          if (Array.isArray(p.comments)) {
+            p.comments = p.comments.filter((c) => c.id !== payload.commentId);
+          }
+        });
+      }
+      return this.saveLocal(list);
+    }
+  };
+
+  const boardState = {
+    stage: "logged_out", // logged_out | checking | authorized | local_preview
+    token: "",
+    user: null,
+    statusMsg: "",
+    statusType: "info",
+    syncing: false,
+    busy: false,
+    lastSyncedAt: "",
+    catFilter: "all",
+    statusFilter: "all",
+    searchQuery: "",
+    composeOpen: false,
+    editingPostId: "",
+    expandedComments: {},
+    posts: []
+  };
+
+  let activeRoot = null;
+  let activePopupWin = null;
+  let listenerBound = false;
+  let visibilityHooked = false;
+
+  function setStatus(msg, type) {
+    boardState.statusMsg = msg || "";
+    boardState.statusType = type || "info";
+  }
+
+  async function verifyLabMemberToken(rawToken) {
+    const cleanTok = String(rawToken || "").trim();
+    if (!cleanTok) {
+      setStatus("인증 토큰이 비어 있습니다.", "err");
+      renderBoard();
+      return;
+    }
+
+    boardState.token = cleanTok;
+    boardState.stage = "checking";
+    setStatus("GitHub dilab-pnu 연구실 구성원 소속 여부를 확인하고 있습니다...", "info");
+    renderBoard();
+
+    try {
+      const res = await BoardStore.fetchRemote(cleanTok);
+      if (!res.member || !res.member.login) {
+        throw new Error("사용자 인증 정보를 확인할 수 없습니다.");
+      }
+      try {
+        sessionStorage.setItem("dilab_gh_token", cleanTok);
+        localStorage.removeItem("dilab_gh_token");
+      } catch (_) {}
+
+      boardState.user = res.member;
+      boardState.posts = res.posts;
+      boardState.stage = "authorized";
+      boardState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+      setStatus("", "info");
+      renderBoard();
+    } catch (err) {
+      boardState.token = "";
+      boardState.user = null;
+      boardState.stage = "logged_out";
+      if (err && (err.status === 401 || err.status === 403)) {
+        try {
+          sessionStorage.removeItem("dilab_gh_token");
+          localStorage.removeItem("dilab_gh_token");
+        } catch (_) {}
+      }
+      setStatus(
+        err && err.status === 403
+          ? `접근 제한: ${err.message} (연구실 GitHub Organization 구성원만 이용할 수 있습니다.)`
+          : `로그인 확인 실패: ${err && err.message ? err.message : "오류가 발생했습니다."}`,
+        "err"
+      );
+      renderBoard();
+    }
+  }
+
+  async function syncFromRemote() {
+    if (boardState.stage !== "authorized" || !boardState.token) return;
+    boardState.syncing = true;
+    renderBoard();
+    try {
+      const res = await BoardStore.fetchRemote(boardState.token);
+      if (res.member) boardState.user = res.member;
+      boardState.posts = res.posts;
+      boardState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+      setStatus("", "info");
+    } catch (err) {
+      setStatus(`게시판 동기화 실패: ${err.message}`, "err");
+    } finally {
+      boardState.syncing = false;
+      renderBoard();
+    }
+  }
+
+  function startOrgLogin() {
+    const relay = getOAuthRelayUrl();
+    if (!relay) {
+      setStatus("OAuth Relay 주소가 설정되지 않았습니다. #admin에서 먼저 연동해 주세요.", "err");
+      renderBoard();
+      return;
+    }
+    const cleanRelay = relay.replace(/\/+$/, "");
+    const authUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=board`;
+    const w = 540;
+    const h = 680;
+    const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
+    const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
+    activePopupWin = window.open(authUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+    if (!activePopupWin || activePopupWin.closed || typeof activePopupWin.closed === "undefined") {
+      window.location.href = authUrl;
+    }
+  }
+
+  function bindGlobalOAuthMessageOnce() {
+    if (listenerBound) return;
+    listenerBound = true;
+    window.addEventListener("message", (ev) => {
+      if (!activeRoot || !document.body.contains(activeRoot)) return;
+      if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
+      const relay = getOAuthRelayUrl();
+      if (relay) {
+        try {
+          if (ev.origin !== new URL(relay).origin) return;
+        } catch (_) {
+          return;
+        }
+      }
+      if (activePopupWin && ev.source !== activePopupWin) return;
+      if (ev.data.token) {
+        verifyLabMemberToken(ev.data.token);
+      } else if (ev.data.error) {
+        setStatus(`GitHub 로그인 실패: ${ev.data.error}`, "err");
+        renderBoard();
+      }
+    });
+  }
+
+  function renderAvatarHtml(name, login, avatarUrl, small) {
+    const cls = small ? "board-avatar sm" : "board-avatar";
+    if (avatarUrl) {
+      return `<img class="${cls}" src="${esc(avatarUrl)}" alt="${esc(name || login)}" loading="lazy" referrerpolicy="no-referrer">`;
+    }
+    const base = String(name || login || "DL").trim();
+    const initials = base.slice(0, 2).toUpperCase();
+    return `<span class="${cls} fallback" aria-hidden="true">${esc(initials)}</span>`;
+  }
+
+  function renderGateHtml() {
+    const devPreviewBtn = isLocalhostEnv()
+      ? `<button type="button" class="filter-btn" id="board-local-preview-btn">로컬 개발 미리보기 열기 (localhost 전용)</button>`
+      : "";
+
+    return `
+      <div class="page-header">
+        <div class="page-eyebrow">DI Lab Members Only · Real-Name Suggestion Board</div>
+        <h1 class="page-title">Lab Suggestion Board</h1>
+        <p class="page-desc">연구실 장비·서버(HPC), 환경·비품, 랩미팅 운영 등 건의사항과 아이디어를 연구실 구성원끼리 실명으로 공유·논의하는 비공개 게시판입니다.</p>
+      </div>
+      ${
+        boardState.statusMsg
+          ? `<div class="admin-banner ${esc(boardState.statusType)}">${esc(boardState.statusMsg)}</div>`
+          : ""
+      }
+      <div class="admin-card cal-gate-card">
+        <h2 class="admin-sec-title">DI Lab Members Only · 연구실 구성원 인증</h2>
+        <p class="cal-gate-desc">
+          <strong>${ORG_NAME}</strong> GitHub Organization에 소속된 구성원 계정으로 로그인하면 게시판이 열립니다.
+          (${boardState.stage === "checking" ? "소속 확인 중..." : "모든 글과 댓글은 GitHub 실명(@아이디)으로만 등록되며, 외부 방문자에게는 공개되지 않습니다."})
+        </p>
+        <div class="cal-gate-actions">
+          <button type="button" class="sim-btn" id="board-login-btn" ${boardState.stage === "checking" ? "disabled" : ""}>
+            GitHub 조직원 로그인 (${ORG_NAME})
+          </button>
+          <a href="#calendar" class="filter-btn">연구실 캘린더</a>
+          ${devPreviewBtn}
+        </div>
+      </div>
+    `;
+  }
+
+  function getFilteredPosts() {
+    const q = String(boardState.searchQuery || "").trim().toLowerCase();
+    return boardState.posts.filter((p) => {
+      if (boardState.catFilter !== "all" && p.category !== boardState.catFilter) return false;
+      if (boardState.statusFilter !== "all" && p.status !== boardState.statusFilter) return false;
+      if (q) {
+        const hay = `${p.title} ${p.body} ${p.authorName} ${p.authorLogin}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderFeedHtml() {
+    const user = boardState.user || LOCAL_MOCK_USER;
+    const filtered = getFilteredPosts();
+    if (filtered.length === 0) {
+      return `
+        <div class="admin-card board-empty-card">
+          <p class="board-empty-msg">
+            ${
+              boardState.posts.length === 0
+                ? "등록된 건의사항이 아직 없습니다. 상단의 '+ 건의사항 작성' 버튼으로 첫 의견을 남겨보세요."
+                : "선택한 필터 또는 검색어에 해당하는 건의사항이 없습니다."
+            }
+          </p>
+        </div>
+      `;
+    }
+
+    return filtered
+      .map((post) => {
+        const cat = BOARD_CATEGORIES[post.category] || BOARD_CATEGORIES.suggestion;
+        const st = BOARD_STATUSES[post.status] || BOARD_STATUSES.open;
+        const canModify = Boolean(user.isMaintainer || user.login === post.authorLogin);
+        const canPin = Boolean(user.isMaintainer);
+        const comments = Array.isArray(post.comments) ? post.comments : [];
+        const isExpanded =
+          boardState.expandedComments[post.id] !== undefined
+            ? boardState.expandedComments[post.id]
+            : comments.length > 0;
+        const upvoterTip =
+          Array.isArray(post.upvotes) && post.upvotes.length > 0
+            ? `공감한 구성원: ${post.upvotes.map((u) => "@" + u).join(", ")}`
+            : "공감하기";
+
+        return `
+          <article class="admin-card board-post-card ${post.pinned ? "pinned" : ""}" data-post-id="${esc(post.id)}">
+            <div class="board-post-head">
+              <div class="board-badges">
+                ${post.pinned ? `<span class="board-pin-badge">&#128204; 상단 고정</span>` : ""}
+                <span class="board-cat-pill" style="--cat-col:${cat.color}">
+                  <span class="cal-cat-dot" style="background:${cat.color}"></span>${esc(cat.label)}
+                </span>
+                <span class="board-status-badge ${esc(st.cls)}">${esc(st.label)}</span>
+              </div>
+              ${
+                canModify || canPin
+                  ? `<div class="board-head-controls">
+                      ${
+                        canModify
+                          ? `<select class="board-status-select" data-board-status="${esc(post.id)}" aria-label="처리 상태 변경">
+                              ${Object.entries(BOARD_STATUSES)
+                                .map(([k, v]) => `<option value="${k}" ${post.status === k ? "selected" : ""}>${esc(v.label)}</option>`)
+                                .join("")}
+                            </select>`
+                          : ""
+                      }
+                      ${
+                        canPin
+                          ? `<button type="button" class="filter-btn" data-board-pin="${esc(post.id)}" data-pinned="${post.pinned ? "1" : "0"}">${
+                              post.pinned ? "고정해제" : "고정"
+                            }</button>`
+                          : ""
+                      }
+                      ${
+                        canModify
+                          ? `<button type="button" class="filter-btn" data-board-edit="${esc(post.id)}">수정</button>
+                             <button type="button" class="filter-btn danger" data-board-del="${esc(post.id)}">삭제</button>`
+                          : ""
+                      }
+                    </div>`
+                  : ""
+              }
+            </div>
+
+            <h2 class="board-post-title">${esc(post.title)}</h2>
+            <div class="board-post-body">${esc(post.body)}</div>
+
+            <div class="board-author-row">
+              <div class="board-author-info">
+                ${renderAvatarHtml(post.authorName, post.authorLogin, post.authorAvatar, false)}
+                <span class="board-author-name">${esc(post.authorName)}</span>
+                <span class="board-author-login mono">@${esc(post.authorLogin)}</span>
+              </div>
+              <span class="board-post-time mono">${esc(formatTimestamp(post.createdAt))}</span>
+            </div>
+
+            <div class="board-actions-bar">
+              <button
+                type="button"
+                class="board-act-btn ${post.upvotedByMe ? "active" : ""}"
+                data-board-upvote="${esc(post.id)}"
+                title="${esc(upvoterTip)}"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path>
+                </svg>
+                <span>공감 ${Number(post.upvoteCount || 0)}</span>
+              </button>
+              <button
+                type="button"
+                class="board-act-btn ${isExpanded ? "open" : ""}"
+                data-board-toggle-cmts="${esc(post.id)}"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span>댓글 ${comments.length}</span>
+              </button>
+            </div>
+
+            ${
+              isExpanded
+                ? `<div class="board-comments-wrap">
+                    ${
+                      comments.length > 0
+                        ? `<div class="board-comment-list">
+                            ${comments
+                              .map((c) => {
+                                const canDelCmt = Boolean(user.isMaintainer || user.login === c.authorLogin);
+                                return `
+                                  <div class="board-comment-item">
+                                    <div class="board-comment-head">
+                                      <div class="board-author-info">
+                                        ${renderAvatarHtml(c.authorName, c.authorLogin, c.authorAvatar, true)}
+                                        <span class="board-author-name">${esc(c.authorName)}</span>
+                                        <span class="board-author-login mono">@${esc(c.authorLogin)}</span>
+                                      </div>
+                                      <div class="board-comment-meta">
+                                        <span class="board-post-time mono">${esc(formatTimestamp(c.createdAt))}</span>
+                                        ${
+                                          canDelCmt
+                                            ? `<button type="button" class="board-cmt-del" data-board-del-cmt="${esc(c.id)}">삭제</button>`
+                                            : ""
+                                        }
+                                      </div>
+                                    </div>
+                                    <div class="board-comment-body">${esc(c.body)}</div>
+                                  </div>
+                                `;
+                              })
+                              .join("")}
+                          </div>`
+                        : ""
+                    }
+                    <form class="board-comment-form" data-board-cmt-form="${esc(post.id)}">
+                      <input
+                        type="text"
+                        class="board-cmt-input"
+                        maxlength="1500"
+                        placeholder="${esc(user.name)} (@${esc(user.login)}) 실명으로 댓글 남기기..."
+                        required
+                      >
+                      <button type="submit" class="sim-btn" ${boardState.busy ? "disabled" : ""}>등록</button>
+                    </form>
+                  </div>`
+                : ""
+            }
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function renderWorkspaceHtml() {
+    const user = boardState.user || LOCAL_MOCK_USER;
+    const editingPost = boardState.editingPostId
+      ? boardState.posts.find((p) => p.id === boardState.editingPostId) || null
+      : null;
+    const showCompose = boardState.composeOpen || Boolean(editingPost);
+
+    return `
+      <div class="cal-top-bar">
+        <div>
+          <div class="page-eyebrow">DI Lab Members Only · Real-Name Suggestion Board</div>
+          <h1 class="page-title" style="margin-bottom:2px;">Lab Suggestion Board</h1>
+          <div class="cal-auth-sub">
+            ${
+              boardState.stage === "local_preview"
+                ? `로컬 미리보기 모드 · 실명: ${esc(user.name)} (@${esc(user.login)})`
+                : `인증됨: ${esc(user.name)} (@${esc(user.login)}) · ${ORG_NAME} 실명 게시판${
+                    boardState.lastSyncedAt ? ` (${esc(boardState.lastSyncedAt)} 동기화)` : ""
+                  }`
+            }
+          </div>
+        </div>
+        <div class="cal-top-actions">
+          <button type="button" class="sim-btn" id="board-new-post-btn">
+            ${showCompose && !editingPost ? "작성창 닫기" : "+ 건의사항 작성"}
+          </button>
+          ${
+            boardState.stage === "authorized"
+              ? `<button type="button" class="filter-btn" id="board-sync-btn" ${boardState.syncing ? "disabled" : ""}>${
+                  boardState.syncing ? "동기화 중..." : "&#8635; 새로고침"
+                }</button>`
+              : ""
+          }
+          <a href="#calendar" class="filter-btn">연구실 캘린더</a>
+          <a href="#admin" class="filter-btn">웹 관리자</a>
+          <button type="button" class="filter-btn" id="board-logout-btn">${
+            boardState.stage === "local_preview" ? "미리보기 종료" : "로그아웃"
+          }</button>
+        </div>
+      </div>
+
+      ${
+        boardState.statusMsg
+          ? `<div class="admin-banner ${esc(boardState.statusType)}">${esc(boardState.statusMsg)}</div>`
+          : ""
+      }
+
+      ${
+        showCompose
+          ? `<div class="admin-card board-compose-card" id="board-compose-card">
+              <div class="board-compose-head">
+                <h2 class="admin-sec-title" style="margin:0;">${editingPost ? "건의사항 수정" : "새 건의사항 작성"}</h2>
+                <span class="board-realname-pill">실명 등록: <strong>${esc(user.name)}</strong> (@${esc(user.login)})</span>
+              </div>
+              <form id="board-post-form" class="board-post-form">
+                <div class="board-form-row">
+                  <div class="admin-field" style="max-width:240px;">
+                    <label for="board-in-cat">분류</label>
+                    <select id="board-in-cat">
+                      ${Object.entries(BOARD_CATEGORIES)
+                        .map(
+                          ([k, c]) =>
+                            `<option value="${k}" ${editingPost && editingPost.category === k ? "selected" : ""}>${esc(
+                              c.label
+                            )}</option>`
+                        )
+                        .join("")}
+                    </select>
+                  </div>
+                  <div class="admin-field" style="flex:1;">
+                    <label for="board-in-title">제목</label>
+                    <input
+                      type="text"
+                      id="board-in-title"
+                      maxlength="160"
+                      placeholder="예: 공용 GPU 서버 디스크 정리 및 할당량 안내 요청"
+                      value="${editingPost ? esc(editingPost.title) : ""}"
+                      required
+                    >
+                  </div>
+                </div>
+                <div class="admin-field">
+                  <label for="board-in-body">내용</label>
+                  <textarea
+                    id="board-in-body"
+                    rows="5"
+                    maxlength="4000"
+                    placeholder="연구실 발전을 위한 건의사항, 불편한 점, 필요한 장비·비품, 세미나 제안 등을 자유롭게 적어주세요."
+                    required
+                  >${editingPost ? esc(editingPost.body) : ""}</textarea>
+                </div>
+                <div class="board-form-actions">
+                  <button type="submit" class="sim-btn" id="board-submit-btn" ${boardState.busy ? "disabled" : ""}>
+                    ${editingPost ? "수정 저장" : "건의사항 등록"}
+                  </button>
+                  <button type="button" class="filter-btn" id="board-cancel-btn">취소</button>
+                </div>
+              </form>
+            </div>`
+          : ""
+      }
+
+      <div class="board-toolbar">
+        <div class="cal-cat-chips">
+          <button type="button" class="filter-btn ${boardState.catFilter === "all" ? "active" : ""}" data-board-cat="all">전체</button>
+          ${Object.entries(BOARD_CATEGORIES)
+            .map(
+              ([k, c]) => `
+            <button type="button" class="filter-btn ${boardState.catFilter === k ? "active" : ""}" data-board-cat="${k}">
+              <span class="cal-cat-dot" style="background:${c.color}"></span>${esc(c.label)}
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+        <div class="board-search-wrap">
+          <select id="board-status-filter" aria-label="상태 필터">
+            <option value="all" ${boardState.statusFilter === "all" ? "selected" : ""}>전체 상태</option>
+            ${Object.entries(BOARD_STATUSES)
+              .map(
+                ([k, v]) =>
+                  `<option value="${k}" ${boardState.statusFilter === k ? "selected" : ""}>${esc(v.label)}</option>`
+              )
+              .join("")}
+          </select>
+          <input
+            type="search"
+            id="board-search-input"
+            value="${esc(boardState.searchQuery)}"
+            placeholder="제목·내용·작성자 검색"
+            aria-label="건의사항 검색"
+          >
+        </div>
+      </div>
+
+      <div class="board-feed" id="board-feed-container">
+        ${renderFeedHtml()}
+      </div>
+
+      <p class="cal-footnote">
+        ${
+          boardState.stage === "local_preview"
+            ? "* 현재 로컬 미리보기 모드(브라우저 임시 저장)입니다. 실제 배포 사이트에서 GitHub 조직원 로그인 시 연구실 공유 DB(Cloudflare D1)에 실명으로 저장됩니다."
+            : "* dilab-pnu GitHub Organization 구성원만 접근 가능하며, 모든 게시글·댓글은 실명(@GitHub ID)으로 연구실 공유 DB(Cloudflare D1)에 저장됩니다."
+        }
+      </p>
+    `;
+  }
+
+  async function runBoardMutation(payload, okMsg) {
+    if (boardState.busy) return;
+    if (boardState.stage === "local_preview") {
+      boardState.posts = BoardStore.mutateLocal(payload, boardState.user || LOCAL_MOCK_USER);
+      if (payload.action === "create_post" || payload.action === "update_post") {
+        boardState.composeOpen = false;
+        boardState.editingPostId = "";
+      }
+      if (payload.action === "add_comment" && payload.postId) {
+        boardState.expandedComments[payload.postId] = true;
+      }
+      if (okMsg) setStatus(okMsg, "ok");
+      renderBoard();
+      return;
+    }
+
+    if (boardState.stage !== "authorized" || !boardState.token) return;
+    boardState.busy = true;
+    renderBoard();
+    try {
+      const res = await BoardStore.postRemote(boardState.token, payload);
+      if (res.member) boardState.user = res.member;
+      boardState.posts = res.posts;
+      boardState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+      if (payload.action === "create_post" || payload.action === "update_post") {
+        boardState.composeOpen = false;
+        boardState.editingPostId = "";
+      }
+      if (payload.action === "add_comment" && payload.postId) {
+        boardState.expandedComments[payload.postId] = true;
+      }
+      setStatus(okMsg || "", okMsg ? "ok" : "info");
+    } catch (err) {
+      setStatus(`요청 처리 실패: ${err.message}`, "err");
+    } finally {
+      boardState.busy = false;
+      renderBoard();
+    }
+  }
+
+  function bindFeedEvents() {
+    if (!activeRoot) return;
+    const feedEl = document.getElementById("board-feed-container");
+    if (!feedEl) return;
+
+    feedEl.querySelectorAll("[data-board-upvote]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-board-upvote");
+        if (!id) return;
+        runBoardMutation({ action: "toggle_upvote", id }, "");
+      });
+    });
+
+    feedEl.querySelectorAll("[data-board-toggle-cmts]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-board-toggle-cmts");
+        if (!id) return;
+        const post = boardState.posts.find((p) => p.id === id);
+        const curExpanded =
+          boardState.expandedComments[id] !== undefined
+            ? boardState.expandedComments[id]
+            : Boolean(post && post.comments && post.comments.length > 0);
+        boardState.expandedComments[id] = !curExpanded;
+        feedEl.innerHTML = renderFeedHtml();
+        bindFeedEvents();
+      });
+    });
+
+    feedEl.querySelectorAll("[data-board-status]").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        const id = sel.getAttribute("data-board-status");
+        const status = sel.value;
+        if (!id || !status) return;
+        runBoardMutation({ action: "set_status", id, status }, "건의사항 상태가 변경되었습니다.");
+      });
+    });
+
+    feedEl.querySelectorAll("[data-board-pin]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-board-pin");
+        const wasPinned = btn.getAttribute("data-pinned") === "1";
+        if (!id) return;
+        runBoardMutation(
+          { action: "set_status", id, pinned: !wasPinned },
+          wasPinned ? "상단 고정을 해제했습니다." : "상단에 고정했습니다."
+        );
+      });
+    });
+
+    feedEl.querySelectorAll("[data-board-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-board-edit") || "";
+        if (!id) return;
+        boardState.editingPostId = id;
+        boardState.composeOpen = true;
+        renderBoard();
+        const card = document.getElementById("board-compose-card");
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    });
+
+    feedEl.querySelectorAll("[data-board-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-board-del");
+        if (!id) return;
+        runBoardMutation({ action: "delete_post", id }, "게시글이 삭제되었습니다.");
+      });
+    });
+
+    feedEl.querySelectorAll("[data-board-del-cmt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const commentId = btn.getAttribute("data-board-del-cmt");
+        if (!commentId) return;
+        runBoardMutation({ action: "delete_comment", commentId }, "댓글이 삭제되었습니다.");
+      });
+    });
+
+    feedEl.querySelectorAll("[data-board-cmt-form]").forEach((form) => {
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const postId = form.getAttribute("data-board-cmt-form");
+        const inp = form.querySelector(".board-cmt-input");
+        const body = inp ? inp.value.trim() : "";
+        if (!postId || !body) return;
+        runBoardMutation({ action: "add_comment", postId, body }, "댓글이 등록되었습니다.");
+      });
+    });
+  }
+
+  function bindEvents() {
+    if (!activeRoot) return;
+
+    const loginBtn = document.getElementById("board-login-btn");
+    if (loginBtn) loginBtn.addEventListener("click", startOrgLogin);
+
+    const previewBtn = document.getElementById("board-local-preview-btn");
+    if (previewBtn && isLocalhostEnv()) {
+      previewBtn.addEventListener("click", () => {
+        boardState.stage = "local_preview";
+        boardState.user = Object.assign({}, LOCAL_MOCK_USER);
+        boardState.editingPostId = "";
+        boardState.composeOpen = false;
+        boardState.posts = BoardStore.loadLocal();
+        setStatus("로컬 개발 미리보기 모드로 열렸습니다.", "info");
+        renderBoard();
+      });
+    }
+
+    const syncBtn = document.getElementById("board-sync-btn");
+    if (syncBtn) {
+      syncBtn.addEventListener("click", syncFromRemote);
+    }
+
+    const newPostBtn = document.getElementById("board-new-post-btn");
+    if (newPostBtn) {
+      newPostBtn.addEventListener("click", () => {
+        if (boardState.editingPostId) {
+          boardState.editingPostId = "";
+          boardState.composeOpen = true;
+        } else {
+          boardState.composeOpen = !boardState.composeOpen;
+        }
+        renderBoard();
+      });
+    }
+
+    const cancelBtn = document.getElementById("board-cancel-btn");
+    if (cancelBtn) {
+      cancelBtn.addEventListener("click", () => {
+        boardState.composeOpen = false;
+        boardState.editingPostId = "";
+        renderBoard();
+      });
+    }
+
+    const logoutBtn = document.getElementById("board-logout-btn");
+    if (logoutBtn) {
+      logoutBtn.addEventListener("click", () => {
+        boardState.stage = "logged_out";
+        boardState.token = "";
+        boardState.user = null;
+        boardState.posts = [];
+        boardState.composeOpen = false;
+        boardState.editingPostId = "";
+        boardState.lastSyncedAt = "";
+        try {
+          sessionStorage.removeItem("dilab_gh_token");
+          localStorage.removeItem("dilab_gh_token");
+          sessionStorage.removeItem(REMOTE_CACHE_KEY);
+        } catch (_) {}
+        setStatus("로그아웃되었습니다.", "info");
+        renderBoard();
+      });
+    }
+
+    const postForm = document.getElementById("board-post-form");
+    if (postForm) {
+      postForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const cat = (document.getElementById("board-in-cat").value || "suggestion").trim();
+        const title = (document.getElementById("board-in-title").value || "").trim();
+        const body = (document.getElementById("board-in-body").value || "").trim();
+        if (!title || !body) return;
+        if (boardState.editingPostId) {
+          runBoardMutation(
+            { action: "update_post", id: boardState.editingPostId, category: cat, title, body },
+            "건의사항이 수정되었습니다."
+          );
+        } else {
+          runBoardMutation(
+            { action: "create_post", category: cat, title, body },
+            "건의사항이 등록되었습니다."
+          );
+        }
+      });
+    }
+
+    activeRoot.querySelectorAll("[data-board-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        boardState.catFilter = btn.getAttribute("data-board-cat") || "all";
+        renderBoard();
+      });
+    });
+
+    const statusSel = document.getElementById("board-status-filter");
+    if (statusSel) {
+      statusSel.addEventListener("change", () => {
+        boardState.statusFilter = statusSel.value || "all";
+        renderBoard();
+      });
+    }
+
+    const searchInp = document.getElementById("board-search-input");
+    if (searchInp) {
+      searchInp.addEventListener("input", () => {
+        boardState.searchQuery = searchInp.value || "";
+        const feedEl = document.getElementById("board-feed-container");
+        if (feedEl) {
+          feedEl.innerHTML = renderFeedHtml();
+          bindFeedEvents();
+        }
+      });
+    }
+
+    bindFeedEvents();
+  }
+
+  function renderBoard() {
+    if (!activeRoot) return;
+    if (boardState.stage === "authorized" || boardState.stage === "local_preview") {
+      activeRoot.innerHTML = renderWorkspaceHtml();
+    } else {
+      activeRoot.innerHTML = renderGateHtml();
+    }
+    bindEvents();
+  }
+
+  window.initDILabBoard = function initDILabBoard(rootEl) {
+    activeRoot = rootEl;
+    bindGlobalOAuthMessageOnce();
+    if (!visibilityHooked) {
+      visibilityHooked = true;
+      document.addEventListener("visibilitychange", () => {
+        if (
+          document.visibilityState === "visible" &&
+          boardState.stage === "authorized" &&
+          activeRoot &&
+          document.body.contains(activeRoot)
+        ) {
+          syncFromRemote();
+        }
+      });
+    }
+
+    if (boardState.stage === "logged_out") {
+      let savedTok = "";
+      try {
+        savedTok = sessionStorage.getItem("dilab_gh_token") || "";
+      } catch (_) {}
+      if (savedTok) {
+        verifyLabMemberToken(savedTok);
+        return;
+      }
+    }
+    renderBoard();
+  };
+
+  window.DILabBoardConfig = {
+    CATEGORIES: BOARD_CATEGORIES,
+    STATUSES: BOARD_STATUSES,
+    Store: BoardStore
+  };
+})();

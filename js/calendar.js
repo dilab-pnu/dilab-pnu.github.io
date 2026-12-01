@@ -432,6 +432,7 @@
           <button type="button" class="sim-btn" id="cal-login-btn" ${calState.stage === "checking" ? "disabled" : ""}>
             GitHub 조직원 로그인 (${ORG_NAME})
           </button>
+          <a href="#board" class="filter-btn">건의 게시판</a>
           ${devPreviewBtn}
         </div>
       </div>
@@ -582,6 +583,7 @@
               : ""
           }
           <button type="button" class="filter-btn" id="cal-open-pwa-guide-btn">웹앱 추가 방법</button>
+          <a href="#board" class="filter-btn">건의 게시판</a>
           <a href="#admin" class="filter-btn">웹 관리자</a>
           <button type="button" class="filter-btn" id="cal-logout-btn">${calState.stage === "local_preview" ? "미리보기 종료" : "로그아웃"}</button>
         </div>

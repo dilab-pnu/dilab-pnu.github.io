@@ -4,6 +4,7 @@ Official website of **Data Intelligence Lab**, Department of Nanoenergy Engineer
 
 - **Live Website:** https://dilab-pnu.github.io/
 - **Lab Calendar (DI Lab Members Only):** https://dilab-pnu.github.io/#calendar
+- **Lab Suggestion Board (DI Lab Members Only):** https://dilab-pnu.github.io/#board
 - **Web Admin Studio (Authorized Editors):** https://dilab-pnu.github.io/#admin
 
 ## Editing Content, Calendar & Managing Permissions
@@ -15,6 +16,8 @@ Official website of **Data Intelligence Lab**, Department of Nanoenergy Engineer
    - Approved editors modify structured entries in `js/data.js` directly through `#admin` and click **`사이트에 저장·배포`** to publish to GitHub.
 3. **Lab-Members-Only Calendar (`#calendar`):**
    - Accessible exclusively to verified `dilab-pnu` Organization members (lab meetings, conferences, lectures, deadlines) via `js/calendar.js`.
+4. **Lab-Members-Only Real-Name Suggestion Board (`#board`):**
+   - Accessible exclusively to verified `dilab-pnu` Organization members (`js/board.js`), backed by shared Cloudflare D1 (`board_posts`, `board_comments`) with enforced real-name (`name` + `@login`) authorship.
 
 ## Asset Generators & MetaLab 3D Object Modules
 

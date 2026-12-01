@@ -215,16 +215,10 @@ window.LAB_DATA = {
           "roleKo": "석박사통합과정, 나노융합기술학과",
           "photo": "assets/members_07.webp?v=bg8",
           "keywordsEn": [
-            "계산재료과학",
-            "머신러닝 포텐셜",
-            "AI 기반 소재 설계",
-            "차세대 배터리"
+            "Computational Materials Science · Machine Learning Potentials · AI-driven Materials Design · Next-generation Batteries"
           ],
           "keywordsKo": [
-            "계산재료과학",
-            "머신러닝 포텐셜",
-            "AI 기반 소재 설계",
-            "차세대 배터리"
+            "Computational Materials Science · Machine Learning Potentials · AI-driven Materials Design · Next-generation Batteries"
           ],
           "educationEn": [
             "부산대학교 나노융합기술학과 석박사통합과정"

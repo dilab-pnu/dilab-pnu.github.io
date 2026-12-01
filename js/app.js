@@ -8,8 +8,22 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb73";
+  const ASSET_VER = "orb74";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
+
+  window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
+  if (!window.__dilabInstallListenersBound) {
+    window.__dilabInstallListenersBound = true;
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault();
+      window.__dilabDeferredInstallPrompt = e;
+      window.dispatchEvent(new CustomEvent("dilab:pwa-prompt-ready"));
+    });
+    window.addEventListener("appinstalled", function () {
+      window.__dilabDeferredInstallPrompt = null;
+      window.dispatchEvent(new CustomEvent("dilab:pwa-installed"));
+    });
+  }
   const OPENALEX_CACHE_KEY = "dilab_openalex_metrics_v1";
   const OPENALEX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
   const headerCalLink = document.getElementById("header-cal-link");
@@ -4508,5 +4522,11 @@
 
   window.addEventListener("hashchange", syncRouteFromHash);
   fetchOpenAlexMetrics();
+  try {
+    const isStandalonePwa = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+    if (isStandalonePwa && !window.location.hash && localStorage.getItem("dilab_pwa_start_calendar") === "1") {
+      window.history.replaceState(null, "", "#calendar");
+    }
+  } catch (_) {}
   syncRouteFromHash();
 })();

@@ -5783,3 +5783,139 @@ body.pg-immersive-active .main-content {
     grid-template-columns: 1fr;
   }
 }
+
+/* ═══ Calendar PWA Home Screen Guide ═══ */
+.cal-pwa-gate-card {
+  max-width: 820px;
+  margin-top: 16px;
+}
+
+.cal-pwa-details {
+  margin-top: 14px;
+}
+
+.cal-pwa-summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cal-pwa-summary::-webkit-details-marker {
+  display: none;
+}
+
+.cal-pwa-summary::after {
+  content: "+";
+  font-family: var(--mono);
+  font-size: 16px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.cal-pwa-details[open] > .cal-pwa-summary::after {
+  content: "−";
+}
+
+.cal-pwa-details-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.cal-pwa-lead {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+  margin: 0 0 12px;
+}
+
+.cal-pwa-muted {
+  color: var(--text-muted, var(--muted, #64748b));
+  font-size: 12px;
+}
+
+.cal-pwa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cal-pwa-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cal-pwa-details .cal-pwa-grid {
+  grid-template-columns: 1fr;
+}
+
+.cal-pwa-box {
+  background: var(--surface, rgba(15, 23, 42, 0.04));
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 10px);
+  padding: 12px 14px;
+}
+
+.cal-pwa-os {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.cal-pwa-steps {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.cal-pwa-steps li + li {
+  margin-top: 4px;
+}
+
+.cal-pwa-opt {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.cal-pwa-opt-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.cal-pwa-opt-label input[type="checkbox"] {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.cal-pwa-note {
+  margin: 6px 0 0 22px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted, var(--muted, #64748b));
+}
+
+@media (max-width: 680px) {
+  .cal-pwa-grid {
+    grid-template-columns: 1fr;
+  }
+  .cal-pwa-gate-card {
+    padding: 16px;
+  }
+}

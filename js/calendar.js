@@ -7,6 +7,71 @@
   const ORG_NAME = "dilab-pnu";
   const REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
   const STORE_KEY = "dilab_cal_skeleton_v1";
+  const PWA_START_KEY = "dilab_pwa_start_calendar";
+
+  function isPwaStartCalendarEnabled() {
+    try {
+      return window.localStorage.getItem(PWA_START_KEY) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setPwaStartCalendarEnabled(enabled) {
+    try {
+      if (enabled) {
+        window.localStorage.setItem(PWA_START_KEY, "1");
+      } else {
+        window.localStorage.removeItem(PWA_START_KEY);
+      }
+    } catch (_) {}
+  }
+
+  function renderPwaGuideInnerHtml() {
+    const startCal = isPwaStartCalendarEnabled();
+    const canInstallDirectly = Boolean(window.__dilabDeferredInstallPrompt);
+    return `
+      <p class="cal-pwa-lead">
+        스마트폰 홈 화면에 <strong>DI Lab 웹앱</strong>을 추가해 두면 브라우저 주소 입력 없이 앱 아이콘으로 바로 캘린더를 열 수 있습니다.<br>
+        <span class="cal-pwa-muted">* 카카오톡·인앱 브라우저에서 열었다면 아래 <strong>캘린더 주소 복사</strong> 후 <strong>Safari</strong>(아이폰) 또는 <strong>Chrome / 삼성 인터넷</strong>(갤럭시)에서 열어 진행하세요.</span>
+      </p>
+      <div class="cal-pwa-actions">
+        <button type="button" class="filter-btn" id="cal-copy-url-btn">캘린더 주소 복사</button>
+        ${canInstallDirectly ? '<button type="button" class="sim-btn" id="cal-pwa-install-btn">홈 화면에 바로 설치</button>' : ""}
+      </div>
+      <div class="cal-pwa-grid">
+        <div class="cal-pwa-box">
+          <div class="cal-pwa-os">아이폰 (iPhone · Safari)</div>
+          <ol class="cal-pwa-steps">
+            <li><strong>Safari</strong>로 이 캘린더 페이지(<code>#calendar</code>)를 엽니다.</li>
+            <li>화면 하단의 <strong>공유(↑)</strong> 아이콘(또는 <strong>···</strong> 더보기)을 누릅니다.</li>
+            <li>메뉴를 아래로 내려 <strong>「홈 화면에 추가」</strong> → 오른쪽 위 <strong>「추가」</strong>를 누릅니다.</li>
+            <li>홈 화면의 <strong>DI Lab</strong> 아이콘을 누르면 전체 화면 웹앱으로 실행됩니다.</li>
+          </ol>
+        </div>
+        <div class="cal-pwa-box">
+          <div class="cal-pwa-os">갤럭시 (Galaxy · Chrome / 삼성 인터넷)</div>
+          <ol class="cal-pwa-steps">
+            <li><strong>Chrome</strong> 또는 <strong>삼성 인터넷</strong>으로 이 캘린더 페이지를 엽니다.</li>
+            <li><strong>Chrome</strong>: 오른쪽 위 <strong>⋮</strong> 메뉴 → <strong>「홈 화면에 추가」</strong> → <strong>「설치」</strong></li>
+            <li><strong>삼성 인터넷</strong>: 오른쪽 아래 <strong>≡</strong> 메뉴 → <strong>「현재 페이지 추가」</strong> → <strong>「홈 화면」</strong></li>
+            <li>브라우저가 지원하면 위의 <strong>「홈 화면에 바로 설치」</strong> 버튼으로도 설치됩니다.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="cal-pwa-opt">
+        <label class="cal-pwa-opt-label">
+          <input type="checkbox" id="cal-pwa-start-chk" ${startCal ? "checked" : ""}>
+          <span>홈 화면 웹앱 아이콘으로 실행할 때 <strong>바로 캘린더(#calendar)</strong>로 열기</span>
+        </label>
+        <p class="cal-pwa-note" id="cal-pwa-feedback">${
+          startCal
+            ? "설정됨: 홈 화면 웹앱 실행 시 자동으로 캘린더 화면으로 이동합니다."
+            : "아이폰 Safari에서는 캘린더 화면(#calendar)에서 추가하면 체크 없이도 바로 캘린더로 열립니다."
+        }</p>
+      </div>
+    `;
+  }
 
   // 1. Extensible Event Categories (add/edit categories here)
   const CALENDAR_CATEGORIES = {
@@ -259,6 +324,10 @@
           ${devPreviewBtn}
         </div>
       </div>
+      <div class="admin-card cal-gate-card cal-pwa-gate-card">
+        <h2 class="admin-sec-title">아이폰 · 갤럭시 홈 화면(웹앱) 추가 방법</h2>
+        ${renderPwaGuideInnerHtml()}
+      </div>
     `;
   }
 
@@ -385,6 +454,7 @@
           </div>
         </div>
         <div class="cal-top-actions">
+          <button type="button" class="filter-btn" id="cal-open-pwa-guide-btn">웹앱 추가 방법</button>
           <a href="#admin" class="filter-btn">웹 관리자</a>
           <button type="button" class="filter-btn" id="cal-logout-btn">${calState.stage === "local_preview" ? "미리보기 종료" : "로그아웃"}</button>
         </div>
@@ -494,13 +564,117 @@
               * 현재는 브라우저 임시 저장(<code>localStorage</code>) 연결 상태이며, <code>js/calendar.js</code>의 <code>CalendarStore</code>에 원격 공유 DB를 바로 연결할 수 있는 구조입니다.
             </p>
           </div>
+
+          <details class="admin-card cal-pwa-details" id="cal-pwa-details">
+            <summary class="cal-pwa-summary">아이폰 · 갤럭시 홈 화면(웹앱) 추가 방법</summary>
+            <div class="cal-pwa-details-body">
+              ${renderPwaGuideInnerHtml()}
+            </div>
+          </details>
         </aside>
       </div>
     `;
   }
 
+  let pwaGlobalHooked = false;
+  function bindPwaEvents() {
+    if (!activeRoot) return;
+    if (!pwaGlobalHooked) {
+      pwaGlobalHooked = true;
+      const syncPromptUi = () => {
+        if (activeRoot && activeRoot.closest("#view-calendar.active")) {
+          const detailsEl = activeRoot.querySelector("#cal-pwa-details");
+          const wasOpen = Boolean(detailsEl && detailsEl.open);
+          renderCalendar();
+          if (wasOpen) {
+            const reopened = activeRoot.querySelector("#cal-pwa-details");
+            if (reopened) reopened.open = true;
+          }
+        }
+      };
+      window.addEventListener("dilab:pwa-prompt-ready", syncPromptUi);
+      window.addEventListener("dilab:pwa-installed", syncPromptUi);
+    }
+
+    const copyBtn = activeRoot.querySelector("#cal-copy-url-btn");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        const targetUrl = `${window.location.origin}${window.location.pathname}#calendar`;
+        let copied = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(targetUrl);
+            copied = true;
+          }
+        } catch (_) {}
+        if (!copied) {
+          try {
+            const ta = document.createElement("textarea");
+            ta.value = targetUrl;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            copied = document.execCommand("copy");
+            document.body.removeChild(ta);
+          } catch (_) {}
+        }
+        const feedback = activeRoot.querySelector("#cal-pwa-feedback");
+        if (copied) {
+          copyBtn.textContent = "주소 복사됨";
+          if (feedback) feedback.textContent = `복사 완료: ${targetUrl}`;
+          setTimeout(() => {
+            if (copyBtn.isConnected) copyBtn.textContent = "캘린더 주소 복사";
+          }, 2200);
+        } else if (feedback) {
+          feedback.textContent = `직접 복사해 주세요: ${targetUrl}`;
+        }
+      });
+    }
+
+    const installBtn = activeRoot.querySelector("#cal-pwa-install-btn");
+    if (installBtn) {
+      installBtn.addEventListener("click", async () => {
+        const promptEvt = window.__dilabDeferredInstallPrompt;
+        if (!promptEvt) return;
+        try {
+          await promptEvt.prompt();
+          await promptEvt.userChoice;
+        } catch (_) {}
+        window.__dilabDeferredInstallPrompt = null;
+        renderCalendar();
+      });
+    }
+
+    const startChk = activeRoot.querySelector("#cal-pwa-start-chk");
+    if (startChk) {
+      startChk.addEventListener("change", () => {
+        setPwaStartCalendarEnabled(startChk.checked);
+        const feedback = activeRoot.querySelector("#cal-pwa-feedback");
+        if (feedback) {
+          feedback.textContent = startChk.checked
+            ? "설정됨: 홈 화면 웹앱 실행 시 자동으로 캘린더 화면으로 이동합니다."
+            : "해제됨: 홈 화면 웹앱 실행 시 기본 홈 화면으로 열립니다.";
+        }
+      });
+    }
+
+    const openGuideBtn = activeRoot.querySelector("#cal-open-pwa-guide-btn");
+    if (openGuideBtn) {
+      openGuideBtn.addEventListener("click", () => {
+        const detailsEl = activeRoot.querySelector("#cal-pwa-details");
+        if (detailsEl) {
+          detailsEl.open = true;
+          detailsEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      });
+    }
+  }
+
   function bindEvents() {
     if (!activeRoot) return;
+    bindPwaEvents();
 
     const loginBtn = document.getElementById("cal-login-btn");
     if (loginBtn) loginBtn.addEventListener("click", startOrgLogin);

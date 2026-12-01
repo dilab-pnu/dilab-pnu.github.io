@@ -215,10 +215,14 @@ window.LAB_DATA = {
           "roleKo": "석박사통합과정, 나노융합기술학과",
           "photo": "assets/members_07.webp?v=bg8",
           "keywordsEn": [
-            "Computational Materials Science · Machine Learning Potentials · AI-driven Materials Design · Next-generation Batteries"
+            "Computational Materials Science",
+            "Machine Learning Potentials",
+            "AI-driven Materials Design"
           ],
           "keywordsKo": [
-            "Computational Materials Science · Machine Learning Potentials · AI-driven Materials Design · Next-generation Batteries"
+            "Computational Materials Science",
+            "Machine Learning Potentials",
+            "AI-driven Materials Design"
           ],
           "educationEn": [
             "부산대학교 나노융합기술학과 석박사통합과정"

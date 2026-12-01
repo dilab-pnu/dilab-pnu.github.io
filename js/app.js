@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb79";
+  const ASSET_VER = "orb80";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -1586,8 +1586,8 @@
 
             <a href="#software" class="hero-software-link">
               <span class="hero-sw-left">
-                <img src="assets/abs_logo.webp?v=${ASSET_VER}" alt="Atomic Blender Studio" class="hero-sw-mini-icon">
-                <span>${ko ? "Atomic Blender Studio로 렌더링" : "Rendered with Atomic Blender Studio"}</span>
+                <img src="assets/atmos_logo.webp?v=${ASSET_VER}" alt="ATMOS" class="hero-sw-mini-icon">
+                <span>${ko ? "ATMOS로 렌더링 · 오픈소스 원자구조 스튜디오" : "Rendered with ATMOS · Atomic Modeling Studio"}</span>
               </span>
               <span class="hero-sw-cta">${ko ? "설치 · 재현 예제 받기" : "Get Tool &amp; Examples"} &rarr;</span>
             </a>
@@ -2130,97 +2130,116 @@
 
   function renderSoftware() {
     const ko = state.lang === "ko";
-    const repoUrl = "https://github.com/polar2251/atomic-blender-studio";
-    const releasesUrl = "https://github.com/polar2251/atomic-blender-studio/releases";
-    const pipCmd = `pip install git+${repoUrl}.git`;
+    const orgRepoUrl = "https://github.com/dilab-pnu/atmos";
+    const authorRepoUrl = "https://github.com/polar2251/atmos-studio";
+    const pipCmd = `pip install "git+${orgRepoUrl}.git#egg=atmos-studio[qt]"`;
+    const citeSentence =
+      "H. Lee and J. Kang, ATMOS: Atomic Modeling Studio for Publication-Grade Crystal and Atomistic Visualization, Data Intelligence Lab, Pusan National University (2026), https://github.com/dilab-pnu/atmos";
+    const citeBibtex = `@software{lee2026atmos,
+  author       = {Lee, Huiyeol and Kang, Joonhee},
+  title        = {{ATMOS}: Atomic Modeling Studio for Publication-Grade Crystal and Atomistic Visualization},
+  year         = {2026},
+  organization = {Data Intelligence Lab, Pusan National University},
+  url          = {https://github.com/polar2251/atmos-studio},
+  note         = {Organization mirror: https://github.com/dilab-pnu/atmos}
+}`;
 
     const tabData = {
       gui: {
         labelKo: "데스크탑 스튜디오 GUI",
         labelEn: "Desktop Studio GUI",
-        code: `pip install git+${repoUrl}.git\natomic-blender gui\n# or launch with a structure file directly:\natomic-blender-gui co_on_pt111.vasp`,
+        code: `${pipCmd}\natmos gui\n# Or build standalone AtmosStudio.exe & ATMOS.lnk desktop shortcut:\natmos install-desktop --build-exe`,
         noteKo:
-          "CIF · POSCAR · XYZ · LAMMPS data 파일을 창에 드래그 앤 드롭하면 실시간 3D 뷰와 Blender Cycles 프리뷰, Before/After 구조 비교(Ghost Overlay) 및 view.json 저장을 바로 사용할 수 있습니다.",
+          "CIF · POSCAR · XYZ · LAMMPS data 파일을 창에 드래그 앤 드롭하면 60fps OpenGL 3D 뷰와 자동 Blender Cycles 프리뷰, 원자별 스타일·재질(Glossy 포함)·색상 지정, 다면체·발광 헤일로·Bokeh 피사계 심도(DoF)를 실시간으로 편집할 수 있습니다.",
         noteEn:
-          "Drag & drop CIF, VASP POSCAR, XYZ, or LAMMPS data files for instant OpenGL 3D interaction, auto Cycles preview, Ghost Overlay structural comparison, and exact view.json camera export."
+          "Drag & drop CIF, VASP POSCAR, XYZ, or LAMMPS data files for 60fps OpenGL 3D interaction, auto Cycles preview, per-atom style/material/color overrides, Ghost Overlay comparison, and exact view.json export."
       },
-      addon: {
-        labelKo: "Blender 4.x / 5.x 애드온",
-        labelEn: "Blender 4.x / 5.x Add-on",
-        code: `# Auto-install N-panel addon ('Atomic Studio') into Blender\natomic-blender install-addon\n\n# Or export a standalone archive for Preferences > Install from Disk\natomic-blender install-addon --zip atomic_blender_studio.zip`,
+      agent: {
+        labelKo: "AI 스튜디오 에이전트",
+        labelEn: "AI Studio Agent",
+        code: `# Install unified skill/plugin for Antigravity, Claude Code & Codex\natmos install-skill\n\n# Inspect structure metadata & companion files before rendering\natmos inspect 01_li2mno3_c2m.extxyz --json`,
         noteKo:
-          "Blender 3D Viewport 사이드바(N)에 'Atomic Studio' 패널로 등록되며, 기본 내장 'Atomic Blender (PDB/XYZ)'와 네임스페이스 충돌 없이 안전하게 공존합니다.",
+          "앱 내장 Agent 탭과 외부 AI 에이전트(Antigravity · Claude Code · Codex)가 동일한 통합 스킬(SKILL.md)과 CLI를 공유하며, Ctrl+Z 한 번으로 에이전트 작업 전체를 되돌릴 수 있습니다.",
         noteEn:
-          "Registers cleanly under View3D > Sidebar (N) > Atomic Studio using the distinct atomic_blender_studio module namespace so it never conflicts with Blender's built-in importer."
+          "Both the in-app Agent tab and external coding agents (Antigravity, Claude Code, Codex) share one unified SKILL.md and atmos CLI with dynamic model discovery and single-step Ctrl+Z undo/redo."
       },
       cli: {
         labelKo: "헤드리스 배치 CLI",
         labelEn: "Headless Batch CLI",
-        code: `# Publication-grade isometric Cycles render (studio shader + bicolor bonds)\natomic-blender render fcc_cu_bulk.cif --style studio --view iso --out cu.png\n\n# Reuse saved camera view.json on another slab with automatic Z-cropping\natomic-blender render slab.vasp --view view.json --fit-view --crop-z auto --out slab.png`,
+        code: `# Hybrid CO/Pt(111): highlight adsorbate in Ball-and-Stick + Glossy over VdW slab\natmos render examples/co_on_pt111.vasp --atom-style vdw --atom-style-override 100,101=ball-and-stick --atom-material 100,101=glossy --out co_hybrid.png\n\n# Apply companion style.json + view.json on OptiX/CUDA\natmos render fcc_cu_bulk.cif --style studio --view iso --out cu.png`,
         noteKo:
-          "동일한 style.json과 view.json을 여러 논문 그림과 슬랩·슈퍼셀 구조에 일관되게 적용해 OptiX / CUDA / CPU 환경에서 자동으로 고해상도 RGBA PNG를 렌더링합니다.",
+          "동일한 style.json과 view.json, 그리고 원자별 오버라이드 플래그(--atom-color, --atom-material, --atom-style-override)로 OptiX / CUDA / CPU 환경에서 고해상도 투명 RGBA PNG를 일관되게 생성합니다.",
         noteEn:
-          "Reproduce identical camera framing, PBR Principled BSDF materials, and orthographic studio lighting across paper figures cleanly via CLI scripting on OptiX, CUDA, or CPU."
+          "Reproduce identical camera framing, PBR Principled BSDF materials, per-atom overrides (--atom-color, --atom-material, --atom-style-override), and AgX lighting cleanly via CLI scripting."
+      },
+      addon: {
+        labelKo: "Blender 4.x / 5.x 애드온",
+        labelEn: "Blender 4.x / 5.x Add-on",
+        code: `# Auto-install N-panel addon ('Atomic Studio') into Blender\natmos install-addon\n\n# Or export a standalone archive for Preferences > Install from Disk\natmos install-addon --zip atmos_studio.zip`,
+        noteKo:
+          "Blender 3D Viewport 사이드바(N)에 'Atomic Studio' 패널로 등록되며, 기본 내장 'Atomic Blender (PDB/XYZ)'와 네임스페이스 충돌 없이 공존합니다.",
+        noteEn:
+          "Registers cleanly under View3D > Sidebar (N) > Atomic Studio using the distinct atomic_blender_studio namespace so it never conflicts with Blender's built-in importer."
       }
     };
     const activeTab = tabData[state.swTab] || tabData.gui;
 
     const features = [
       {
-        kicker: "UNIVERSAL ASE PARSER",
-        titleKo: "모든 원자구조 포맷 지원",
-        titleEn: "Any Structure Format via ASE",
-        descKo:
-          "VASP POSCAR/CONTCAR, CIF, XYZ/extxyz, LAMMPS data를 중립 JSON으로 변환하여 Blender 내장 Python에 ASE를 따로 설치할 필요가 없습니다.",
-        descEn:
-          "Parses VASP POSCAR/CONTCAR, CIF, XYZ/extxyz, and LAMMPS data files into clean neutral JSON via system Python + ASE without modifying Blender's embedded Python."
-      },
-      {
-        kicker: "CYCLES STUDIO SHADERS",
-        titleKo: "논문 출판용 스타일 & 다면체 프리셋",
-        titleEn: "Publication Style Presets",
-        descKo:
-          "studio · matte · ball_and_stick · default JSON 프리셋으로 AO 접합 그림자, 금속/비금속 PBR, 이색 공유결합, 배위 다면체, 12선 단위격자 와이어프레임을 즉시 제어합니다.",
-        descEn:
-          "Built-in JSON style profiles (studio, matte, ball_and_stick, default) separate element colors, bicolor split bonds, coordination polyhedra, scale bars, and AO lighting."
-      },
-      {
-        kicker: "HYBRID STUDIO CLIENT",
+        kicker: "60FPS OPENGL + WARM CYCLES",
         titleKo: "실시간 3D 조작 + 자동 Cycles 프리뷰",
-        titleEn: "Hybrid 3D Viewport + Auto Cycles",
+        titleEn: "60fps OpenGL 3.3 + Auto Cycles",
         descKo:
-          "데스크탑 앱에서 마우스로 회전·확대·이동한 시점을 멈추는 순간 동일 화각으로 Cycles 레이트레이싱 프리뷰가 갱신되며, view.json으로 그대로 재현할 수 있습니다.",
+          "PySide6 + OpenGL 3.3 셰이더로 부드럽게 회전·확대·측정하고, 마우스를 멈추면 백그라운드 Blender Cycles(AgX) 레이트레이싱 프리뷰가 동일 화각으로 자동 업데이트됩니다.",
         descEn:
-          "Orbit, pan, and zoom smoothly in the standalone client; pausing triggers an automatic Cycles preview at the exact camera transform, exportable directly as view.json."
+          "Orbit, pan, zoom, and measure in 60fps OpenGL 3.3; pausing automatically updates a warm headless Blender Cycles AgX preview at the exact camera transform."
       },
       {
-        kicker: "OPTIX / CUDA GPU",
-        titleKo: "Windows · macOS · Linux 크로스플랫폼",
-        titleEn: "Cross-Platform Blender Auto-Detect",
+        kicker: "PER-ATOM & SITE STYLING",
+        titleKo: "원자별 스타일 · 재질(Glossy) · 색상 지정",
+        titleEn: "Per-Atom & Site Appearance Overrides",
         descKo:
-          "Blender 4.x / 5.x 실행 파일을 자동 탐지하며 NVIDIA OptiX · CUDA, Apple Metal 및 CPU 디노이징을 우선순위에 따라 자동 활성화합니다.",
+          "Bondi/ASE 반데르발스 반지름(Z=1–109), Ball & Stick, Licorice 및 Studio/Chalk/Flat/Metallic/Glossy 재질과 색상을 전체 또는 선택한 특정 원자에만 개별 적용합니다.",
         descEn:
-          "Auto-detects Blender 4.x / 5.x installations across Windows, macOS, and Linux, enabling OptiX/CUDA GPU acceleration and denoising automatically."
+          "Mix Van der Waals, Ball & Stick, and Licorice radii with Studio, Chalk, Flat, Metallic, or Glossy finishes and custom colors globally or per selected atom/site."
+      },
+      {
+        kicker: "UNIFIED AI STUDIO AGENT",
+        titleKo: "내장 AI Agent & 외부 에이전트 통합",
+        titleEn: "In-App Agent & External Skill",
+        descKo:
+          "Codex · Claude · GitHub Copilot · Gemini · Groq · Ollama와 자동 연동되어 자연어만으로 다면체·발광 헤일로·Bokeh DoF·렌더링을 조작하며, 외부 터미널 에이전트 스킬도 원클릭 설치합니다.",
+        descEn:
+          "Control styles, polyhedra, emitter glow halos, and Bokeh DoF in natural language via local or subscription AI models, sharing the same CLI skill with Antigravity, Claude, and Codex."
+      },
+      {
+        kicker: "UNIVERSAL ASE + OPTIX GPU",
+        titleKo: "모든 원자구조 포맷 & GPU 가속",
+        titleEn: "Any Format via ASE + GPU Auto-Detect",
+        descKo:
+          "VASP POSCAR/CONTCAR, CIF, XYZ/extxyz(다중 프레임 궤적), LAMMPS data를 투명하게 변환하며 Blender 4.x/5.x의 OptiX · CUDA · Metal · CPU를 자동 탐지합니다.",
+        descEn:
+          "Reads VASP, CIF, XYZ/extxyz trajectories, and LAMMPS files cleanly via ASE while auto-detecting Blender 4.x/5.x OptiX, CUDA, Apple Metal, and CPU acceleration."
       }
     ];
 
     const gallery = [
       {
-        src: `assets/abs_cu_bulk.webp?v=${ASSET_VER}`,
+        src: `assets/atmos_cu_bulk.webp?v=${ASSET_VER}`,
         title: "3×3×3 FCC Cu Supercell",
-        subKo: "studio 스타일 · 등각 투영 · 주기 격자 박스",
-        subEn: "Studio style · Isometric ortho framing"
+        subKo: "Van der Waals · 등각 투영 · 주기 격자 박스",
+        subEn: "Van der Waals · Isometric ortho framing"
       },
       {
-        src: `assets/abs_co_pt111.webp?v=${ASSET_VER}`,
-        title: "CO / Pt(111) Slab Interface",
-        subKo: "side-oblique · --crop-z auto 진공 절단",
-        subEn: "Side-oblique · Auto Z vacuum crop"
+        src: `assets/atmos_co_pt111.webp?v=${ASSET_VER}`,
+        title: "5×5×4 CO / Pt(111) Slab Interface",
+        subKo: "넓은 5×5 테라스 중앙 흡착 · --crop-z auto",
+        subEn: "Centered CO on 5×5×4 terrace · Auto Z crop"
       },
       {
-        src: `assets/abs_water_box.webp?v=${ASSET_VER}`,
+        src: `assets/atmos_water_box.webp?v=${ASSET_VER}`,
         title: "Periodic H2O Liquid Box",
-        subKo: "수소결합 · 이색 공유결합 렌더링",
+        subKo: "수소 결합 · 이색 공유결합 렌더링",
         subEn: "Hydrogen contacts · Bicolor bonds"
       },
       {
@@ -2238,16 +2257,16 @@
         titleKo: "단사정계 Li₂MnO₃ (C2/m) 다면체 슬랩",
         titleEn: "Monoclinic Li₂MnO₃ (C2/m) Slab",
         img: `assets/home_q3.webp?v=${ASSET_VER}`,
-        coverTitle: "01 — Monoclinic Li2MnO3 (C2/m) rendered by Atomic Blender Studio",
+        coverTitle: "01 — Monoclinic Li2MnO3 (C2/m) rendered by ATMOS",
         descKo: "Wyckoff 사이트별 Li(4h/2c/2b) 색상 분리, 베벨 처리된 유리 질감 MnO₆ 배위 다면체, 엣지 실린더·내부 결합선을 그대로 재현합니다.",
         descEn: "Reproduces Wyckoff Li(4h/2c/2b) site colors, beveled glossy MnO₆ polyhedra with edge cylinders, and PERSP f/3.2 depth-of-field.",
-        cli: "atomic-blender render 01_li2mno3_c2m.extxyz --style 01_li2mno3_c2m.style.json --view 01_li2mno3_c2m.view.json --no-cell -o li2mno3.png",
-        zipUrl: "examples/atomic_blender_studio/01_li2mno3_c2m.zip",
+        cli: "atmos render 01_li2mno3_c2m.extxyz --style 01_li2mno3_c2m.style.json --view 01_li2mno3_c2m.view.json --no-cell -o li2mno3.png",
+        zipUrl: "examples/atmos/01_li2mno3_c2m.zip",
         files: [
-          { label: ".extxyz", href: "examples/atomic_blender_studio/01_li2mno3_c2m/01_li2mno3_c2m.extxyz" },
-          { label: ".cif", href: "examples/atomic_blender_studio/01_li2mno3_c2m/01_li2mno3_unitcell.cif" },
-          { label: "style.json", href: "examples/atomic_blender_studio/01_li2mno3_c2m/01_li2mno3_c2m.style.json" },
-          { label: "view.json", href: "examples/atomic_blender_studio/01_li2mno3_c2m/01_li2mno3_c2m.view.json" }
+          { label: ".extxyz", href: "examples/atmos/01_li2mno3_c2m/01_li2mno3_c2m.extxyz" },
+          { label: ".cif", href: "examples/atmos/01_li2mno3_c2m/01_li2mno3_unitcell.cif" },
+          { label: "style.json", href: "examples/atmos/01_li2mno3_c2m/01_li2mno3_c2m.style.json" },
+          { label: "view.json", href: "examples/atmos/01_li2mno3_c2m/01_li2mno3_c2m.view.json" }
         ]
       },
       {
@@ -2256,15 +2275,15 @@
         titleKo: "Li₂S + PₓSᵧ 반응성 용융 합성 MD",
         titleEn: "Li₂S + PₓSᵧ Synthesis MD",
         img: `assets/home_argyrodite.webp?v=${ASSET_VER}`,
-        coverTitle: "02 — Li2S + PxSy Synthesis MD rendered by Atomic Blender Studio",
+        coverTitle: "02 — Li2S + PxSy Synthesis MD rendered by ATMOS",
         descKo: "결정질 Li₂S 나노결정과 용융 PₓSᵧ 클러스터의 사이트별 색상·크기 구분, 선택적 P–S 결합 컷오프, 원근 DoF 보케를 구현합니다.",
         descEn: "Site-differentiated crystalline Li₂S + melted PₓSᵧ oligomers, selective P–S bond cutoffs, and soft 3-point PERSP bokeh lighting.",
-        cli: "atomic-blender render 02_lips_synthesis_md.extxyz --style 02_lips_synthesis_md.style.json --view 02_lips_synthesis_md.view.json --no-cell -o lips_md.png",
-        zipUrl: "examples/atomic_blender_studio/02_lips_synthesis_md.zip",
+        cli: "atmos render 02_lips_synthesis_md.extxyz --style 02_lips_synthesis_md.style.json --view 02_lips_synthesis_md.view.json --no-cell -o lips_md.png",
+        zipUrl: "examples/atmos/02_lips_synthesis_md.zip",
         files: [
-          { label: ".extxyz", href: "examples/atomic_blender_studio/02_lips_synthesis_md/02_lips_synthesis_md.extxyz" },
-          { label: "style.json", href: "examples/atomic_blender_studio/02_lips_synthesis_md/02_lips_synthesis_md.style.json" },
-          { label: "view.json", href: "examples/atomic_blender_studio/02_lips_synthesis_md/02_lips_synthesis_md.view.json" }
+          { label: ".extxyz", href: "examples/atmos/02_lips_synthesis_md/02_lips_synthesis_md.extxyz" },
+          { label: "style.json", href: "examples/atmos/02_lips_synthesis_md/02_lips_synthesis_md.style.json" },
+          { label: "view.json", href: "examples/atmos/02_lips_synthesis_md/02_lips_synthesis_md.view.json" }
         ]
       },
       {
@@ -2273,15 +2292,15 @@
         titleKo: "평면형 Co–N₄ / 그래핀 단일원자 촉매",
         titleEn: "Planar Co–N₄ / Graphene SAC",
         img: `assets/home_sac.webp?v=${ASSET_VER}`,
-        coverTitle: "03 — Planar Co-N4 Single-Atom Catalyst rendered by Atomic Blender Studio",
+        coverTitle: "03 — Planar Co-N4 Single-Atom Catalyst rendered by ATMOS",
         descKo: "중심 Co 원자의 방사형 발광 헤일로·핀 스팟라이트, 구 표면 기준 이색 결합 분할(bicolor_split: surface), 쌍별 결합 두께를 포함합니다.",
         descEn: "Radial Co emitter halo + pin spotlight, surface-balanced bicolor bonds (bicolor_split: surface), and pair-specific C–H/Co–N bond radii.",
-        cli: "atomic-blender render 03_con4_graphene_sac.extxyz --style 03_con4_graphene_sac.style.json --view 03_con4_graphene_sac.view.json --no-cell -o con4_sac.png",
-        zipUrl: "examples/atomic_blender_studio/03_con4_graphene_sac.zip",
+        cli: "atmos render 03_con4_graphene_sac.extxyz --style 03_con4_graphene_sac.style.json --view 03_con4_graphene_sac.view.json --no-cell -o con4_sac.png",
+        zipUrl: "examples/atmos/03_con4_graphene_sac.zip",
         files: [
-          { label: ".extxyz", href: "examples/atomic_blender_studio/03_con4_graphene_sac/03_con4_graphene_sac.extxyz" },
-          { label: "style.json", href: "examples/atomic_blender_studio/03_con4_graphene_sac/03_con4_graphene_sac.style.json" },
-          { label: "view.json", href: "examples/atomic_blender_studio/03_con4_graphene_sac/03_con4_graphene_sac.view.json" }
+          { label: ".extxyz", href: "examples/atmos/03_con4_graphene_sac/03_con4_graphene_sac.extxyz" },
+          { label: "style.json", href: "examples/atmos/03_con4_graphene_sac/03_con4_graphene_sac.style.json" },
+          { label: "view.json", href: "examples/atmos/03_con4_graphene_sac/03_con4_graphene_sac.view.json" }
         ]
       }
     ];
@@ -2293,7 +2312,7 @@
           <h1 class="page-title">${ko ? "Software" : "Software"}</h1>
           <p class="page-desc">${
             ko
-              ? "Data Intelligence Lab에서 개발·공개하는 원자구조 시각화 및 계산소재 연구 도구입니다. GitHub에서 바로 설치해 사용하실 수 있습니다."
+              ? "Data Intelligence Lab에서 개발·공개하는 원자구조 모델링 및 논문 출판 시각화 스튜디오 ATMOS입니다."
               : "Open-source computational materials modeling and publication rendering tools developed at DI Lab @ PNU."
           }</p>
         </div>
@@ -2301,21 +2320,22 @@
         <section class="sw-hero-card">
           <div>
             <div class="sw-title-row">
-              <img src="assets/abs_logo.webp?v=${ASSET_VER}" alt="Atomic Blender Studio Icon" class="sw-app-icon">
+              <img src="assets/atmos_logo.webp?v=${ASSET_VER}" alt="ATMOS Icon" class="sw-app-icon">
               <div>
-                <h2 class="sw-app-name">Atomic Blender Studio</h2>
+                <h2 class="sw-app-name">ATMOS <span style="font-weight:500;font-size:0.62em;color:#94a3b8;">· Atomic Modeling Studio</span></h2>
                 <div class="sw-badge-row">
                   <span class="sw-badge">v0.1.0</span>
                   <span class="sw-badge">MIT License</span>
-                  <span class="sw-badge muted">ASE + Blender Cycles</span>
+                  <span class="sw-badge muted">60fps OpenGL 3.3 + Blender Cycles</span>
+                  <span class="sw-badge muted">Built-in AI Agent</span>
                 </div>
               </div>
             </div>
 
             <p class="sw-hero-desc">${
               ko
-                ? "ASE(원자구조 파싱·슈퍼셀·주기 경계 처리)와 Blender Cycles(일관된 PBR 재질·직교 카메라·OptiX GPU 가속)를 결합한 논문 출판용 원자구조 렌더러입니다. 독립 실행형 데스크탑 스튜디오 GUI, Blender 4.x/5.x 사이드바 애드온, 헤드리스 배치 CLI를 모두 제공합니다."
-                : "A reusable publication-quality atomic structure renderer combining ASE structural parsing with Blender Cycles GPU raytracing. Ships with a standalone Desktop Studio GUI, Blender 4.x/5.x N-panel addon, and reproducible headless CLI."
+                ? "ASE(원자구조 파싱·슈퍼셀·주기 경계), 실시간 60fps OpenGL 3.3 뷰포트, Blender Cycles(AgX 레이트레이싱·OptiX GPU), 그리고 내장 Studio AI Agent를 결합한 논문 출판용 원자구조 스튜디오입니다. 원자별 스타일·재질(Glossy 포함)·색상 오버라이드와 투명 배경 RGBA 출력을 기본 지원합니다."
+                : "A publication-grade atomic & crystal structure studio combining ASE structure parsing, a 60fps PySide6 + OpenGL 3.3 viewport, warm Blender Cycles AgX raytracing, and an embedded Studio Agent. Supports per-atom Style/Material/Color overrides and transparent RGBA export by default."
             }</p>
 
             <div class="sw-cmd-bar">
@@ -2324,15 +2344,15 @@
             </div>
 
             <div class="sw-cta-row">
-              <a href="${repoUrl}" target="_blank" rel="noopener noreferrer" class="btn-primary hero-btn-glow">GitHub Repository &nearr;</a>
-              <a href="${releasesUrl}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">GitHub Releases &nearr;</a>
+              <a href="${orgRepoUrl}" target="_blank" rel="noopener noreferrer" class="btn-primary hero-btn-glow">DI Lab GitHub (dilab-pnu/atmos) &nearr;</a>
+              <a href="${authorRepoUrl}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">Author Repo (polar2251/atmos-studio) &nearr;</a>
             </div>
           </div>
 
-          <div class="sw-gui-frame" data-cover-img="assets/abs_gui.webp?v=${ASSET_VER}" data-cover-title="Atomic Blender Studio — Standalone Desktop GUI" role="button" tabindex="0">
-            <img src="assets/abs_gui.webp?v=${ASSET_VER}" alt="Atomic Blender Studio Desktop GUI Screenshot">
+          <div class="sw-gui-frame" data-cover-img="assets/atmos_gui.webp?v=${ASSET_VER}" data-cover-title="ATMOS — Atomic Modeling Studio" role="button" tabindex="0">
+            <img src="assets/atmos_gui.webp?v=${ASSET_VER}" alt="ATMOS Desktop GUI Screenshot">
             <div class="sw-gui-caption">
-              <span>atomic-blender gui · Desktop Studio</span>
+              <span>atmos gui · Desktop Studio</span>
               <span>${ko ? "클릭해 확대" : "Click to enlarge"}</span>
             </div>
           </div>
@@ -2340,26 +2360,26 @@
 
         <div class="sw-req-strip">
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">Python</div>
-            <div class="sw-req-val">&ge; 3.10</div>
+            <div class="sw-req-lbl">Package / CLI</div>
+            <div class="sw-req-val">atmos-studio · atmos</div>
           </div>
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">Structure Engine</div>
-            <div class="sw-req-val">ASE &ge; 3.22 + NumPy</div>
+            <div class="sw-req-lbl">Structure &amp; Viewport</div>
+            <div class="sw-req-val">ASE &ge; 3.22 + OpenGL 3.3</div>
           </div>
           <div class="sw-req-cell">
             <div class="sw-req-lbl">Raytracer</div>
-            <div class="sw-req-val">Blender 4.x / 5.x</div>
+            <div class="sw-req-val">Blender 4.x / 5.x (AgX)</div>
           </div>
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">Acceleration</div>
-            <div class="sw-req-val">OptiX · CUDA · CPU</div>
+            <div class="sw-req-lbl">AI Integration</div>
+            <div class="sw-req-val">Studio Agent + SKILL.md</div>
           </div>
         </div>
 
         <section class="sw-workflow-card">
-          <h2 class="group-heading" style="margin-top:0;">${ko ? "설치 및 실행 가이드 (3가지 워크플로우)" : "Installation & Usage Workflows"}</h2>
-          <div class="sw-tabs" role="tablist" aria-label="Atomic Blender Studio workflows">
+          <h2 class="group-heading" style="margin-top:0;">${ko ? "설치 및 실행 가이드 (4가지 워크플로우)" : "Installation & Usage Workflows"}</h2>
+          <div class="sw-tabs" role="tablist" aria-label="ATMOS workflows">
             ${Object.entries(tabData)
               .map(
                 ([key, item]) => `
@@ -2395,11 +2415,11 @@
               }</h2>
               <p class="sw-packs-sub">${
                 ko
-                  ? "메인 페이지의 3가지 원자구조 그림은 모두 아래 배포 파일(.extxyz + .style.json + .view.json)을 Atomic Blender Studio로 직접 렌더링한 결과물입니다. ZIP을 받아 .extxyz 파일을 GUI 창에 끌어다 놓거나 아래 1줄 CLI 명령으로 똑같이 재현할 수 있습니다."
-                  : "All three specimen figures on our homepage were rendered directly with Atomic Blender Studio from these public bundles. Download any pack and drag its .extxyz file onto the Desktop GUI window (companion style/view JSON auto-loads) or run the 1-line CLI command."
+                  ? "메인 페이지의 3가지 원자구조 그림은 모두 아래 배포 파일(.extxyz + .style.json + .view.json)을 ATMOS로 직접 렌더링한 결과물입니다. ZIP을 받아 .extxyz 파일을 GUI 창에 끌어다 놓거나 아래 1줄 CLI 명령으로 똑같이 재현할 수 있습니다."
+                  : "All three specimen figures on our homepage were rendered directly with ATMOS from these public bundles. Download any pack and drag its .extxyz file onto the Desktop GUI window (companion style/view JSON auto-loads) or run the 1-line CLI command."
               }</p>
             </div>
-            <a href="examples/atomic_blender_studio/dilab_abs_specimens_all.zip" download class="btn-primary hero-btn-glow sw-pack-all-btn">
+            <a href="examples/atmos/dilab_atmos_specimens_all.zip" download class="btn-primary hero-btn-glow sw-pack-all-btn">
               ${ko ? "전체 3종 번들 (.zip)" : "Download All 3 Packs (.zip)"} &darr;
             </a>
           </div>
@@ -2452,6 +2472,16 @@
             )
             .join("")}
         </div>
+
+        <section class="sw-workflow-card" style="margin-top:28px;">
+          <h2 class="group-heading" style="margin-top:0;">${ko ? "논문 인용 안내 (How to Cite ATMOS)" : "Citation (How to Cite ATMOS)"}</h2>
+          <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);line-height:1.6;">${
+            ko
+              ? "연구·논문 그림 작성이나 구조 시각화에 ATMOS를 사용하신 경우, 아래와 같이 인용해 주시기 바랍니다:"
+              : "If you use ATMOS in a scientific publication or figure preparation, please cite:"
+          }<br><em style="color:var(--ink-primary);">${escapeHtml(citeSentence)}</em></p>
+          <pre class="sw-code-block"><code>${escapeHtml(citeBibtex)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(citeBibtex)}">${ko ? "복사" : "Copy"}</button></pre>
+        </section>
       </div>
     `;
   }

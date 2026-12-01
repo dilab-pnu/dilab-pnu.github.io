@@ -1,6 +1,6 @@
 # 03 — Planar Co-N4 Single-Atom Catalyst on Graphene
 
-Spin-polarized active site figure from **Nanoscale 2026** / **Adv. Sci. 2025** reproduced cleanly via **Atomic Blender Studio**.
+Spin-polarized active site figure from **Nanoscale 2026** / **Adv. Sci. 2025** reproduced cleanly via **ATMOS**.
 
 ## Highlights
 - Central `Co` atom highlighted with metallic clearcoat + dedicated pin-spotlight + soft blue radial emitter halo
@@ -11,10 +11,10 @@ Spin-polarized active site figure from **Nanoscale 2026** / **Adv. Sci. 2025** r
 
 ### Option A — 1-Drag Desktop GUI
 ```bash
-atomic-blender-gui 03_con4_graphene_sac.extxyz
+atmos-gui 03_con4_graphene_sac.extxyz
 ```
 
 ### Option B — 1-Line Headless CLI
 ```bash
-atomic-blender render 03_con4_graphene_sac.extxyz --style 03_con4_graphene_sac.style.json --view 03_con4_graphene_sac.view.json --no-cell -o con4_sac.png
+atmos render 03_con4_graphene_sac.extxyz --style 03_con4_graphene_sac.style.json --view 03_con4_graphene_sac.view.json --no-cell -o con4_sac.png
 ```

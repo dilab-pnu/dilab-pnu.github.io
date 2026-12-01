@@ -1,6 +1,6 @@
 # 01 — Monoclinic Li2MnO3 (C2/m) Layered Cathode
 
-Publication figure from **Chem. Mater. 2024, 36, 11065** reproduced cleanly via **Atomic Blender Studio**.
+Publication figure from **Chem. Mater. 2024, 36, 11065** reproduced cleanly via **ATMOS**.
 
 ## Highlights
 - Wyckoff site-specific coloring (`Li_4h` blue, `Li_2c` orange, `Li_2b` green) via `site_label` + `site_colors`
@@ -11,11 +11,11 @@ Publication figure from **Chem. Mater. 2024, 36, 11065** reproduced cleanly via 
 
 ### Option A — 1-Drag Desktop GUI
 ```bash
-atomic-blender-gui 01_li2mno3_c2m.extxyz
+atmos-gui 01_li2mno3_c2m.extxyz
 ```
-*(Or drag & drop `01_li2mno3_c2m.extxyz` onto the Atomic Blender Studio window — companion `.style.json` and `.view.json` load automatically.)*
+*(Or drag & drop `01_li2mno3_c2m.extxyz` onto the ATMOS window — companion `.style.json` and `.view.json` load automatically.)*
 
 ### Option B — 1-Line Headless CLI
 ```bash
-atomic-blender render 01_li2mno3_c2m.extxyz --style 01_li2mno3_c2m.style.json --view 01_li2mno3_c2m.view.json --no-cell -o li2mno3_c2m.png
+atmos render 01_li2mno3_c2m.extxyz --style 01_li2mno3_c2m.style.json --view 01_li2mno3_c2m.view.json --no-cell -o li2mno3_c2m.png
 ```

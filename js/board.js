@@ -7,6 +7,53 @@
   const ORG_NAME = "dilab-pnu";
   const LOCAL_PREVIEW_KEY = "dilab_board_local_preview_v1";
   const REMOTE_CACHE_KEY = "dilab_board_remote_cache_v1";
+  const MEMBER_PROFILE_KEY = "dilab_member_profile_v1";
+
+  function readStoredToken() {
+    try {
+      const tok = window.localStorage.getItem("dilab_gh_token") || window.sessionStorage.getItem("dilab_gh_token") || "";
+      if (tok) {
+        window.localStorage.setItem("dilab_gh_token", tok);
+        window.sessionStorage.setItem("dilab_gh_token", tok);
+      }
+      return tok;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function saveStoredToken(tok) {
+    try {
+      window.localStorage.setItem("dilab_gh_token", tok);
+      window.sessionStorage.setItem("dilab_gh_token", tok);
+    } catch (_) {}
+  }
+
+  function clearStoredToken() {
+    try {
+      window.localStorage.removeItem("dilab_gh_token");
+      window.sessionStorage.removeItem("dilab_gh_token");
+      window.localStorage.removeItem(MEMBER_PROFILE_KEY);
+    } catch (_) {}
+  }
+
+  function saveCachedMember(member) {
+    try {
+      if (member && member.login) {
+        window.localStorage.setItem(MEMBER_PROFILE_KEY, JSON.stringify(member));
+      }
+    } catch (_) {}
+  }
+
+  function readCachedMember() {
+    try {
+      const raw = window.localStorage.getItem(MEMBER_PROFILE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && parsed.login ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   const BOARD_CATEGORIES = {
     suggestion: { label: "건의사항", color: "#0284c7" },
@@ -124,10 +171,10 @@
 
   const BoardStore = {
     loadRemoteCache() {
-      return sortPosts(readStorageList(window.sessionStorage, REMOTE_CACHE_KEY));
+      return sortPosts(readStorageList(window.localStorage, REMOTE_CACHE_KEY));
     },
     saveRemoteCache(posts) {
-      writeStorageList(window.sessionStorage, REMOTE_CACHE_KEY, posts);
+      writeStorageList(window.localStorage, REMOTE_CACHE_KEY, posts);
     },
     async fetchRemote(token) {
       const data = await remoteBoardRequest(token, "GET");
@@ -273,10 +320,8 @@
       if (!res.member || !res.member.login) {
         throw new Error("사용자 인증 정보를 확인할 수 없습니다.");
       }
-      try {
-        sessionStorage.setItem("dilab_gh_token", cleanTok);
-        localStorage.removeItem("dilab_gh_token");
-      } catch (_) {}
+      saveStoredToken(cleanTok);
+      saveCachedMember(res.member);
 
       boardState.user = res.member;
       boardState.posts = res.posts;
@@ -285,21 +330,34 @@
       setStatus("", "info");
       renderBoard();
     } catch (err) {
+      if (err && (err.status === 401 || err.status === 403)) {
+        clearStoredToken();
+        boardState.token = "";
+        boardState.user = null;
+        boardState.stage = "logged_out";
+        setStatus(
+          err.status === 403
+            ? `접근 제한: ${err.message} (연구실 GitHub Organization 구성원만 이용할 수 있습니다.)`
+            : `로그인이 만료되었거나 유효하지 않습니다. 다시 로그인해 주세요.`,
+          "err"
+        );
+        renderBoard();
+        return;
+      }
+      const cachedMember = readCachedMember();
+      if (cachedMember) {
+        saveStoredToken(cleanTok);
+        boardState.user = cachedMember;
+        boardState.posts = BoardStore.loadRemoteCache();
+        boardState.stage = "authorized";
+        setStatus("오프라인 또는 일시적 연결 오류 — 마지막으로 저장된 게시글을 표시합니다.", "info");
+        renderBoard();
+        return;
+      }
       boardState.token = "";
       boardState.user = null;
       boardState.stage = "logged_out";
-      if (err && (err.status === 401 || err.status === 403)) {
-        try {
-          sessionStorage.removeItem("dilab_gh_token");
-          localStorage.removeItem("dilab_gh_token");
-        } catch (_) {}
-      }
-      setStatus(
-        err && err.status === 403
-          ? `접근 제한: ${err.message} (연구실 GitHub Organization 구성원만 이용할 수 있습니다.)`
-          : `로그인 확인 실패: ${err && err.message ? err.message : "오류가 발생했습니다."}`,
-        "err"
-      );
+      setStatus(`로그인 확인 실패: ${err && err.message ? err.message : "오류가 발생했습니다."}`, "err");
       renderBoard();
     }
   }
@@ -310,7 +368,10 @@
     renderBoard();
     try {
       const res = await BoardStore.fetchRemote(boardState.token);
-      if (res.member) boardState.user = res.member;
+      if (res.member) {
+        boardState.user = res.member;
+        saveCachedMember(res.member);
+      }
       boardState.posts = res.posts;
       boardState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
       setStatus("", "info");
@@ -330,14 +391,23 @@
       return;
     }
     const cleanRelay = relay.replace(/\/+$/, "");
-    const authUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=board`;
+    const baseAuthUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=board`;
+    const isStandaloneOrMobile =
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true ||
+      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
+    if (isStandaloneOrMobile) {
+      window.location.assign(baseAuthUrl);
+      return;
+    }
+    const popupUrl = `${baseAuthUrl}&popup=1`;
     const w = 540;
     const h = 680;
     const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
     const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
-    activePopupWin = window.open(authUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+    activePopupWin = window.open(popupUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
     if (!activePopupWin || activePopupWin.closed || typeof activePopupWin.closed === "undefined") {
-      window.location.href = authUrl;
+      window.location.assign(baseAuthUrl);
     }
   }
 
@@ -363,6 +433,21 @@
         renderBoard();
       }
     });
+    window.addEventListener("storage", (ev) => {
+      if (ev.key === "dilab_gh_token" && ev.newValue && boardState.stage === "logged_out" && activeRoot && document.body.contains(activeRoot)) {
+        verifyLabMemberToken(ev.newValue);
+      }
+    });
+    if (typeof BroadcastChannel === "function") {
+      try {
+        const bc = new BroadcastChannel("dilab_auth");
+        bc.addEventListener("message", (ev) => {
+          if (ev.data && ev.data.type === "dilab_github_oauth" && ev.data.token && boardState.stage === "logged_out" && activeRoot && document.body.contains(activeRoot)) {
+            verifyLabMemberToken(ev.data.token);
+          }
+        });
+      } catch (_) {}
+    }
   }
 
   function renderAvatarHtml(name, login, avatarUrl, small) {
@@ -946,9 +1031,8 @@
         if (typeof window.__resetDILabCalendarAuth === "function") {
           window.__resetDILabCalendarAuth();
         }
+        clearStoredToken();
         try {
-          sessionStorage.removeItem("dilab_gh_token");
-          localStorage.removeItem("dilab_gh_token");
           sessionStorage.removeItem("dilab_hub_local_preview");
         } catch (_) {}
         setStatus("로그아웃되었습니다.", "info");
@@ -1027,6 +1111,7 @@
     boardState.editingPostId = "";
     boardState.lastSyncedAt = "";
     try {
+      localStorage.removeItem(REMOTE_CACHE_KEY);
       sessionStorage.removeItem(REMOTE_CACHE_KEY);
     } catch (_) {}
     setStatus("", "info");
@@ -1050,10 +1135,9 @@
     }
 
     if (boardState.stage === "logged_out") {
-      let savedTok = "";
+      const savedTok = readStoredToken();
       let hubPreview = false;
       try {
-        savedTok = sessionStorage.getItem("dilab_gh_token") || "";
         hubPreview = sessionStorage.getItem("dilab_hub_local_preview") === "1";
       } catch (_) {}
       if (savedTok) {

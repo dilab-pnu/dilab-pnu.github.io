@@ -279,7 +279,7 @@ export default {
       if (request.method === "GET") {
         const events = await listCalendarEvents(env.CALENDAR_DB);
         return Response.json(
-          { ok: true, user: authCheck.member.login, events },
+          { ok: true, user: authCheck.member.login, member: authCheck.member, events },
           { headers: { ...corsHeaders, "Cache-Control": "no-store" } }
         );
       }
@@ -559,22 +559,25 @@ export default {
       }
       const origin = url.searchParams.get("origin") || "https://dilab-pnu.github.io";
       const safeOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : "https://dilab-pnu.github.io";
-      const rawNext = url.searchParams.get("next") || "admin";
-      const nextRoute = ALLOWED_NEXT.has(rawNext) ? rawNext : "admin";
+      const rawNext = url.searchParams.get("next") || "calendar";
+      const nextRoute = ALLOWED_NEXT.has(rawNext) ? rawNext : "calendar";
+      const isPopup = url.searchParams.get("popup") === "1" ? "1" : "0";
       const ghUrl = new URL("https://github.com/login/oauth/authorize");
       ghUrl.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
       ghUrl.searchParams.set("scope", "repo admin:org");
       ghUrl.searchParams.set("redirect_uri", url.origin + "/callback");
-      ghUrl.searchParams.set("state", `${safeOrigin}|${nextRoute}`);
+      ghUrl.searchParams.set("state", `${safeOrigin}|${nextRoute}|${isPopup}`);
       return Response.redirect(ghUrl.toString(), 302);
     }
 
     if (url.pathname === "/callback") {
       const code = url.searchParams.get("code");
-      const rawState = url.searchParams.get("state") || "https://dilab-pnu.github.io|admin";
-      const [rawOrigin, rawNext] = rawState.split("|");
+      const rawState = url.searchParams.get("state") || "https://dilab-pnu.github.io|calendar|0";
+      const [rawOrigin, rawNext, rawPopup] = rawState.split("|");
       const safeOrigin = ALLOWED_ORIGINS.includes(rawOrigin) ? rawOrigin : "https://dilab-pnu.github.io";
-      const targetHash = ALLOWED_NEXT.has(rawNext) ? `#${rawNext}` : "#admin";
+      const nextRoute = ALLOWED_NEXT.has(rawNext) ? rawNext : "calendar";
+      const targetHash = `#${nextRoute}`;
+      const isPopup = rawPopup === "1";
       if (!code) {
         return new Response("Missing OAuth code", { status: 400 });
       }
@@ -595,13 +598,21 @@ export default {
         error: data.error_description || data.error || ""
       });
 
+      const redirectUrl =
+        `${safeOrigin}/?oauth_token=` +
+        encodeURIComponent(data.access_token || "") +
+        `&oauth_next=${encodeURIComponent(nextRoute)}` +
+        (isPopup ? "&oauth_popup=1" : "") +
+        targetHash;
+
       const html = `<!doctype html><meta charset="utf-8"><title>DI Lab Auth</title><script>
         const p = ${payload};
         if (window.opener) {
-          window.opener.postMessage(p, ${JSON.stringify(safeOrigin)});
+          try { window.opener.postMessage(p, ${JSON.stringify(safeOrigin)}); } catch (_) {}
           window.close();
-        } else if (p.token) {
-          location.replace(${JSON.stringify(safeOrigin)} + "/?oauth_token=" + encodeURIComponent(p.token) + ${JSON.stringify(targetHash)});
+        }
+        if (p.token) {
+          location.replace(${JSON.stringify(redirectUrl)});
         } else {
           document.body.textContent = "Login error: " + (p.error || "unknown");
         }

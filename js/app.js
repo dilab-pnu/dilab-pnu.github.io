@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb81";
+  const ASSET_VER = "orb82";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -2198,7 +2198,7 @@
     const ko = state.lang === "ko";
     const orgRepoUrl = "https://github.com/dilab-pnu/atmos";
     const authorRepoUrl = "https://github.com/polar2251/atmos-studio";
-    const pipCmd = `pip install "git+${orgRepoUrl}.git#egg=atmos-studio[qt]"`;
+    const pipCmd = `pip install git+${orgRepoUrl}.git`;
     const citeSentence =
       "H. Lee and J. Kang, ATMOS: Atomic Modeling Studio for Publication-Grade Crystal and Atomistic Visualization, Data Intelligence Lab, Pusan National University (2026), https://github.com/dilab-pnu/atmos";
     const citeBibtex = `@software{lee2026atmos,

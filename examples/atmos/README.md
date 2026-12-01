@@ -9,7 +9,7 @@ Every specimen card featured on the [Data Intelligence Lab homepage](https://dil
 | `03_con4_graphene_sac` | `03_con4_graphene_sac.extxyz` | Co emitter glow halo, `bicolor_split: "surface"`, `pair_radii`, `MetalPinSpot` | `assets/home_sac.webp` |
 
 ## Reproduce Any Pack
-1. Install ATMOS: `pip install "git+https://github.com/polar2251/atmos-studio.git#egg=atmos-studio[qt]"` (or from `https://github.com/dilab-pnu/atmos`)
+1. Install ATMOS: `pip install git+https://github.com/polar2251/atmos-studio.git` (or `pip install git+https://github.com/dilab-pnu/atmos.git`)
 2. Open the Desktop GUI (`atmos gui`) and drag any `.extxyz` file onto the window (companion `.style.json` & `.view.json` are detected automatically), **or** run headless CLI:
    ```bash
    atmos render 01_li2mno3_c2m/01_li2mno3_c2m.extxyz --style 01_li2mno3_c2m/01_li2mno3_c2m.style.json --view 01_li2mno3_c2m/01_li2mno3_c2m.view.json --no-cell -o home_q3.png

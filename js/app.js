@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb75";
+  const ASSET_VER = "orb76";
   const LIKES_API = "https://dilab-oauth.dilab-pnu.workers.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -2621,13 +2621,49 @@
     `;
   }
 
+  function getLocationPlaces() {
+    if (D.location && Array.isArray(D.location.places) && D.location.places.length) {
+      return D.location.places;
+    }
+    return [
+      {
+        id: "lab",
+        roleKo: "연구실",
+        roleEn: "Research Lab",
+        shortKo: "공동연구기기동 410B호",
+        shortEn: "Joint Research Bldg. 410B",
+        detailKo: "공동연구기기동 (311동) 410B호",
+        detailEn: "Joint Research Bldg. (311) · Rm 410B",
+        lat: 35.2345002,
+        lng: 129.0827275,
+        accent: "#38bdf8",
+        naverMapUrl: D.location && D.location.naverMapUrl,
+        googleMapUrl: D.location && D.location.googleMapUrl
+      },
+      {
+        id: "office",
+        roleKo: "교수님 사무실",
+        roleEn: "PI Office",
+        shortKo: "삼성산학협력관 101호",
+        shortEn: "Samsung Coop. Bldg. 101",
+        detailKo: "삼성산학협력관 (508동) 101호",
+        detailEn: "Samsung Coop. Bldg. (508) · Rm 101",
+        lat: 35.2328327,
+        lng: 129.078178,
+        accent: "#f59e0b",
+        naverMapUrl: "https://map.naver.com/v5/search/%EB%B6%80%EC%82%B0%EB%8C%80%ED%95%99%EA%B5%90%20%EC%82%BC%EC%84%B1%EC%82%B0%ED%95%99%ED%98%91%EB%8F%99%EA%B4%80",
+        googleMapUrl: "https://www.google.com/maps/search/?api=1&query=35.2328327,129.078178"
+      }
+    ];
+  }
+
   async function mountLocationMap() {
     const mapEl = document.getElementById("loc-leaflet-map");
     if (!mapEl) return;
     const tokenAtStart = asyncMountToken;
     const ko = state.lang === "ko";
-    const lat = Number(D.location && D.location.lat) || 35.232842;
-    const lng = Number(D.location && D.location.lng) || 129.0782;
+    const places = getLocationPlaces();
+    const labPlace = places.find((p) => p.id === "lab") || places[0];
 
     try {
       await Promise.all([
@@ -2651,8 +2687,8 @@
 
     const L = window.L;
     const map = L.map(activeMapEl, {
-      center: [lat, lng],
-      zoom: 17,
+      center: [labPlace.lat, labPlace.lng],
+      zoom: 16,
       zoomControl: false,
       attributionControl: false,
       scrollWheelZoom: false
@@ -2664,39 +2700,72 @@
       crossOrigin: true
     }).addTo(map);
 
-    const pinIcon = L.divIcon({
-      className: "loc-pin-wrapper",
-      iconSize: [40, 40],
-      iconAnchor: [20, 36],
-      html: `
-        <span class="loc-pin-pulse" aria-hidden="true"></span>
-        <svg class="loc-pin-svg" viewBox="0 0 36 42" width="32" height="38" aria-hidden="true">
-          <path d="M18 1C9.16 1 2 8.16 2 17c0 11.4 13.72 22.74 15.16 23.89a1.35 1.35 0 0 0 1.68 0C20.28 39.74 34 28.4 34 17 34 8.16 26.84 1 18 1Z" fill="#0f2942" stroke="#ffffff" stroke-width="2.4"/>
-          <circle cx="18" cy="16.5" r="6.2" fill="#38bdf8" stroke="#ffffff" stroke-width="2"/>
-        </svg>
-      `
+    const bounds = L.latLngBounds([]);
+    const focusHandlers = [];
+
+    function focusLocation(targetId, animate) {
+      document.querySelectorAll("[data-loc-focus]").forEach((el) => {
+        el.classList.toggle("active", el.getAttribute("data-loc-focus") === targetId);
+      });
+      if (targetId === "all") {
+        if (bounds.isValid()) {
+          const isNarrowMap = activeMapEl.clientWidth < 520;
+          map.fitBounds(bounds, {
+            paddingTopLeft: isNarrowMap ? [84, 108] : [58, 92],
+            paddingBottomRight: isNarrowMap ? [88, 68] : [58, 62],
+            maxZoom: 16,
+            animate: Boolean(animate)
+          });
+        }
+        return;
+      }
+      const p = places.find((item) => item.id === targetId);
+      if (p) {
+        map.flyTo([p.lat, p.lng], 17, { duration: animate ? 0.55 : 0 });
+      }
+    }
+
+    places.forEach((p) => {
+      const isOffice = p.id === "office";
+      const accent = p.accent || (isOffice ? "#f59e0b" : "#38bdf8");
+      const pinIcon = L.divIcon({
+        className: `loc-pin-wrapper ${isOffice ? "loc-pin-office" : "loc-pin-lab"}`,
+        iconSize: [40, 40],
+        iconAnchor: [20, 36],
+        html: `
+          <span class="loc-pin-pulse ${isOffice ? "loc-pin-pulse-office" : ""}" aria-hidden="true"></span>
+          <svg class="loc-pin-svg" viewBox="0 0 36 42" width="32" height="38" aria-hidden="true">
+            <path d="M18 1C9.16 1 2 8.16 2 17c0 11.4 13.72 22.74 15.16 23.89a1.35 1.35 0 0 0 1.68 0C20.28 39.74 34 28.4 34 17 34 8.16 26.84 1 18 1Z" fill="#0f2942" stroke="#ffffff" stroke-width="2.4"/>
+            <circle cx="18" cy="16.5" r="6.2" fill="${escapeHtml(accent)}" stroke="#ffffff" stroke-width="2"/>
+          </svg>
+        `
+      });
+
+      const marker = L.marker([p.lat, p.lng], { icon: pinIcon }).addTo(map);
+      marker.bindTooltip(
+        `<div class="loc-pin-tip-role ${isOffice ? "loc-role-office" : "loc-role-lab"}">${escapeHtml(
+          ko ? p.roleKo : p.roleEn
+        )}</div><div class="loc-pin-tip-title">${escapeHtml(ko ? p.shortKo : p.shortEn)}</div>`,
+        {
+          permanent: true,
+          direction: isOffice ? "bottom" : "top",
+          offset: isOffice ? [0, 6] : [0, -34],
+          className: `loc-pin-tooltip ${isOffice ? "loc-pin-tooltip-office" : "loc-pin-tooltip-lab"}`
+        }
+      );
+      marker.on("click", () => focusLocation(p.id, true));
+      bounds.extend([p.lat, p.lng]);
     });
 
-    const marker = L.marker([lat, lng], { icon: pinIcon }).addTo(map);
-    marker.bindTooltip(
-      `<div class="loc-pin-tip-title">Data Intelligence Lab</div><div class="loc-pin-tip-sub">${
-        ko ? "삼성산학협력관 101호" : "Samsung Coop. Bldg. Rm 101"
-      }</div>`,
-      {
-        permanent: true,
-        direction: "top",
-        offset: [0, -34],
-        className: "loc-pin-tooltip"
-      }
-    );
-
-    const recenter = () => map.flyTo([lat, lng], 17, { duration: 0.55 });
-    marker.on("click", recenter);
-
-    const resetBtn = document.getElementById("loc-reset-view-btn");
-    if (resetBtn) {
-      resetBtn.addEventListener("click", recenter);
-    }
+    document.querySelectorAll("[data-loc-focus]").forEach((el) => {
+      const handler = (e) => {
+        if (e.target && e.target.closest("a")) return;
+        const targetId = el.getAttribute("data-loc-focus") || "all";
+        focusLocation(targetId, true);
+      };
+      el.addEventListener("click", handler);
+      focusHandlers.push(() => el.removeEventListener("click", handler));
+    });
 
     map.on("click", () => map.scrollWheelZoom.enable());
     map.on("mouseout", () => map.scrollWheelZoom.disable());
@@ -2723,14 +2792,17 @@
       });
     }
 
+    focusLocation("all", false);
     window.requestAnimationFrame(() => {
       try {
         map.invalidateSize();
+        focusLocation("all", false);
       } catch (_) {}
     });
 
     locMapCleanupFn = () => {
       window.clearTimeout(collapseTimer);
+      focusHandlers.forEach((off) => off());
       try {
         map.remove();
       } catch (_) {}
@@ -2739,6 +2811,9 @@
 
   function renderLocation() {
     const ko = state.lang === "ko";
+    const places = getLocationPlaces();
+    const labPlace = places.find((p) => p.id === "lab") || places[0];
+    const officePlace = places.find((p) => p.id === "office") || places[1] || places[0];
     return `
       <div class="container">
         <div class="page-header">
@@ -2746,8 +2821,8 @@
           <h1 class="page-title">Location</h1>
           <p class="page-desc">${
             ko
-              ? "부산대학교 나노에너지공학과 Data Intelligence Lab 위치 및 연구실 합류 문의 안내입니다."
-              : "Visit Data Intelligence Lab at Pusan National University or reach out regarding graduate and undergraduate research positions."
+              ? "부산대학교 나노에너지공학과 Data Intelligence Lab(공동연구기기동 410B호) 및 교수님 사무실(삼성산학협력관 101호) 위치 안내입니다."
+              : "Visit Data Intelligence Lab (Joint Research Bldg. 410B) or the PI Office (Samsung Coop. Bldg. 101) at Pusan National University."
           }</p>
         </div>
 
@@ -2755,39 +2830,63 @@
           <div class="loc-map-column">
             <div class="loc-map-card">
               <div id="loc-leaflet-map" class="loc-leaflet-map" role="region" aria-label="${ko ? "Data Intelligence Lab 위치 지도" : "Data Intelligence Lab Campus Map"}"></div>
-              <div class="loc-map-chip">
-                <span class="loc-map-chip-dot" aria-hidden="true"></span>
-                <span>${ko ? "부산대학교 삼성산학협력관 101호" : "PNU · Samsung Coop. Bldg. Rm 101"}</span>
+              <div class="loc-map-switcher" role="group" aria-label="${ko ? "건물 선택" : "Select location"}">
+                <button type="button" class="loc-switch-btn active" data-loc-focus="all">${ko ? "전체" : "All"}</button>
+                <button type="button" class="loc-switch-btn" data-loc-focus="lab">
+                  <span class="loc-dot loc-dot-lab" aria-hidden="true"></span>
+                  <span>${ko ? "연구실 · 410B" : "Lab · 410B"}</span>
+                </button>
+                <button type="button" class="loc-switch-btn" data-loc-focus="office">
+                  <span class="loc-dot loc-dot-office" aria-hidden="true"></span>
+                  <span>${ko ? "교수님 사무실 · 101" : "PI Office · 101"}</span>
+                </button>
               </div>
               <div class="loc-map-attrib" id="loc-map-attrib">
                 <button type="button" class="loc-map-attrib-btn" id="loc-map-attrib-btn" aria-label="${ko ? "지도 저작권 정보" : "Map attribution"}" title="${ko ? "지도 출처 보기" : "Map attribution"}">i</button>
                 <span class="loc-map-attrib-text">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></span>
               </div>
             </div>
-            <div class="loc-map-actions">
-              <a class="loc-map-btn loc-map-btn-naver" href="${escapeHtml(safeUrl(D.location.naverMapUrl))}" target="_blank" rel="noopener noreferrer">
-                <span class="loc-naver-badge" aria-hidden="true">N</span>
-                <span>${ko ? "네이버 지도에서 열기" : "Open in Naver Map"} &nearr;</span>
-              </a>
-              <a class="loc-map-btn loc-map-btn-google" href="${escapeHtml(safeUrl(D.location.googleMapUrl))}" target="_blank" rel="noopener noreferrer">
-                <span class="loc-google-badge" aria-hidden="true">G</span>
-                <span>${ko ? "Google 지도에서 열기" : "Open in Google Maps"} &nearr;</span>
-              </a>
-              <button type="button" class="loc-map-reset-btn" id="loc-reset-view-btn">
-                ${ko ? "위치 초기화" : "Reset View"}
-              </button>
+
+            <div class="loc-place-list">
+              ${places
+                .map((p) => {
+                  const isOffice = p.id === "office";
+                  return `
+                    <div class="loc-place-row" data-loc-focus="${escapeHtml(p.id)}">
+                      <div class="loc-place-info">
+                        <span class="loc-place-badge ${isOffice ? "loc-badge-office" : "loc-badge-lab"}">${escapeHtml(
+                          ko ? p.roleKo : p.roleEn
+                        )}</span>
+                        <div class="loc-place-name">${escapeHtml(ko ? p.detailKo : p.detailEn)}</div>
+                      </div>
+                      <div class="loc-place-links">
+                        <a class="loc-map-btn loc-map-btn-naver" href="${escapeHtml(safeUrl(p.naverMapUrl || D.location.naverMapUrl))}" target="_blank" rel="noopener noreferrer">
+                          <span class="loc-naver-badge" aria-hidden="true">N</span>
+                          <span>${ko ? "네이버 지도" : "Naver"} &nearr;</span>
+                        </a>
+                        <a class="loc-map-btn loc-map-btn-google" href="${escapeHtml(safeUrl(p.googleMapUrl || D.location.googleMapUrl))}" target="_blank" rel="noopener noreferrer">
+                          <span class="loc-google-badge" aria-hidden="true">G</span>
+                          <span>${ko ? "Google 지도" : "Google"} &nearr;</span>
+                        </a>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("")}
             </div>
           </div>
 
           <div class="contact-card">
             <h2>Data Intelligence Lab @ PNU</h2>
             <div class="contact-row">
-              <strong>Address (Korean)</strong>
-              <div>${escapeHtml(D.location.addressKo)}</div>
+              <strong>${ko ? "연구실 · Research Lab (공동연구기기동 311동 410B호)" : "Research Lab (Joint Research Bldg. Rm 410B)"}</strong>
+              <div>${escapeHtml(D.location.addressKo || (labPlace && labPlace.detailKo) || "")}</div>
+              <div class="contact-addr-sub">${escapeHtml(D.location.addressEn || (labPlace && labPlace.detailEn) || "")}</div>
             </div>
             <div class="contact-row">
-              <strong>Address (English)</strong>
-              <div>${escapeHtml(D.location.addressEn)}</div>
+              <strong>${ko ? "교수님 사무실 · PI Office (삼성산학협력관 508동 101호)" : "PI Office (Samsung Coop. Bldg. Rm 101)"}</strong>
+              <div>${escapeHtml(D.location.officeAddressKo || (officePlace && officePlace.detailKo) || "")}</div>
+              <div class="contact-addr-sub">${escapeHtml(D.location.officeAddressEn || (officePlace && officePlace.detailEn) || "")}</div>
             </div>
             <div class="contact-row">
               <strong>Email</strong>

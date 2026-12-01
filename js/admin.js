@@ -1153,6 +1153,16 @@
             <input type="email" id="adm-site-email" value="${esc(D.location.email)}">
           </label>
         </div>
+        <div class="admin-form-grid cols-2" style="margin-top:10px;">
+          <label class="admin-field">
+            <span>교수님 사무실 주소 (국문)</span>
+            <input type="text" id="adm-site-off-ko" value="${esc(D.location.officeAddressKo || "")}">
+          </label>
+          <label class="admin-field">
+            <span>교수님 사무실 주소 (영문)</span>
+            <input type="text" id="adm-site-off-en" value="${esc(D.location.officeAddressEn || "")}">
+          </label>
+        </div>
         <button type="button" class="sim-btn" id="adm-site-apply">텍스트 수정 적용</button>
       </div>
     `;
@@ -1889,6 +1899,8 @@
         D.home.openPositionsEn = document.getElementById("adm-site-open-en").value.trim();
         D.location.addressKo = document.getElementById("adm-site-addr-ko").value.trim();
         D.location.addressEn = (document.getElementById("adm-site-addr-en")?.value || D.location.addressEn).trim();
+        D.location.officeAddressKo = (document.getElementById("adm-site-off-ko")?.value ?? D.location.officeAddressKo ?? "").trim();
+        D.location.officeAddressEn = (document.getElementById("adm-site-off-en")?.value ?? D.location.officeAddressEn ?? "").trim();
         D.location.email = document.getElementById("adm-site-email").value.trim();
         D.pi.email = D.location.email;
         adminState.dirty = true;

@@ -556,7 +556,7 @@
               </label>
               <label class="admin-field">
                 <span>장소 / 메모 (선택)</span>
-                <input type="text" id="cal-in-loc" placeholder="예: 삼성산학협력관 101호 / Zoom">
+                <input type="text" id="cal-in-loc" placeholder="예: 공동연구기기동 410B호 / 삼성산학협력관 101호 / Zoom">
               </label>
               <button type="submit" class="sim-btn" style="width:100%;">+ 일정 추가</button>
             </form>

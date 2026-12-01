@@ -6195,6 +6195,170 @@ body.pg-immersive-active .main-content {
   color: var(--ink-secondary);
 }
 
+.loc-pin-pulse-office {
+  background: rgba(245, 158, 11, 0.36);
+}
+
+.loc-pin-tooltip.leaflet-tooltip-bottom::before {
+  border-bottom-color: rgba(15, 41, 66, 0.94);
+}
+
+.loc-pin-tip-role {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  margin-bottom: 2px;
+}
+
+.loc-role-lab {
+  color: #38bdf8;
+}
+
+.loc-role-office {
+  color: #fbbf24;
+}
+
+.loc-map-switcher {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1050;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 62px);
+}
+
+.loc-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 41, 66, 0.14);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(15, 41, 66, 0.08);
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f2942;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.loc-switch-btn:hover {
+  background: #ffffff;
+  border-color: rgba(2, 132, 199, 0.45);
+}
+
+.loc-switch-btn.active {
+  background: #0f2942;
+  border-color: #0f2942;
+  color: #ffffff;
+}
+
+.loc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.loc-dot-lab {
+  background: #38bdf8;
+}
+
+.loc-dot-office {
+  background: #f59e0b;
+}
+
+.loc-place-list {
+  margin-top: 12px;
+  display: grid;
+  gap: 9px;
+}
+
+.loc-place-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.loc-place-row:hover {
+  border-color: rgba(2, 132, 199, 0.4);
+  box-shadow: 0 4px 14px rgba(15, 41, 66, 0.06);
+}
+
+.loc-place-row.active {
+  border-color: #0f2942;
+  box-shadow: 0 4px 14px rgba(15, 41, 66, 0.08);
+}
+
+.loc-place-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.loc-place-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.loc-badge-lab {
+  background: rgba(14, 165, 233, 0.12);
+  color: #0369a1;
+}
+
+.loc-badge-office {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+.loc-place-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f2942;
+  line-height: 1.35;
+}
+
+.loc-place-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.loc-place-links .loc-map-btn {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+.contact-addr-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
 @media (max-width: 640px) {
   .loc-leaflet-map {
     height: 330px;
@@ -6206,5 +6370,31 @@ body.pg-immersive-active .main-content {
   }
   .loc-map-reset-btn {
     margin-left: 0;
+  }
+  .loc-switch-btn {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+  .loc-place-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .loc-place-links {
+    width: 100%;
+  }
+  .loc-place-links .loc-map-btn {
+    flex: 1;
+    justify-content: center;
+  }
+  .loc-pin-tooltip.leaflet-tooltip {
+    padding: 4px 8px;
+  }
+  .loc-pin-tip-role {
+    font-size: 8.5px;
+    margin-bottom: 1px;
+  }
+  .loc-pin-tip-title {
+    font-size: 11px;
   }
 }

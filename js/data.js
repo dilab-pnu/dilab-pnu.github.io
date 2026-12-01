@@ -2217,11 +2217,43 @@ window.LAB_DATA = {
     }
   ],
   "location": {
-    "addressKo": "부산광역시 금정구 부산대학로 63번길 2, 부산대학교 삼성산학협력관 101호",
-    "addressEn": "Room 101, Samsung Industry-University Cooperation Building, Pusan National University, 2 Busandaehak-ro 63beon-gil, Geumjeong-gu, Busan 46241, Republic of Korea",
+    "addressKo": "부산광역시 금정구 부산대학로 63번길 2, 부산대학교 공동연구기기동(311동) 410B호",
+    "addressEn": "Room 410B, Joint Research Building (Bldg. 311), Pusan National University, 2 Busandaehak-ro 63beon-gil, Geumjeong-gu, Busan 46241, Republic of Korea",
+    "officeAddressKo": "부산광역시 금정구 부산대학로 63번길 2, 부산대학교 삼성산학협력관(508동) 101호",
+    "officeAddressEn": "Room 101, Samsung Industry-University Cooperation Building (Bldg. 508), Pusan National University, 2 Busandaehak-ro 63beon-gil, Geumjeong-gu, Busan 46241, Republic of Korea",
     "email": "j.kang@pusan.ac.kr",
-    "mapSrc": "https://www.openstreetmap.org/export/embed.html?bbox=129.0752%2C35.2308%2C129.0812%2C35.2348&layer=mapnik&marker=35.232842%2C129.0782",
-    "googleMapUrl": "https://www.google.com/maps/search/?api=1&query=35.232842,129.0782",
-    "naverMapUrl": "https://map.naver.com/v5/search/%EB%B6%80%EC%82%B0%EB%8C%80%ED%95%99%EA%B5%90%20%EC%82%BC%EC%84%B1%EC%82%B0%ED%95%99%ED%98%91%EB%8F%99%EA%B4%80"
+    "mapSrc": "https://www.openstreetmap.org/export/embed.html?bbox=129.0752%2C35.2308%2C129.0852%2C35.2365&layer=mapnik&marker=35.2345002%2C129.0827275",
+    "googleMapUrl": "https://www.google.com/maps/search/?api=1&query=35.2345002,129.0827275",
+    "naverMapUrl": "https://map.naver.com/v5/search/%EB%B6%80%EC%82%B0%EB%8C%80%ED%95%99%EA%B5%90%20%EA%B3%B5%EB%8F%99%EC%97%B0%EA%B5%AC%EA%B8%B0%EA%B8%B0%EB%8F%99",
+    "places": [
+      {
+        "id": "lab",
+        "roleKo": "연구실",
+        "roleEn": "Research Lab",
+        "shortKo": "공동연구기기동 410B호",
+        "shortEn": "Joint Research Bldg. 410B",
+        "detailKo": "공동연구기기동 (311동) 410B호",
+        "detailEn": "Joint Research Bldg. (311) · Rm 410B",
+        "lat": 35.2345002,
+        "lng": 129.0827275,
+        "accent": "#38bdf8",
+        "naverMapUrl": "https://map.naver.com/v5/search/%EB%B6%80%EC%82%B0%EB%8C%80%ED%95%99%EA%B5%90%20%EA%B3%B5%EB%8F%99%EC%97%B0%EA%B5%AC%EA%B8%B0%EA%B8%B0%EB%8F%99",
+        "googleMapUrl": "https://www.google.com/maps/search/?api=1&query=35.2345002,129.0827275"
+      },
+      {
+        "id": "office",
+        "roleKo": "교수님 사무실",
+        "roleEn": "PI Office",
+        "shortKo": "삼성산학협력관 101호",
+        "shortEn": "Samsung Coop. Bldg. 101",
+        "detailKo": "삼성산학협력관 (508동) 101호",
+        "detailEn": "Samsung Coop. Bldg. (508) · Rm 101",
+        "lat": 35.2328327,
+        "lng": 129.078178,
+        "accent": "#f59e0b",
+        "naverMapUrl": "https://map.naver.com/v5/search/%EB%B6%80%EC%82%B0%EB%8C%80%ED%95%99%EA%B5%90%20%EC%82%BC%EC%84%B1%EC%82%B0%ED%95%99%ED%98%91%EB%8F%99%EA%B4%80",
+        "googleMapUrl": "https://www.google.com/maps/search/?api=1&query=35.2328327,129.078178"
+      }
+    ]
   }
 };

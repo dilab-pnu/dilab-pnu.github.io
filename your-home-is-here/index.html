@@ -22,8 +22,12 @@
   <div id="game-shell">
     <canvas id="game-canvas"></canvas>
 
-    <!-- Center Crosshair -->
+    <!-- Center Crosshair & Hold-to-Delete Progress -->
     <div id="crosshair" aria-hidden="true"></div>
+    <div id="hold-delete-wrap" class="hidden" aria-hidden="true">
+      <div id="hold-delete-track"><div id="hold-delete-fill"></div></div>
+      <span id="hold-delete-label" class="mono">꾹 눌러서 삭제...</span>
+    </div>
 
     <!-- Top HUD -->
     <header id="hud-top">

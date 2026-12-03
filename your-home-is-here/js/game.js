@@ -578,7 +578,20 @@
 
   const scene = new THREE.Scene();
   const DAY_SKY = new THREE.Color(0x7cb9f8);
+  const SUNSET_SKY = new THREE.Color(0xd97a54);
+  const DAWN_SKY = new THREE.Color(0xd88c7a);
   const NIGHT_SKY = new THREE.Color(0x0b1626);
+  const _skyCol = new THREE.Color();
+  const _sunCol = new THREE.Color();
+  const _cloudCol = new THREE.Color();
+  const _daySunCol = new THREE.Color(0xfff5db);
+  const _sunsetSunCol = new THREE.Color(0xff9e64);
+  const _dawnSunCol = new THREE.Color(0xffbe8c);
+  const _nightMoonCol = new THREE.Color(0x93c5fd);
+  const _dayCloudCol = new THREE.Color(0xffffff);
+  const _sunsetCloudCol = new THREE.Color(0xf5b8a0);
+  const _dawnCloudCol = new THREE.Color(0xf3c2bc);
+  const _nightCloudCol = new THREE.Color(0x64748b);
   scene.background = DAY_SKY.clone();
   scene.fog = new THREE.Fog(DAY_SKY.clone(), 34, 86);
 
@@ -865,7 +878,7 @@
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.78, sizeAttenuation: true, fog: false });
+    const mat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.78, sizeAttenuation: true, transparent: true, opacity: 0, fog: false });
     const pts = new THREE.Points(geo, mat);
     pts.visible = false;
     scene.add(pts);
@@ -1248,8 +1261,8 @@
 
   function terrainHeightAt(x, z) {
     const dist = Math.hypot(x, z);
-    if (dist < 50) return 2;
-    const blend = Math.min(1, (dist - 50) / 18);
+    if (dist < 70) return 2;
+    const blend = Math.min(1, (dist - 70) / 18);
     const ridge = smoothNoise2D(x * 0.042 + 11.3, z * 0.042 - 7.1) * 9.5;
     const detail = smoothNoise2D(x * 0.115 - 3.7, z * 0.115 + 5.9) * 3.8;
     const targetH = 1 + ridge + detail;
@@ -1263,7 +1276,7 @@
     if (chance > 0.42) return null;
     const tx = cellX * 7 + 2 + Math.floor(hash2D(cellX, cellZ) * 3);
     const tz = cellZ * 7 + 2 + Math.floor(hash2D(cellZ + 17, cellX + 3) * 3);
-    if (Math.hypot(tx, tz) < 56) return null;
+    if (Math.hypot(tx, tz) < 76) return null;
     const baseH = terrainHeightAt(tx, tz);
     if (baseH > 9) return null;
     const dx = Math.abs(x - tx);
@@ -1283,7 +1296,7 @@
     const b = buildingMap.get(kOf(x, y, z));
     if (b !== undefined) return b === "__AIR__" ? null : b;
     const dist = Math.hypot(x, z);
-    if (dist < 50) {
+    if (dist < 70) {
       if (y === 0) return "stone";
       if (y === 1) return "dirt";
       if (y === 2) {
@@ -1999,7 +2012,7 @@
 
     // Quick upper Y bound inside chunk
     const hasBuilding = x1 >= -43 && minX <= 20 && z1 >= -16 && minZ <= 18;
-    const nearHills = Math.hypot(Math.max(Math.abs(minX), Math.abs(x1)), Math.max(Math.abs(minZ), Math.abs(z1))) >= 44;
+    const nearHills = Math.hypot(Math.max(Math.abs(minX), Math.abs(x1)), Math.max(Math.abs(minZ), Math.abs(z1))) >= 64;
     const scanMaxY = hasBuilding ? WORLD_MAX_Y : nearHills ? 22 : 8;
     const hasDiffs = diffMap.size > 0;
     const maxScan = hasDiffs ? WORLD_MAX_Y : scanMaxY;
@@ -2258,48 +2271,134 @@
   let sittingSeat = null;
   let propMenuOpen = false;
 
-  // Day / Night toggle
+  // Automatic 10-minute Day / Sunset / Night / Dawn orbit (+ manual T cycle)
+  const DAY_NIGHT_HALF_SEC = 600; // 10 min day + 10 min night = 1200s full orbit
+  const FULL_DAY_CYCLE_SEC = DAY_NIGHT_HALF_SEC * 2;
+  let timeCycleOffsetSec = 168; // start in crisp morning daylight
   let isNight = false;
-  function applyTimeOfDay() {
-    if (isNight) {
-      scene.background.copy(NIGHT_SKY);
-      scene.fog.color.copy(NIGHT_SKY);
-      if (pbrEnvs.night) scene.environment = pbrEnvs.night;
-      if (THREE.ACESFilmicToneMapping) renderer.toneMappingExposure = 0.96;
-      hemiLight.intensity = 0.28;
-      sunLight.intensity = 0.16;
-      sunLight.color.setHex(0x93c5fd);
-      cloudMat.opacity = 0.22;
-      cloudMat.color.setHex(0x64748b);
-      profSunSprite.visible = false;
-      mugeunMoonSprite.visible = true;
-      nightStars.visible = true;
-      updatePooledLanternLights(true);
-      propLights.forEach((l) => {
-        l.intensity = 1.65;
-      });
-    } else {
-      scene.background.copy(DAY_SKY);
-      scene.fog.color.copy(DAY_SKY);
-      if (pbrEnvs.day) scene.environment = pbrEnvs.day;
-      if (THREE.ACESFilmicToneMapping) renderer.toneMappingExposure = 0.80;
-      hemiLight.intensity = 0.48;
-      sunLight.intensity = 0.62;
-      sunLight.color.setHex(0xfff5db);
-      cloudMat.opacity = 0.72;
-      cloudMat.color.setHex(0xffffff);
-      profSunSprite.visible = true;
-      mugeunMoonSprite.visible = false;
-      nightStars.visible = false;
-      updatePooledLanternLights(true);
-      propLights.forEach((l) => {
-        l.intensity = 0.35;
-      });
+  let lastTimePhaseLabel = "";
+
+  function getCycleSec() {
+    const raw = (performance.now() / 1000) + timeCycleOffsetSec;
+    return ((raw % FULL_DAY_CYCLE_SEC) + FULL_DAY_CYCLE_SEC) % FULL_DAY_CYCLE_SEC;
+  }
+
+  function updateDayNightCycle(force) {
+    const cycleSec = getCycleSec();
+    const theta = (cycleSec / FULL_DAY_CYCLE_SEC) * Math.PI * 2;
+    const sunElev = Math.sin(theta);
+    const sunHoriz = Math.cos(theta);
+    const isSunsetSide = sunHoriz < 0;
+
+    // Move Sun and opposite Moon along a wide sky arc anchored around player
+    profSunSprite.position.set(player.x + sunHoriz * 76, 12 + sunElev * 54, player.z - 28);
+    profSunSprite.visible = sunElev > -0.18;
+    if (profSunSprite.visible && profSunSprite.material) {
+      profSunSprite.material.opacity = Math.min(1, Math.max(0, (sunElev + 0.18) / 0.20));
     }
-    const label = isNight ? "NIGHT" : "DAY";
-    if (hudTimeLabel) hudTimeLabel.textContent = label;
-    if (btnHudTime) btnHudTime.textContent = `TIME: ${label}`;
-    if (btnToggleTime) btnToggleTime.textContent = `TIME: ${label}`;
+
+    const moonElev = -sunElev;
+    mugeunMoonSprite.position.set(player.x - sunHoriz * 76, 12 + moonElev * 54, player.z - 28);
+    mugeunMoonSprite.visible = moonElev > -0.18;
+    if (mugeunMoonSprite.visible && mugeunMoonSprite.material) {
+      mugeunMoonSprite.material.opacity = Math.min(1, Math.max(0, (moonElev + 0.18) / 0.20));
+    }
+
+    // Orbit directional light cleanly above horizon
+    if (sunElev >= 0) {
+      sunLight.position.set(sunHoriz * 32, Math.max(8, sunElev * 42), -14);
+    } else {
+      sunLight.position.set(-sunHoriz * 32, Math.max(10, moonElev * 42), -14);
+    }
+
+    // Smoothly blend Sky, Fog, Sunlight, Clouds, and Stars across Day / Sunset / Night / Dawn
+    const twiSky = isSunsetSide ? SUNSET_SKY : DAWN_SKY;
+    const twiSun = isSunsetSide ? _sunsetSunCol : _dawnSunCol;
+    const twiCloud = isSunsetSide ? _sunsetCloudCol : _dawnCloudCol;
+
+    let hemiI, sunI, cloudOp, starsOp;
+    if (sunElev >= 0.25) {
+      _skyCol.copy(DAY_SKY);
+      _sunCol.copy(_daySunCol);
+      _cloudCol.copy(_dayCloudCol);
+      hemiI = 0.48;
+      sunI = 0.62;
+      cloudOp = 0.72;
+      starsOp = 0;
+    } else if (sunElev >= 0.025) {
+      const t = (sunElev - 0.025) / 0.225; // 0=peak twilight, 1=day
+      _skyCol.copy(twiSky).lerp(DAY_SKY, t);
+      _sunCol.copy(twiSun).lerp(_daySunCol, t);
+      _cloudCol.copy(twiCloud).lerp(_dayCloudCol, t);
+      hemiI = 0.36 + 0.12 * t;
+      sunI = 0.42 + 0.20 * t;
+      cloudOp = 0.56 + 0.16 * t;
+      starsOp = 0;
+    } else if (sunElev >= -0.20) {
+      const t = (sunElev + 0.20) / 0.225; // 0=night, 1=peak twilight
+      _skyCol.copy(NIGHT_SKY).lerp(twiSky, t);
+      _sunCol.copy(_nightMoonCol).lerp(twiSun, t);
+      _cloudCol.copy(_nightCloudCol).lerp(twiCloud, t);
+      hemiI = 0.28 + 0.08 * t;
+      sunI = 0.16 + 0.26 * t;
+      cloudOp = 0.22 + 0.34 * t;
+      starsOp = Math.max(0, Math.min(1, (0.02 - sunElev) / 0.22));
+    } else {
+      _skyCol.copy(NIGHT_SKY);
+      _sunCol.copy(_nightMoonCol);
+      _cloudCol.copy(_nightCloudCol);
+      hemiI = 0.28;
+      sunI = 0.16;
+      cloudOp = 0.22;
+      starsOp = 1;
+    }
+
+    scene.background.copy(_skyCol);
+    scene.fog.color.copy(_skyCol);
+    hemiLight.intensity = hemiI;
+    sunLight.intensity = sunI;
+    sunLight.color.copy(_sunCol);
+    cloudMat.color.copy(_cloudCol);
+    cloudMat.opacity = cloudOp;
+    nightStars.visible = starsOp > 0.01;
+    if (nightStars.material) nightStars.material.opacity = starsOp;
+
+    const newIsNight = sunElev < -0.05;
+    const phaseLabel = sunElev >= 0.20 ? "DAY" : sunElev < -0.16 ? "NIGHT" : isSunsetSide ? "SUNSET" : "DAWN";
+
+    if (force || newIsNight !== isNight || phaseLabel !== lastTimePhaseLabel) {
+      isNight = newIsNight;
+      lastTimePhaseLabel = phaseLabel;
+      if (isNight) {
+        if (pbrEnvs.night) scene.environment = pbrEnvs.night;
+        if (THREE.ACESFilmicToneMapping) renderer.toneMappingExposure = 0.96;
+      } else {
+        if (pbrEnvs.day) scene.environment = pbrEnvs.day;
+        if (THREE.ACESFilmicToneMapping) renderer.toneMappingExposure = 0.80;
+      }
+      updatePooledLanternLights(true);
+      propLights.forEach((l) => {
+        l.intensity = isNight ? 1.65 : 0.35;
+      });
+      if (hudTimeLabel) hudTimeLabel.textContent = phaseLabel;
+      if (btnHudTime) btnHudTime.textContent = `TIME: ${phaseLabel}`;
+      if (btnToggleTime) btnToggleTime.textContent = `TIME: ${phaseLabel}`;
+    }
+  }
+
+  function applyTimeOfDay() {
+    updateDayNightCycle(true);
+  }
+
+  function advanceTimePhase() {
+    const curPhase = lastTimePhaseLabel || "DAY";
+    let targetSec = 300;
+    if (curPhase === "DAY") targetSec = 600;       // -> SUNSET (theta = PI)
+    else if (curPhase === "SUNSET") targetSec = 900; // -> NIGHT (theta = 3PI/2)
+    else if (curPhase === "NIGHT") targetSec = 0;    // -> DAWN (theta = 0)
+    else targetSec = 300;                            // -> DAY (theta = PI/2)
+    timeCycleOffsetSec = targetSec - (performance.now() / 1000);
+    updateDayNightCycle(true);
   }
 
   // Player Physics & State (Spawn right in front of 311 South Main Entrance looking North)
@@ -5307,8 +5406,7 @@
       return;
     }
     if (e.code === "KeyT" && !e.repeat) {
-      isNight = !isNight;
-      applyTimeOfDay();
+      advanceTimePhase();
       return;
     }
     if (e.code >= "Digit1" && e.code <= "Digit9") {
@@ -5582,14 +5680,8 @@
   if (btnClaimRoom) btnClaimRoom.addEventListener("click", claimOrReleaseRoom);
   if (btnHudMode) btnHudMode.addEventListener("click", toggleGameMode);
   if (btnGamemode) btnGamemode.addEventListener("click", toggleGameMode);
-  btnHudTime.addEventListener("click", () => {
-    isNight = !isNight;
-    applyTimeOfDay();
-  });
-  btnToggleTime.addEventListener("click", () => {
-    isNight = !isNight;
-    applyTimeOfDay();
-  });
+  btnHudTime.addEventListener("click", advanceTimePhase);
+  btnToggleTime.addEventListener("click", advanceTimePhase);
   btnResetWorld.addEventListener("click", async () => {
     if (!authState.isHuiyeol) {
       showToast("초기화 권한이 없습니다.");
@@ -5670,13 +5762,12 @@
     const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
     lastTs = ts;
 
-    // Scroll lightweight sky cloud texture and keep celestial bodies anchored around player
+    // Scroll lightweight sky cloud texture and drive 10-min Day/Sunset/Night/Dawn celestial arc
     cloudTex.offset.x = (cloudTex.offset.x + dt * 0.0045) % 1;
     cloudTex.offset.y = (cloudTex.offset.y + dt * 0.0012) % 1;
     skyCloudMesh.position.set(player.x, 58, player.z);
     nightStars.position.set(player.x, 0, player.z);
-    profSunSprite.position.set(player.x + 34, 52, player.z - 48);
-    mugeunMoonSprite.position.set(player.x + 34, 52, player.z - 48);
+    updateDayNightCycle(false);
 
     updateElevatorDoors(dt);
     updateRoomDoors(dt);

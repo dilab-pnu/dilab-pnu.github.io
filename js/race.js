@@ -1,14 +1,15 @@
-// DI Lab @ PNU — Autonomous Proctor Sprint Mini-Game (#playground -> proctor_race)
+// DI Lab @ PNU — 3D MetaLab Proctor Sprint Mini-Game (#playground -> proctor_race)
 // Features:
-//  - Multi-select lab members, 3-2-1 countdown, ~30s autonomous race with stumbles (넘어짐) & boosts (부스트)
-//  - Pick mode & count (꼴찌 N명 시험감독 / 상위 N명 당첨)
-//  - Photo Finish (<0.30s) & +time gap display
-//  - Ceremony PNG download: 1st-3rd holding trophies on podium + last place inside trash can + full roster/records
-//  - Auto-save to Cloudflare D1 (/race) with auth-protected delete & cumulative member stats
+//  - Multi-select lab members (excluding 화영식, 김민경), 3-2-1 countdown, ~30s autonomous 3D sprint
+//  - Real MetaLab 3D SD Avatars (createAvatarFactory) racing down a 3D athletic stadium track
+//  - Dramatic stumbles (넘어짐) & boosts (부스트), broadcast/chase/overview cameras
+//  - Pick mode & count, Photo Finish (<0.30s) & +gap, Ceremony PNG download, Cloudflare D1 auto-save
 
 (function () {
   const LOCAL_HISTORY_KEY = "dilab_proctor_race_history_v1";
   const TRACK_LEN = 1000;
+  const TRACK_WORLD_LEN = 120;
+  const EXCLUDED_RACE_KEYS = new Set(["화영식", "yeongsikhwa", "김민경", "minkyungkim", "minkyung"]);
   const LANE_COLORS = [
     "#0284c7",
     "#0d9488",
@@ -23,6 +24,19 @@
     "#0369a1",
     "#047857"
   ];
+
+  function normMemberKey(s) {
+    return String(s || "")
+      .replace(/\s*\(.*?\)/g, "")
+      .replace(/\s+/g, "")
+      .toLowerCase();
+  }
+
+  function isExcludedRaceMember(cleanKo, cleanEn) {
+    const nk = normMemberKey(cleanKo);
+    const ne = normMemberKey(cleanEn);
+    return EXCLUDED_RACE_KEYS.has(nk) || EXCLUDED_RACE_KEYS.has(ne);
+  }
 
   function getRaceEndpoint() {
     const relay =
@@ -79,8 +93,16 @@
     } catch (_) {}
   }
 
-  function buildLabRoster() {
+  function buildLabRoster(npcsList) {
     const groups = (window.LAB_DATA && window.LAB_DATA.memberGroups) || [];
+    const npcLookup = new Map();
+    if (Array.isArray(npcsList)) {
+      npcsList.forEach((n) => {
+        if (n && n.nameKo) npcLookup.set(normMemberKey(n.nameKo), n);
+        if (n && n.name) npcLookup.set(normMemberKey(n.name), n);
+      });
+    }
+
     const roster = [];
     let idx = 0;
     groups.forEach((grp) => {
@@ -93,14 +115,23 @@
         const cleanEn = String(m.name || "")
           .replace(/\s*\(Lab Head\)/i, "")
           .trim();
+        if (isExcludedRaceMember(cleanKo, cleanEn)) return;
+
+        const npc = npcLookup.get(normMemberKey(cleanKo)) || npcLookup.get(normMemberKey(cleanEn)) || null;
+        const faceUrl = (npc && npc.face) || m.faceUv || "";
+        const shirtHex = (npc && npc.color) || LANE_COLORS[idx % LANE_COLORS.length];
+        const isPI = Boolean((npc && npc.role === "PI") || /강준희|junhee kang/i.test(`${cleanKo} ${cleanEn}`));
+
         roster.push({
           id: `mem_${idx}`,
           nameKo: cleanKo || cleanEn,
           nameEn: cleanEn || cleanKo,
           groupKo: String(grp.titleKo || grp.titleEn || ""),
           isGrad,
-          photo: String(m.photo || ""),
-          color: LANE_COLORS[idx % LANE_COLORS.length]
+          isPI,
+          photo: String((npc && npc.memberPhoto) || m.photo || ""),
+          faceUrl: String(faceUrl),
+          color: shirtHex
         });
         idx++;
       });
@@ -136,6 +167,7 @@
     raceTitle: "시험감독 정하기 달리기",
     pickMode: "bottom", // bottom (꼴찌 N명) | top (상위 N명)
     pickCount: 2,
+    camMode: "broadcast", // broadcast (정면·측면 중계뷰) | chase (후방 추적) | overview (전체뷰)
     muted: false,
     countdownVal: 3,
     elapsed: 0,
@@ -151,10 +183,12 @@
   };
 
   let activeRoot = null;
+  let cachedNpcs = null;
   let rafId = null;
   let countdownTimer = null;
   let lastFrameTs = 0;
   let imageCache = {};
+  let scene3d = null;
 
   function preloadPortrait(url) {
     if (!url) return null;
@@ -752,6 +786,8 @@
       nameKo: m.nameKo,
       nameEn: m.nameEn,
       photo: m.photo,
+      faceUrl: m.faceUrl || "",
+      isPI: Boolean(m.isPI),
       img: preloadPortrait(m.photo),
       color: m.color,
       x: 0,
@@ -786,7 +822,6 @@
     raceState.phase = "countdown";
     raceState.countdownVal = 3;
     renderAll();
-    drawRaceCanvas();
     playTone(520, 0.12, "triangle", 0.08);
 
     countdownTimer = setInterval(() => {
@@ -804,7 +839,9 @@
         raceState.phase = "running";
         const overlay = document.getElementById("race-countdown-overlay");
         if (overlay) overlay.style.display = "none";
-        pushCommentary("🏁 출발! 30초 시험감독 결정전 시작!", "start");
+        const startBtn = document.getElementById("race-start-btn");
+        if (startBtn) startBtn.textContent = "레이스 진행 중...";
+        pushCommentary("🏁 출발! 30초 3D 스타디움 레이스 시작!", "start");
         lastFrameTs = performance.now();
         rafId = requestAnimationFrame(stepRaceLoop);
       }
@@ -906,7 +943,7 @@
       timerEl.textContent = `${raceState.elapsed.toFixed(1)}s`;
     }
 
-    drawRaceCanvas();
+    updateRace3D(dt);
 
     if (raceState.finishOrder.length >= runners.length) {
       finishRace();
@@ -950,163 +987,581 @@
     };
 
     renderAll();
-    drawRaceCanvas();
     saveRaceResult(raceState.raceTitle, winnerTime, rankings);
   }
 
-  function drawRaceCanvas() {
+  function disposeRace3D() {
+    if (!scene3d) return;
+    if (scene3d.idleRafId) {
+      cancelAnimationFrame(scene3d.idleRafId);
+    }
+    if (scene3d.resizeObs) {
+      try {
+        scene3d.resizeObs.disconnect();
+      } catch (_) {}
+    }
+    if (scene3d.onWinResize) {
+      window.removeEventListener("resize", scene3d.onWinResize);
+    }
+    if (Array.isArray(scene3d.disposables)) {
+      scene3d.disposables.forEach((item) => {
+        try {
+          if (item && typeof item.dispose === "function") item.dispose();
+        } catch (_) {}
+      });
+    }
+    if (scene3d.renderer) {
+      try {
+        scene3d.renderer.dispose();
+      } catch (_) {}
+    }
+    scene3d = null;
+  }
+
+  function initRace3DScene() {
+    disposeRace3D();
     const canvas = document.getElementById("race-canvas");
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    if (typeof THREE === "undefined" || !window.DILabMetaLabObjects || typeof window.DILabMetaLabObjects.createAvatarFactory !== "function") {
+      return;
+    }
+
+    const { makeCanvasTex, srgbColor, createRoundedBoxGeo, createAvatarFactory } = window.DILabMetaLabObjects;
     const runners = raceState.runners;
-    const n = Math.max(1, runners.length);
+    const laneCount = Math.max(2, runners.length);
+    const laneW = laneCount > 9 ? 1.85 : 2.15;
+    const trackW = laneCount * laneW;
+    const halfTrackW = trackW * 0.5;
+    const disposables = [];
+    const trackRes = (obj) => {
+      if (obj) disposables.push(obj);
+      return obj;
+    };
 
-    const laneH = n > 10 ? 44 : 52;
-    const padTop = 36;
-    const padBot = 26;
-    const logicalW = canvas.parentElement ? Math.max(320, canvas.parentElement.clientWidth) : 880;
-    const logicalH = padTop + n * laneH + padBot;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    if (canvas.width !== Math.round(logicalW * dpr) || canvas.height !== Math.round(logicalH * dpr)) {
-      canvas.width = Math.round(logicalW * dpr);
-      canvas.height = Math.round(logicalH * dpr);
-      canvas.style.width = `${logicalW}px`;
-      canvas.style.height = `${logicalH}px`;
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    ctx.fillStyle = "#0f2537";
-    ctx.fillRect(0, 0, logicalW, logicalH);
-
-    const compact = logicalW < 560;
-    const startX = compact ? 74 : 112;
-    const finishX = logicalW - (compact ? 42 : 64);
-    const spanX = Math.max(120, finishX - startX);
-
-    ctx.font = "600 11px 'JetBrains Mono', monospace";
-    ctx.textAlign = "center";
-    [0, 0.25, 0.5, 0.75, 1].forEach((ratio, idx) => {
-      const mx = startX + spanX * ratio;
-      ctx.strokeStyle = ratio === 1 ? "rgba(248, 250, 252, 0.4)" : "rgba(148, 163, 184, 0.18)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(mx, padTop - 6);
-      ctx.lineTo(mx, padTop + n * laneH);
-      ctx.stroke();
-      ctx.fillStyle = "#94a3b8";
-      ctx.fillText(idx === 4 ? "FINISH" : `${idx * 75}m`, mx, padTop - 12);
-    });
-
-    for (let i = 0; i < n; i++) {
-      const y0 = padTop + i * laneH;
-      ctx.fillStyle = i % 2 === 0 ? "#16354d" : "#122c41";
-      ctx.fillRect(10, y0, logicalW - 20, laneH - 2);
-
-      const r = runners[i];
-      ctx.fillStyle = "#cbd5e1";
-      ctx.font = compact ? "600 11px 'Noto Sans KR', sans-serif" : "600 12.5px 'Noto Sans KR', sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText(`${i + 1}. ${r.nameKo}`, 18, y0 + laneH / 2 + 4);
-    }
-
-    const sq = 7;
-    for (let fy = padTop; fy < padTop + n * laneH - sq; fy += sq) {
-      for (let c = 0; c < 2; c++) {
-        ctx.fillStyle = (Math.floor(fy / sq) + c) % 2 === 0 ? "#f8fafc" : "#1e293b";
-        ctx.fillRect(finishX + c * sq, fy, sq, sq);
-      }
-    }
-
-    const sortedRanks = runners
-      .slice()
-      .sort((a, b) => {
-        if (a.rank && b.rank) return a.rank - b.rank;
-        if (a.rank) return -1;
-        if (b.rank) return 1;
-        return b.x - a.x;
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance"
       });
-    const liveRankById = {};
-    sortedRanks.forEach((sr, idx) => {
-      liveRankById[sr.id] = idx + 1;
+    } catch (_) {
+      return;
+    }
+
+    const isTouch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.4 : 2));
+    if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+    if (THREE.ACESFilmicToneMapping) {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.02;
+    }
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setClearColor(0xdce8f4, 1);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xdce8f4);
+    scene.fog = new THREE.Fog(0xdce8f4, 58, 155);
+
+    // Soft sky PMREM for MetaLab physical materials
+    if (THREE.PMREMGenerator && THREE.EquirectangularReflectionMapping) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        pmrem.compileEquirectangularShader?.();
+        const envCv = document.createElement("canvas");
+        envCv.width = 256;
+        envCv.height = 128;
+        const ectx = envCv.getContext("2d");
+        const grad = ectx.createLinearGradient(0, 0, 0, 128);
+        grad.addColorStop(0.0, "#f8fafc");
+        grad.addColorStop(0.45, "#e0f2fe");
+        grad.addColorStop(0.60, "#d1fae5");
+        grad.addColorStop(1.0, "#475569");
+        ectx.fillStyle = grad;
+        ectx.fillRect(0, 0, 256, 128);
+        const eqTex = new THREE.CanvasTexture(envCv);
+        eqTex.mapping = THREE.EquirectangularReflectionMapping;
+        if (THREE.sRGBEncoding) eqTex.encoding = THREE.sRGBEncoding;
+        const envRT = pmrem.fromEquirectangular(eqTex);
+        scene.environment = envRT.texture;
+        trackRes(envRT);
+        eqTex.dispose();
+        pmrem.dispose();
+      } catch (_) {}
+    }
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.85);
+    hemiLight.position.set(0, 25, 0);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.18);
+    sunLight.position.set(22, 34, 24);
+    sunLight.castShadow = true;
+    const shadowRes = isTouch ? 1024 : 2048;
+    sunLight.shadow.mapSize.width = shadowRes;
+    sunLight.shadow.mapSize.height = shadowRes;
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 110;
+    const shHalf = Math.max(22, halfTrackW + 18);
+    sunLight.shadow.camera.left = -shHalf;
+    sunLight.shadow.camera.right = shHalf;
+    sunLight.shadow.camera.top = 34;
+    sunLight.shadow.camera.bottom = -34;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.42);
+    fillLight.position.set(-18, 16, -15);
+    scene.add(fillLight);
+
+    const camera = new THREE.PerspectiveCamera(44, 1.6, 0.25, 240);
+
+    function syncSize() {
+      const wrap = canvas.parentElement || canvas;
+      const rect = wrap.getBoundingClientRect();
+      if (rect.width < 20 || rect.height < 20) return;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.4 : 2));
+      renderer.setSize(rect.width, rect.height, false);
+      camera.aspect = rect.width / rect.height;
+      camera.updateProjectionMatrix();
+    }
+    syncSize();
+    const onWinResize = () => syncSize();
+    window.addEventListener("resize", onWinResize);
+    let resizeObs = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObs = new ResizeObserver(() => syncSize());
+      resizeObs.observe(canvas.parentElement || canvas);
+    }
+
+    // 1) Emerald Stadium Field (mowed stripes)
+    const grassTex = trackRes(
+      makeCanvasTex(
+        512,
+        512,
+        (gctx, w, h) => {
+          gctx.fillStyle = "#166534";
+          gctx.fillRect(0, 0, w, h);
+          gctx.fillStyle = "#15803d";
+          for (let i = 0; i < 8; i++) {
+            if (i % 2 === 0) gctx.fillRect(0, i * (h / 8), w, h / 8);
+          }
+        },
+        4,
+        14
+      )
+    );
+    const grassMesh = new THREE.Mesh(
+      trackRes(new THREE.PlaneGeometry(160, TRACK_WORLD_LEN + 90)),
+      trackRes(new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92, metalness: 0.0 }))
+    );
+    grassMesh.rotation.x = -Math.PI / 2;
+    grassMesh.position.set(0, -0.04, TRACK_WORLD_LEN * 0.5);
+    grassMesh.receiveShadow = true;
+    scene.add(grassMesh);
+
+    // 2) Athletic Tartan Track (terracotta-burgundy surface + crisp white lanes)
+    const trackTex = trackRes(
+      makeCanvasTex(1024, 1024, (tctx, w, h) => {
+        tctx.fillStyle = "#8c3b3b";
+        tctx.fillRect(0, 0, w, h);
+        // Subtle tartan grain & alternating lane shade
+        const colW = w / laneCount;
+        for (let i = 0; i < laneCount; i++) {
+          if (i % 2 === 1) {
+            tctx.fillStyle = "rgba(0,0,0,0.06)";
+            tctx.fillRect(i * colW, 0, colW, h);
+          }
+          if (i > 0) {
+            tctx.fillStyle = "#f8fafc";
+            tctx.fillRect(i * colW - 3, 0, 6, h);
+          }
+        }
+        // Outer white track boundary lines
+        tctx.fillStyle = "#f8fafc";
+        tctx.fillRect(0, 0, 10, h);
+        tctx.fillRect(w - 10, 0, 10, h);
+      })
+    );
+    const trackSurf = new THREE.Mesh(
+      trackRes(new THREE.PlaneGeometry(trackW, TRACK_WORLD_LEN + 18)),
+      trackRes(new THREE.MeshStandardMaterial({ map: trackTex, roughness: 0.85, metalness: 0.02 }))
+    );
+    trackSurf.rotation.x = -Math.PI / 2;
+    trackSurf.position.set(0, 0.002, TRACK_WORLD_LEN * 0.5 + 3);
+    trackSurf.receiveShadow = true;
+    scene.add(trackSurf);
+
+    // Curbs alongside the track
+    const curbGeo = trackRes(new THREE.BoxGeometry(0.38, 0.14, TRACK_WORLD_LEN + 18));
+    const curbMat = trackRes(new THREE.MeshStandardMaterial({ color: srgbColor(0xf1f5f9), roughness: 0.55 }));
+    [-1, 1].forEach((side) => {
+      const curb = new THREE.Mesh(curbGeo, curbMat);
+      curb.position.set(side * (halfTrackW + 0.19), 0.05, TRACK_WORLD_LEN * 0.5 + 3);
+      curb.receiveShadow = true;
+      scene.add(curb);
     });
 
-    runners.forEach((r) => {
-      const cy = padTop + r.lane * laneH + laneH / 2;
-      const cx = startX + (Math.min(TRACK_LEN, r.x) / TRACK_LEN) * spanX;
-      const bob = r.state === "finished" ? 0 : Math.abs(Math.sin(r.stridePhase)) * (r.state === "trip" ? 1 : 4);
-      const radius = compact ? 14 : 16;
+    // Start line, distance markers (50m..250m), and Finish line checkered strip
+    const stripeMat = trackRes(new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+    const startLine = new THREE.Mesh(trackRes(new THREE.PlaneGeometry(trackW, 0.42)), stripeMat);
+    startLine.rotation.x = -Math.PI / 2;
+    startLine.position.set(0, 0.008, 0);
+    scene.add(startLine);
 
-      if (r.state === "boost") {
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 2.5;
-        for (let k = -1; k <= 1; k++) {
-          ctx.beginPath();
-          ctx.moveTo(cx - radius - 26, cy + k * 7);
-          ctx.lineTo(cx - radius - 4, cy + k * 7);
-          ctx.stroke();
+    const markerTex = (txt) =>
+      trackRes(
+        makeCanvasTex(256, 96, (mctx, w, h) => {
+          mctx.fillStyle = "#0f2537";
+          mctx.beginPath();
+          mctx.roundRect(12, 12, w - 24, h - 24, 18);
+          mctx.fill();
+          mctx.strokeStyle = "#2dd4bf";
+          mctx.lineWidth = 4;
+          mctx.stroke();
+          mctx.fillStyle = "#f8fafc";
+          mctx.font = "800 38px 'JetBrains Mono', monospace";
+          mctx.textAlign = "center";
+          mctx.textBaseline = "middle";
+          mctx.fillText(txt, w / 2, h / 2 + 2);
+        })
+      );
+
+    [1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6].forEach((ratio, idx) => {
+      const zPos = ratio * TRACK_WORLD_LEN;
+      const lineM = new THREE.Mesh(trackRes(new THREE.PlaneGeometry(trackW, 0.18)), stripeMat);
+      lineM.rotation.x = -Math.PI / 2;
+      lineM.position.set(0, 0.007, zPos);
+      scene.add(lineM);
+
+      const boardMat = trackRes(new THREE.SpriteMaterial({ map: markerTex(`${(idx + 1) * 50}m`), transparent: true }));
+      [-1, 1].forEach((side) => {
+        const sp = new THREE.Sprite(boardMat);
+        sp.position.set(side * (halfTrackW + 1.45), 1.05, zPos);
+        sp.scale.set(2.2, 0.85, 1);
+        scene.add(sp);
+      });
+    });
+
+    // Checkered Finish Mat at z = TRACK_WORLD_LEN
+    const finishMatTex = trackRes(
+      makeCanvasTex(512, 64, (fctx, w, h) => {
+        const sq = 32;
+        for (let x = 0; x < w; x += sq) {
+          for (let y = 0; y < h; y += sq) {
+            fctx.fillStyle = ((x / sq + y / sq) % 2 === 0) ? "#f8fafc" : "#0f172a";
+            fctx.fillRect(x, y, sq, sq);
+          }
+        }
+      })
+    );
+    const finishMatMesh = new THREE.Mesh(
+      trackRes(new THREE.PlaneGeometry(trackW, 1.35)),
+      trackRes(new THREE.MeshBasicMaterial({ map: finishMatTex }))
+    );
+    finishMatMesh.rotation.x = -Math.PI / 2;
+    finishMatMesh.position.set(0, 0.01, TRACK_WORLD_LEN);
+    scene.add(finishMatMesh);
+
+    // Finish Line Gantry Arch + Taut Tape
+    const gantryPillarMat = trackRes(
+      new THREE.MeshStandardMaterial({ color: srgbColor(0x0f2942), roughness: 0.35, metalness: 0.55 })
+    );
+    const gantryTealMat = trackRes(
+      new THREE.MeshStandardMaterial({ color: srgbColor(0x0d9488), roughness: 0.35, metalness: 0.35 })
+    );
+    const pillarGeo = trackRes(new THREE.CylinderGeometry(0.24, 0.28, 4.6, 16));
+    [-1, 1].forEach((side) => {
+      const pil = new THREE.Mesh(pillarGeo, gantryPillarMat);
+      pil.position.set(side * (halfTrackW + 0.9), 2.3, TRACK_WORLD_LEN);
+      pil.castShadow = true;
+      scene.add(pil);
+    });
+    const finishBannerTex = trackRes(
+      makeCanvasTex(1024, 160, (bctx, w, h) => {
+        bctx.fillStyle = "#0f2537";
+        bctx.fillRect(0, 0, w, h);
+        bctx.fillStyle = "#0d9488";
+        bctx.fillRect(0, 0, w, 16);
+        bctx.fillRect(0, h - 16, w, 16);
+        bctx.fillStyle = "#f8fafc";
+        bctx.font = "800 58px 'JetBrains Mono', 'Noto Sans KR', sans-serif";
+        bctx.textAlign = "center";
+        bctx.textBaseline = "middle";
+        bctx.fillText("🏁  DI LAB PROCTOR SPRINT · FINISH  🏁", w / 2, h / 2 + 2);
+      })
+    );
+    const bannerBox = new THREE.Mesh(
+      trackRes(createRoundedBoxGeo(trackW + 2.4, 1.05, 0.45, 0.08)),
+      trackRes(new THREE.MeshStandardMaterial({ map: finishBannerTex, roughness: 0.4 }))
+    );
+    bannerBox.position.set(0, 4.35, TRACK_WORLD_LEN);
+    bannerBox.castShadow = true;
+    scene.add(bannerBox);
+
+    const finishTape = new THREE.Mesh(
+      trackRes(new THREE.BoxGeometry(trackW + 0.8, 0.12, 0.05)),
+      trackRes(new THREE.MeshStandardMaterial({ color: srgbColor(0xf8fafc), emissive: srgbColor(0x38bdf8), emissiveIntensity: 0.25 }))
+    );
+    finishTape.position.set(0, 0.82, TRACK_WORLD_LEN);
+    scene.add(finishTape);
+
+    // 3) Tiered Stadium Bleachers & Light Towers on Left and Right Sides
+    const bleacherBaseMat = trackRes(new THREE.MeshStandardMaterial({ color: srgbColor(0x334155), roughness: 0.78 }));
+    const bleacherSeatMat = trackRes(new THREE.MeshStandardMaterial({ color: srgbColor(0x1e3a52), roughness: 0.65 }));
+    const crowdColors = [0x38bdf8, 0x2dd4bf, 0xfbbf24, 0xf8fafc, 0xf43f5e, 0x94a3b8];
+    const crowdGeo = trackRes(new THREE.SphereGeometry(0.24, 8, 8));
+    const crowdMats = crowdColors.map((hex) =>
+      trackRes(new THREE.MeshStandardMaterial({ color: srgbColor(hex), roughness: 0.7 }))
+    );
+
+    [-1, 1].forEach((side) => {
+      const standX = side * (halfTrackW + 5.2);
+      for (let tier = 0; tier < 3; tier++) {
+        const tierMesh = new THREE.Mesh(
+          trackRes(new THREE.BoxGeometry(2.6, 1.15 + tier * 1.15, TRACK_WORLD_LEN + 12)),
+          tier % 2 === 0 ? bleacherBaseMat : bleacherSeatMat
+        );
+        tierMesh.position.set(standX + side * tier * 2.5, (1.15 + tier * 1.15) * 0.5, TRACK_WORLD_LEN * 0.5 + 2);
+        tierMesh.receiveShadow = true;
+        scene.add(tierMesh);
+
+        for (let zc = 4; zc < TRACK_WORLD_LEN + 4; zc += 5.5) {
+          const dot = new THREE.Mesh(crowdGeo, crowdMats[Math.abs(Math.floor(zc * 3 + tier)) % crowdMats.length]);
+          dot.position.set(
+            standX + side * (tier * 2.5 - 0.3),
+            1.35 + tier * 1.15,
+            zc + ((tier * 1.7) % 2.4)
+          );
+          scene.add(dot);
         }
       }
+      // Trackside low advertising rail
+      const rail = new THREE.Mesh(
+        trackRes(new THREE.BoxGeometry(0.28, 0.75, TRACK_WORLD_LEN + 14)),
+        gantryTealMat
+      );
+      rail.position.set(side * (halfTrackW + 2.3), 0.38, TRACK_WORLD_LEN * 0.5 + 2);
+      scene.add(rail);
+    });
 
-      if (r.state === "trip") {
-        ctx.fillStyle = "rgba(226, 232, 240, 0.45)";
-        ctx.beginPath();
-        ctx.arc(cx - 14, cy + 10, 6, 0, Math.PI * 2);
-        ctx.arc(cx - 6, cy + 13, 4.5, 0, Math.PI * 2);
-        ctx.fill();
+    // 4) Spawn Real MetaLab 3D Characters for Each Selected Runner
+    const avatarFactory = createAvatarFactory({ scene, track: trackRes });
+    const ringGeo = trackRes(new THREE.RingGeometry(0.62, 0.84, 28));
+    const streakGeo = trackRes(new THREE.BoxGeometry(0.08, 0.08, 1.05));
+    const starGeo = trackRes(new THREE.SphereGeometry(0.11, 10, 8));
+    const starMat = trackRes(new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+    const boostMat = trackRes(
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+    );
+
+    const avatarMap = new Map();
+    runners.forEach((r) => {
+      const av = avatarFactory.createAvatar3D({
+        shirtHex: r.color,
+        hairHex: "#1e293b",
+        label: r.nameKo,
+        isPI: Boolean(r.isPI),
+        isPlayer: false,
+        scaleX: 1.42,
+        scaleY: 1.42,
+        scaleZ: 1.42,
+        faceUrl: r.faceUrl || "",
+        memberPhoto: r.photo || ""
+      });
+
+      const laneX = (r.lane - (laneCount - 1) * 0.5) * laneW;
+      av.root.position.set(laneX, 0, 0);
+
+      // Boost FX group (cyan ground aura + speed streaks)
+      const boostFx = new THREE.Group();
+      const aura = new THREE.Mesh(ringGeo, boostMat);
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = 0.04;
+      boostFx.add(aura);
+      [-0.36, 0, 0.36].forEach((sx, k) => {
+        const st = new THREE.Mesh(streakGeo, boostMat);
+        st.position.set(sx, 0.45 + (k === 1 ? 0.28 : 0), -0.85);
+        boostFx.add(st);
+      });
+      boostFx.visible = false;
+      av.root.add(boostFx);
+
+      // Trip FX group (orbiting dizzy stars)
+      const tripFx = new THREE.Group();
+      tripFx.position.set(0, 1.35, 0.45);
+      for (let k = 0; k < 3; k++) {
+        const star = new THREE.Mesh(starGeo, starMat);
+        const a = (k / 3) * Math.PI * 2;
+        star.position.set(Math.cos(a) * 0.38, 0, Math.sin(a) * 0.38);
+        tripFx.add(star);
       }
+      tripFx.visible = false;
+      av.root.add(tripFx);
 
-      ctx.save();
-      ctx.translate(cx, cy - bob);
-      if (r.state === "trip") ctx.rotate(-0.42);
-      else if (r.state === "boost") ctx.rotate(0.14);
+      avatarMap.set(r.id, {
+        laneX,
+        av,
+        boostFx,
+        tripFx,
+        baseNameText: r.nameKo
+      });
+    });
 
-      ctx.beginPath();
-      ctx.arc(0, 0, radius, 0, Math.PI * 2);
-      ctx.fillStyle = r.color;
-      ctx.fill();
+    const camTarget = new THREE.Vector3(0, 1.0, 2);
+    const camPosDesired = new THREE.Vector3();
+    const camLookDesired = new THREE.Vector3();
 
-      if (r.img && r.img.complete && r.img.naturalWidth > 0) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(0, 0, radius - 2, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.drawImage(r.img, -(radius - 2), -(radius - 2), (radius - 2) * 2, (radius - 2) * 2);
-        ctx.restore();
+    scene3d = {
+      renderer,
+      scene,
+      camera,
+      sunLight,
+      finishTape,
+      avatarMap,
+      laneW,
+      halfTrackW,
+      camTarget,
+      camPosDesired,
+      camLookDesired,
+      camInitialized: false,
+      disposables,
+      resizeObs,
+      onWinResize,
+      idleRafId: null
+    };
+
+    updateRace3D(0.016);
+
+    // Gentle idle animation loop when in countdown or finished ceremony pose
+    function idleRenderLoop() {
+      if (!scene3d || !document.body.contains(canvas)) {
+        disposeRace3D();
+        return;
+      }
+      if (raceState.phase === "countdown" || raceState.phase === "finished") {
+        updateRace3D(0.016);
+      }
+      scene3d.idleRafId = requestAnimationFrame(idleRenderLoop);
+    }
+    scene3d.idleRafId = requestAnimationFrame(idleRenderLoop);
+  }
+
+  function updateRace3D(dt) {
+    if (!scene3d) return;
+    const { renderer, scene, camera, sunLight, finishTape, avatarMap, halfTrackW, camTarget, camPosDesired, camLookDesired } = scene3d;
+    const runners = raceState.runners;
+    if (!runners || runners.length === 0) {
+      renderer.render(scene, camera);
+      return;
+    }
+
+    const nowSec = performance.now() * 0.001;
+    let leadZ = 0;
+    let avgZ = 0;
+    let minZ = TRACK_WORLD_LEN;
+
+    runners.forEach((r) => {
+      const entry = avatarMap.get(r.id);
+      if (!entry) return;
+      const worldZ = (Math.min(TRACK_LEN, r.x) / TRACK_LEN) * TRACK_WORLD_LEN;
+      if (worldZ > leadZ) leadZ = worldZ;
+      if (worldZ < minZ) minZ = worldZ;
+      avgZ += worldZ;
+
+      const { av, boostFx, tripFx, laneX } = entry;
+      const zDisplay = r.state === "finished" ? TRACK_WORLD_LEN + 1.8 + (r.rank % 3) * 0.55 : worldZ;
+      av.root.position.set(laneX, 0, zDisplay);
+
+      if (raceState.phase === "countdown") {
+        av.bodyPivot.position.y = 0;
+        av.bodyPivot.rotation.x = 0.16;
+        av.bodyPivot.rotation.z = 0;
+        av.legL.rotation.x = 0.25;
+        av.legR.rotation.x = -0.25;
+        av.armL.rotation.x = -0.5;
+        av.armR.rotation.x = 0.35;
+        boostFx.visible = false;
+        tripFx.visible = false;
+      } else if (r.state === "finished") {
+        const hop = Math.abs(Math.sin(nowSec * 6.5 + r.lane)) * 0.22;
+        av.bodyPivot.position.y = hop;
+        av.bodyPivot.rotation.x = 0;
+        av.bodyPivot.rotation.z = Math.sin(nowSec * 4 + r.lane) * 0.06;
+        av.legL.rotation.x = 0;
+        av.legR.rotation.x = 0;
+        av.armL.rotation.x = -2.65;
+        av.armR.rotation.x = -2.65;
+        boostFx.visible = false;
+        tripFx.visible = false;
+      } else if (r.state === "trip") {
+        av.bodyPivot.rotation.x += (1.18 - av.bodyPivot.rotation.x) * Math.min(1, dt * 14);
+        av.bodyPivot.position.y += (0.28 - av.bodyPivot.position.y) * Math.min(1, dt * 14);
+        av.bodyPivot.rotation.z = Math.sin(nowSec * 16) * 0.14;
+        av.legL.rotation.x = -0.55;
+        av.legR.rotation.x = -0.25;
+        av.armL.rotation.x = -1.25;
+        av.armR.rotation.x = -1.25;
+        boostFx.visible = false;
+        tripFx.visible = true;
+        tripFx.rotation.y += dt * 9;
       } else {
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "700 10px 'Noto Sans KR', sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(r.nameKo.slice(0, 2), 0, 3.5);
-      }
-
-      ctx.lineWidth = r.state === "boost" ? 3 : 2;
-      ctx.strokeStyle =
-        r.state === "boost" ? "#38bdf8" : r.state === "trip" ? "#f59e0b" : "#f8fafc";
-      ctx.beginPath();
-      ctx.arc(0, 0, radius, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.restore();
-
-      const rk = liveRankById[r.id];
-      if (r.state === "trip") {
-        ctx.font = "700 11px 'Noto Sans KR', sans-serif";
-        ctx.fillStyle = "#fbbf24";
-        ctx.textAlign = "left";
-        ctx.fillText("💥넘어짐", cx + radius + 5, cy + 4);
-      } else if (r.state === "boost") {
-        ctx.font = "700 11px 'Noto Sans KR', sans-serif";
-        ctx.fillStyle = "#38bdf8";
-        ctx.textAlign = "left";
-        ctx.fillText("⚡부스트", cx + radius + 5, cy + 4);
-      } else if (r.state === "finished" || raceState.phase === "running") {
-        ctx.font = "700 10.5px 'JetBrains Mono', monospace";
-        ctx.fillStyle = rk === 1 ? "#38bdf8" : "#cbd5e1";
-        ctx.textAlign = "left";
-        ctx.fillText(`#${rk}`, cx + radius + 5, cy + 4);
+        const isBoost = r.state === "boost";
+        const amp = isBoost ? 0.92 : 0.68;
+        const sw = Math.sin(r.stridePhase) * amp;
+        av.legL.rotation.x = sw;
+        av.legR.rotation.x = -sw;
+        av.armL.rotation.x = -sw * 0.85;
+        av.armR.rotation.x = sw * 0.85;
+        av.bodyPivot.position.y = Math.abs(Math.cos(r.stridePhase)) * (isBoost ? 0.14 : 0.08);
+        av.bodyPivot.rotation.x += ((isBoost ? 0.28 : 0.14) - av.bodyPivot.rotation.x) * Math.min(1, dt * 12);
+        av.bodyPivot.rotation.z = 0;
+        boostFx.visible = isBoost;
+        if (isBoost) boostFx.rotation.y += dt * 6;
+        tripFx.visible = false;
       }
     });
+
+    avgZ /= Math.max(1, runners.length);
+    if (finishTape) {
+      finishTape.visible = raceState.finishOrder.length === 0;
+    }
+
+    // Dynamic Camera Modes (broadcast shows characters' real MetaLab front faces!)
+    const packFocusZ = raceState.phase === "finished" ? TRACK_WORLD_LEN + 0.5 : leadZ * 0.68 + avgZ * 0.32;
+    if (raceState.camMode === "chase") {
+      camPosDesired.set(0, 6.2 + Math.min(4, runners.length * 0.25), packFocusZ - 12.5);
+      camLookDesired.set(0, 1.1, Math.min(TRACK_WORLD_LEN + 6, packFocusZ + 9.5));
+    } else if (raceState.camMode === "overview") {
+      const spanMid = Math.max(12, Math.min(TRACK_WORLD_LEN - 8, (leadZ + minZ) * 0.5));
+      camPosDesired.set(halfTrackW + 18.5, 14.5 + Math.min(6, runners.length * 0.4), spanMid - 8);
+      camLookDesired.set(0, 0.8, spanMid + 6);
+    } else {
+      // Broadcast front-quarter view: clearly displays MetaLab 3D faces + full lanes
+      camPosDesired.set(halfTrackW + 7.2, 5.4 + Math.min(2.6, runners.length * 0.18), packFocusZ + 11.2);
+      camLookDesired.set(0, 1.0, packFocusZ - 1.8);
+    }
+
+    if (!scene3d.camInitialized) {
+      camera.position.copy(camPosDesired);
+      camTarget.copy(camLookDesired);
+      scene3d.camInitialized = true;
+    } else {
+      const camLerp = Math.min(1, dt * 4.2);
+      camera.position.lerp(camPosDesired, camLerp);
+      camTarget.lerp(camLookDesired, camLerp);
+    }
+    camera.lookAt(camTarget);
+
+    // Move directional shadow frustum along the pack
+    sunLight.position.set(22, 34, packFocusZ + 16);
+    sunLight.target.position.set(0, 0, packFocusZ);
+    sunLight.target.updateMatrixWorld();
+
+    renderer.render(scene, camera);
   }
 
   function updateSaveBanner() {
@@ -1280,6 +1735,7 @@
 
   function renderAll() {
     if (!activeRoot) return;
+    disposeRace3D();
     const isBusy = raceState.phase === "countdown" || raceState.phase === "running";
     const selCount = raceState.selectedIds.size;
     const finishedPf =
@@ -1290,9 +1746,9 @@
     activeRoot.innerHTML = `
       <div class="race-top-bar">
         <div>
-          <div class="page-eyebrow">DI Lab Playground · Mini-Game #02</div>
-          <h1 class="page-title" style="margin-bottom:4px;">시험감독 달리기 대결</h1>
-          <p class="page-desc" style="margin-bottom:0;">참가자와 당첨 기준을 고르고 START를 누르면 3, 2, 1 카운트다운 후 약 30초 자동 레이스로 순위를 정합니다.</p>
+          <div class="page-eyebrow">DI Lab Playground · Mini-Game #02 · MetaLab 3D Stadium</div>
+          <h1 class="page-title" style="margin-bottom:4px;">시험감독 달리기 대결 (3D)</h1>
+          <p class="page-desc" style="margin-bottom:0;">메타랩 3D 캐릭터들이 3D 경기장을 달립니다. 참가자와 당첨 기준을 고르고 START를 누르면 3, 2, 1 카운트다운 후 약 30초 자동 레이스로 순위를 정합니다.</p>
         </div>
         <div class="race-top-actions">
           <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
@@ -1377,8 +1833,13 @@
                   <span class="race-spurt-pill" id="race-spurt-pill" style="display:none;">LAST SPURT!</span>
                 </div>
                 <div class="race-hud-legend">
-                  <span>⚡ 부스트: 급가속</span>
-                  <span>💥 넘어짐: 일시 감속</span>
+                  <div class="race-cam-group" role="group" aria-label="카메라 시점">
+                    <button type="button" class="race-cam-btn ${raceState.camMode === "broadcast" ? "active" : ""}" data-race-cam="broadcast">중계뷰</button>
+                    <button type="button" class="race-cam-btn ${raceState.camMode === "chase" ? "active" : ""}" data-race-cam="chase">추적뷰</button>
+                    <button type="button" class="race-cam-btn ${raceState.camMode === "overview" ? "active" : ""}" data-race-cam="overview">전체뷰</button>
+                  </div>
+                  <span>⚡ 부스트</span>
+                  <span>💥 넘어짐</span>
                 </div>
               </div>
 
@@ -1468,7 +1929,7 @@
     renderStatsSection();
     renderHistorySection();
     if (raceState.phase !== "setup") {
-      drawRaceCanvas();
+      initRace3DScene();
     }
   }
 
@@ -1479,6 +1940,7 @@
     if (backBtn) {
       backBtn.addEventListener("click", () => {
         stopTimers();
+        disposeRace3D();
         if (typeof window.__dilabExitPlaygroundGame === "function") {
           window.__dilabExitPlaygroundGame();
         }
@@ -1492,6 +1954,17 @@
         sfxBtn.textContent = raceState.muted ? "SFX Off" : "SFX On";
       });
     }
+
+    activeRoot.querySelectorAll("[data-race-cam]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.getAttribute("data-race-cam");
+        if (!mode) return;
+        raceState.camMode = mode;
+        activeRoot.querySelectorAll("[data-race-cam]").forEach((b) => {
+          b.classList.toggle("active", b.getAttribute("data-race-cam") === mode);
+        });
+      });
+    });
 
     const titleInp = document.getElementById("race-title-input");
     if (titleInp) {
@@ -1561,13 +2034,25 @@
     }
   }
 
-  window.initDILabProctorRace = function initDILabProctorRace(rootEl) {
+  window.disposeDILabProctorRace = function disposeDILabProctorRace() {
     stopTimers();
+    disposeRace3D();
+    activeRoot = null;
+  };
+
+  window.initDILabProctorRace = function initDILabProctorRace(rootEl, opts) {
+    stopTimers();
+    disposeRace3D();
     activeRoot = rootEl;
-    if (raceState.roster.length === 0) {
-      raceState.roster = buildLabRoster();
-      raceState.selectedIds = new Set(raceState.roster.filter((m) => m.isGrad).map((m) => m.id));
+    if (opts && Array.isArray(opts.npcs)) {
+      cachedNpcs = opts.npcs;
     }
+    const freshRoster = buildLabRoster(cachedNpcs);
+    const validIds = new Set(freshRoster.map((m) => m.id));
+    raceState.roster = freshRoster;
+    const kept = new Set(Array.from(raceState.selectedIds).filter((id) => validIds.has(id)));
+    raceState.selectedIds =
+      kept.size > 0 ? kept : new Set(raceState.roster.filter((m) => m.isGrad).map((m) => m.id));
     raceState.phase = "setup";
     renderAll();
     loadHistoryFromRemote();

@@ -439,7 +439,7 @@
           editZ1: z0 + 8,
           editY0: y0 - 1,
           editY1: y0 + 4,
-          doorZ: wIdx === 0 ? -1.92 : 1.92
+          doorZ: wIdx === 0 ? -0.96 : 1.96
         });
       });
     });
@@ -797,11 +797,10 @@
     ctx.fillText("311 공동연구기기동", cv.width * 0.5, cv.height * 0.5 + 2);
     const tex = new THREE.CanvasTexture(cv);
     if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
-    const sp = new THREE.Sprite(mat);
-    sp.position.set(-13.5, 19.2, 13.8);
-    sp.scale.set(6.4, 1.06, 1);
-    scene.add(sp);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.06), mat);
+    mesh.position.set(-13.5, 19.6, 14.04);
+    scene.add(mesh);
   }
 
   function applySavedDiff() {
@@ -1633,6 +1632,7 @@
   }
 
   function buildRoomSigns() {
+    const signGeo = new THREE.PlaneGeometry(2.35, 0.39);
     ROOMS_META.forEach((r) => {
       const cv = document.createElement("canvas");
       cv.width = 512;
@@ -1640,10 +1640,10 @@
       drawRoomSignCanvas(cv, `${r.label} · 빈 방`, "empty");
       const tex = new THREE.CanvasTexture(cv);
       if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
-      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
-      const sp = new THREE.Sprite(mat);
-      sp.position.set(r.x0 + 2.5, r.y0 + 2.42, r.doorZ);
-      sp.scale.set(2.35, 0.39, 1);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+      const sp = new THREE.Mesh(signGeo, mat);
+      sp.position.set(r.x0 + 2.5, r.y0 + 2.48, r.doorZ);
+      sp.rotation.y = r.z0 < 0 ? 0 : Math.PI;
       scene.add(sp);
       roomSignSprites.set(r.id, { sp, cv, tex });
     });

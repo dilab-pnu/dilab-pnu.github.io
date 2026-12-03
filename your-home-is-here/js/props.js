@@ -230,6 +230,15 @@
       ctx.fillRect(62, 62, 34, 8);
     });
 
+    const blobShadowTex = makeCanvasTex(64, 64, (ctx, w, h) => {
+      const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 2, w * 0.5, h * 0.5, w * 0.5);
+      grad.addColorStop(0.0, "rgba(15, 23, 42, 0.52)");
+      grad.addColorStop(0.55, "rgba(15, 23, 42, 0.24)");
+      grad.addColorStop(1.0, "rgba(15, 23, 42, 0.0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    });
+
     return {
       timberMat: new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.68, metalness: 0.03 }),
       darkTimberMat: new THREE.MeshStandardMaterial({ map: darkWoodTex, roughness: 0.64, metalness: 0.03 }),
@@ -252,7 +261,8 @@
       potMat: new THREE.MeshStandardMaterial({ color: 0xb45339, roughness: 0.84, metalness: 0.02 }),
       leafMat: new THREE.MeshStandardMaterial({ color: 0x2d7a47, roughness: 0.88, metalness: 0.0 }),
       shadeMat: new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.55, roughness: 0.75, metalness: 0.0 }),
-      pcScreenMat: new THREE.MeshBasicMaterial({ map: pcScreenTex })
+      pcScreenMat: new THREE.MeshBasicMaterial({ map: pcScreenTex }),
+      blobShadowMat: new THREE.MeshBasicMaterial({ map: blobShadowTex, transparent: true, opacity: 0.72, depthWrite: false })
     };
   }
 
@@ -674,6 +684,13 @@
     group.traverse((obj) => {
       if (obj.isMesh) obj.userData.propType = typeId;
     });
+    if (mats.blobShadowMat) {
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(def.halfX * 2.35, def.halfZ * 2.35), mats.blobShadowMat);
+      sh.rotation.x = -Math.PI * 0.5;
+      sh.position.y = 0.015;
+      sh.raycast = function () {};
+      group.add(sh);
+    }
     return { group, def, light };
   }
 

@@ -300,12 +300,14 @@
     ctx.clearRect(0, 0, 16, 16);
     ctx.fillStyle = "rgba(186, 230, 253, 0.36)";
     ctx.fillRect(1, 1, 14, 14);
-    ctx.strokeStyle = "#e0f2fe";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, 15, 15);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
-    ctx.fillRect(3, 3, 2, 2);
-    ctx.fillRect(4, 4, 2, 2);
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(0.75, 0.75, 14.5, 14.5);
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(1, 7, 14, 1);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.70)";
+    ctx.fillRect(3, 2, 2, 3);
+    ctx.fillRect(4, 9, 2, 3);
   });
   textures.lantern = makePixelTex((ctx) => {
     ctx.fillStyle = "#1e293b";
@@ -804,6 +806,29 @@
   const mugeunMoonSprite = createCelestialFaceSprite("moon", "../assets/members_04.webp", "../assets/face_uv_04.jpg");
   mugeunMoonSprite.visible = false;
 
+  const nightStars = (function createNightStars() {
+    const count = 180;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const s1 = Math.sin(i * 12.9898 + 4.1) * 43758.5453;
+      const s2 = Math.sin(i * 78.233 + 9.7) * 28461.1234;
+      const s3 = Math.sin(i * 39.425 + 1.3) * 19573.8412;
+      const r1 = s1 - Math.floor(s1);
+      const r2 = s2 - Math.floor(s2);
+      const r3 = s3 - Math.floor(s3);
+      pos[i * 3] = (r1 - 0.5) * 220;
+      pos[i * 3 + 1] = 52 + r3 * 24;
+      pos[i * 3 + 2] = (r2 - 0.5) * 220;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.78, sizeAttenuation: true, fog: false });
+    const pts = new THREE.Points(geo, mat);
+    pts.visible = false;
+    scene.add(pts);
+    return pts;
+  })();
+
   // Subtle first-person held item in corner
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const stairGeo = createStairGeo();
@@ -1252,7 +1277,7 @@
       for (let z = bZ0; z <= bZ1; z++) {
         [1, 2, 7, 8, 13, 14, 19, 20].forEach((sy) => setBuild(x, sy, z, "plaster"));
         if (x === bX0 || x === bX1 || z === bZ0 || z === bZ1) {
-          setBuild(x, 21, z, "plaster");
+          setBuild(x, 21, z, "slate_tile");
         }
       }
     }
@@ -1280,7 +1305,7 @@
       });
 
       for (let x = bX0; x <= bX1; x++) {
-        const isCenterCore = x >= -4 && x <= 3;
+        const isCenterCore = x >= -10 && x <= 7;
         wallZBands.forEach((wz) => {
           const isOuterShell = wz === bZ0 || wz === bZ1;
           const mat = isOuterShell ? (isCenterCore ? "wood_panel" : "plaster") : "beige";
@@ -1317,17 +1342,25 @@
       });
     }
 
-    // 311 South Front Entrance Canopy & Pillars
+    // 311 South Front Entrance Canopy, Pillars & Low Front Planters (Real 311 Photo Style)
     for (let x = -3; x <= 2; x++) {
-      setBuild(x, 6, 14, "stone");
-      setBuild(x, 6, 15, "stone");
+      setBuild(x, 6, 14, "slate_tile");
+      setBuild(x, 6, 15, "slate_tile");
     }
-    setBuild(-3, 3, 15, "stone");
-    setBuild(-3, 4, 15, "stone");
-    setBuild(-3, 5, 15, "stone");
-    setBuild(2, 3, 15, "stone");
-    setBuild(2, 4, 15, "stone");
-    setBuild(2, 5, 15, "stone");
+    setBuild(-3, 3, 15, "slate_tile");
+    setBuild(-3, 4, 15, "slate_tile");
+    setBuild(-3, 5, 15, "slate_tile");
+    setBuild(2, 3, 15, "slate_tile");
+    setBuild(2, 4, 15, "slate_tile");
+    setBuild(2, 5, 15, "slate_tile");
+    for (let px = -11; px <= -5; px++) {
+      setBuild(px, 3, 14, "terracotta");
+      if (px % 2 !== 0) setBuild(px, 4, 14, "leaves");
+    }
+    for (let px = 4; px <= 10; px++) {
+      setBuild(px, 3, 14, "terracotta");
+      if (px % 2 === 0) setBuild(px, 4, 14, "leaves");
+    }
 
     // 4) Carve doorways, corridor glass windows, exterior windows & ceiling lanterns for 18 12x8x4 rooms
     ROOMS_META.forEach((r) => {
@@ -1634,28 +1667,39 @@
   }
 
   function buildBuildingExteriorSign() {
+    // Transparent brushed-silver embossed lettering on upper left stone wing (matching real 311 photo)
     const cv = document.createElement("canvas");
     cv.width = 768;
     cv.height = 128;
     const ctx = cv.getContext("2d");
-    ctx.fillStyle = "rgba(15, 29, 36, 0.90)";
-    ctx.beginPath();
-    ctx.roundRect(12, 12, cv.width - 24, cv.height - 24, 18);
-    ctx.fill();
-    ctx.strokeStyle = "#94a3b8";
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "800 48px 'Noto Sans KR', 'Plus Jakarta Sans', sans-serif";
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.font = "800 54px 'Noto Sans KR', 'Plus Jakarta Sans', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("311 공동연구기기동", cv.width * 0.5, cv.height * 0.5 + 2);
+    ctx.shadowColor = "rgba(15, 23, 42, 0.55)";
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetX = 2;
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = "#475569";
+    ctx.fillText("311 공동연구기기동", cv.width * 0.5 + 2, cv.height * 0.5 + 3);
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillText("311 공동연구기기동", cv.width * 0.5, cv.height * 0.5);
     const tex = new THREE.CanvasTexture(cv);
     if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.06), mat);
-    mesh.position.set(-22.0, 19.6, 14.04);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.2), mat);
+    mesh.position.set(-21.5, 19.8, 14.06);
     scene.add(mesh);
+
+    // Slim white rainwater downspouts along the stone-wood facade seams
+    const pipeGeo = new THREE.CylinderGeometry(0.11, 0.11, 18.2, 8);
+    const pipeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45, metalness: 0.15 });
+    [-10.5, 7.5].forEach((px) => {
+      const pipe = new THREE.Mesh(pipeGeo, pipeMat);
+      pipe.position.set(px, 11.9, 14.12);
+      scene.add(pipe);
+    });
   }
 
   function isLabBuildingZone(bx, by, bz) {
@@ -2094,6 +2138,7 @@
       cloudMat.color.setHex(0x64748b);
       profSunSprite.visible = false;
       mugeunMoonSprite.visible = true;
+      nightStars.visible = true;
       updatePooledLanternLights(true);
       propLights.forEach((l) => {
         l.intensity = 1.65;
@@ -2110,6 +2155,7 @@
       cloudMat.color.setHex(0xffffff);
       profSunSprite.visible = true;
       mugeunMoonSprite.visible = false;
+      nightStars.visible = false;
       updatePooledLanternLights(true);
       propLights.forEach((l) => {
         l.intensity = 0.35;
@@ -2526,8 +2572,30 @@
     };
   }
 
+  const avatarShadowGeo = new THREE.PlaneGeometry(0.86, 0.86);
+  const avatarShadowMat = (function createAvatarShadowMat() {
+    const cv = document.createElement("canvas");
+    cv.width = 64;
+    cv.height = 64;
+    const ctx = cv.getContext("2d");
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    g.addColorStop(0.0, "rgba(15, 23, 42, 0.50)");
+    g.addColorStop(0.6, "rgba(15, 23, 42, 0.20)");
+    g.addColorStop(1.0, "rgba(15, 23, 42, 0.0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(cv);
+    return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false });
+  })();
+
   function createRemoteAvatar(p) {
     const grp = new THREE.Group();
+    const shadowQuad = new THREE.Mesh(avatarShadowGeo, avatarShadowMat);
+    shadowQuad.rotation.x = -Math.PI * 0.5;
+    shadowQuad.position.y = 0.02;
+    shadowQuad.userData.sharedGeo = true;
+    shadowQuad.userData.sharedMat = true;
+    grp.add(shadowQuad);
     const shirtMat = new THREE.MeshStandardMaterial({ color: p.color || "#0d9488", roughness: 0.8 });
     const coatMat = new THREE.MeshStandardMaterial({ color: "#f1f5f9", roughness: 0.78 });
     const pantMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.88 });
@@ -2623,8 +2691,8 @@
     }
     const disposedMats = new Set();
     entry.grp.traverse((obj) => {
-      if (obj.geometry && typeof obj.geometry.dispose === "function") obj.geometry.dispose();
-      if (obj.material && obj !== entry.tag && !Array.isArray(obj.material) && !disposedMats.has(obj.material)) {
+      if (!obj.userData.sharedGeo && obj.geometry && typeof obj.geometry.dispose === "function") obj.geometry.dispose();
+      if (!obj.userData.sharedMat && obj.material && obj !== entry.tag && !Array.isArray(obj.material) && !disposedMats.has(obj.material)) {
         disposedMats.add(obj.material);
         if (typeof obj.material.dispose === "function") obj.material.dispose();
       }
@@ -3054,8 +3122,42 @@
     return Math.round(v * 2) / 2;
   }
 
+  const propBoxEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
+  const propPreviewOutline = new THREE.LineSegments(
+    propBoxEdges,
+    new THREE.LineBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.92 })
+  );
+  propPreviewOutline.visible = false;
+  scene.add(propPreviewOutline);
+
+  const selectedPropOutline = new THREE.LineSegments(
+    propBoxEdges,
+    new THREE.LineBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.95 })
+  );
+  selectedPropOutline.visible = false;
+  scene.add(selectedPropOutline);
+
+  function syncOutlineBox(lineSeg, entry, colorHex) {
+    if (!entry || !entry.def) {
+      lineSeg.visible = false;
+      return;
+    }
+    const b = getPropAabb(entry);
+    lineSeg.position.set((b.minX + b.maxX) * 0.5, (b.minY + b.maxY) * 0.5, (b.minZ + b.maxZ) * 0.5);
+    lineSeg.scale.set(
+      Math.max(0.2, b.maxX - b.minX + 0.04),
+      Math.max(0.2, b.maxY - b.minY + 0.04),
+      Math.max(0.2, b.maxZ - b.minZ + 0.04)
+    );
+    if (colorHex != null) lineSeg.material.color.setHex(colorHex);
+    lineSeg.visible = true;
+  }
+
   function updateGrabbedPropPreview() {
-    if (!grabbedProp) return;
+    if (!grabbedProp) {
+      propPreviewOutline.visible = false;
+      return;
+    }
     let tx = snapHalf(player.x - Math.sin(player.yaw) * 2.3);
     let tz = snapHalf(player.z - Math.cos(player.yaw) * 2.3);
     let ty = Math.floor(player.y + 0.05);
@@ -3108,6 +3210,8 @@
     grabbedProp.z = tz;
     grabbedProp.group.position.set(tx, ty, tz);
     grabbedProp.group.rotation.y = grabbedProp.rotY;
+    const valid = canEditPropAt(tx, ty, tz).ok;
+    syncOutlineBox(propPreviewOutline, grabbedProp, valid ? 0x2dd4bf : 0xf43f5e);
   }
 
   function placeGrabbedProp() {
@@ -3154,6 +3258,7 @@
     }
     savePlacedProps();
     playVoxelSfx("place");
+    propPreviewOutline.visible = false;
     renderPropActionBar();
     return true;
   }
@@ -3175,6 +3280,7 @@
       disposePropGroup(grabbedProp.group);
     }
     grabbedProp = null;
+    propPreviewOutline.visible = false;
     renderPropActionBar();
   }
 
@@ -3538,6 +3644,7 @@
 
   let lastPropActionSig = "";
   function renderPropActionBar() {
+    syncOutlineBox(selectedPropOutline, !grabbedProp && isPlaying ? selectedProp : null, 0x5eead4);
     if (!propActionBar) return;
     if (!isPlaying || propMenuOpen || invMenuOpen || isChatTyping()) {
       propActionBar.classList.add("hidden");
@@ -5277,6 +5384,7 @@
     cloudTex.offset.x = (cloudTex.offset.x + dt * 0.0045) % 1;
     cloudTex.offset.y = (cloudTex.offset.y + dt * 0.0012) % 1;
     skyCloudMesh.position.set(player.x, 58, player.z);
+    nightStars.position.set(player.x, 0, player.z);
     profSunSprite.position.set(player.x + 34, 52, player.z - 48);
     mugeunMoonSprite.position.set(player.x + 34, 52, player.z - 48);
 

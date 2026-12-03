@@ -756,16 +756,77 @@
     buildingMap.set(kOf(x, y, z), id || "__AIR__");
   }
 
+  function hash2D(ix, iz) {
+    const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  }
+
+  function smoothNoise2D(x, z) {
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    const fx = x - ix;
+    const fz = z - iz;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uz = fz * fz * (3 - 2 * fz);
+    const a = hash2D(ix, iz);
+    const b = hash2D(ix + 1, iz);
+    const c = hash2D(ix, iz + 1);
+    const d = hash2D(ix + 1, iz + 1);
+    return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+  }
+
+  function terrainHeightAt(x, z) {
+    const dist = Math.hypot(x, z);
+    if (dist < 50) return 2;
+    const blend = Math.min(1, (dist - 50) / 18);
+    const ridge = smoothNoise2D(x * 0.042 + 11.3, z * 0.042 - 7.1) * 9.5;
+    const detail = smoothNoise2D(x * 0.115 - 3.7, z * 0.115 + 5.9) * 3.8;
+    const targetH = 1 + ridge + detail;
+    return Math.max(1, Math.min(14, Math.round(2 + blend * (targetH - 2))));
+  }
+
+  function getNaturalTreeBlockAt(x, y, z, surfH) {
+    const cellX = Math.floor(x / 7);
+    const cellZ = Math.floor(z / 7);
+    const chance = hash2D(cellX * 19 + 5, cellZ * 23 + 9);
+    if (chance > 0.42) return null;
+    const tx = cellX * 7 + 2 + Math.floor(hash2D(cellX, cellZ) * 3);
+    const tz = cellZ * 7 + 2 + Math.floor(hash2D(cellZ + 17, cellX + 3) * 3);
+    if (Math.hypot(tx, tz) < 56) return null;
+    const baseH = terrainHeightAt(tx, tz);
+    if (baseH > 9) return null;
+    const dx = Math.abs(x - tx);
+    const dz = Math.abs(z - tz);
+    if (dx === 0 && dz === 0 && y > baseH && y <= baseH + 4) return "wood";
+    if (y >= baseH + 4 && y <= baseH + 6) {
+      const r = y === baseH + 6 ? 1 : 2;
+      if (dx <= r && dz <= r && !(y === baseH + 5 && dx === 2 && dz === 2)) {
+        return "leaves";
+      }
+    }
+    return null;
+  }
+
   function getBaseBlockAt(x, y, z) {
     if (!inBounds(x, y, z)) return null;
     const b = buildingMap.get(kOf(x, y, z));
     if (b !== undefined) return b === "__AIR__" ? null : b;
-    if (y === 0) return "stone";
-    if (y === 1) return "dirt";
-    if (y === 2) {
-      const inPlaza = x >= -30 && x <= 23 && z >= -16 && z <= 18;
-      return inPlaza ? "stone" : "grass";
+    const dist = Math.hypot(x, z);
+    if (dist < 50) {
+      if (y === 0) return "stone";
+      if (y === 1) return "dirt";
+      if (y === 2) {
+        const inPlaza = x >= -31 && x <= 18 && z >= -16 && z <= 18;
+        return inPlaza ? "stone" : "grass";
+      }
+      return null;
     }
+    const h = terrainHeightAt(x, z);
+    if (y === 0) return "stone";
+    if (y < h - 1) return "stone";
+    if (y === h - 1) return "dirt";
+    if (y === h) return h >= 10 ? "stone" : "grass";
+    if (y <= h + 7) return getNaturalTreeBlockAt(x, y, z, h);
     return null;
   }
 
@@ -1048,6 +1109,27 @@
     scene.add(mesh);
   }
 
+  function isLabBuildingZone(bx, by, bz) {
+    const inMain = bx >= -20 && bx <= 11 && bz >= -13 && bz <= 13 && by >= 0 && by <= 22;
+    const inStair = bx >= -28 && bx <= -21 && bz >= -5 && bz <= 5 && by >= 0 && by <= 22;
+    const inCanopy = bx >= -3 && bx <= 2 && bz >= 14 && bz <= 15 && by >= 2 && by <= 7;
+    return inMain || inStair || inCanopy;
+  }
+
+  function healSavedBuildingDiff() {
+    let changed = false;
+    Array.from(diffMap.entries()).forEach(([k, v]) => {
+      if (v !== "__DEL__") return;
+      const [bx, by, bz] = parseKey(k);
+      if (isLabBuildingZone(bx, by, bz) && !findRoomEditAt(bx, by, bz) && getBaseBlockAt(bx, by, bz) !== null) {
+        diffMap.delete(k);
+        changed = true;
+      }
+    });
+    if (changed) saveWorldDiff(true);
+    return changed;
+  }
+
   function applySavedDiff() {
     diffMap.clear();
     try {
@@ -1062,6 +1144,7 @@
           if (BLOCK_BY_ID[id]) diffMap.set(k, id);
         });
       }
+      healSavedBuildingDiff();
     } catch (_) {}
   }
 
@@ -1137,8 +1220,9 @@
     const minZ = Math.max(WORLD_MIN_Z, z0);
 
     // Quick upper Y bound inside chunk
-    const hasBuilding = x1 >= -30 && minX <= 24 && z1 >= -16 && minZ <= 18;
-    const scanMaxY = hasBuilding ? WORLD_MAX_Y : 8;
+    const hasBuilding = x1 >= -31 && minX <= 18 && z1 >= -16 && minZ <= 18;
+    const nearHills = Math.hypot(Math.max(Math.abs(minX), Math.abs(x1)), Math.max(Math.abs(minZ), Math.abs(z1))) >= 44;
+    const scanMaxY = hasBuilding ? WORLD_MAX_Y : nearHills ? 22 : 8;
 
     const buckets = {};
     BLOCKS.forEach((b) => {
@@ -1304,15 +1388,17 @@
     });
   }
 
-  // World 3D Props & Garry's Mod Furniture State
+  // World 3D Props, Room Swing Doors & Garry's Mod Furniture State
   const PROPS_STORAGE_KEY = "yhih_props_v1";
   const staticPropColliders = [];
   const staticSeats = [];
   const propLights = [];
+  const roomDoors = [];
   let placedProps = [];
   let grabbedProp = null;
   let aimedProp = null;
   let aimedSeat = null;
+  let aimedDoor = null;
   let sittingSeat = null;
   let propMenuOpen = false;
 
@@ -1416,6 +1502,13 @@
       if (grabbedProp && p.id === grabbedProp.id) continue;
       const c = getPropAabb(p);
       if (pMaxX > c.minX && pMinX < c.maxX && pMaxY > c.minY && pMinY < c.maxY && pMaxZ > c.minZ && pMinZ < c.maxZ) {
+        return true;
+      }
+    }
+    for (let i = 0; i < roomDoors.length; i++) {
+      const d = roomDoors[i];
+      if (d.isOpen) continue;
+      if (pMaxX > d.minX && pMinX < d.maxX && pMaxY > d.minY && pMinY < d.maxY && pMaxZ > d.minZ && pMinZ < d.maxZ) {
         return true;
       }
     }
@@ -1856,10 +1949,97 @@
     return entry;
   }
 
+  function buildRoomDoors() {
+    const doorWoodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a36 });
+    const frameMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const glassMat = new THREE.MeshLambertMaterial({ color: 0xbfe7fb, transparent: true, opacity: 0.72 });
+    const handleMat = new THREE.MeshLambertMaterial({ color: 0xfbbf24 });
+
+    ROOMS_META.forEach((r) => {
+      const isNorth = r.z0 < 0;
+      const hingeX = r.x0 + 2.0;
+      const hingeY = r.y0;
+      const hingeZ = isNorth ? -1.06 : 2.06;
+
+      const pivot = new THREE.Group();
+      pivot.position.set(hingeX, hingeY, hingeZ);
+
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.98, 0.08), doorWoodMat);
+      panel.position.set(0.48, 0.99, 0);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.06, 0.10), frameMat);
+      trim.position.set(0.48, 1.96, 0);
+      const peep = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.44, 0.10), glassMat);
+      peep.position.set(0.48, 1.46, 0);
+      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.16), handleMat);
+      knob.position.set(0.82, 0.96, 0);
+
+      pivot.add(panel, trim, peep, knob);
+      scene.add(pivot);
+
+      roomDoors.push({
+        roomId: r.id,
+        isNorth,
+        pivot,
+        isOpen: false,
+        openAmt: 0,
+        cx: r.x0 + 2.5,
+        cy: r.y0 + 1.0,
+        cz: hingeZ,
+        minX: r.x0 + 2.0,
+        maxX: r.x0 + 3.0,
+        minY: r.y0,
+        maxY: r.y0 + 2.0,
+        minZ: hingeZ - 0.10,
+        maxZ: hingeZ + 0.10
+      });
+    });
+  }
+
+  function updateRoomDoors(dt) {
+    roomDoors.forEach((d) => {
+      const target = d.isOpen ? 1 : 0;
+      if (Math.abs(target - d.openAmt) > 0.002) {
+        d.openAmt += (target - d.openAmt) * Math.min(1, dt * 10);
+        const swingAngle = (d.isNorth ? Math.PI * 0.52 : -Math.PI * 0.52) * d.openAmt;
+        d.pivot.rotation.y = swingAngle;
+      }
+    });
+  }
+
+  function findNearestDoor() {
+    const fx = -Math.sin(player.yaw);
+    const fz = -Math.cos(player.yaw);
+    let best = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < roomDoors.length; i++) {
+      const d = roomDoors[i];
+      const dx = d.cx - player.x;
+      const dy = d.minY - player.y;
+      const dz = d.cz - player.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 2.6 || Math.abs(dy) > 2.0) continue;
+      const dot = dist > 0.05 ? (dx * fx + dz * fz) / dist : 1;
+      const score = dist - dot * 0.7;
+      if (score < bestScore) {
+        bestScore = score;
+        best = d;
+      }
+    }
+    return best;
+  }
+
+  function toggleRoomDoor(door) {
+    if (!door) return;
+    door.isOpen = !door.isOpen;
+    playVoxelSfx("place");
+    lastPropActionSig = "";
+    renderPropActionBar();
+  }
+
   function buildWorldProps() {
     if (!window.YHIHProps) return;
     if (typeof window.YHIHProps.createSmokingPavilion === "function") {
-      const pav = window.YHIHProps.createSmokingPavilion(17.5, 3.0, 10.0);
+      const pav = window.YHIHProps.createSmokingPavilion(-25.5, 3.0, 10.0);
       scene.add(pav.group);
       pav.colliders.forEach((c) => staticPropColliders.push(c));
       (pav.seats || []).forEach((s) => staticSeats.push(s));
@@ -2093,6 +2273,7 @@
     if (!isPlaying || propMenuOpen || isChatTyping()) {
       aimedProp = null;
       aimedSeat = null;
+      aimedDoor = null;
       renderPropActionBar();
       return;
     }
@@ -2100,6 +2281,7 @@
       updateGrabbedPropPreview();
       aimedProp = null;
       aimedSeat = null;
+      aimedDoor = null;
       renderPropActionBar();
       return;
     }
@@ -2119,6 +2301,7 @@
       }
     }
     aimedSeat = findNearestSeat();
+    aimedDoor = findNearestDoor();
     renderPropActionBar();
   }
 
@@ -2274,7 +2457,7 @@
   function startHoldDeleteBlock() {
     if (!currentHit) return;
     const { bx, by, bz } = currentHit;
-    const perm = canEditAt(bx, by, bz);
+    const perm = canEditAt(bx, by, bz, "del");
     if (!perm.ok) {
       showToast(perm.reason);
       return;
@@ -2392,7 +2575,7 @@
       ? `g:${grabbedProp.id || "new"}:${grabbedProp.def.name}`
       : sittingSeat
       ? `s:${sittingSeat.label}:${sittingSeat.isSmokingSeat ? 1 : 0}`
-      : `a:${aimedSeat ? aimedSeat.label : ""}|${aimedProp ? aimedProp.id : ""}`;
+      : `a:${aimedDoor ? `${aimedDoor.roomId}:${aimedDoor.isOpen ? 1 : 0}` : ""}|${aimedSeat ? aimedSeat.label : ""}|${aimedProp ? aimedProp.id : ""}`;
     if (sig === lastPropActionSig) return;
     lastPropActionSig = sig;
 
@@ -2409,6 +2592,9 @@
       }
       btns.push(`<button type="button" class="prop-act-btn ${sittingSeat.isSmokingSeat ? "" : "primary"}" data-pact="sit">일어나기 (F)</button>`);
     } else {
+      if (aimedDoor) {
+        btns.push(`<button type="button" class="prop-act-btn primary" data-pact="door">${aimedDoor.roomId}호 ${aimedDoor.isOpen ? "문 닫기" : "문 열기"} (E)</button>`);
+      }
       if (aimedSeat) {
         btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">${aimedSeat.label} 앉기 (F)</button>`);
       }
@@ -2446,6 +2632,7 @@
           e.stopPropagation();
           if (act === "sit") toggleSit();
           else if (act === "puff") triggerSmokePuff();
+          else if (act === "door") toggleRoomDoor(aimedDoor);
           else if (act === "place" || act === "grab") grabOrPlaceProp();
           else if (act === "rotate") rotateActiveProp();
           else if (act === "cancel") cancelGrabbedProp();
@@ -2539,6 +2726,7 @@
             });
           }
         }
+        healSavedBuildingDiff();
         rebuildAllLoadedChunks();
         applyTimeOfDay();
         if (msg.rooms && typeof msg.rooms === "object") {
@@ -2729,7 +2917,7 @@
         const inBuilding = player.x >= -20 && player.x <= 11 && player.z >= -13 && player.z <= 13;
         const inLobby = player.x >= -2 && player.x <= 1 && player.z >= 2 && player.z <= 12;
         const inStairwell = player.x >= -28 && player.x <= -20 && player.z >= -5 && player.z <= 5;
-        const inSmokingPavilion = player.x >= 13 && player.x <= 22 && player.z >= 7 && player.z <= 13;
+        const inSmokingPavilion = player.x >= -30 && player.x <= -21 && player.z >= 7 && player.z <= 13;
         hudRoomLabel.textContent = isPlayerNearElevator()
           ? `${fl}F 중앙 엘리베이터`
           : inStairwell
@@ -2814,37 +3002,46 @@
     }
   }
 
-  function canEditAt(bx, by, bz) {
-    if (by <= 1) {
-      return { ok: false, reason: "최하층 기초 지반(y<=1)은 변경할 수 없습니다." };
+  function canEditAt(bx, by, bz, op) {
+    if (by <= 0) {
+      return { ok: false, reason: "최하층 기반암(y=0)은 부술 수 없습니다." };
     }
-    const room = findRoomEditAt(bx, by, bz);
-    if (!room) {
-      if (authState.isHuiyeol) return { ok: true };
-      return {
-        ok: false,
-        reason: "외벽·복도·공용 구조는 변경할 수 없습니다. 배정받은 6×8×4 방 내부·내벽·바닥·천장만 수정하세요!"
-      };
+    if (isLabBuildingZone(bx, by, bz)) {
+      const room = findRoomEditAt(bx, by, bz);
+      if (!room) {
+        if (op === "del") {
+          if (getBaseBlockAt(bx, by, bz) === null) {
+            return { ok: true };
+          }
+          return { ok: false, reason: "연구소 골조(외벽·복도·계단·엘리베이터)는 부술 수 없습니다." };
+        }
+        if (authState.isHuiyeol) return { ok: true };
+        return { ok: false, reason: "연구소 공용 구역에는 블록을 설치할 수 없습니다." };
+      }
+      const info = roomAssignments[room.id] || { owner: "", ownerKey: "" };
+      if (!info.ownerKey) {
+        return { ok: false, reason: `ROOM ${room.id}은(는) 빈 방입니다. 방 안에서 C 키로 먼저 배정받으세요.` };
+      }
+      if (info.ownerKey !== normKey(authState.name)) {
+        return { ok: false, reason: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` };
+      }
+      return { ok: true };
     }
-    const info = roomAssignments[room.id] || { owner: "", ownerKey: "" };
-    if (!info.ownerKey) {
-      return { ok: false, reason: `ROOM ${room.id}은(는) 빈 방입니다. 방 안에서 C 키로 먼저 배정받으세요.` };
-    }
-    if (info.ownerKey !== normKey(authState.name)) {
-      return { ok: false, reason: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` };
-    }
+    // Outside 311 Building: all players can build & break (y >= 1)
     return { ok: true };
   }
 
   function mineTargetBlockNow() {
     if (!currentHit) return;
     const { bx, by, bz } = currentHit;
-    const perm = canEditAt(bx, by, bz);
+    const perm = canEditAt(bx, by, bz, "del");
     if (!perm.ok) {
       showToast(perm.reason);
       return;
     }
-    diffMap.set(kOf(bx, by, bz), "__DEL__");
+    const key = kOf(bx, by, bz);
+    if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
+    else diffMap.set(key, "__DEL__");
     playVoxelSfx("break");
     rebuildChunksAroundBlock(bx, bz);
     saveWorldDiff(true);
@@ -2861,7 +3058,7 @@
     if (!inBounds(px, py, pz)) return;
     if (getBlockAt(px, py, pz) !== null) return;
     if (blockOverlapsPlayer(px, py, pz)) return;
-    const perm = canEditAt(px, py, pz);
+    const perm = canEditAt(px, py, pz, "set");
     if (!perm.ok) {
       showToast(perm.reason);
       return;
@@ -3097,16 +3294,17 @@
     ctx.textAlign = "left";
     ctx.fillText("311동", bx1 + 4, (by0 + by1) * 0.5);
 
-    // Outdoor Smoking Pavilion marker (x in [13..22], z in [7..13])
-    const sx0 = toMapX(13);
+    // Outdoor Smoking Pavilion marker (West of 311: x in [-30..-21], z in [7..13])
+    const sx0 = toMapX(-30);
     const sy0 = toMapY(7);
-    const sx1 = toMapX(22);
+    const sx1 = toMapX(-21);
     const sy1 = toMapY(13);
     ctx.fillStyle = "#78402e";
     ctx.fillRect(sx0, sy0, Math.max(4, sx1 - sx0), Math.max(4, sy1 - sy0));
     ctx.fillStyle = "#fde68a";
     ctx.font = "700 8px 'Noto Sans KR', sans-serif";
-    ctx.fillText("흡연장", sx0, sy1 + 9);
+    ctx.textAlign = "right";
+    ctx.fillText("흡연장", sx0 - 3, (sy0 + sy1) * 0.5);
 
     // Remote players
     remotePlayers.forEach((entry) => {
@@ -3622,6 +3820,7 @@
     }
     if (e.code === "KeyE" && !e.repeat && isPlaying) {
       if (sittingSeat && sittingSeat.isSmokingSeat) triggerSmokePuff();
+      else if (aimedDoor) toggleRoomDoor(aimedDoor);
       else placeTargetBlock();
       return;
     }
@@ -3822,6 +4021,7 @@
     lastTs = ts;
 
     updateElevatorDoors(dt);
+    updateRoomDoors(dt);
 
     if (isPlaying && !elevatorBusy) {
       const jumpPressed = keys.has("Space") || touchJumpHeld;
@@ -4023,6 +4223,7 @@
   selectHotbarSlot(0);
   updateVisibleChunks(true);
   buildRoomSigns();
+  buildRoomDoors();
   buildElevatorDoors();
   buildBuildingExteriorSign();
   buildWorldProps();

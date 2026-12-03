@@ -7076,6 +7076,29 @@ body.pg-immersive-active .main-content {
   letter-spacing: 0.04em;
 }
 
+.race-ff-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(15, 37, 55, 0.06);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.race-ff-btn.active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
 .race-hud-legend {
   display: flex;
   flex-wrap: wrap;

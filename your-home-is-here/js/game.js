@@ -1088,16 +1088,16 @@
     if (btnToggleTime) btnToggleTime.textContent = `TIME: ${label}`;
   }
 
-  // Player Physics & State (Spawn inside 1F 311 Corridor looking North)
+  // Player Physics & State (Spawn right in front of 311 South Main Entrance looking North)
   const player = {
-    x: 0.5,
+    x: 0.0,
     y: 3.0,
-    z: 0.5,
+    z: 16.5,
     vx: 0,
     vy: 0,
     vz: 0,
     yaw: 0.0,
-    pitch: -0.06,
+    pitch: -0.04,
     onGround: true,
     radius: 0.28,
     height: 1.72,
@@ -2261,9 +2261,7 @@
     hasStartedOnce = true;
     setMenuOpen(false);
     joinRoom();
-    if (isTouchDevice) {
-      tryEnterFullscreen();
-    } else if (canvas.requestPointerLock) {
+    if (!isTouchDevice && canvas.requestPointerLock) {
       try {
         const res = canvas.requestPointerLock();
         if (res && typeof res.catch === "function") res.catch(() => {});
@@ -2683,14 +2681,14 @@
     ROOMS_META.forEach((r) => {
       roomAssignments[r.id] = { owner: "", ownerKey: "" };
     });
-    player.x = 0.5;
+    player.x = 0.0;
     player.y = 3.0;
-    player.z = 0.5;
+    player.z = 16.5;
     player.vx = 0;
     player.vy = 0;
     player.vz = 0;
     player.yaw = 0.0;
-    player.pitch = -0.06;
+    player.pitch = -0.04;
     rebuildAllLoadedChunks();
     refreshRoomSigns();
     updateRoomHud();
@@ -2817,9 +2815,9 @@
       }
 
       if (player.y < -6) {
-        player.x = 0.5;
-        player.y = 6;
-        player.z = 0.5;
+        player.x = 0.0;
+        player.y = 3.0;
+        player.z = 16.5;
         player.vy = 0;
         isFlying = false;
         refreshGameModeUI();

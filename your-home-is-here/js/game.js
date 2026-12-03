@@ -356,10 +356,13 @@
 
   function makeMat(texObj, opts) {
     const cfg = opts || {};
-    return new THREE.MeshLambertMaterial({
+    return new THREE.MeshStandardMaterial({
       map: texObj.tex,
+      roughness: cfg.roughness != null ? cfg.roughness : 0.86,
+      metalness: cfg.metalness != null ? cfg.metalness : 0.02,
+      envMapIntensity: cfg.envMapIntensity != null ? cfg.envMapIntensity : 0.85,
       transparent: Boolean(cfg.transparent),
-      opacity: cfg.transparent ? 0.78 : 1,
+      opacity: cfg.opacity != null ? cfg.opacity : cfg.transparent ? 0.58 : 1,
       emissive: cfg.emissive ? new THREE.Color(cfg.emissive) : new THREE.Color(0x000000),
       emissiveIntensity: cfg.emissiveIntensity || 0
     });
@@ -367,44 +370,44 @@
 
   const blockMaterials = {
     grass: [
-      makeMat(textures.grassSide),
-      makeMat(textures.grassSide),
-      makeMat(textures.grassTop),
-      makeMat(textures.dirt),
-      makeMat(textures.grassSide),
-      makeMat(textures.grassSide)
+      makeMat(textures.grassSide, { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.65 }),
+      makeMat(textures.grassSide, { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.65 }),
+      makeMat(textures.grassTop, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 }),
+      makeMat(textures.dirt, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 }),
+      makeMat(textures.grassSide, { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.65 }),
+      makeMat(textures.grassSide, { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.65 })
     ],
-    dirt: makeMat(textures.dirt),
-    stone: makeMat(textures.stone),
+    dirt: makeMat(textures.dirt, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 }),
+    stone: makeMat(textures.stone, { roughness: 0.88, metalness: 0.04, envMapIntensity: 0.78 }),
     wood: [
-      makeMat(textures.woodSide),
-      makeMat(textures.woodSide),
-      makeMat(textures.woodTop),
-      makeMat(textures.woodTop),
-      makeMat(textures.woodSide),
-      makeMat(textures.woodSide)
+      makeMat(textures.woodSide, { roughness: 0.84, metalness: 0.02 }),
+      makeMat(textures.woodSide, { roughness: 0.84, metalness: 0.02 }),
+      makeMat(textures.woodTop, { roughness: 0.84, metalness: 0.02 }),
+      makeMat(textures.woodTop, { roughness: 0.84, metalness: 0.02 }),
+      makeMat(textures.woodSide, { roughness: 0.84, metalness: 0.02 }),
+      makeMat(textures.woodSide, { roughness: 0.84, metalness: 0.02 })
     ],
-    planks: makeMat(textures.planks),
-    brick: makeMat(textures.brick),
-    glass: makeMat(textures.glass, { transparent: true }),
-    lantern: makeMat(textures.lantern, { emissive: 0xfde047, emissiveIntensity: 0.9 }),
-    plaster: makeMat(textures.plaster),
-    wood_panel: makeMat(textures.wood_panel),
-    stairs: makeMat(textures.stairs),
-    beige: makeMat(textures.beige),
-    leaves: makeMat(textures.leaves),
-    dark_oak: makeMat(textures.dark_oak),
-    marble: makeMat(textures.marble),
-    slate_tile: makeMat(textures.slate_tile),
-    carpet_teal: makeMat(textures.carpet_teal),
-    carpet_cream: makeMat(textures.carpet_cream),
-    bookshelf: makeMat(textures.bookshelf),
-    concrete_gray: makeMat(textures.concrete_gray),
-    terracotta: makeMat(textures.terracotta),
-    gold_block: makeMat(textures.gold_block),
-    copper_block: makeMat(textures.copper_block),
-    moss_stone: makeMat(textures.moss_stone),
-    sand: makeMat(textures.sand)
+    planks: makeMat(textures.planks, { roughness: 0.72, metalness: 0.03 }),
+    brick: makeMat(textures.brick, { roughness: 0.86, metalness: 0.03 }),
+    glass: makeMat(textures.glass, { transparent: true, opacity: 0.54, roughness: 0.08, metalness: 0.16, envMapIntensity: 1.45 }),
+    lantern: makeMat(textures.lantern, { emissive: 0xfde047, emissiveIntensity: 1.15, roughness: 0.25, metalness: 0.12, envMapIntensity: 1.1 }),
+    plaster: makeMat(textures.plaster, { roughness: 0.82, metalness: 0.02 }),
+    wood_panel: makeMat(textures.wood_panel, { roughness: 0.58, metalness: 0.04, envMapIntensity: 0.95 }),
+    stairs: makeMat(textures.stairs, { roughness: 0.78, metalness: 0.06 }),
+    beige: makeMat(textures.beige, { roughness: 0.80, metalness: 0.02 }),
+    leaves: makeMat(textures.leaves, { roughness: 0.92, metalness: 0.0, envMapIntensity: 0.6 }),
+    dark_oak: makeMat(textures.dark_oak, { roughness: 0.62, metalness: 0.04, envMapIntensity: 0.9 }),
+    marble: makeMat(textures.marble, { roughness: 0.18, metalness: 0.06, envMapIntensity: 1.15 }),
+    slate_tile: makeMat(textures.slate_tile, { roughness: 0.42, metalness: 0.14, envMapIntensity: 1.05 }),
+    carpet_teal: makeMat(textures.carpet_teal, { roughness: 0.96, metalness: 0.0, envMapIntensity: 0.5 }),
+    carpet_cream: makeMat(textures.carpet_cream, { roughness: 0.96, metalness: 0.0, envMapIntensity: 0.5 }),
+    bookshelf: makeMat(textures.bookshelf, { roughness: 0.72, metalness: 0.03 }),
+    concrete_gray: makeMat(textures.concrete_gray, { roughness: 0.90, metalness: 0.04, envMapIntensity: 0.75 }),
+    terracotta: makeMat(textures.terracotta, { roughness: 0.78, metalness: 0.02 }),
+    gold_block: makeMat(textures.gold_block, { roughness: 0.22, metalness: 0.88, envMapIntensity: 1.4 }),
+    copper_block: makeMat(textures.copper_block, { roughness: 0.30, metalness: 0.82, envMapIntensity: 1.3 }),
+    moss_stone: makeMat(textures.moss_stone, { roughness: 0.90, metalness: 0.02 }),
+    sand: makeMat(textures.sand, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 })
   };
 
   const previewTexById = {
@@ -471,16 +474,75 @@
     return merged;
   }
 
-  // Three.js Renderer, Scene & Lighting
+  // Three.js Renderer, Scene & PBR Lighting
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+  if (THREE.ACESFilmicToneMapping) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+  }
 
   const scene = new THREE.Scene();
   const DAY_SKY = new THREE.Color(0x93c5fd);
   const NIGHT_SKY = new THREE.Color(0x0b1626);
   scene.background = DAY_SKY.clone();
   scene.fog = new THREE.Fog(DAY_SKY.clone(), 34, 86);
+
+  function buildPbrEnvTextures() {
+    if (typeof THREE.PMREMGenerator !== "function") return { day: null, night: null };
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      if (pmrem.compileEquirectangularShader) pmrem.compileEquirectangularShader();
+
+      const makeEnv = (topCol, midCol, botCol, sunCol) => {
+        const cv = document.createElement("canvas");
+        cv.width = 64;
+        cv.height = 32;
+        const ctx = cv.getContext("2d");
+        const grad = ctx.createLinearGradient(0, 0, 0, cv.height);
+        grad.addColorStop(0.0, topCol);
+        grad.addColorStop(0.5, midCol);
+        grad.addColorStop(0.55, "#475569");
+        grad.addColorStop(1.0, botCol);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, cv.width, cv.height);
+
+        const skyTex = new THREE.CanvasTexture(cv);
+        if (THREE.sRGBEncoding) skyTex.encoding = THREE.sRGBEncoding;
+
+        const envScene = new THREE.Scene();
+        const domeGeo = new THREE.SphereGeometry(12, 24, 14);
+        const domeMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide });
+        const dome = new THREE.Mesh(domeGeo, domeMat);
+        envScene.add(dome);
+
+        const sunGeo = new THREE.SphereGeometry(1.6, 12, 8);
+        const sunMat = new THREE.MeshBasicMaterial({ color: sunCol });
+        const sunDisc = new THREE.Mesh(sunGeo, sunMat);
+        sunDisc.position.set(7.5, 6.8, 5.5);
+        envScene.add(sunDisc);
+
+        const rt = pmrem.fromScene(envScene, 0.04);
+        domeGeo.dispose();
+        domeMat.dispose();
+        skyTex.dispose();
+        sunGeo.dispose();
+        sunMat.dispose();
+        return rt.texture;
+      };
+
+      const day = makeEnv("#7dd3fc", "#f0f9ff", "#334155", 0xfff7ed);
+      const night = makeEnv("#0b1626", "#1e3a5f", "#0f172a", 0xbae6fd);
+      pmrem.dispose();
+      return { day, night };
+    } catch (_) {
+      return { day: null, night: null };
+    }
+  }
+
+  const pbrEnvs = buildPbrEnvTextures();
+  scene.environment = pbrEnvs.day;
 
   const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 130);
   camera.rotation.order = "YXZ";
@@ -1482,6 +1544,7 @@
     renderHotbar();
     selectHotbarSlot(activeSlotIdx);
     setInvMenuOpen(false);
+    relockPointerIfPlaying();
     showToast(`${HOTBAR_KEY_LABELS[activeSlotIdx] || activeSlotIdx + 1}번 슬롯 ← ${blk.name}`);
   }
 
@@ -1558,6 +1621,7 @@
     if (isNight) {
       scene.background.copy(NIGHT_SKY);
       scene.fog.color.copy(NIGHT_SKY);
+      if (pbrEnvs.night) scene.environment = pbrEnvs.night;
       hemiLight.intensity = 0.28;
       sunLight.intensity = 0.16;
       sunLight.color.setHex(0x93c5fd);
@@ -1570,6 +1634,7 @@
     } else {
       scene.background.copy(DAY_SKY);
       scene.fog.color.copy(DAY_SKY);
+      if (pbrEnvs.day) scene.environment = pbrEnvs.day;
       hemiLight.intensity = 0.88;
       sunLight.intensity = 0.96;
       sunLight.color.setHex(0xfffbeb);
@@ -2103,10 +2168,17 @@
   }
 
   function buildRoomDoors() {
-    const doorWoodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a36 });
-    const frameMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
-    const glassMat = new THREE.MeshLambertMaterial({ color: 0xbfe7fb, transparent: true, opacity: 0.72 });
-    const handleMat = new THREE.MeshLambertMaterial({ color: 0xfbbf24 });
+    const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.65, metalness: 0.04 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.38, metalness: 0.58, envMapIntensity: 1.1 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xbfe7fb,
+      transparent: true,
+      opacity: 0.58,
+      roughness: 0.1,
+      metalness: 0.15,
+      envMapIntensity: 1.35
+    });
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.88, envMapIntensity: 1.3 });
 
     ROOMS_META.forEach((r) => {
       const isNorth = r.z0 < 0;
@@ -2276,6 +2348,7 @@
     grabbedProp.group.rotation.y = grabbedProp.rotY;
     scene.add(grabbedProp.group);
     setPropMenuOpen(false);
+    relockPointerIfPlaying();
     updateGrabbedPropPreview();
     renderPropActionBar();
     showToast(`${built.def.name} 소환 — R: 회전 · V/클릭: 배치 · X: 취소`);
@@ -3656,6 +3729,21 @@
     }
   }
 
+  function relockPointerIfPlaying() {
+    if (document.activeElement && typeof document.activeElement.blur === "function" && !isChatTyping()) {
+      document.activeElement.blur();
+    }
+    if (!isPlaying || isTouchDevice || menuOverlay.classList.contains("open") || propMenuOpen || invMenuOpen || isChatTyping()) {
+      return;
+    }
+    if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+      try {
+        const res = canvas.requestPointerLock();
+        if (res && typeof res.catch === "function") res.catch(() => {});
+      } catch (_) {}
+    }
+  }
+
   let hasStartedOnce = false;
   function startOrResumeGame() {
     if (playerNameInput) {
@@ -3950,10 +4038,12 @@
     if (e.code === "Escape") {
       if (invMenuOpen) {
         setInvMenuOpen(false);
+        relockPointerIfPlaying();
         return;
       }
       if (propMenuOpen) {
         setPropMenuOpen(false);
+        relockPointerIfPlaying();
         return;
       }
       if (grabbedProp) {
@@ -3965,10 +4055,12 @@
     }
     if (e.code === "KeyI" && isPlaying && !e.repeat) {
       setInvMenuOpen(!invMenuOpen);
+      if (!invMenuOpen) relockPointerIfPlaying();
       return;
     }
     if (e.code === "KeyQ" && isPlaying && !e.repeat) {
       setPropMenuOpen(!propMenuOpen);
+      if (!propMenuOpen) relockPointerIfPlaying();
       return;
     }
     if (propMenuOpen || invMenuOpen) return;
@@ -4084,6 +4176,7 @@
       e.stopPropagation();
       if (!isPlaying) return;
       setInvMenuOpen(!invMenuOpen);
+      if (!invMenuOpen) relockPointerIfPlaying();
     });
   }
 
@@ -4091,12 +4184,16 @@
     btnInvMenuClose.addEventListener("click", (e) => {
       e.stopPropagation();
       setInvMenuOpen(false);
+      relockPointerIfPlaying();
     });
   }
 
   if (invMenu) {
     invMenu.addEventListener("click", (e) => {
-      if (e.target === invMenu) setInvMenuOpen(false);
+      if (e.target === invMenu) {
+        setInvMenuOpen(false);
+        relockPointerIfPlaying();
+      }
     });
   }
 
@@ -4105,6 +4202,7 @@
       e.stopPropagation();
       if (!isPlaying) return;
       setPropMenuOpen(!propMenuOpen);
+      if (!propMenuOpen) relockPointerIfPlaying();
     });
   }
 
@@ -4112,12 +4210,16 @@
     btnPropMenuClose.addEventListener("click", (e) => {
       e.stopPropagation();
       setPropMenuOpen(false);
+      relockPointerIfPlaying();
     });
   }
 
   if (propMenu) {
     propMenu.addEventListener("click", (e) => {
-      if (e.target === propMenu) setPropMenuOpen(false);
+      if (e.target === propMenu) {
+        setPropMenuOpen(false);
+        relockPointerIfPlaying();
+      }
     });
   }
 

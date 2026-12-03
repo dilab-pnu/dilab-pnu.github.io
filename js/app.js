@@ -3839,11 +3839,11 @@
 
     if (state.pgActiveGame === "your_home_is_here") {
       return `
-        <div class="yhih-embed-wrap" style="position:relative;width:100%;height:calc(100vh - 72px);min-height:600px;background:#0b1626;">
-          <button type="button" class="pg-hud-btn pg-exit-btn" id="yhih-exit-btn" style="position:absolute;top:56px;left:18px;z-index:20;">
+        <div class="yhih-embed-wrap" style="position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:9999;background:#0b1626;">
+          <button type="button" class="pg-hud-btn pg-exit-btn" id="yhih-exit-btn" style="position:absolute;top:calc(env(safe-area-inset-top, 0px) + 54px);left:calc(env(safe-area-inset-left, 0px) + 12px);z-index:20;">
             &larr; ${ko ? "나가기" : "Exit"}
           </button>
-          <iframe src="your-home-is-here/index.html" title="Your Home Is Here" style="width:100%;height:100%;border:0;display:block;" allow="pointer-lock; fullscreen"></iframe>
+          <iframe src="your-home-is-here/index.html" title="Your Home Is Here" style="width:100%;height:100%;border:0;display:block;" allow="pointer-lock; fullscreen" allowfullscreen></iframe>
         </div>
       `;
     }
@@ -4782,9 +4782,14 @@
         }
       }
     } else if (state.route === "playground" && state.pgActiveGame === "your_home_is_here") {
+      document.body.style.overflow = "hidden";
+      pgCleanupFn = () => {
+        document.body.style.overflow = "";
+      };
       const exitBtn = document.getElementById("yhih-exit-btn");
       if (exitBtn) {
         exitBtn.addEventListener("click", () => {
+          document.body.style.overflow = "";
           state.pgActiveGame = null;
           render();
           window.scrollTo({ top: 0, behavior: "instant" });

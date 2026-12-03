@@ -2,13 +2,15 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Your Home Is Here — 멀티플레이 1인칭 복셀</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Your Home Is Here">
   <meta name="theme-color" content="#0f766e">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,19 +31,21 @@
         <span id="hud-coords">XYZ 0, 0, 0</span>
         <span class="hud-sep">|</span>
         <span id="hud-room-label">연구소 복도</span>
-        <span class="hud-sep">|</span>
-        <span id="hud-mode-label">SURVIVAL</span>
-        <span class="hud-sep">|</span>
-        <span id="hud-time-label">DAY</span>
-        <span class="hud-sep">|</span>
-        <span id="hud-online">ONLINE: 1명</span>
-        <span class="hud-sep">|</span>
-        <span id="hud-block-count">0 blocks</span>
+        <span class="hud-sep hud-desktop-only">|</span>
+        <span id="hud-mode-label" class="hud-desktop-only">SURVIVAL</span>
+        <span class="hud-sep hud-desktop-only">|</span>
+        <span id="hud-time-label" class="hud-desktop-only">DAY</span>
+        <span class="hud-sep hud-desktop-only">|</span>
+        <span id="hud-online" class="hud-desktop-only">ONLINE: 1명</span>
+        <span class="hud-sep hud-desktop-only">|</span>
+        <span id="hud-block-count" class="hud-desktop-only">0 blocks</span>
       </div>
       <div class="hud-actions">
         <button type="button" class="hud-btn" id="btn-claim-room" title="현재 방 배정/반납 (C)">방 배정 (C)</button>
-        <button type="button" class="hud-btn" id="btn-hud-mode" title="게임모드 전환 (G)">MODE: SURVIVAL 🔒</button>
-        <button type="button" class="hud-btn" id="btn-hud-time" title="낮/밤 전환 (T)">TIME: DAY</button>
+        <button type="button" class="hud-btn hud-desktop-only" id="btn-hud-mode" title="게임모드 전환 (G)">MODE: SURVIVAL 🔒</button>
+        <button type="button" class="hud-btn hud-desktop-only" id="btn-hud-time" title="낮/밤 전환 (T)">TIME: DAY</button>
+        <button type="button" class="hud-btn" id="btn-hud-map" title="미니맵 및 접속자 명단 (Tab)">MAP</button>
+        <button type="button" class="hud-btn" id="btn-hud-fullscreen" title="전체화면 전환">⛶</button>
         <button type="button" class="hud-btn" id="btn-hud-menu" title="일시정지 및 메뉴 (ESC)">MENU</button>
       </div>
     </header>
@@ -92,6 +96,21 @@
     <!-- Bottom Voxel Hotbar -->
     <nav id="hotbar" aria-label="블록 핫바"></nav>
 
+    <!-- Mobile Touch Controls (Shown in touch mode while playing) -->
+    <div id="touch-controls" class="hidden" aria-label="모바일 터치 조작">
+      <div id="touch-joy-zone" aria-label="이동 조이스틱">
+        <div id="touch-joy-base">
+          <div id="touch-joy-knob"></div>
+        </div>
+      </div>
+      <div id="touch-actions">
+        <button type="button" class="touch-btn" id="btn-touch-chat">채팅</button>
+        <button type="button" class="touch-btn touch-primary" id="btn-touch-mine">캐기</button>
+        <button type="button" class="touch-btn touch-primary" id="btn-touch-place">놓기</button>
+        <button type="button" class="touch-btn touch-jump" id="btn-touch-jump">점프</button>
+      </div>
+    </div>
+
     <!-- Translucent Start / Pause Menu Overlay -->
     <div id="menu-overlay" class="open" role="dialog" aria-modal="true" aria-labelledby="game-title">
       <div class="menu-panel">
@@ -127,7 +146,7 @@
           <div class="ctrl-item"><kbd>Tab</kbd><span>미니맵 · 접속자 명단</span></div>
           <div class="ctrl-item"><kbd>1-9, 0, - / 휠</kbd><span>블록 선택 (석고·패널·계단·베이지벽)</span></div>
         </div>
-        <p class="menu-note">256×512(16×16 청크) 월드 · 엘리베이터/계단실로 1~3층 이동 · 이중 벽·바닥 구조로 내 방 자유 리모델링</p>
+        <p class="menu-note">256×512(16×16 청크) 월드 · PC(WASD·마우스) 및 모바일 터치(조이스틱·드래그 시점) 전체화면 지원</p>
       </div>
     </div>
   </div>

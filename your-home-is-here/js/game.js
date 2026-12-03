@@ -42,6 +42,7 @@
   const HOTBAR_BLOCKS = BLOCKS.filter((b) => b.hotbar);
 
   // DOM refs
+  const gameShell = document.getElementById("game-shell");
   const canvas = document.getElementById("game-canvas");
   const crosshair = document.getElementById("crosshair");
   const hudCoords = document.getElementById("hud-coords");
@@ -53,6 +54,8 @@
   const btnClaimRoom = document.getElementById("btn-claim-room");
   const btnHudMode = document.getElementById("btn-hud-mode");
   const btnHudTime = document.getElementById("btn-hud-time");
+  const btnHudMap = document.getElementById("btn-hud-map");
+  const btnHudFullscreen = document.getElementById("btn-hud-fullscreen");
   const btnHudMenu = document.getElementById("btn-hud-menu");
   const elevatorPanel = document.getElementById("elevator-panel");
   const tabOverlay = document.getElementById("tab-overlay");
@@ -65,6 +68,13 @@
   const targetBadge = document.getElementById("target-badge");
   const toastBanner = document.getElementById("toast-banner");
   const hotbarEl = document.getElementById("hotbar");
+  const touchControls = document.getElementById("touch-controls");
+  const touchJoyZone = document.getElementById("touch-joy-zone");
+  const touchJoyKnob = document.getElementById("touch-joy-knob");
+  const btnTouchChat = document.getElementById("btn-touch-chat");
+  const btnTouchMine = document.getElementById("btn-touch-mine");
+  const btnTouchPlace = document.getElementById("btn-touch-place");
+  const btnTouchJump = document.getElementById("btn-touch-jump");
   const menuOverlay = document.getElementById("menu-overlay");
   const playerNameInput = document.getElementById("player-name-input");
   const authRoleBadge = document.getElementById("auth-role-badge");
@@ -1876,7 +1886,7 @@
     updateTargetBlock();
   }
 
-  // Input Handling (Pointer Lock + Drag Fallback + Keyboard + Chat + Tab Minimap)
+  // Input Handling (Pointer Lock + Drag + Mobile Multi-Touch + Fullscreen + Chat + Tab Minimap)
   const keys = new Set();
   let isPlaying = false;
   let dragLook = false;
@@ -1885,16 +1895,119 @@
   let lastSpaceTapTs = 0;
   let doubleTapSprinting = false;
 
+  // Touch & Fullscreen State
+  let isTouchDevice =
+    (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) ||
+    "ontouchstart" in window ||
+    (navigator.maxTouchPoints || 0) > 0;
+  let joyTouchId = null;
+  let lookTouchId = null;
+  let lastLookX = 0;
+  let lastLookY = 0;
+  let touchMoveX = 0;
+  let touchMoveY = 0;
+  let touchSprint = false;
+  let touchJumpHeld = false;
+  let lastTouchTs = 0;
+
+  function applyTouchModeClass() {
+    if (gameShell) {
+      gameShell.classList.toggle("touch-mode", Boolean(isTouchDevice));
+    }
+  }
+  applyTouchModeClass();
+
+  function updateTouchControlsUI() {
+    if (!touchControls) return;
+    const show = Boolean(isTouchDevice && isPlaying && !isChatTyping());
+    touchControls.classList.toggle("hidden", !show);
+  }
+
+  function resetTouchInputs() {
+    joyTouchId = null;
+    lookTouchId = null;
+    touchMoveX = 0;
+    touchMoveY = 0;
+    touchSprint = false;
+    touchJumpHeld = false;
+    if (touchJoyKnob) {
+      touchJoyKnob.style.transform = "translate(0px, 0px)";
+    }
+    [btnTouchMine, btnTouchPlace, btnTouchJump, btnTouchChat].forEach((b) => {
+      if (b) b.classList.remove("active");
+    });
+  }
+
+  function getFullscreenElement() {
+    return (
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.msFullscreenElement ||
+      null
+    );
+  }
+
+  function updateFullscreenUI() {
+    if (!btnHudFullscreen) return;
+    const active = Boolean(getFullscreenElement());
+    btnHudFullscreen.textContent = active ? "🗗" : "⛶";
+    btnHudFullscreen.classList.toggle("active", active);
+  }
+
+  function tryEnterFullscreen() {
+    if (getFullscreenElement()) return;
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    if (typeof req === "function") {
+      try {
+        const res = req.call(el);
+        if (res && typeof res.catch === "function") res.catch(() => {});
+      } catch (_) {}
+    }
+  }
+
+  function toggleFullscreen() {
+    if (getFullscreenElement()) {
+      const exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+      if (typeof exitFn === "function") {
+        try {
+          const res = exitFn.call(document);
+          if (res && typeof res.catch === "function") res.catch(() => {});
+        } catch (_) {}
+      }
+      return;
+    }
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    if (typeof req === "function") {
+      try {
+        const res = req.call(el);
+        if (res && typeof res.catch === "function") {
+          res.catch(() => showToast("이 브라우저에서는 전체화면 API가 제한됩니다. 홈 화면에 추가해 전체화면으로 실행하세요."));
+        }
+      } catch (_) {
+        showToast("이 브라우저에서는 전체화면 API가 제한됩니다.");
+      }
+    } else {
+      showToast("홈 화면에 추가(PWA) 시 전체화면으로 실행됩니다.");
+    }
+  }
+
+  document.addEventListener("fullscreenchange", updateFullscreenUI);
+  document.addEventListener("webkitfullscreenchange", updateFullscreenUI);
+
   function floorTagForY(yVal) {
     if (yVal >= 14.5) return "3F";
     if (yVal >= 8.5) return "2F";
     return "1F";
   }
 
-  function setTabOverlayOpen(open) {
+  function setTabOverlayOpen(open, viaTap) {
     tabOverlayOpen = Boolean(open) && isPlaying && !isChatTyping();
     if (!tabOverlay) return;
     tabOverlay.classList.toggle("hidden", !tabOverlayOpen);
+    tabOverlay.classList.toggle("tap-open", Boolean(tabOverlayOpen && viaTap));
+    if (btnHudMap) btnHudMap.classList.toggle("active", tabOverlayOpen);
     if (tabOverlayOpen) {
       renderMinimap();
       renderTabPlayerList();
@@ -2078,8 +2191,10 @@
     if (!chatForm || !chatInput) return;
     keys.clear();
     doubleTapSprinting = false;
+    resetTouchInputs();
     chatForm.classList.remove("hidden");
     chatInput.focus();
+    updateTouchControlsUI();
     updateElevatorUI();
     if (document.pointerLockElement === canvas && document.exitPointerLock) {
       try {
@@ -2093,6 +2208,7 @@
     chatInput.value = "";
     chatInput.blur();
     chatForm.classList.add("hidden");
+    updateTouchControlsUI();
   }
 
   if (chatForm && chatInput) {
@@ -2114,11 +2230,13 @@
     if (open) {
       doubleTapSprinting = false;
       keys.clear();
+      resetTouchInputs();
       setTabOverlayOpen(false);
       closeChatInput();
     }
     menuOverlay.classList.toggle("open", open);
     crosshair.classList.toggle("visible", !open);
+    updateTouchControlsUI();
     updateElevatorUI();
     if (btnPlay) {
       btnPlay.textContent = open && hasStartedOnce ? "RESUME" : "PLAY";
@@ -2143,7 +2261,9 @@
     hasStartedOnce = true;
     setMenuOpen(false);
     joinRoom();
-    if (canvas.requestPointerLock) {
+    if (isTouchDevice) {
+      tryEnterFullscreen();
+    } else if (canvas.requestPointerLock) {
       try {
         const res = canvas.requestPointerLock();
         if (res && typeof res.catch === "function") res.catch(() => {});
@@ -2169,7 +2289,8 @@
 
   canvas.addEventListener("mousedown", (e) => {
     if (!isPlaying || isChatTyping()) return;
-    if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+    if (performance.now() - lastTouchTs < 600) return;
+    if (!isTouchDevice && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
       try {
         const res = canvas.requestPointerLock();
         if (res && typeof res.catch === "function") res.catch(() => {});
@@ -2182,6 +2303,202 @@
       placeTargetBlock();
     }
   });
+
+  // Multi-touch analog joystick & look controls for mobile
+  function activateTouchUi() {
+    lastTouchTs = performance.now();
+    if (!isTouchDevice) {
+      isTouchDevice = true;
+      applyTouchModeClass();
+      updateTouchControlsUI();
+    }
+  }
+
+  window.addEventListener("touchstart", activateTouchUi, { passive: true });
+
+  function updateJoystickFromTouch(touch) {
+    if (!touchJoyZone || !touchJoyKnob) return;
+    const rect = touchJoyZone.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const maxR = 42;
+    let dx = touch.clientX - cx;
+    let dy = touch.clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR && dist > 0) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    touchJoyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    const normX = dx / maxR;
+    const normY = -dy / maxR; // up drag = +forward
+    touchMoveX = Math.abs(normX) < 0.14 ? 0 : normX;
+    touchMoveY = Math.abs(normY) < 0.14 ? 0 : normY;
+    const distRatio = Math.min(1, dist / maxR);
+    touchSprint = distRatio > 0.84 && touchMoveY > 0.5;
+  }
+
+  if (touchJoyZone) {
+    touchJoyZone.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!isPlaying || isChatTyping()) return;
+        activateTouchUi();
+        e.preventDefault();
+        if (joyTouchId === null && e.changedTouches.length > 0) {
+          const t = e.changedTouches[0];
+          joyTouchId = t.identifier;
+          updateJoystickFromTouch(t);
+        }
+      },
+      { passive: false }
+    );
+    touchJoyZone.addEventListener(
+      "touchmove",
+      (e) => {
+        if (joyTouchId === null) return;
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joyTouchId) {
+            updateJoystickFromTouch(e.changedTouches[i]);
+            break;
+          }
+        }
+      },
+      { passive: false }
+    );
+    const endJoy = (e) => {
+      if (joyTouchId === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === joyTouchId) {
+          joyTouchId = null;
+          touchMoveX = 0;
+          touchMoveY = 0;
+          touchSprint = false;
+          if (touchJoyKnob) touchJoyKnob.style.transform = "translate(0px, 0px)";
+          break;
+        }
+      }
+    };
+    touchJoyZone.addEventListener("touchend", endJoy, { passive: true });
+    touchJoyZone.addEventListener("touchcancel", endJoy, { passive: true });
+  }
+
+  canvas.addEventListener(
+    "touchstart",
+    (e) => {
+      if (!isPlaying || isChatTyping()) return;
+      activateTouchUi();
+      e.preventDefault();
+      if (lookTouchId === null && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        lookTouchId = t.identifier;
+        lastLookX = t.clientX;
+        lastLookY = t.clientY;
+      }
+    },
+    { passive: false }
+  );
+
+  canvas.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!isPlaying || isChatTyping() || lookTouchId === null) return;
+      e.preventDefault();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === lookTouchId) {
+          const dx = t.clientX - lastLookX;
+          const dy = t.clientY - lastLookY;
+          lastLookX = t.clientX;
+          lastLookY = t.clientY;
+          const sens = 0.0052;
+          player.yaw -= dx * sens;
+          player.pitch = Math.max(-1.48, Math.min(1.48, player.pitch - dy * sens));
+          break;
+        }
+      }
+    },
+    { passive: false }
+  );
+
+  const endCanvasLook = (e) => {
+    if (lookTouchId === null) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === lookTouchId) {
+        lookTouchId = null;
+        break;
+      }
+    }
+  };
+  canvas.addEventListener("touchend", endCanvasLook, { passive: true });
+  canvas.addEventListener("touchcancel", endCanvasLook, { passive: true });
+
+  if (btnTouchMine) {
+    btnTouchMine.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!isPlaying || isChatTyping()) return;
+        e.preventDefault();
+        btnTouchMine.classList.add("active");
+        mineTargetBlock();
+      },
+      { passive: false }
+    );
+    btnTouchMine.addEventListener("touchend", () => btnTouchMine.classList.remove("active"), { passive: true });
+    btnTouchMine.addEventListener("touchcancel", () => btnTouchMine.classList.remove("active"), { passive: true });
+  }
+
+  if (btnTouchPlace) {
+    btnTouchPlace.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!isPlaying || isChatTyping()) return;
+        e.preventDefault();
+        btnTouchPlace.classList.add("active");
+        placeTargetBlock();
+      },
+      { passive: false }
+    );
+    btnTouchPlace.addEventListener("touchend", () => btnTouchPlace.classList.remove("active"), { passive: true });
+    btnTouchPlace.addEventListener("touchcancel", () => btnTouchPlace.classList.remove("active"), { passive: true });
+  }
+
+  if (btnTouchJump) {
+    btnTouchJump.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!isPlaying || isChatTyping()) return;
+        e.preventDefault();
+        btnTouchJump.classList.add("active");
+        touchJumpHeld = true;
+        if (gameMode === "creative" && authState.isHuiyeol) {
+          const now = performance.now();
+          if (now - lastSpaceTapTs <= 280) {
+            isFlying = !isFlying;
+            player.vy = 0;
+            refreshGameModeUI();
+            sendMove(true);
+          }
+          lastSpaceTapTs = now;
+        }
+      },
+      { passive: false }
+    );
+    const endJump = () => {
+      touchJumpHeld = false;
+      btnTouchJump.classList.remove("active");
+    };
+    btnTouchJump.addEventListener("touchend", endJump, { passive: true });
+    btnTouchJump.addEventListener("touchcancel", endJump, { passive: true });
+  }
+
+  if (btnTouchChat) {
+    btnTouchChat.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (isPlaying) openChatInput();
+    });
+  }
 
   window.addEventListener("mouseup", () => {
     dragLook = false;
@@ -2297,8 +2614,30 @@
     keys.clear();
     dragLook = false;
     doubleTapSprinting = false;
+    resetTouchInputs();
     setTabOverlayOpen(false);
   });
+
+  if (btnHudMap) {
+    btnHudMap.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!isPlaying) return;
+      setTabOverlayOpen(!tabOverlayOpen, !tabOverlayOpen);
+    });
+  }
+
+  if (tabOverlay) {
+    tabOverlay.addEventListener("click", () => {
+      if (tabOverlayOpen) setTabOverlayOpen(false);
+    });
+  }
+
+  if (btnHudFullscreen) {
+    btnHudFullscreen.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleFullscreen();
+    });
+  }
 
   if (playerNameInput) {
     playerNameInput.addEventListener("input", () => {
@@ -2360,11 +2699,21 @@
     showToast("초기 월드로 복원되었습니다.");
   });
 
-  window.addEventListener("resize", () => {
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
-    camera.aspect = window.innerWidth / window.innerHeight;
+  function syncViewportSize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
+  }
+
+  window.addEventListener("resize", syncViewportSize);
+  window.addEventListener("orientationchange", () => {
+    setTimeout(syncViewportSize, 120);
   });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncViewportSize);
+  }
 
   window.addEventListener("beforeunload", () => {
     try {
@@ -2388,14 +2737,14 @@
     updateElevatorDoors(dt);
 
     if (isPlaying && !elevatorBusy) {
-      let fwd = 0;
-      let strafe = 0;
+      let fwd = touchMoveY;
+      let strafe = touchMoveX;
       if (keys.has("KeyW") || keys.has("ArrowUp")) fwd += 1;
       if (keys.has("KeyS") || keys.has("ArrowDown")) fwd -= 1;
       if (keys.has("KeyA") || keys.has("ArrowLeft")) strafe -= 1;
       if (keys.has("KeyD") || keys.has("ArrowRight")) strafe += 1;
 
-      const sprint = (fwd > 0 && doubleTapSprinting) || keys.has("ShiftLeft") || keys.has("ShiftRight");
+      const sprint = (fwd > 0 && (doubleTapSprinting || touchSprint)) || keys.has("ShiftLeft") || keys.has("ShiftRight");
       const baseSpd = isFlying ? (sprint ? 11.5 : 8.4) : sprint ? 7.4 : 4.8;
       const targetFov = sprint && fwd > 0 ? 78 : 72;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
@@ -2407,8 +2756,8 @@
       let moveZ = 0;
       if (fwd !== 0 || strafe !== 0) {
         const len = Math.hypot(fwd, strafe);
-        const nf = fwd / len;
-        const ns = strafe / len;
+        const nf = len > 1 ? fwd / len : fwd;
+        const ns = len > 1 ? strafe / len : strafe;
         const sinY = Math.sin(player.yaw);
         const cosY = Math.cos(player.yaw);
         moveX = (-sinY * nf + cosY * ns) * baseSpd;
@@ -2418,13 +2767,14 @@
       player.vx = moveX;
       player.vz = moveZ;
 
+      const jumpPressed = keys.has("Space") || touchJumpHeld;
       if (isFlying && gameMode === "creative" && authState.isHuiyeol) {
         let flyY = 0;
-        if (keys.has("Space")) flyY += 6.8;
+        if (jumpPressed) flyY += 6.8;
         if (keys.has("ShiftLeft") || keys.has("ShiftRight")) flyY -= 6.8;
         player.vy = flyY;
       } else {
-        if (keys.has("Space") && player.onGround) {
+        if (jumpPressed && player.onGround) {
           player.vy = 7.4;
           player.onGround = false;
         }

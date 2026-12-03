@@ -8,7 +8,26 @@
   const LEGACY_LOCAL_KEY = "dilab_cal_skeleton_v1";
   const REMOTE_CACHE_KEY = "dilab_cal_remote_cache_v1";
   const MEMBER_PROFILE_KEY = "dilab_member_profile_v1";
+  const NOTIF_CACHE_KEY = "dilab_board_notifications_v1";
   const PWA_START_KEY = "dilab_pwa_start_calendar";
+  const CALENDAR_SHARE_URL = "https://dilab-pnu.github.io/#calendar";
+  const CALENDAR_QR_SVG = '<svg class="cal-pwa-qr-svg" viewBox="-4 -4 37 37" shape-rendering="crispEdges" role="img" aria-label="DI Lab 캘린더 접속 QR 코드"><rect x="-4" y="-4" width="37" height="37" fill="#ffffff"/><path d="M0 0h7v1h-7zM10 0h1v1h-1zM15 0h1v1h-1zM19 0h1v1h-1zM22 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h2v1h-2zM11 1h2v1h-2zM15 1h5v1h-5zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM10 2h1v1h-1zM14 2h1v1h-1zM16 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h3v1h-3zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM9 3h1v1h-1zM11 3h1v1h-1zM13 3h1v1h-1zM15 3h1v1h-1zM18 3h1v1h-1zM22 3h1v1h-1zM24 3h3v1h-3zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h3v1h-3zM12 4h4v1h-4zM18 4h2v1h-2zM22 4h1v1h-1zM24 4h3v1h-3zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM11 5h2v1h-2zM14 5h2v1h-2zM19 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h7v1h-7zM9 7h1v1h-1zM11 7h1v1h-1zM15 7h3v1h-3zM19 7h2v1h-2zM0 8h1v1h-1zM2 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM16 8h3v1h-3zM24 8h1v1h-1zM27 8h1v1h-1zM0 9h1v1h-1zM7 9h5v1h-5zM13 9h1v1h-1zM16 9h1v1h-1zM20 9h3v1h-3zM25 9h1v1h-1zM28 9h1v1h-1zM1 10h8v1h-8zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h2v1h-2zM22 10h3v1h-3zM26 10h3v1h-3zM0 11h1v1h-1zM3 11h3v1h-3zM7 11h4v1h-4zM13 11h2v1h-2zM16 11h2v1h-2zM19 11h1v1h-1zM21 11h3v1h-3zM27 11h1v1h-1zM2 12h1v1h-1zM4 12h7v1h-7zM14 12h4v1h-4zM19 12h2v1h-2zM22 12h1v1h-1zM25 12h1v1h-1zM27 12h2v1h-2zM3 13h3v1h-3zM8 13h3v1h-3zM12 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM20 13h3v1h-3zM25 13h1v1h-1zM28 13h1v1h-1zM0 14h3v1h-3zM6 14h3v1h-3zM10 14h2v1h-2zM13 14h1v1h-1zM18 14h1v1h-1zM21 14h1v1h-1zM24 14h2v1h-2zM27 14h2v1h-2zM1 15h1v1h-1zM3 15h3v1h-3zM7 15h1v1h-1zM9 15h1v1h-1zM11 15h2v1h-2zM15 15h4v1h-4zM20 15h1v1h-1zM24 15h2v1h-2zM27 15h1v1h-1zM3 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM12 16h1v1h-1zM16 16h2v1h-2zM20 16h3v1h-3zM25 16h1v1h-1zM27 16h2v1h-2zM1 17h2v1h-2zM4 17h2v1h-2zM8 17h1v1h-1zM10 17h1v1h-1zM13 17h1v1h-1zM16 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM25 17h2v1h-2zM28 17h1v1h-1zM0 18h1v1h-1zM2 18h2v1h-2zM6 18h2v1h-2zM9 18h1v1h-1zM11 18h2v1h-2zM14 18h1v1h-1zM16 18h2v1h-2zM20 18h1v1h-1zM22 18h3v1h-3zM27 18h2v1h-2zM1 19h5v1h-5zM7 19h2v1h-2zM12 19h7v1h-7zM20 19h2v1h-2zM23 19h3v1h-3zM27 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM8 20h2v1h-2zM11 20h2v1h-2zM14 20h11v1h-11zM8 21h1v1h-1zM11 21h1v1h-1zM14 21h1v1h-1zM16 21h1v1h-1zM19 21h2v1h-2zM24 21h1v1h-1zM26 21h3v1h-3zM0 22h7v1h-7zM11 22h1v1h-1zM13 22h1v1h-1zM17 22h1v1h-1zM19 22h2v1h-2zM22 22h1v1h-1zM24 22h2v1h-2zM27 22h2v1h-2zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h1v1h-1zM15 23h1v1h-1zM17 23h4v1h-4zM24 23h2v1h-2zM0 24h1v1h-1zM2 24h3v1h-3zM6 24h1v1h-1zM8 24h2v1h-2zM16 24h3v1h-3zM20 24h5v1h-5zM27 24h2v1h-2zM0 25h1v1h-1zM2 25h3v1h-3zM6 25h1v1h-1zM10 25h3v1h-3zM16 25h2v1h-2zM23 25h2v1h-2zM26 25h3v1h-3zM0 26h1v1h-1zM2 26h3v1h-3zM6 26h1v1h-1zM8 26h1v1h-1zM10 26h4v1h-4zM17 26h4v1h-4zM23 26h3v1h-3zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM12 27h2v1h-2zM17 27h2v1h-2zM20 27h1v1h-1zM22 27h2v1h-2zM27 27h1v1h-1zM0 28h7v1h-7zM8 28h2v1h-2zM11 28h4v1h-4zM16 28h2v1h-2zM19 28h2v1h-2zM23 28h2v1h-2zM27 28h2v1h-2z" fill="#0f2942"/></svg>';
+
+  function readCachedNotifications() {
+    try {
+      const raw = window.localStorage.getItem(NOTIF_CACHE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveCachedNotifications(list) {
+    try {
+      window.localStorage.setItem(NOTIF_CACHE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+    } catch (_) {}
+  }
 
   function readStoredToken() {
     try {
@@ -74,13 +93,22 @@
     const startCal = isPwaStartCalendarEnabled();
     const canInstallDirectly = Boolean(window.__dilabDeferredInstallPrompt);
     return `
-      <p class="cal-pwa-lead">
-        스마트폰 홈 화면에 <strong>DI Lab 웹앱</strong>을 추가해 두면 브라우저 주소 입력 없이 앱 아이콘으로 바로 캘린더를 열 수 있습니다.<br>
-        <span class="cal-pwa-muted">* 카카오톡·인앱 브라우저에서 열었다면 아래 <strong>캘린더 주소 복사</strong> 후 <strong>Safari</strong>(아이폰) 또는 <strong>Chrome / 삼성 인터넷</strong>(갤럭시)에서 열어 진행하세요.</span>
-      </p>
-      <div class="cal-pwa-actions">
-        <button type="button" class="filter-btn" id="cal-copy-url-btn">캘린더 주소 복사</button>
-        ${canInstallDirectly ? '<button type="button" class="sim-btn" id="cal-pwa-install-btn">홈 화면에 바로 설치</button>' : ""}
+      <div class="cal-pwa-hero">
+        <div class="cal-pwa-hero-text">
+          <p class="cal-pwa-lead">
+            스마트폰 홈 화면에 <strong>DI Lab 웹앱</strong>을 추가해 두면 브라우저 주소 입력 없이 앱 아이콘으로 바로 캘린더를 열 수 있습니다.<br>
+            <span class="cal-pwa-muted">* 오른쪽 QR 코드를 스마트폰 카메라로 찍거나, 카카오톡·인앱 브라우저에서는 아래 <strong>캘린더 주소 복사</strong> 후 <strong>Safari</strong>(아이폰) 또는 <strong>Chrome / 삼성 인터넷</strong>(갤럭시)에서 열어 진행하세요.</span>
+          </p>
+          <div class="cal-pwa-actions">
+            <button type="button" class="filter-btn" id="cal-copy-url-btn">캘린더 주소 복사</button>
+            ${canInstallDirectly ? '<button type="button" class="sim-btn" id="cal-pwa-install-btn">홈 화면에 바로 설치</button>' : ""}
+          </div>
+        </div>
+        <div class="cal-pwa-qr-card">
+          ${CALENDAR_QR_SVG}
+          <div class="cal-pwa-qr-cap">스마트폰 카메라 스캔 · 바로 열기</div>
+          <code class="cal-pwa-qr-url">dilab-pnu.github.io/#calendar</code>
+        </div>
       </div>
       <div class="cal-pwa-grid">
         <div class="cal-pwa-box">
@@ -175,8 +203,28 @@
     }
     return {
       member: (json && json.member) || null,
-      events: Array.isArray(json && json.events) ? sortEvents(json.events) : []
+      events: Array.isArray(json && json.events) ? sortEvents(json.events) : [],
+      notifications: Array.isArray(json && json.notifications) ? json.notifications : []
     };
+  }
+
+  async function markNotificationsReadRemote(token, notificationId) {
+    const relay = getOAuthRelayUrl();
+    if (!relay || !token) return [];
+    const endpoint = `${relay.replace(/\/+$/, "")}/board`;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      cache: "no-store",
+      body: JSON.stringify({ action: "mark_notifications_read", notificationId: notificationId || "" })
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((json && json.error) || `HTTP ${res.status}`);
+    return Array.isArray(json && json.notifications) ? json.notifications : [];
   }
 
   const CalendarStore = {
@@ -283,6 +331,8 @@
     syncing: false,
     lastSyncedAt: "",
     editingId: "",
+    draft: null,
+    notifications: readCachedNotifications(),
     events: []
   };
 
@@ -353,7 +403,10 @@
       calState.user = member;
       calState.stage = "authorized";
       calState.editingId = "";
+      calState.draft = null;
       calState.events = events;
+      calState.notifications = Array.isArray(res.notifications) ? res.notifications : [];
+      saveCachedNotifications(calState.notifications);
       calState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
       setStatus(
         migratedCount > 0
@@ -402,13 +455,16 @@
     renderCalendar();
     try {
       const legacyItems = allowMigrate ? CalendarStore.loadLocal() : [];
-      let events = await CalendarStore.fetchRemote(calState.token);
+      const res = await CalendarStore.fetchRemoteFull(calState.token);
+      let events = res.events;
       let migratedCount = 0;
       if (legacyItems.length > 0) {
         events = await CalendarStore.migrateRemoteBatch(calState.token, legacyItems);
         migratedCount = legacyItems.length;
       }
       calState.events = events;
+      calState.notifications = Array.isArray(res.notifications) ? res.notifications : [];
+      saveCachedNotifications(calState.notifications);
       calState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
       setStatus(
         migratedCount > 0
@@ -491,7 +547,8 @@
     }
   }
 
-  function renderHubTabsHtml(activeTab) {
+  function renderHubTabsHtml(activeTab, unreadCount) {
+    const badgeHtml = unreadCount > 0 ? `<span class="members-hub-badge" title="읽지 않은 건의사항 알림 ${unreadCount}건">${unreadCount}</span>` : "";
     return `
       <div class="members-hub-tabs" role="tablist" aria-label="DI Lab Members Workspace">
         <a href="#calendar" class="members-hub-tab ${activeTab === "calendar" ? "active" : ""}" role="tab" aria-selected="${activeTab === "calendar" ? "true" : "false"}">
@@ -512,6 +569,7 @@
           </svg>
           <span>건의 게시판</span>
           <span class="members-hub-tab-en">Suggestions</span>
+          ${badgeHtml}
         </a>
       </div>
     `;
@@ -528,7 +586,7 @@
         <h1 class="page-title">Lab Members Hub</h1>
         <p class="page-desc">랩미팅·학회 일정 공유 캘린더와 연구실 건의사항 실명 게시판을 연구실 구성원만 이용할 수 있는 비공개 공간입니다.</p>
       </div>
-      ${renderHubTabsHtml("calendar")}
+      ${renderHubTabsHtml("calendar", 0)}
       ${
         calState.statusMsg
           ? `<div class="admin-banner ${esc(calState.statusType)}">${esc(calState.statusMsg)}</div>`
@@ -571,6 +629,33 @@
       cells.push(null);
     }
     return cells;
+  }
+
+  function renderCalendarNotifStripHtml() {
+    const list = Array.isArray(calState.notifications) ? calState.notifications : [];
+    if (list.length === 0) return "";
+    const itemsHtml = list
+      .slice(0, 3)
+      .map(
+        (n) => `
+          <div class="board-notif-item">
+            <span class="board-notif-dot" aria-hidden="true"></span>
+            <span class="board-notif-text">${esc(n.message || `"${n.postTitle}" 건의사항이 반영완료 되었습니다.`)}</span>
+          </div>`
+      )
+      .join("");
+    return `
+      <div class="board-notif-banner" role="status">
+        <div class="board-notif-head">
+          <strong>&#128276; 건의사항 반영완료 알림 (${list.length}건)</strong>
+          <div class="board-notif-actions">
+            <a href="#board" class="filter-btn">건의 게시판에서 확인</a>
+            <button type="button" class="filter-btn" id="cal-mark-notifs-btn">모두 읽음</button>
+          </div>
+        </div>
+        <div class="board-notif-list">${itemsHtml}</div>
+      </div>
+    `;
   }
 
   function renderWorkspaceHtml() {
@@ -701,7 +786,9 @@
         </div>
       </div>
 
-      ${renderHubTabsHtml("calendar")}
+      ${renderHubTabsHtml("calendar", calState.notifications.length)}
+
+      ${renderCalendarNotifStripHtml()}
 
       ${
         calState.statusMsg
@@ -780,7 +867,9 @@
             <form id="cal-add-form" class="cal-add-form">
               <label class="admin-field">
                 <span>날짜</span>
-                <input type="date" id="cal-in-date" value="${esc(editingEv ? editingEv.date : calState.selectedDate)}" required>
+                <input type="date" id="cal-in-date" value="${esc(
+                  (calState.draft && calState.draft.date) || (editingEv ? editingEv.date : calState.selectedDate)
+                )}" required>
               </label>
               <div class="cal-form-row2">
                 <label class="admin-field">
@@ -788,7 +877,8 @@
                   <select id="cal-in-cat">
                     ${Object.entries(CALENDAR_CATEGORIES)
                       .map(([k, c]) => {
-                        const selCat = editingEv ? editingEv.category : "meeting";
+                        const selCat =
+                          (calState.draft && calState.draft.category) || (editingEv ? editingEv.category : "meeting");
                         return `<option value="${k}" ${selCat === k ? "selected" : ""}>${esc(c.label)}</option>`;
                       })
                       .join("")}
@@ -796,16 +886,22 @@
                 </label>
                 <label class="admin-field">
                   <span>시간 (선택)</span>
-                  <input type="text" id="cal-in-time" value="${esc(editingEv ? editingEv.time || "" : "")}" placeholder="예: 14:00 ~ 15:30">
+                  <input type="text" id="cal-in-time" value="${esc(
+                    calState.draft ? calState.draft.time || "" : editingEv ? editingEv.time || "" : ""
+                  )}" placeholder="예: 14:00 ~ 15:30">
                 </label>
               </div>
               <label class="admin-field">
                 <span>일정 제목 *</span>
-                <input type="text" id="cal-in-title" value="${esc(editingEv ? editingEv.title || "" : "")}" placeholder="예: 주간 랩미팅 / 대한금속재료학회 발표 / 수업" required>
+                <input type="text" id="cal-in-title" value="${esc(
+                  calState.draft ? calState.draft.title || "" : editingEv ? editingEv.title || "" : ""
+                )}" placeholder="예: 주간 랩미팅 / 대한금속재료학회 발표 / 수업" required>
               </label>
               <label class="admin-field">
                 <span>장소 / 메모 (선택)</span>
-                <input type="text" id="cal-in-loc" value="${esc(editingEv ? editingEv.location || "" : "")}" placeholder="예: 공동연구기기동 410B호 / 삼성산학협력관 101호 / Zoom">
+                <input type="text" id="cal-in-loc" value="${esc(
+                  calState.draft ? calState.draft.location || "" : editingEv ? editingEv.location || "" : ""
+                )}" placeholder="예: 공동연구기기동 410B호 / 삼성산학협력관 101호 / Zoom">
               </label>
               <div style="display:flex;gap:8px;">
                 <button type="submit" class="sim-btn" id="cal-submit-btn" style="flex:1 1 auto;">${
@@ -966,7 +1062,22 @@
     if (cancelEditBtn) {
       cancelEditBtn.addEventListener("click", () => {
         calState.editingId = "";
+        calState.draft = null;
         setStatus("", "info");
+        renderCalendar();
+      });
+    }
+
+    const markNotifsBtn = document.getElementById("cal-mark-notifs-btn");
+    if (markNotifsBtn && calState.stage === "authorized" && calState.token) {
+      markNotifsBtn.addEventListener("click", async () => {
+        markNotifsBtn.disabled = true;
+        try {
+          calState.notifications = await markNotificationsReadRemote(calState.token, "");
+          saveCachedNotifications(calState.notifications);
+        } catch (err) {
+          setStatus(`알림 확인 처리 실패: ${err.message}`, "err");
+        }
         renderCalendar();
       });
     }
@@ -1040,7 +1151,11 @@
 
     activeRoot.querySelectorAll("[data-cal-day]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        captureFormDraft();
         calState.selectedDate = btn.getAttribute("data-cal-day");
+        if (calState.draft && !calState.editingId) {
+          calState.draft.date = calState.selectedDate;
+        }
         renderCalendar();
       });
     });
@@ -1051,6 +1166,7 @@
         const targetEv = calState.events.find((ev) => ev.id === id);
         if (!targetEv) return;
         calState.editingId = id;
+        calState.draft = null;
         calState.selectedDate = targetEv.date;
         renderCalendar();
         const formEl = document.getElementById("cal-add-form");
@@ -1062,7 +1178,10 @@
       btn.addEventListener("click", async () => {
         const id = btn.getAttribute("data-cal-del");
         if (!id) return;
-        if (calState.editingId === id) calState.editingId = "";
+        if (calState.editingId === id) {
+          calState.editingId = "";
+          calState.draft = null;
+        }
         if (calState.stage === "authorized" && calState.token) {
           btn.disabled = true;
           try {
@@ -1083,6 +1202,8 @@
 
     const addForm = document.getElementById("cal-add-form");
     if (addForm) {
+      addForm.addEventListener("input", captureFormDraft);
+      addForm.addEventListener("change", captureFormDraft);
       addForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const dateVal = (document.getElementById("cal-in-date").value || "").trim();
@@ -1110,6 +1231,7 @@
           try {
             calState.events = await CalendarStore.saveRemoteEvent(calState.token, item);
             calState.editingId = "";
+            calState.draft = null;
             calState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
             const parts = dateVal.split("-");
             if (parts.length === 3) {
@@ -1130,6 +1252,7 @@
 
         calState.events = CalendarStore.upsertLocal(item);
         calState.editingId = "";
+        calState.draft = null;
         const parts = dateVal.split("-");
         if (parts.length === 3) {
           calState.viewYear = Number(parts[0]) || calState.viewYear;
@@ -1142,12 +1265,72 @@
     }
   }
 
+  function captureFormDraft() {
+    if (!activeRoot) return;
+    const form = activeRoot.querySelector("#cal-add-form");
+    if (!form) return;
+    const dateEl = form.querySelector("#cal-in-date");
+    const catEl = form.querySelector("#cal-in-cat");
+    const timeEl = form.querySelector("#cal-in-time");
+    const titleEl = form.querySelector("#cal-in-title");
+    const locEl = form.querySelector("#cal-in-loc");
+    const date = dateEl ? dateEl.value : calState.selectedDate;
+    const category = catEl ? catEl.value : "meeting";
+    const time = timeEl ? timeEl.value : "";
+    const title = titleEl ? titleEl.value : "";
+    const location = locEl ? locEl.value : "";
+    const hasTyped = Boolean(
+      calState.editingId ||
+        time.trim() ||
+        title.trim() ||
+        location.trim() ||
+        date !== calState.selectedDate ||
+        category !== "meeting" ||
+        (document.activeElement && form.contains(document.activeElement))
+    );
+    if (hasTyped) {
+      calState.draft = { editingId: calState.editingId || "", date, category, time, title, location };
+    } else {
+      calState.draft = null;
+    }
+  }
+
+  function hasUnsavedFormInput() {
+    if (calState.editingId) return true;
+    if (activeRoot) {
+      const form = activeRoot.querySelector("#cal-add-form");
+      if (form) {
+        if (document.activeElement && form.contains(document.activeElement)) return true;
+        const timeEl = form.querySelector("#cal-in-time");
+        const titleEl = form.querySelector("#cal-in-title");
+        const locEl = form.querySelector("#cal-in-loc");
+        if (
+          (timeEl && timeEl.value.trim()) ||
+          (titleEl && titleEl.value.trim()) ||
+          (locEl && locEl.value.trim())
+        ) {
+          return true;
+        }
+      }
+    }
+    return Boolean(
+      calState.draft &&
+        (calState.draft.time.trim() || calState.draft.title.trim() || calState.draft.location.trim())
+    );
+  }
+
   function renderCalendar() {
     if (!activeRoot) return;
+    const pwaWasOpen = Boolean(activeRoot.querySelector("#cal-pwa-details[open]"));
+    captureFormDraft();
     if (calState.stage === "authorized" || calState.stage === "local_preview") {
       activeRoot.innerHTML = renderWorkspaceHtml();
     } else {
       activeRoot.innerHTML = renderGateHtml();
+    }
+    if (pwaWasOpen) {
+      const detailsEl = activeRoot.querySelector("#cal-pwa-details");
+      if (detailsEl) detailsEl.open = true;
     }
     bindEvents();
   }
@@ -1157,7 +1340,10 @@
     calState.token = "";
     calState.user = null;
     calState.editingId = "";
+    calState.draft = null;
     calState.lastSyncedAt = "";
+    calState.notifications = [];
+    saveCachedNotifications([]);
     calState.events = [];
     setStatus("", "info");
   };
@@ -1173,7 +1359,9 @@
           document.visibilityState === "visible" &&
           calState.stage === "authorized" &&
           activeRoot &&
-          document.body.contains(activeRoot)
+          document.body.contains(activeRoot) &&
+          !calState.syncing &&
+          !hasUnsavedFormInput()
         ) {
           syncFromRemote(false);
         }

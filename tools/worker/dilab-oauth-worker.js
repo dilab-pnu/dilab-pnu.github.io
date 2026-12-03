@@ -171,6 +171,65 @@ function parseUpvotesJson(raw) {
   }
 }
 
+let notificationsSchemaReady = false;
+async function ensureNotificationsSchema(db) {
+  if (notificationsSchemaReady) return;
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS board_notifications (
+        id TEXT PRIMARY KEY,
+        recipient_login TEXT NOT NULL,
+        post_id TEXT NOT NULL,
+        post_title TEXT NOT NULL,
+        actor_login TEXT NOT NULL,
+        actor_name TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'resolved',
+        message TEXT NOT NULL,
+        is_read INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+  await db
+    .prepare(
+      "CREATE INDEX IF NOT EXISTS idx_board_notif_recipient ON board_notifications (recipient_login, is_read, created_at DESC)"
+    )
+    .run();
+  notificationsSchemaReady = true;
+}
+
+async function listUnreadBoardNotifications(db, viewerLogin) {
+  const login = String(viewerLogin || "").trim();
+  if (!login) return [];
+  try {
+    await ensureNotificationsSchema(db);
+    const res = await db
+      .prepare(
+        `SELECT id, post_id, post_title, actor_login, actor_name, kind, message, is_read, created_at
+         FROM board_notifications
+         WHERE LOWER(recipient_login) = LOWER(?) AND is_read = 0
+         ORDER BY created_at DESC
+         LIMIT 20`
+      )
+      .bind(login)
+      .all();
+    const rows = Array.isArray(res && res.results) ? res.results : [];
+    return rows.map((r) => ({
+      id: r.id,
+      postId: r.post_id,
+      postTitle: r.post_title,
+      actorLogin: r.actor_login,
+      actorName: r.actor_name,
+      kind: r.kind || "resolved",
+      message: r.message,
+      isRead: Boolean(r.is_read),
+      createdAt: r.created_at
+    }));
+  } catch (_) {
+    return [];
+  }
+}
+
 async function listBoardPosts(db, viewerLogin) {
   const [postsRes, commentsRes] = await Promise.all([
     db
@@ -277,9 +336,12 @@ export default {
       }
 
       if (request.method === "GET") {
-        const events = await listCalendarEvents(env.CALENDAR_DB);
+        const [events, notifications] = await Promise.all([
+          listCalendarEvents(env.CALENDAR_DB),
+          listUnreadBoardNotifications(env.CALENDAR_DB, authCheck.member.login)
+        ]);
         return Response.json(
-          { ok: true, user: authCheck.member.login, member: authCheck.member, events },
+          { ok: true, user: authCheck.member.login, member: authCheck.member, events, notifications },
           { headers: { ...corsHeaders, "Cache-Control": "no-store" } }
         );
       }
@@ -362,9 +424,12 @@ export default {
       const member = authCheck.member;
 
       if (request.method === "GET") {
-        const posts = await listBoardPosts(env.CALENDAR_DB, member.login);
+        const [posts, notifications] = await Promise.all([
+          listBoardPosts(env.CALENDAR_DB, member.login),
+          listUnreadBoardNotifications(env.CALENDAR_DB, member.login)
+        ]);
         return Response.json(
-          { ok: true, member, posts },
+          { ok: true, member, posts, notifications },
           { headers: { ...corsHeaders, "Cache-Control": "no-store" } }
         );
       }
@@ -446,7 +511,7 @@ export default {
             return Response.json({ error: "Invalid post id" }, { status: 400, headers: corsHeaders });
           }
           const existing = await env.CALENDAR_DB
-            .prepare("SELECT id, status, pinned, author_login FROM board_posts WHERE id = ?")
+            .prepare("SELECT id, status, pinned, author_login, title FROM board_posts WHERE id = ?")
             .bind(id)
             .first();
           if (!existing) {
@@ -479,6 +544,27 @@ export default {
             .prepare("UPDATE board_posts SET status = ?, pinned = ?, updated_at = datetime('now') WHERE id = ?")
             .bind(nextStatus, nextPinned, id)
             .run();
+
+          if (
+            hasStatusUpdate &&
+            nextStatus === "resolved" &&
+            existing.status !== "resolved" &&
+            existing.author_login &&
+            existing.author_login.toLowerCase() !== member.login.toLowerCase()
+          ) {
+            await ensureNotificationsSchema(env.CALENDAR_DB);
+            const notifId = `ntf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+            const actorLabel = member.name || member.login;
+            const postTitle = String(existing.title || "건의사항").slice(0, 160);
+            const msg = `${actorLabel}님이 "${postTitle}" 건의사항을 반영완료 처리했습니다.`;
+            await env.CALENDAR_DB
+              .prepare(
+                `INSERT INTO board_notifications (id, recipient_login, post_id, post_title, actor_login, actor_name, kind, message, is_read, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, 'resolved', ?, 0, datetime('now'))`
+              )
+              .bind(notifId, existing.author_login, id, postTitle, member.login, actorLabel, msg)
+              .run();
+          }
         } else if (action === "toggle_upvote") {
           const id = String(body.id || "").trim();
           if (!/^[a-zA-Z0-9_-]{3,64}$/.test(id)) {
@@ -539,13 +625,33 @@ export default {
             return Response.json({ error: "댓글 작성자 본인 또는 관리자만 삭제할 수 있습니다." }, { status: 403, headers: corsHeaders });
           }
           await env.CALENDAR_DB.prepare("DELETE FROM board_comments WHERE id = ?").bind(commentId).run();
+        } else if (action === "mark_notifications_read") {
+          await ensureNotificationsSchema(env.CALENDAR_DB);
+          const notifId = String(body.notificationId || "").trim();
+          if (notifId) {
+            if (!/^[a-zA-Z0-9_-]{3,64}$/.test(notifId)) {
+              return Response.json({ error: "Invalid notification id" }, { status: 400, headers: corsHeaders });
+            }
+            await env.CALENDAR_DB
+              .prepare("UPDATE board_notifications SET is_read = 1 WHERE id = ? AND LOWER(recipient_login) = LOWER(?)")
+              .bind(notifId, member.login)
+              .run();
+          } else {
+            await env.CALENDAR_DB
+              .prepare("UPDATE board_notifications SET is_read = 1 WHERE LOWER(recipient_login) = LOWER(?) AND is_read = 0")
+              .bind(member.login)
+              .run();
+          }
         } else {
           return Response.json({ error: "Unsupported board action" }, { status: 400, headers: corsHeaders });
         }
 
-        const posts = await listBoardPosts(env.CALENDAR_DB, member.login);
+        const [posts, notifications] = await Promise.all([
+          listBoardPosts(env.CALENDAR_DB, member.login),
+          listUnreadBoardNotifications(env.CALENDAR_DB, member.login)
+        ]);
         return Response.json(
-          { ok: true, member, posts },
+          { ok: true, member, posts, notifications },
           { headers: { ...corsHeaders, "Cache-Control": "no-store" } }
         );
       }

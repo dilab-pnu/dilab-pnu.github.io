@@ -148,9 +148,9 @@
   const CALENDAR_CATEGORIES = {
     meeting: { label: "랩미팅", en: "Lab Meeting", color: "#0284c7" },
     conference: { label: "학회·세미나", en: "Conference", color: "#7c3aed" },
-    class: { label: "수업·강의", en: "Class / Lecture", color: "#059669" },
-    deadline: { label: "마감·과제", en: "Deadline", color: "#d97706" },
-    general: { label: "기타 일정", en: "General", color: "#475569" }
+    deadline: { label: "시험", en: "Exam", color: "#be123c" },
+    class: { label: "수업", en: "Class", color: "#059669" },
+    general: { label: "기타", en: "Other", color: "#475569" }
   };
 
   // 2. Pluggable Storage Adapter (Shared Cloudflare D1 remote DB + local cache / localhost preview fallback)

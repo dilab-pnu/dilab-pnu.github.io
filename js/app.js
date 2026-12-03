@@ -3028,6 +3028,21 @@
       descKo:
         "연구실 구성원들을 선택해 START만 누르면 3·2·1 후 넘어짐과 부스트가 난무하는 3D 스타디움 30초 자동 달리기가 펼쳐지며, 시상식 사진 저장과 기록 보관을 지원합니다.",
       playable: true
+    },
+    {
+      id: "your_home_is_here",
+      thumb: "your-home-is-here/icon-512.png",
+      badgeEn: "Closed Beta · 311 Research Lab Voxel",
+      badgeKo: "비공개 베타 · 311 공동연구기기동 복셀",
+      tagsEn: ["311 Research Lab", "256×512 Voxel", "Closed Beta"],
+      tagsKo: ["311 공동연구기기동", "256×512 복셀", "비공개 베타"],
+      titleEn: "Your Home Is Here",
+      titleKo: "Your Home Is Here",
+      descEn:
+        "Explore the 3-story 311 Research Lab in 1st-person voxel view, claim a 6×8×4 room, and remodel it freely. (Closed Beta)",
+      descKo:
+        "3층 311 공동연구기기동을 1인칭 복셀로 탐험하고 6×8×4 개인 연구실을 꾸미는 공간입니다. (현재 비공개 베타 테스트 중)",
+      playable: true
     }
   ];
 
@@ -3818,6 +3833,17 @@
               ko ? "시험감독 달리기 게임을 불러오는 중입니다..." : "Loading Proctor Sprint..."
             }</p>
           </div>
+        </div>
+      `;
+    }
+
+    if (state.pgActiveGame === "your_home_is_here") {
+      return `
+        <div class="yhih-embed-wrap" style="position:relative;width:100%;height:calc(100vh - 72px);min-height:600px;background:#0b1626;">
+          <button type="button" class="pg-hud-btn pg-exit-btn" id="yhih-exit-btn" style="position:absolute;top:56px;left:18px;z-index:20;">
+            &larr; ${ko ? "나가기" : "Exit"}
+          </button>
+          <iframe src="your-home-is-here/index.html" title="Your Home Is Here" style="width:100%;height:100%;border:0;display:block;" allow="pointer-lock; fullscreen"></iframe>
         </div>
       `;
     }
@@ -4754,6 +4780,15 @@
               if (retry) retry.addEventListener("click", render);
             });
         }
+      }
+    } else if (state.route === "playground" && state.pgActiveGame === "your_home_is_here") {
+      const exitBtn = document.getElementById("yhih-exit-btn");
+      if (exitBtn) {
+        exitBtn.addEventListener("click", () => {
+          state.pgActiveGame = null;
+          render();
+          window.scrollTo({ top: 0, behavior: "instant" });
+        });
       }
     } else if (state.route === "playground" && state.pgActiveGame) {
       initPlaygroundCanvas();

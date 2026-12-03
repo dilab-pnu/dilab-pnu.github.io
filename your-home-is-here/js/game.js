@@ -67,6 +67,9 @@
   const chatForm = document.getElementById("chat-form");
   const chatInput = document.getElementById("chat-input");
   const targetBadge = document.getElementById("target-badge");
+  const holdDeleteWrap = document.getElementById("hold-delete-wrap");
+  const holdDeleteFill = document.getElementById("hold-delete-fill");
+  const holdDeleteLabel = document.getElementById("hold-delete-label");
   const propActionBar = document.getElementById("prop-action-bar");
   const propMenu = document.getElementById("prop-menu");
   const propMenuGrid = document.getElementById("prop-menu-grid");
@@ -405,13 +408,20 @@
   heldMesh.rotation.set(0.25, -0.55, 0.1);
   camera.add(heldMesh);
 
-  // Wireframe target highlight
+  // Wireframe target highlight & hold-to-delete block fade overlay
   const highlightMesh = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(1.006, 1.006, 1.006)),
     new THREE.LineBasicMaterial({ color: 0xf8fafc })
   );
   highlightMesh.visible = false;
   scene.add(highlightMesh);
+
+  const breakOverlayMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1.012, 1.012, 1.012),
+    new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0, depthWrite: false })
+  );
+  breakOverlayMesh.visible = false;
+  scene.add(breakOverlayMesh);
 
   // =========================================================================
   // 311 공동연구기기동 (3 Stories, 18 Private 6x8x4 Rooms, 2-Block Thick Shell)
@@ -1673,6 +1683,7 @@
     if (propMenuOpen) {
       keys.clear();
       resetTouchInputs();
+      cancelHoldDelete();
       if (document.pointerLockElement === canvas && document.exitPointerLock) {
         try {
           document.exitPointerLock();
@@ -1963,20 +1974,27 @@
     }
   }
 
+  function removePlacedPropNow(targetProp) {
+    if (!targetProp) return;
+    const idx = placedProps.findIndex((p) => p.id === targetProp.id);
+    if (idx < 0) return;
+    if (targetProp.light) {
+      const li = propLights.indexOf(targetProp.light);
+      if (li >= 0) propLights.splice(li, 1);
+    }
+    scene.remove(targetProp.group);
+    placedProps.splice(idx, 1);
+    if (aimedProp && aimedProp.id === targetProp.id) aimedProp = null;
+    savePlacedProps();
+    playVoxelSfx("break");
+    renderPropActionBar();
+  }
+
   function deleteActiveProp() {
     if (grabbedProp) {
       if (grabbedProp.id) {
-        const idx = placedProps.findIndex((p) => p.id === grabbedProp.id);
-        if (idx >= 0) {
-          const target = placedProps[idx];
-          if (target.light) {
-            const li = propLights.indexOf(target.light);
-            if (li >= 0) propLights.splice(li, 1);
-          }
-          scene.remove(target.group);
-          placedProps.splice(idx, 1);
-          savePlacedProps();
-        }
+        const target = placedProps.find((p) => p.id === grabbedProp.id);
+        if (target) removePlacedPropNow(target);
       } else {
         scene.remove(grabbedProp.group);
       }
@@ -1986,32 +2004,157 @@
       return;
     }
     if (aimedProp) {
-      if (aimedProp.ownerKey && aimedProp.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
-        showToast("다른 사람의 가구는 삭제할 수 없습니다.");
+      startHoldDeleteProp(aimedProp);
+    }
+  }
+
+  // Hold-to-Delete State (0.65s hold with fade-out to prevent accidental tap deletion)
+  const HOLD_DELETE_MS = 650;
+  let holdDelete = null;
+
+  function cancelHoldDelete() {
+    if (!holdDelete) return;
+    if (holdDelete.kind === "prop" && Array.isArray(holdDelete.savedMats)) {
+      holdDelete.savedMats.forEach((rec) => {
+        rec.mesh.material = rec.orig;
+        rec.clones.forEach((cm) => {
+          if (cm && typeof cm.dispose === "function") cm.dispose();
+        });
+      });
+    }
+    breakOverlayMesh.visible = false;
+    breakOverlayMesh.material.opacity = 0;
+    highlightMesh.material.color.setHex(0xf8fafc);
+    if (holdDeleteWrap) holdDeleteWrap.classList.add("hidden");
+    if (holdDeleteFill) holdDeleteFill.style.width = "0%";
+    holdDelete = null;
+  }
+
+  function startHoldDeleteBlock() {
+    if (!currentHit) return;
+    const { bx, by, bz } = currentHit;
+    const perm = canEditAt(bx, by, bz);
+    if (!perm.ok) {
+      showToast(perm.reason);
+      return;
+    }
+    cancelHoldDelete();
+    holdDelete = {
+      kind: "block",
+      bx,
+      by,
+      bz,
+      startTs: performance.now(),
+      duration: HOLD_DELETE_MS
+    };
+    breakOverlayMesh.position.set(bx + 0.5, by + 0.5, bz + 0.5);
+    breakOverlayMesh.material.opacity = 0;
+    breakOverlayMesh.visible = true;
+    if (holdDeleteLabel) holdDeleteLabel.textContent = "꾹 눌러서 블록 제거...";
+    if (holdDeleteFill) holdDeleteFill.style.width = "0%";
+    if (holdDeleteWrap) holdDeleteWrap.classList.remove("hidden");
+  }
+
+  function startHoldDeleteProp(targetProp) {
+    if (!targetProp) return;
+    if (targetProp.ownerKey && targetProp.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
+      showToast("다른 사람의 가구는 삭제할 수 없습니다.");
+      return;
+    }
+    cancelHoldDelete();
+    const savedMats = [];
+    targetProp.group.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const orig = obj.material;
+      const cloneMat = (m) => {
+        const c = m.clone();
+        c.transparent = true;
+        c.opacity = m.opacity !== undefined ? m.opacity : 1;
+        return c;
+      };
+      if (Array.isArray(orig)) {
+        const clones = orig.map(cloneMat);
+        obj.material = clones;
+        savedMats.push({ mesh: obj, orig, clones });
+      } else {
+        const c = cloneMat(orig);
+        obj.material = c;
+        savedMats.push({ mesh: obj, orig, clones: [c] });
+      }
+    });
+    holdDelete = {
+      kind: "prop",
+      prop: targetProp,
+      savedMats,
+      startTs: performance.now(),
+      duration: HOLD_DELETE_MS
+    };
+    if (holdDeleteLabel) holdDeleteLabel.textContent = `${targetProp.def.name} 삭제 중...`;
+    if (holdDeleteFill) holdDeleteFill.style.width = "0%";
+    if (holdDeleteWrap) holdDeleteWrap.classList.remove("hidden");
+  }
+
+  function updateHoldDelete(now) {
+    if (!holdDelete) return;
+    if (!isPlaying || propMenuOpen || isChatTyping()) {
+      cancelHoldDelete();
+      return;
+    }
+    const p = Math.min(1, Math.max(0, (now - holdDelete.startTs) / holdDelete.duration));
+    if (holdDeleteFill) holdDeleteFill.style.width = `${Math.round(p * 100)}%`;
+
+    if (holdDelete.kind === "block") {
+      if (
+        !currentHit ||
+        currentHit.bx !== holdDelete.bx ||
+        currentHit.by !== holdDelete.by ||
+        currentHit.bz !== holdDelete.bz
+      ) {
+        cancelHoldDelete();
         return;
       }
-      const idx = placedProps.findIndex((p) => p.id === aimedProp.id);
-      if (idx >= 0) {
-        if (aimedProp.light) {
-          const li = propLights.indexOf(aimedProp.light);
-          if (li >= 0) propLights.splice(li, 1);
-        }
-        scene.remove(aimedProp.group);
-        placedProps.splice(idx, 1);
-        aimedProp = null;
-        savePlacedProps();
-        playVoxelSfx("break");
-        renderPropActionBar();
+      breakOverlayMesh.visible = true;
+      breakOverlayMesh.material.opacity = p * 0.72;
+      highlightMesh.material.color.setRGB(1.0, 1.0 - p * 0.75, 1.0 - p * 0.75);
+      if (p >= 1) {
+        mineTargetBlockNow();
+        cancelHoldDelete();
+      }
+    } else if (holdDelete.kind === "prop") {
+      const targetProp = holdDelete.prop;
+      if (!targetProp || !placedProps.includes(targetProp)) {
+        cancelHoldDelete();
+        return;
+      }
+      const nextAlpha = Math.max(0.12, 1.0 - p * 0.88);
+      holdDelete.savedMats.forEach((rec) => {
+        rec.clones.forEach((cm) => {
+          cm.opacity = nextAlpha;
+        });
+      });
+      if (p >= 1) {
+        cancelHoldDelete();
+        removePlacedPropNow(targetProp);
       }
     }
   }
 
+  let lastPropActionSig = "";
   function renderPropActionBar() {
     if (!propActionBar) return;
     if (!isPlaying || propMenuOpen || isChatTyping()) {
       propActionBar.classList.add("hidden");
+      lastPropActionSig = "";
       return;
     }
+    const sig = grabbedProp
+      ? `g:${grabbedProp.id || "new"}:${grabbedProp.def.name}`
+      : sittingSeat
+      ? `s:${sittingSeat.label}`
+      : `a:${aimedSeat ? aimedSeat.label : ""}|${aimedProp ? aimedProp.id : ""}`;
+    if (sig === lastPropActionSig) return;
+    lastPropActionSig = sig;
+
     const btns = [];
     if (grabbedProp) {
       btns.push(`<span class="prop-action-lbl">${grabbedProp.def.name}</span>`);
@@ -2029,7 +2172,7 @@
         btns.push(`<span class="prop-action-lbl">${aimedProp.def.name}</span>`);
         btns.push(`<button type="button" class="prop-act-btn" data-pact="grab">들기 (V)</button>`);
         btns.push(`<button type="button" class="prop-act-btn" data-pact="rotate">회전 (R)</button>`);
-        btns.push(`<button type="button" class="prop-act-btn danger" data-pact="del">삭제 (X)</button>`);
+        btns.push(`<button type="button" class="prop-act-btn danger" data-pact="del">꾹 눌러 삭제 (X)</button>`);
       }
     }
     if (btns.length === 0) {
@@ -2040,15 +2183,29 @@
     propActionBar.innerHTML = btns.join("");
     propActionBar.classList.remove("hidden");
     propActionBar.querySelectorAll("[data-pact]").forEach((b) => {
-      b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const act = b.getAttribute("data-pact");
-        if (act === "sit") toggleSit();
-        else if (act === "place" || act === "grab") grabOrPlaceProp();
-        else if (act === "rotate") rotateActiveProp();
-        else if (act === "cancel") cancelGrabbedProp();
-        else if (act === "del") deleteActiveProp();
-      });
+      const act = b.getAttribute("data-pact");
+      if (act === "del") {
+        const startHold = (e) => {
+          e.stopPropagation();
+          if (e.type === "touchstart") e.preventDefault();
+          if (aimedProp) startHoldDeleteProp(aimedProp);
+        };
+        const stopHold = () => cancelHoldDelete();
+        b.addEventListener("mousedown", startHold);
+        b.addEventListener("touchstart", startHold, { passive: false });
+        b.addEventListener("mouseup", stopHold);
+        b.addEventListener("mouseleave", stopHold);
+        b.addEventListener("touchend", stopHold, { passive: true });
+        b.addEventListener("touchcancel", stopHold, { passive: true });
+      } else {
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (act === "sit") toggleSit();
+          else if (act === "place" || act === "grab") grabOrPlaceProp();
+          else if (act === "rotate") rotateActiveProp();
+          else if (act === "cancel") cancelGrabbedProp();
+        });
+      }
     });
   }
 
@@ -2434,7 +2591,7 @@
     return { ok: true };
   }
 
-  function mineTargetBlock() {
+  function mineTargetBlockNow() {
     if (!currentHit) return;
     const { bx, by, bz } = currentHit;
     const perm = canEditAt(bx, by, bz);
@@ -2799,6 +2956,7 @@
     keys.clear();
     doubleTapSprinting = false;
     resetTouchInputs();
+    cancelHoldDelete();
     chatForm.classList.remove("hidden");
     chatInput.focus();
     updateTouchControlsUI();
@@ -2838,6 +2996,7 @@
       doubleTapSprinting = false;
       keys.clear();
       resetTouchInputs();
+      cancelHoldDelete();
       setPropMenuOpen(false);
       setTabOverlayOpen(false);
       closeChatInput();
@@ -2905,7 +3064,8 @@
     if (e.button === 0) {
       dragLook = true;
       if (grabbedProp) placeGrabbedProp();
-      else mineTargetBlock();
+      else if (aimedProp) startHoldDeleteProp(aimedProp);
+      else startHoldDeleteBlock();
     } else if (e.button === 2) {
       if (grabbedProp) rotateActiveProp();
       else placeTargetBlock();
@@ -3049,12 +3209,18 @@
         if (!isPlaying || isChatTyping()) return;
         e.preventDefault();
         btnTouchMine.classList.add("active");
-        mineTargetBlock();
+        if (grabbedProp) placeGrabbedProp();
+        else if (aimedProp) startHoldDeleteProp(aimedProp);
+        else startHoldDeleteBlock();
       },
       { passive: false }
     );
-    btnTouchMine.addEventListener("touchend", () => btnTouchMine.classList.remove("active"), { passive: true });
-    btnTouchMine.addEventListener("touchcancel", () => btnTouchMine.classList.remove("active"), { passive: true });
+    const stopMine = () => {
+      btnTouchMine.classList.remove("active");
+      cancelHoldDelete();
+    };
+    btnTouchMine.addEventListener("touchend", stopMine, { passive: true });
+    btnTouchMine.addEventListener("touchcancel", stopMine, { passive: true });
   }
 
   if (btnTouchPlace) {
@@ -3110,6 +3276,7 @@
 
   window.addEventListener("mouseup", () => {
     dragLook = false;
+    cancelHoldDelete();
   });
 
   canvas.addEventListener("contextmenu", (e) => {
@@ -3242,6 +3409,9 @@
     if (e.code === "Tab") {
       setTabOverlayOpen(false);
     }
+    if (e.code === "KeyX" || e.code === "Delete") {
+      cancelHoldDelete();
+    }
     if ((e.code === "KeyW" || e.code === "ArrowUp") && !keys.has("KeyW") && !keys.has("ArrowUp")) {
       doubleTapSprinting = false;
     }
@@ -3252,6 +3422,7 @@
     dragLook = false;
     doubleTapSprinting = false;
     resetTouchInputs();
+    cancelHoldDelete();
     setPropMenuOpen(false);
     setTabOverlayOpen(false);
   });
@@ -3519,6 +3690,7 @@
       updateVisibleChunks(false);
       updateTargetBlock();
       updatePropTargeting();
+      updateHoldDelete(performance.now());
       updateRoomHud();
       updateElevatorUI();
       sendMove(false);

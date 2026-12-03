@@ -294,40 +294,67 @@ html, body {
   outline: none;
 }
 
-.player-id-row {
-  text-align: left;
+.gh-auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(148, 163, 184, 0.24);
   margin-bottom: 14px;
+  text-align: left;
 }
 
-.player-id-row label {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink-muted);
-  margin-bottom: 5px;
-  letter-spacing: 0.08em;
-}
-
-.player-id-inputs {
+#gh-user-chip {
   display: flex;
   align-items: center;
+  gap: 10px;
+}
+
+#gh-avatar-img {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 2px solid var(--accent-bright);
+  flex-shrink: 0;
+}
+
+#gh-avatar-img.hidden {
+  display: none;
+}
+
+.gh-user-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+#gh-user-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+#gh-user-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gh-auth-btns {
+  display: flex;
   gap: 8px;
 }
 
-#player-name-input {
+.gh-auth-btns .menu-cta {
   flex: 1;
-  min-width: 0;
-  padding: 9px 12px;
-  border-radius: 9px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  background: rgba(15, 23, 42, 0.72);
-  color: #ffffff;
-  font-size: 13.5px;
-  outline: none;
 }
 
-#player-name-input:focus {
-  border-color: var(--accent-bright);
+.gh-auth-btns .hidden {
+  display: none;
 }
 
 .role-badge {

@@ -152,20 +152,27 @@
     <!-- Translucent Start / Pause Menu Overlay -->
     <div id="menu-overlay" class="open" role="dialog" aria-modal="true" aria-labelledby="game-title">
       <div class="menu-panel">
-        <div class="menu-eyebrow mono">311 공동연구기기동 · CLOSED BETA</div>
+        <div class="menu-eyebrow mono">311 공동연구기기동 · MULTIVERSE LAB</div>
         <h1 id="game-title">YOUR HOME IS HERE</h1>
-        <p class="menu-sub">공동연구기기동(311) 3층 건물 안 18개 6×8×4 개인 연구실 중 내 방을 배정받아 내벽·바닥·천장까지 자유롭게 꾸며보세요.</p>
+        <p class="menu-sub">공동연구기기동(311) 3층 건물 안 18개 12×8×4 개인 연구실 중 내 방을 배정받아 꾸며보세요. (게스트는 야외 건축 · 10분 후 자동 철거)</p>
 
-        <div class="player-id-row">
-          <label for="player-name-input" class="mono">PLAYER NAME</label>
-          <div class="player-id-inputs">
-            <input type="text" id="player-name-input" maxlength="24" placeholder="이름을 입력하세요">
-            <span id="auth-role-badge" class="role-badge mono">CLOSED BETA</span>
+        <div class="gh-auth-card">
+          <div id="gh-user-chip">
+            <img id="gh-avatar-img" class="hidden" alt="GitHub avatar">
+            <div class="gh-user-meta">
+              <div id="gh-user-name">게스트 (Guest)</div>
+              <div id="gh-user-sub" class="mono">GitHub 로그인 시 방 배정 · 내 얼굴 아바타 · 영구 건축 가능</div>
+            </div>
+            <span id="auth-role-badge" class="role-badge mono">GUEST</span>
+          </div>
+          <div class="gh-auth-btns">
+            <button type="button" class="menu-cta primary" id="btn-github-login">GitHub 계정으로 로그인</button>
+            <button type="button" class="menu-cta danger hidden" id="btn-github-logout">로그아웃</button>
           </div>
         </div>
 
         <div class="menu-actions">
-          <button type="button" class="menu-cta primary" id="btn-play">PLAY</button>
+          <button type="button" class="menu-cta" id="btn-play">게스트로 입장</button>
           <div class="menu-row">
             <button type="button" class="menu-cta" id="btn-gamemode">MODE: SURVIVAL 🔒</button>
             <button type="button" class="menu-cta" id="btn-toggle-time">TIME: DAY</button>

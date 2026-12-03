@@ -611,7 +611,8 @@ html, body {
   border-color: rgba(244, 63, 94, 0.55);
 }
 
-#prop-menu {
+#prop-menu,
+#inv-menu {
   position: absolute;
   inset: 0;
   display: flex;
@@ -623,8 +624,49 @@ html, body {
   z-index: 11;
 }
 
-#prop-menu.hidden {
+#prop-menu.hidden,
+#inv-menu.hidden {
   display: none;
+}
+
+#inv-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 9px;
+}
+
+.inv-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #f8fafc;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+
+.inv-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-bright);
+  background: rgba(13, 148, 136, 0.28);
+}
+
+.inv-icon {
+  width: 34px;
+  height: 34px;
+  image-rendering: pixelated;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.inv-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
 }
 
 .prop-menu-panel {

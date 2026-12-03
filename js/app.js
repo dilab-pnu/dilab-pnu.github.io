@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb88";
+  const ASSET_VER = "orb89";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3016,7 +3016,7 @@
     },
     {
       id: "proctor_race",
-      thumb: "assets/pg_game_race.webp?v=orb88",
+      thumb: "assets/pg_game_race.webp?v=orb89",
       badgeEn: "Autonomous 30s Mini-Game · Proctor Draw",
       badgeKo: "30초 자동 레이스 · 시험감독 결정전",
       tagsEn: ["30s Auto Sprint", "Trip & Boost Drama", "Ceremony PNG"],
@@ -4690,29 +4690,62 @@
     } else if (state.route === "research") {
       initOrbitalChronicleCanvas();
     } else if (state.route === "playground" && state.pgActiveGame === "proctor_race") {
+      pgCleanupFn = () => {
+        if (typeof window.disposeDILabProctorRace === "function") {
+          window.disposeDILabProctorRace();
+        }
+      };
       window.__dilabExitPlaygroundGame = () => {
+        if (typeof window.disposeDILabProctorRace === "function") {
+          window.disposeDILabProctorRace();
+        }
         state.pgActiveGame = null;
         render();
         window.scrollTo({ top: 0, behavior: "instant" });
       };
       const raceRoot = document.getElementById("race-app-root");
       if (raceRoot) {
-        if (typeof window.initDILabProctorRace === "function") {
-          window.initDILabProctorRace(raceRoot);
+        const launchRace = () => {
+          const curRoot = document.getElementById("race-app-root");
+          if (
+            state.route === "playground" &&
+            state.pgActiveGame === "proctor_race" &&
+            curRoot &&
+            typeof window.initDILabProctorRace === "function"
+          ) {
+            window.initDILabProctorRace(curRoot, { npcs: buildActivePlaygroundNpcs() });
+          }
+        };
+        const depsReady =
+          typeof THREE !== "undefined" &&
+          typeof window.DILabMetaLabObjects === "object" &&
+          typeof window.DILabMetaLabObjects.createAvatarFactory === "function" &&
+          typeof window.initDILabProctorRace === "function";
+
+        if (depsReady) {
+          launchRace();
         } else {
           const tokenAtStart = asyncMountToken;
-          loadScriptOnce(`js/race.js?v=${ASSET_VER}`)
+          (async () => {
+            if (typeof window.DILabFaceCrop !== "object") {
+              await loadScriptOnce(`js/face_crop.js?v=${ASSET_VER}`);
+            }
+            if (typeof THREE === "undefined") {
+              await loadScriptOnce(`js/three.min.js?v=${ASSET_VER}`);
+            }
+            if (
+              typeof window.DILabMetaLabObjects !== "object" ||
+              typeof window.DILabMetaLabObjects.createAvatarFactory !== "function"
+            ) {
+              await loadScriptOnce(`js/metalab_objects.js?v=${ASSET_VER}`);
+            }
+            if (typeof window.initDILabProctorRace !== "function") {
+              await loadScriptOnce(`js/race.js?v=${ASSET_VER}`);
+            }
+          })()
             .then(() => {
-              const curRoot = document.getElementById("race-app-root");
-              if (
-                tokenAtStart === asyncMountToken &&
-                state.route === "playground" &&
-                state.pgActiveGame === "proctor_race" &&
-                curRoot &&
-                typeof window.initDILabProctorRace === "function"
-              ) {
-                window.initDILabProctorRace(curRoot);
-              }
+              if (tokenAtStart !== asyncMountToken) return;
+              launchRace();
             })
             .catch((err) => {
               if (tokenAtStart !== asyncMountToken || state.route !== "playground") return;

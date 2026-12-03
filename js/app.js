@@ -3031,7 +3031,7 @@
     },
     {
       id: "your_home_is_here",
-      thumb: "your-home-is-here/icon-512.png",
+      thumb: "assets/pg_game_yhih.webp?v=ac1",
       badgeEn: "Closed Beta · 311 Research Lab Voxel",
       badgeKo: "비공개 베타 · 311 공동연구기기동 복셀",
       tagsEn: ["311 Research Lab", "256×512 Voxel", "Closed Beta"],

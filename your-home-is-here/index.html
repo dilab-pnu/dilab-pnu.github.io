@@ -64,13 +64,17 @@
       </form>
     </section>
 
-    <!-- Elevator Floor Panel (Shown when inside/near central elevator) -->
-    <div id="elevator-panel" class="hidden" role="group" aria-label="엘리베이터 층 선택">
-      <div class="elev-title mono">311 ELEVATOR</div>
+    <!-- Elevator Floor & Door Panel (Shown near elevator & synced with 3D wall buttons) -->
+    <div id="elevator-panel" class="hidden" role="group" aria-label="엘리베이터 층수 및 열림/닫힘">
+      <div class="elev-title mono">311 ELEVATOR · <span id="elev-floor-display">1F</span></div>
       <div class="elev-btns">
         <button type="button" class="elev-btn" data-elev-floor="1">1F</button>
         <button type="button" class="elev-btn" data-elev-floor="2">2F</button>
         <button type="button" class="elev-btn" data-elev-floor="3">3F</button>
+      </div>
+      <div class="elev-door-btns">
+        <button type="button" class="elev-btn elev-door-btn" id="btn-elev-open">◀▶ 열림</button>
+        <button type="button" class="elev-btn elev-door-btn" id="btn-elev-close">▶◀ 닫힘</button>
       </div>
     </div>
 

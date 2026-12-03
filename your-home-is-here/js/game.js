@@ -116,6 +116,9 @@
   const btnHudFullscreen = document.getElementById("btn-hud-fullscreen");
   const btnHudMenu = document.getElementById("btn-hud-menu");
   const elevatorPanel = document.getElementById("elevator-panel");
+  const elevFloorDisplay = document.getElementById("elev-floor-display");
+  const btnElevOpen = document.getElementById("btn-elev-open");
+  const btnElevClose = document.getElementById("btn-elev-close");
   const tabOverlay = document.getElementById("tab-overlay");
   const minimapCanvas = document.getElementById("minimap-canvas");
   const tabPlayerCount = document.getElementById("tab-player-count");
@@ -1410,22 +1413,38 @@
       setBuild(-39, 14, z, "plaster");
     }
 
-    // 6) Central Elevator in the Middle of the Building (x in [-2..1], z in [-4..-2])
-    for (let y = 3; y <= 19; y++) {
-      for (let x = -2; x <= 1; x++) {
-        setBuild(x, y, -4, "stone");
-      }
-      setBuild(-2, y, -3, "stone");
-      setBuild(1, y, -3, "stone");
-      setBuild(-2, y, -2, "stone");
-      setBuild(1, y, -2, "stone");
-      const isDoorHeight = (y >= 3 && y <= 4) || (y >= 9 && y <= 10) || (y >= 15 && y <= 16);
-      setBuild(-1, y, -2, isDoorHeight ? "__AIR__" : "stone");
-      setBuild(0, y, -2, isDoorHeight ? "__AIR__" : "stone");
+    // 6) Clear Central Entrance Hall & Relocate Elevator to West Stairwell South Bay (x in [-37..-34], z in [2..4])
+    for (let x = -2; x <= 1; x++) {
+      [3, 4, 5, 9, 10, 11, 15, 16, 17].forEach((cy) => {
+        setBuild(x, cy, -3, "__AIR__");
+        setBuild(x, cy, -2, "__AIR__");
+      });
     }
-    setBuild(0, 6, -3, "lantern");
-    setBuild(0, 12, -3, "lantern");
-    setBuild(0, 18, -3, "lantern");
+    setBuild(0, 7, -3, "lantern");
+    setBuild(0, 13, -3, "lantern");
+    setBuild(0, 19, -3, "lantern");
+
+    for (let y = 3; y <= 19; y++) {
+      for (let x = -37; x <= -34; x++) {
+        setBuild(x, y, 4, "stone");
+      }
+      setBuild(-37, y, 3, "stone");
+      setBuild(-34, y, 3, "stone");
+      setBuild(-37, y, 2, "stone");
+      setBuild(-34, y, 2, "stone");
+      const isDoorHeight = (y >= 3 && y <= 4) || (y >= 9 && y <= 10) || (y >= 15 && y <= 16);
+      setBuild(-36, y, 2, isDoorHeight ? "__AIR__" : "stone");
+      setBuild(-35, y, 2, isDoorHeight ? "__AIR__" : "stone");
+    }
+    [-36, -35].forEach((cx) => {
+      [2, 8, 14].forEach((cy) => {
+        setBuild(cx, cy, 2, "plaster");
+        setBuild(cx, cy, 3, "plaster");
+      });
+    });
+    setBuild(-35, 6, 3, "lantern");
+    setBuild(-35, 12, 3, "lantern");
+    setBuild(-35, 18, 3, "lantern");
 
     // 7) 4-Side Entrances/Exits (Keep South Main Entrance intact; compact N/E/W entrances)
     // East compact entrance overhang & stone threshold (doorway x in [16..17], z in [-1..1] is already open)
@@ -1441,7 +1460,7 @@
       setBuild(-41, 6, z, "slate_tile");
       setBuild(-41, 2, z, "stone");
     }
-    // North compact entrance (x in [-1..0], z in [-13..-12], y in [3..5]) + East elevator bypass (x = 2, z in [-4..-2])
+    // North compact entrance (x in [-1..0], z in [-13..-12], y in [3..5]) + unobstructed central hall
     for (let x = -1; x <= 0; x++) {
       for (let y = 3; y <= 5; y++) {
         setBuild(x, y, -13, "__AIR__");
@@ -1450,45 +1469,159 @@
       setBuild(x, 6, -14, "slate_tile");
       setBuild(x, 2, -14, "stone");
     }
-    for (let z = -4; z <= -2; z++) {
-      for (let y = 3; y <= 5; y++) {
-        setBuild(2, y, z, "__AIR__");
-      }
-    }
     setBuild(0, 7, -8, "lantern");
   }
 
-  // Animated 3D Sliding Elevator Doors (at z = -1.95, centered at x = 0.0 on 1F, 2F, 3F)
-  const elevatorDoorsByFloor = {}; // floor -> { left, right, y0 }
+  // Animated 3D Sliding Elevator Doors & 3D Floor/Door Button Panels (at x = -35.0, z = 2.06)
+  const elevatorDoorsByFloor = {}; // floor -> { left, right, y0, panelDisplays }
+  const elevatorClickables = [];
   let elevatorBusy = false;
   let elevatorOpenState = { 1: 1, 2: 1, 3: 1 }; // 1 = open, 0 = closed
+  const elevatorDoorManual = { 1: true, 2: true, 3: true };
+
+  function drawElevatorPanelDisplay(cv, floorNum, isMoving) {
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#09131c";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = "#2dd4bf";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, cv.width - 4, cv.height - 4);
+    ctx.fillStyle = isMoving ? "#fde68a" : "#5eead4";
+    ctx.font = "800 32px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(isMoving ? `${floorNum}F ..` : `${floorNum}F`, cv.width * 0.5, cv.height * 0.5);
+  }
+
+  function makeElevatorButtonTex(label, bgHex, fgHex) {
+    const cv = document.createElement("canvas");
+    cv.width = 64;
+    cv.height = 64;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = bgHex;
+    ctx.beginPath();
+    ctx.roundRect(4, 4, 56, 56, 12);
+    ctx.fill();
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = fgHex;
+    ctx.font = "800 24px 'JetBrains Mono', 'Noto Sans KR', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 32, 34);
+    const t = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  function createElevatorWallPanel(floorNum, displayCv, displayTex) {
+    const panel = new THREE.Group();
+    const housingMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.35,
+      metalness: 0.72
+    });
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.88, 0.05), housingMat);
+    panel.add(housing);
+
+    const dispMat = new THREE.MeshBasicMaterial({ map: displayTex });
+    const dispMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.30, 0.14), dispMat);
+    dispMesh.position.set(0, 0.31, 0.028);
+    panel.add(dispMesh);
+
+    const floorDefs = [
+      { label: "3F", floor: 3, x: 0, y: 0.14 },
+      { label: "2F", floor: 2, x: 0, y: 0.00 },
+      { label: "1F", floor: 1, x: 0, y: -0.14 }
+    ];
+    floorDefs.forEach((fd) => {
+      const active = fd.floor === floorNum;
+      const bMat = new THREE.MeshBasicMaterial({
+        map: makeElevatorButtonTex(fd.label, active ? "#0d9488" : "#1e293b", active ? "#ffffff" : "#e2e8f0")
+      });
+      const bMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.025), bMat);
+      bMesh.position.set(fd.x, fd.y, 0.032);
+      bMesh.userData.elevAction = { type: "floor", floor: fd.floor };
+      panel.add(bMesh);
+      elevatorClickables.push(bMesh);
+    });
+
+    const doorDefs = [
+      { label: "◀▶", doorOp: "open", x: -0.095, y: -0.31 },
+      { label: "▶◀", doorOp: "close", x: 0.095, y: -0.31 }
+    ];
+    doorDefs.forEach((dd) => {
+      const dMat = new THREE.MeshBasicMaterial({
+        map: makeElevatorButtonTex(dd.label, "#0f172a", "#5eead4")
+      });
+      const dMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.025), dMat);
+      dMesh.position.set(dd.x, dd.y, 0.032);
+      dMesh.userData.elevAction = { type: "door", doorOp: dd.doorOp, floor: floorNum };
+      panel.add(dMesh);
+      elevatorClickables.push(dMesh);
+    });
+
+    return panel;
+  }
 
   function buildElevatorDoors() {
-    const doorMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
-    const trimMat = new THREE.MeshLambertMaterial({ color: 0x0d9488 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.34, metalness: 0.72 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.42, metalness: 0.35 });
+    const centerX = -35.0;
+    const doorZ = 2.06;
+
     FLOOR_YS.forEach(({ floor, y0 }) => {
       const grp = new THREE.Group();
       const left = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.0, 0.14), doorMat);
       const right = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.0, 0.14), doorMat);
       const header = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 0.22), trimMat);
-      header.position.set(0.0, y0 + 2.12, -1.95);
-      left.position.set(-1.42, y0 + 1.0, -1.95);
-      right.position.set(1.42, y0 + 1.0, -1.95);
+      header.position.set(centerX, y0 + 2.12, doorZ);
+      left.position.set(centerX - 1.42, y0 + 1.0, doorZ);
+      right.position.set(centerX + 1.42, y0 + 1.0, doorZ);
       grp.add(left, right, header);
+
+      const displayCv = document.createElement("canvas");
+      displayCv.width = 128;
+      displayCv.height = 64;
+      drawElevatorPanelDisplay(displayCv, floor, false);
+      const displayTex = new THREE.CanvasTexture(displayCv);
+      if (THREE.sRGBEncoding) displayTex.encoding = THREE.sRGBEncoding;
+
+      // Exterior hallway wall button panel (faces -Z hallway)
+      const extPanel = createElevatorWallPanel(floor, displayCv, displayTex);
+      extPanel.position.set(-33.65, y0 + 1.26, 1.94);
+      extPanel.rotation.y = Math.PI;
+      grp.add(extPanel);
+
+      // Interior cabin button panel (faces -X inside elevator cabin)
+      const intPanel = createElevatorWallPanel(floor, displayCv, displayTex);
+      intPanel.position.set(-34.06, y0 + 1.26, 2.95);
+      intPanel.rotation.y = -Math.PI * 0.5;
+      grp.add(intPanel);
+
       scene.add(grp);
-      elevatorDoorsByFloor[floor] = { left, right, y0 };
+      elevatorDoorsByFloor[floor] = { left, right, y0, centerX, displayCv, displayTex };
     });
+  }
+
+  function setElevatorDoorState(isOpen, floorOpt) {
+    const fl = floorOpt || getPlayerFloorNum();
+    elevatorDoorManual[fl] = Boolean(isOpen);
+    playVoxelSfx(isOpen ? "chime" : "place");
+    showToast(isOpen ? `${fl}층 엘리베이터 문이 열립니다.` : `${fl}층 엘리베이터 문이 닫힙니다.`);
+    updateElevatorUI();
   }
 
   function updateElevatorDoors(dt) {
     FLOOR_YS.forEach(({ floor }) => {
       const rec = elevatorDoorsByFloor[floor];
       if (!rec) return;
-      const targetOpen = elevatorBusy ? 0 : 1;
+      const targetOpen = elevatorBusy ? 0 : elevatorDoorManual[floor] ? 1 : 0;
       elevatorOpenState[floor] += (targetOpen - elevatorOpenState[floor]) * Math.min(1, dt * 10);
-      const t = elevatorOpenState[floor]; // 0=closed (-0.48 / +0.48), 1=open (-1.42 / +1.42)
-      rec.left.position.x = -0.48 - t * 0.94;
-      rec.right.position.x = 0.48 + t * 0.94;
+      const t = elevatorOpenState[floor]; // 0=closed, 1=open
+      rec.left.position.x = rec.centerX - 0.48 - t * 0.94;
+      rec.right.position.x = rec.centerX + 0.48 + t * 0.94;
     });
   }
 
@@ -2002,6 +2135,13 @@
       const d = roomDoors[i];
       if (d.isOpen) continue;
       if (pMaxX > d.minX && pMinX < d.maxX && pMaxY > d.minY && pMinY < d.maxY && pMaxZ > d.minZ && pMinZ < d.maxZ) {
+        return true;
+      }
+    }
+    for (let i = 0; i < FLOOR_YS.length; i++) {
+      const { floor, y0 } = FLOOR_YS[i];
+      if (!elevatorBusy && elevatorOpenState[floor] > 0.35) continue;
+      if (pMaxX > -36.0 && pMinX < -34.0 && pMaxY > y0 && pMinY < y0 + 2.0 && pMaxZ > 1.98 && pMinZ < 2.14) {
         return true;
       }
     }
@@ -3573,7 +3713,7 @@
   }
 
   function isPlayerNearElevator() {
-    return player.x >= -2.5 && player.x <= 2.5 && player.z >= -4.5 && player.z <= 0.5;
+    return player.x >= -38.0 && player.x <= -32.2 && player.z >= 0.0 && player.z <= 4.6;
   }
 
   function updateElevatorUI() {
@@ -3582,9 +3722,12 @@
     elevatorPanel.classList.toggle("hidden", !near);
     if (near) {
       const fl = getPlayerFloorNum();
+      if (elevFloorDisplay) elevFloorDisplay.textContent = elevatorBusy ? `${fl}F (이동 중)` : `${fl}F`;
       elevatorPanel.querySelectorAll("[data-elev-floor]").forEach((btn) => {
         btn.classList.toggle("current", parseInt(btn.getAttribute("data-elev-floor"), 10) === fl);
       });
+      if (btnElevOpen) btnElevOpen.classList.toggle("current", !elevatorBusy && Boolean(elevatorDoorManual[fl]));
+      if (btnElevClose) btnElevClose.classList.toggle("current", elevatorBusy || !elevatorDoorManual[fl]);
     }
   }
 
@@ -3597,11 +3740,19 @@
       return;
     }
     elevatorBusy = true;
+    FLOOR_YS.forEach(({ floor }) => {
+      const rec = elevatorDoorsByFloor[floor];
+      if (rec && rec.displayCv) {
+        drawElevatorPanelDisplay(rec.displayCv, fl, true);
+        rec.displayTex.needsUpdate = true;
+      }
+    });
+    updateElevatorUI();
     playVoxelSfx("place");
     showToast(`엘리베이터 문이 닫힙니다 → ${fl}F`);
     setTimeout(() => {
-      player.x = 0.0;
-      player.z = -2.6;
+      player.x = -35.0;
+      player.z = 3.1;
       player.y = targetY;
       player.vy = 0;
       player.onGround = true;
@@ -3612,6 +3763,14 @@
       playVoxelSfx("chime");
       setTimeout(() => {
         elevatorBusy = false;
+        elevatorDoorManual[fl] = true;
+        FLOOR_YS.forEach(({ floor }) => {
+          const rec = elevatorDoorsByFloor[floor];
+          if (rec && rec.displayCv) {
+            drawElevatorPanelDisplay(rec.displayCv, fl, false);
+            rec.displayTex.needsUpdate = true;
+          }
+        });
         showToast(`${fl}층 도착! 문이 열렸습니다.`);
         updateRoomHud();
         updateElevatorUI();
@@ -4037,9 +4196,9 @@
     ctx.fillStyle = "#64748b";
     ctx.fillRect(toMapX(-32), toMapY(-1), bx1 - bx0, Math.max(2, toMapY(2) - toMapY(-1)));
     ctx.fillRect(toMapX(-2), toMapY(2), Math.max(2, toMapX(2) - toMapX(-2)), toMapY(14) - toMapY(2));
-    // Central Elevator marker
+    // West Stairwell Elevator marker
     ctx.fillStyle = "#0d9488";
-    ctx.fillRect(toMapX(-2), toMapY(-4), Math.max(3, toMapX(2) - toMapX(-2)), Math.max(2, toMapY(-2) - toMapY(-4)));
+    ctx.fillRect(toMapX(-37), toMapY(2), Math.max(3, toMapX(-33) - toMapX(-37)), Math.max(2, toMapY(5) - toMapY(2)));
 
     // 311 label beside building
     ctx.fillStyle = "#e2e8f0";
@@ -4263,6 +4422,16 @@
     }
     if (e.button === 0) {
       dragLook = true;
+      if (elevatorClickables.length > 0 && !grabbedProp) {
+        raycaster.setFromCamera(centerVec, camera);
+        const eHits = raycaster.intersectObjects(elevatorClickables, false);
+        if (eHits.length > 0 && eHits[0].distance <= 4.5 && eHits[0].object.userData.elevAction) {
+          const act = eHits[0].object.userData.elevAction;
+          if (act.type === "floor") triggerElevatorToFloor(act.floor);
+          else if (act.type === "door") setElevatorDoorState(act.doorOp === "open", act.floor);
+          return;
+        }
+      }
       if (grabbedProp) {
         placeGrabbedProp();
       } else if (aimedProp) {
@@ -4839,6 +5008,18 @@
         const fl = parseInt(btn.getAttribute("data-elev-floor"), 10) || 1;
         triggerElevatorToFloor(fl);
       });
+    });
+  }
+  if (btnElevOpen) {
+    btnElevOpen.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setElevatorDoorState(true);
+    });
+  }
+  if (btnElevClose) {
+    btnElevClose.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setElevatorDoorState(false);
     });
   }
 

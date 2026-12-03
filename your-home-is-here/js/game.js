@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 255;
   const WORLD_MAX_Y = 31;
   const CHUNK_SIZE = 16;
-  const VIEW_CHUNK_RADIUS = 4; // 9x9 chunks (144x144 blocks visible around player)
+  const VIEW_CHUNK_RADIUS = 3; // 7x7 chunks (112x112 blocks visible around player)
 
   const SURVIVAL_REACH = 5.5;
   const CREATIVE_REACH = 7.5;
@@ -524,7 +524,7 @@
 
   // Three.js Renderer, Scene & PBR Lighting
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
   if (THREE.ACESFilmicToneMapping) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -602,6 +602,14 @@
   const sunLight = new THREE.DirectionalLight(0xfff5db, 0.62);
   sunLight.position.set(22, 36, 20);
   scene.add(sunLight);
+
+  const pooledLanternLights = [];
+  for (let i = 0; i < 4; i++) {
+    const pt = new THREE.PointLight(0xfde68a, 0, 14, 1.5);
+    pt.position.set(0, -100, 0);
+    scene.add(pt);
+    pooledLanternLights.push(pt);
+  }
 
   // Tileable Realistic Soft Cloud Texture Dome Plane (1 lightweight scrolling quad)
   const cloudTex = (function createRealisticCloudTexture() {
@@ -1654,7 +1662,11 @@
     const inMain = bx >= -32 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 0 && by <= 22;
     const inStair = bx >= -40 && bx <= -33 && bz >= -5 && bz <= 5 && by >= 0 && by <= 22;
     const inCanopy = bx >= -3 && bx <= 2 && bz >= 14 && bz <= 15 && by >= 2 && by <= 7;
-    return inMain || inStair || inCanopy;
+    const inEastEnt = bx === 18 && bz >= -1 && bz <= 1 && by >= 2 && by <= 6;
+    const inWestEnt = bx === -41 && bz >= -1 && bz <= 0 && by >= 2 && by <= 6;
+    const inNorthEnt = bx >= -1 && bx <= 0 && bz === -14 && by >= 2 && by <= 6;
+    const inPavilion = bx >= -42 && bx <= -33 && bz >= 7 && bz <= 13 && by >= 0 && by <= 8;
+    return inMain || inStair || inCanopy || inEastEnt || inWestEnt || inNorthEnt || inPavilion;
   }
 
   function healSavedBuildingDiff() {
@@ -1706,10 +1718,54 @@
   // 16x16 Chunk Streaming & Exposure Culling (256x512 = 16x32 Chunks)
   // =========================================================================
   const loadedChunks = new Map(); // "cx,cz" -> { meshes: [] }
-  const lanternLights = new Map(); // "x,y,z" -> PointLight
+  const lanternPositions = new Map(); // "x,y,z" -> { x, y, z }
   const tempMatrix = new THREE.Matrix4();
   let lastPlayerChunkX = null;
   let lastPlayerChunkZ = null;
+  let lastLightPoolX = -9999;
+  let lastLightPoolY = -9999;
+  let lastLightPoolZ = -9999;
+
+  function updatePooledLanternLights(force) {
+    const dxp = player.x - lastLightPoolX;
+    const dyp = player.y - lastLightPoolY;
+    const dzp = player.z - lastLightPoolZ;
+    if (!force && dxp * dxp + dyp * dyp + dzp * dzp < 0.36) return;
+    lastLightPoolX = player.x;
+    lastLightPoolY = player.y;
+    lastLightPoolZ = player.z;
+
+    const topD = [Infinity, Infinity, Infinity, Infinity];
+    const topP = [null, null, null, null];
+    const maxR2 = 28 * 28;
+    lanternPositions.forEach((pos) => {
+      const dx = pos.x - player.x;
+      const dy = pos.y - player.y;
+      const dz = pos.z - player.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > maxR2 || d2 >= topD[3]) return;
+      let ins = 3;
+      while (ins > 0 && d2 < topD[ins - 1]) {
+        topD[ins] = topD[ins - 1];
+        topP[ins] = topP[ins - 1];
+        ins--;
+      }
+      topD[ins] = d2;
+      topP[ins] = pos;
+    });
+
+    const targetIntensity = isNight ? 1.85 : 0.38;
+    for (let i = 0; i < pooledLanternLights.length; i++) {
+      const pt = pooledLanternLights[i];
+      const pos = topP[i];
+      if (pos) {
+        pt.position.set(pos.x, pos.y, pos.z);
+        pt.intensity = targetIntensity;
+      } else {
+        pt.intensity = 0;
+      }
+    }
+  }
 
   function chunkCoord(v) {
     return Math.floor(v / CHUNK_SIZE);
@@ -1744,6 +1800,16 @@
       scene.remove(m);
       if (typeof m.dispose === "function") m.dispose();
     });
+    const [ucx, ucz] = ck.split(",").map(Number);
+    const minX = ucx * CHUNK_SIZE;
+    const minZ = ucz * CHUNK_SIZE;
+    lanternPositions.forEach((pos, lk) => {
+      const bx = Math.floor(pos.x);
+      const bz = Math.floor(pos.z);
+      if (bx >= minX && bx < minX + CHUNK_SIZE && bz >= minZ && bz < minZ + CHUNK_SIZE) {
+        lanternPositions.delete(lk);
+      }
+    });
     loadedChunks.delete(ck);
   }
 
@@ -1764,6 +1830,8 @@
     const hasBuilding = x1 >= -43 && minX <= 20 && z1 >= -16 && minZ <= 18;
     const nearHills = Math.hypot(Math.max(Math.abs(minX), Math.abs(x1)), Math.max(Math.abs(minZ), Math.abs(z1))) >= 44;
     const scanMaxY = hasBuilding ? WORLD_MAX_Y : nearHills ? 22 : 8;
+    const hasDiffs = diffMap.size > 0;
+    const maxScan = hasDiffs ? WORLD_MAX_Y : scanMaxY;
 
     const buckets = {};
     BLOCKS.forEach((b) => {
@@ -1772,19 +1840,14 @@
 
     for (let x = minX; x <= x1; x++) {
       for (let z = minZ; z <= z1; z++) {
-        // Also scan any custom diff keys above scanMaxY if placed there
-        const maxScan = WORLD_MAX_Y;
         for (let y = 0; y <= maxScan; y++) {
-          if (y > scanMaxY && !diffMap.has(kOf(x, y, z))) continue;
+          if (hasDiffs && y > scanMaxY && !diffMap.has(kOf(x, y, z))) continue;
           const id = getBlockAt(x, y, z);
           if (!id || !buckets[id]) continue;
           if (id === "lantern") {
             const lk = kOf(x, y, z);
-            if (!lanternLights.has(lk) && lanternLights.size < 28) {
-              const pt = new THREE.PointLight(0xfde68a, isNight ? 1.85 : 0.45, 11, 1.8);
-              pt.position.set(x + 0.5, y + 0.5, z + 0.5);
-              scene.add(pt);
-              lanternLights.set(lk, pt);
+            if (!lanternPositions.has(lk)) {
+              lanternPositions.set(lk, { x: x + 0.5, y: y + 0.5, z: z + 0.5 });
             }
           }
           if (isExposed(x, y, z)) {
@@ -1855,12 +1918,11 @@
     if (lz === 0) toRebuild.add(chunkKey(cx, cz - 1));
     if (lz === CHUNK_SIZE - 1) toRebuild.add(chunkKey(cx, cz + 1));
 
-    // Prune deleted lantern light if needed
-    lanternLights.forEach((pt, lk) => {
+    // Prune deleted lantern position if needed
+    lanternPositions.forEach((_, lk) => {
       const [px, py, pz] = parseKey(lk);
       if (getBlockAt(px, py, pz) !== "lantern") {
-        scene.remove(pt);
-        lanternLights.delete(lk);
+        lanternPositions.delete(lk);
       }
     });
 
@@ -1870,15 +1932,16 @@
         buildChunk(rcx, rcz);
       }
     });
+    updatePooledLanternLights(true);
   }
 
   function rebuildAllLoadedChunks() {
-    lanternLights.forEach((pt) => scene.remove(pt));
-    lanternLights.clear();
+    lanternPositions.clear();
     Array.from(loadedChunks.keys()).forEach((ck) => unloadChunk(ck));
     lastPlayerChunkX = null;
     lastPlayerChunkZ = null;
     updateVisibleChunks(true);
+    updatePooledLanternLights(true);
   }
 
   // Hotbar UI (1-9, 0, -) & Block Inventory
@@ -2031,9 +2094,7 @@
       cloudMat.color.setHex(0x64748b);
       profSunSprite.visible = false;
       mugeunMoonSprite.visible = true;
-      lanternLights.forEach((l) => {
-        l.intensity = 1.85;
-      });
+      updatePooledLanternLights(true);
       propLights.forEach((l) => {
         l.intensity = 1.65;
       });
@@ -2049,9 +2110,7 @@
       cloudMat.color.setHex(0xffffff);
       profSunSprite.visible = true;
       mugeunMoonSprite.visible = false;
-      lanternLights.forEach((l) => {
-        l.intensity = 0.45;
-      });
+      updatePooledLanternLights(true);
       propLights.forEach((l) => {
         l.intensity = 0.35;
       });
@@ -2562,6 +2621,14 @@
       if (entry.tag.material.map) entry.tag.material.map.dispose();
       entry.tag.material.dispose();
     }
+    const disposedMats = new Set();
+    entry.grp.traverse((obj) => {
+      if (obj.geometry && typeof obj.geometry.dispose === "function") obj.geometry.dispose();
+      if (obj.material && obj !== entry.tag && !Array.isArray(obj.material) && !disposedMats.has(obj.material)) {
+        disposedMats.add(obj.material);
+        if (typeof obj.material.dispose === "function") obj.material.dispose();
+      }
+    });
     remotePlayers.delete(cid);
     updateOnlineCountUI();
   }
@@ -2603,60 +2670,126 @@
     hudOnline.textContent = `ONLINE: ${remotePlayers.size + 1}명`;
   }
 
-  // Raycast Targeting (only checks nearby 3x3 chunks for speed)
+  // Fast 3D Voxel DDA Raymarch Targeting (zero matrix/chunk raycast overhead)
   const raycaster = new THREE.Raycaster();
   raycaster.far = SURVIVAL_REACH;
   const centerVec = new THREE.Vector2(0, 0);
+  const tempDdaPos = new THREE.Vector3();
+  const tempDdaDir = new THREE.Vector3();
   let currentHit = null;
+  let lastTargetBadgeText = "";
 
   function updateTargetBlock() {
     if (menuOverlay.classList.contains("open") || isChatTyping()) {
       highlightMesh.visible = false;
       targetBadge.classList.remove("visible");
+      lastTargetBadgeText = "";
       currentHit = null;
       return;
     }
-    const pcx = chunkCoord(Math.floor(player.x));
-    const pcz = chunkCoord(Math.floor(player.z));
-    const nearMeshes = [];
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) {
-        const rec = loadedChunks.get(chunkKey(pcx + dx, pcz + dz));
-        if (rec) rec.meshes.forEach((m) => nearMeshes.push(m));
+
+    const maxDist = gameMode === "creative" ? CREATIVE_REACH : SURVIVAL_REACH;
+    camera.getWorldPosition(tempDdaPos);
+    camera.getWorldDirection(tempDdaDir);
+
+    const ox = tempDdaPos.x;
+    const oy = tempDdaPos.y;
+    const oz = tempDdaPos.z;
+    const dx = tempDdaDir.x;
+    const dy = tempDdaDir.y;
+    const dz = tempDdaDir.z;
+
+    let vx = Math.floor(ox);
+    let vy = Math.floor(oy);
+    let vz = Math.floor(oz);
+
+    const stepX = dx > 0 ? 1 : -1;
+    const stepY = dy > 0 ? 1 : -1;
+    const stepZ = dz > 0 ? 1 : -1;
+
+    const tDeltaX = dx === 0 ? 1e9 : Math.abs(1 / dx);
+    const tDeltaY = dy === 0 ? 1e9 : Math.abs(1 / dy);
+    const tDeltaZ = dz === 0 ? 1e9 : Math.abs(1 / dz);
+
+    let tMaxX = dx === 0 ? 1e9 : (dx > 0 ? vx + 1 - ox : ox - vx) * tDeltaX;
+    let tMaxY = dy === 0 ? 1e9 : (dy > 0 ? vy + 1 - oy : oy - vy) * tDeltaY;
+    let tMaxZ = dz === 0 ? 1e9 : (dz > 0 ? vz + 1 - oz : oz - vz) * tDeltaZ;
+
+    let t = 0;
+    let nx = 0;
+    let ny = 0;
+    let nz = 0;
+    let hitBlock = null;
+
+    for (let iter = 0; iter < 32; iter++) {
+      if (tMaxX < tMaxY && tMaxX < tMaxZ) {
+        t = tMaxX;
+        tMaxX += tDeltaX;
+        vx += stepX;
+        nx = -stepX;
+        ny = 0;
+        nz = 0;
+      } else if (tMaxY < tMaxZ) {
+        t = tMaxY;
+        tMaxY += tDeltaY;
+        vy += stepY;
+        nx = 0;
+        ny = -stepY;
+        nz = 0;
+      } else {
+        t = tMaxZ;
+        tMaxZ += tDeltaZ;
+        vz += stepZ;
+        nx = 0;
+        ny = 0;
+        nz = -stepZ;
+      }
+      if (t > maxDist) break;
+      const bid = getBlockAt(vx, vy, vz);
+      if (bid) {
+        hitBlock = bid;
+        break;
       }
     }
 
-    raycaster.setFromCamera(centerVec, camera);
-    const hits = raycaster.intersectObjects(nearMeshes, false);
-    if (hits.length > 0 && hits[0].instanceId != null && hits[0].face) {
-      const h = hits[0];
-      const coords = h.object.userData.coords[h.instanceId];
-      if (coords) {
-        const [bx, by, bz] = coords;
-        const n = h.face.normal;
-        currentHit = {
-          bx,
-          by,
-          bz,
-          nx: Math.round(n.x),
-          ny: Math.round(n.y),
-          nz: Math.round(n.z),
-          dist: h.distance,
-          px: h.point.x,
-          pz: h.point.z,
-          blockId: h.object.userData.blockId
-        };
-        highlightMesh.position.set(bx + 0.5, by + 0.5, bz + 0.5);
-        highlightMesh.visible = true;
-        const bInfo = BLOCK_BY_ID[currentHit.blockId];
-        targetBadge.textContent = `${bInfo ? bInfo.name : currentHit.blockId} [${bx}, ${by}, ${bz}]`;
-        targetBadge.classList.add("visible");
-        return;
+    if (hitBlock) {
+      currentHit = {
+        bx: vx,
+        by: vy,
+        bz: vz,
+        nx,
+        ny,
+        nz,
+        dist: t,
+        px: ox + dx * t,
+        pz: oz + dz * t,
+        blockId: hitBlock
+      };
+      highlightMesh.position.set(vx + 0.5, vy + 0.5, vz + 0.5);
+      highlightMesh.visible = true;
+      const bInfo = BLOCK_BY_ID[hitBlock];
+      const nextText = `${bInfo ? bInfo.name : hitBlock} [${vx}, ${vy}, ${vz}]`;
+      if (nextText !== lastTargetBadgeText) {
+        lastTargetBadgeText = nextText;
+        targetBadge.textContent = nextText;
       }
+      targetBadge.classList.add("visible");
+      return;
     }
+
     highlightMesh.visible = false;
     targetBadge.classList.remove("visible");
+    lastTargetBadgeText = "";
     currentHit = null;
+  }
+
+  function disposePropGroup(group) {
+    if (!group) return;
+    group.traverse((obj) => {
+      if (obj.isMesh && obj.geometry && typeof obj.geometry.dispose === "function") {
+        obj.geometry.dispose();
+      }
+    });
   }
 
   // =========================================================================
@@ -3039,6 +3172,7 @@
       }
     } else {
       scene.remove(grabbedProp.group);
+      disposePropGroup(grabbedProp.group);
     }
     grabbedProp = null;
     renderPropActionBar();
@@ -3118,13 +3252,14 @@
       if (!stillExists || distSel > 6.5) selectedProp = null;
     }
 
-    // Raycast placedProps
+    // Raycast placedProps (reject props occluded behind closer solid blocks)
     aimedProp = null;
     if (placedProps.length > 0) {
       const propGroups = placedProps.map((p) => p.group);
       raycaster.setFromCamera(centerVec, camera);
       const hits = raycaster.intersectObjects(propGroups, true);
-      if (hits.length > 0 && hits[0].distance <= 5.5) {
+      const blockDist = currentHit && currentHit.dist != null ? currentHit.dist : Infinity;
+      if (hits.length > 0 && hits[0].distance <= 5.5 && hits[0].distance <= blockDist + 0.05) {
         let obj = hits[0].object;
         while (obj && !obj.userData.propInstanceId && obj.parent) obj = obj.parent;
         if (obj && obj.userData && obj.userData.propInstanceId) {
@@ -3242,6 +3377,7 @@
       if (li >= 0) propLights.splice(li, 1);
     }
     scene.remove(targetProp.group);
+    disposePropGroup(targetProp.group);
     placedProps.splice(idx, 1);
     if (aimedProp && aimedProp.id === targetProp.id) aimedProp = null;
     if (selectedProp && selectedProp.id === targetProp.id) selectedProp = null;
@@ -3257,6 +3393,7 @@
         if (target) removePlacedPropNow(target);
       } else {
         scene.remove(grabbedProp.group);
+        disposePropGroup(grabbedProp.group);
       }
       grabbedProp = null;
       playVoxelSfx("break");
@@ -3625,6 +3762,7 @@
         appendChatLine(msg.message.name, msg.message.text, msg.message.color, false);
       } else if (msg.type === "world_reset") {
         diffMap.clear();
+        guestPlacedBlocks.clear();
         if (msg.rooms && typeof msg.rooms === "object") {
           roomAssignments = msg.rooms;
         } else {
@@ -3716,19 +3854,25 @@
     return player.x >= -38.0 && player.x <= -32.2 && player.z >= 0.0 && player.z <= 4.6;
   }
 
+  let lastElevUiSig = "";
   function updateElevatorUI() {
     if (!elevatorPanel) return;
     const near = isPlayerNearElevator() && isPlaying && !isChatTyping();
     elevatorPanel.classList.toggle("hidden", !near);
-    if (near) {
-      const fl = getPlayerFloorNum();
-      if (elevFloorDisplay) elevFloorDisplay.textContent = elevatorBusy ? `${fl}F (이동 중)` : `${fl}F`;
-      elevatorPanel.querySelectorAll("[data-elev-floor]").forEach((btn) => {
-        btn.classList.toggle("current", parseInt(btn.getAttribute("data-elev-floor"), 10) === fl);
-      });
-      if (btnElevOpen) btnElevOpen.classList.toggle("current", !elevatorBusy && Boolean(elevatorDoorManual[fl]));
-      if (btnElevClose) btnElevClose.classList.toggle("current", elevatorBusy || !elevatorDoorManual[fl]);
+    if (!near) {
+      lastElevUiSig = "";
+      return;
     }
+    const fl = getPlayerFloorNum();
+    const sig = `${fl}:${elevatorBusy ? 1 : 0}:${elevatorDoorManual[fl] ? 1 : 0}`;
+    if (sig === lastElevUiSig) return;
+    lastElevUiSig = sig;
+    if (elevFloorDisplay) elevFloorDisplay.textContent = elevatorBusy ? `${fl}F (이동 중)` : `${fl}F`;
+    elevatorPanel.querySelectorAll("[data-elev-floor]").forEach((btn) => {
+      btn.classList.toggle("current", parseInt(btn.getAttribute("data-elev-floor"), 10) === fl);
+    });
+    if (btnElevOpen) btnElevOpen.classList.toggle("current", !elevatorBusy && Boolean(elevatorDoorManual[fl]));
+    if (btnElevClose) btnElevClose.classList.toggle("current", elevatorBusy || !elevatorDoorManual[fl]);
   }
 
   function triggerElevatorToFloor(targetFloor) {
@@ -3778,18 +3922,21 @@
     }, 360);
   }
 
+  let lastRoomHudText = "";
+  let lastClaimBtnSig = "";
   function updateRoomHud() {
     const r = findRoomForPlayer(player.x, player.y, player.z);
     const myKey = normKey(authState.name);
     if (hudRoomLabel) {
+      let nextLabel;
       if (!r) {
         const fl = getPlayerFloorNum();
         const inBuilding = player.x >= -32 && player.x <= 17 && player.z >= -13 && player.z <= 13;
         const inLobby = player.x >= -2 && player.x <= 1 && player.z >= 2 && player.z <= 12;
         const inStairwell = player.x >= -40 && player.x <= -32 && player.z >= -5 && player.z <= 5;
         const inSmokingPavilion = player.x >= -42 && player.x <= -33 && player.z >= 7 && player.z <= 13;
-        hudRoomLabel.textContent = isPlayerNearElevator()
-          ? `${fl}F 중앙 엘리베이터`
+        nextLabel = isPlayerNearElevator()
+          ? `${fl}F 서쪽 엘리베이터`
           : inStairwell
           ? `${fl}F 서쪽 계단실`
           : inLobby
@@ -3801,26 +3948,33 @@
           : "야외 캠퍼스";
       } else {
         const info = roomAssignments[r.id] || { owner: "" };
-        hudRoomLabel.textContent = info.owner ? `${r.label} (${info.owner})` : `${r.label} (빈 방)`;
+        nextLabel = info.owner ? `${r.label} (${info.owner})` : `${r.label} (빈 방)`;
+      }
+      if (nextLabel !== lastRoomHudText) {
+        lastRoomHudText = nextLabel;
+        hudRoomLabel.textContent = nextLabel;
       }
     }
     if (btnClaimRoom) {
       const ctxR = getContextRoom();
-      if (!ctxR) {
-        btnClaimRoom.textContent = "방 배정 (C)";
-        btnClaimRoom.classList.remove("active");
-      } else {
+      let btnText = "방 배정 (C)";
+      let btnAct = false;
+      if (ctxR) {
         const info = roomAssignments[ctxR.id] || { owner: "", ownerKey: "" };
         if (info.ownerKey && info.ownerKey === myKey) {
-          btnClaimRoom.textContent = `${ctxR.id}호 반납 (C)`;
-          btnClaimRoom.classList.add("active");
+          btnText = `${ctxR.id}호 반납 (C)`;
+          btnAct = true;
         } else if (info.ownerKey) {
-          btnClaimRoom.textContent = `${ctxR.id}호 (${info.owner})`;
-          btnClaimRoom.classList.remove("active");
+          btnText = `${ctxR.id}호 (${info.owner})`;
         } else {
-          btnClaimRoom.textContent = `${ctxR.id}호 배정 (C)`;
-          btnClaimRoom.classList.remove("active");
+          btnText = `${ctxR.id}호 배정 (C)`;
         }
+      }
+      const sig = `${btnText}|${btnAct ? 1 : 0}`;
+      if (sig !== lastClaimBtnSig) {
+        lastClaimBtnSig = sig;
+        btnClaimRoom.textContent = btnText;
+        btnClaimRoom.classList.toggle("active", btnAct);
       }
     }
   }
@@ -4002,11 +4156,11 @@
   let lastSpaceTapTs = 0;
   let doubleTapSprinting = false;
 
-  // Touch & Fullscreen State
+  // Touch & Fullscreen State (Do not mark Windows touchscreen PCs as touch-only while using a mouse)
   let isTouchDevice =
-    (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) ||
-    "ontouchstart" in window ||
-    (navigator.maxTouchPoints || 0) > 0;
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches &&
+    !window.matchMedia("(any-pointer: fine)").matches;
   let joyTouchId = null;
   let lookTouchId = null;
   let lastLookX = 0;
@@ -4399,6 +4553,8 @@
     const locked = document.pointerLockElement === canvas;
     if (locked) {
       setMenuOpen(false);
+    } else if (isPlaying && !isTouchDevice && !propMenuOpen && !invMenuOpen && !isChatTyping()) {
+      setMenuOpen(true);
     }
   });
 
@@ -4425,7 +4581,8 @@
       if (elevatorClickables.length > 0 && !grabbedProp) {
         raycaster.setFromCamera(centerVec, camera);
         const eHits = raycaster.intersectObjects(elevatorClickables, false);
-        if (eHits.length > 0 && eHits[0].distance <= 4.5 && eHits[0].object.userData.elevAction) {
+        const blockDist = currentHit && currentHit.dist != null ? currentHit.dist : Infinity;
+        if (eHits.length > 0 && eHits[0].distance <= 4.5 && eHits[0].distance <= blockDist + 0.05 && eHits[0].object.userData.elevAction) {
           const act = eHits[0].object.userData.elevAction;
           if (act.type === "floor") triggerElevatorToFloor(act.floor);
           else if (act.type === "door") setElevatorDoorState(act.doorOp === "open", act.floor);
@@ -5053,9 +5210,11 @@
         if (li >= 0) propLights.splice(li, 1);
       }
       scene.remove(p.group);
+      disposePropGroup(p.group);
     });
     placedProps = [];
     diffMap.clear();
+    guestPlacedBlocks.clear();
     ROOMS_META.forEach((r) => {
       roomAssignments[r.id] = { owner: "", ownerKey: "" };
     });
@@ -5071,6 +5230,7 @@
     refreshRoomSigns();
     updateRoomHud();
     applyTimeOfDay();
+    sendMove(true);
     await postAction({ action: "reset", name: authState.name, ghLogin: authState.ghLogin });
     showToast("초기 월드로 복원되었습니다.");
   });
@@ -5105,6 +5265,9 @@
   // Main Simulation & Render Loop
   let lastTs = performance.now();
   let bobClock = 0;
+  let lastTargetRaycastTs = 0;
+  let lastTabUiTs = 0;
+  let lastHudCoordsText = "";
 
   function stepFrame(ts) {
     const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
@@ -5128,8 +5291,12 @@
         } else {
           camera.position.set(player.x, player.y + player.eyeHeight, player.z);
           camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
-          updateTargetBlock();
-          updatePropTargeting();
+          camera.updateMatrixWorld();
+          if (ts - lastTargetRaycastTs >= 48) {
+            lastTargetRaycastTs = ts;
+            updateTargetBlock();
+            updatePropTargeting();
+          }
           updateRoomHud();
           updateElevatorUI();
           sendMove(false);
@@ -5231,9 +5398,13 @@
       camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
 
       updateVisibleChunks(false);
-      updateTargetBlock();
-      updatePropTargeting();
-      updateHoldDelete(performance.now());
+      updatePooledLanternLights(false);
+      if (grabbedProp || ts - lastTargetRaycastTs >= 48) {
+        lastTargetRaycastTs = ts;
+        updateTargetBlock();
+        updatePropTargeting();
+      }
+      updateHoldDelete(ts);
       updateRoomHud();
       updateElevatorUI();
       sendMove(false);
@@ -5268,9 +5439,14 @@
     });
 
     if (hudCoords) {
-      hudCoords.textContent = `XYZ ${Math.floor(player.x)}, ${Math.floor(player.y)}, ${Math.floor(player.z)}`;
+      const nextCoords = `XYZ ${Math.floor(player.x)}, ${Math.floor(player.y)}, ${Math.floor(player.z)}`;
+      if (nextCoords !== lastHudCoordsText) {
+        lastHudCoordsText = nextCoords;
+        hudCoords.textContent = nextCoords;
+      }
     }
-    if (tabOverlayOpen) {
+    if (tabOverlayOpen && ts - lastTabUiTs >= 120) {
+      lastTabUiTs = ts;
       renderMinimap();
       renderTabPlayerList();
     }

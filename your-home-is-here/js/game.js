@@ -1,4 +1,4 @@
-// Your Home Is Here — 256x512 Chunked Multiplayer Voxel Engine (311 공동연구기기동)
+// Your Home Is Here — 256x256 Chunked Multiplayer Voxel Engine (311 공동연구기기동)
 // Controls: Pointer Lock Mouse Look, WASD / Arrow Keys, Double-Tap W / Shift Sprint,
 // Space Jump (Double-Tap Space Flight in Creative Mode),
 // Left Click Mine, Right Click / E Place, 1-9/0 / Scroll Hotbar, C Claim Room, G GameMode, Enter Chat
@@ -6,8 +6,8 @@
 (function () {
   const WORLD_MIN_X = -128;
   const WORLD_MAX_X = 127;
-  const WORLD_MIN_Z = -256;
-  const WORLD_MAX_Z = 255;
+  const WORLD_MIN_Z = -128;
+  const WORLD_MAX_Z = 127;
   const WORLD_MAX_Y = 31;
   const CHUNK_SIZE = 16;
   const VIEW_CHUNK_RADIUS = 3; // 7x7 chunks (112x112 blocks visible around player)
@@ -459,6 +459,44 @@
     moss_stone: makeMat(textures.moss_stone, { roughness: 0.90, metalness: 0.02 }),
     sand: makeMat(textures.sand, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 })
   };
+
+  // Connected-glass 4x4 atlas (masks 0..15 for top/right/bottom/left borders)
+  const glassConnectedMat = (() => {
+    const cv = document.createElement("canvas");
+    cv.width = 64;
+    cv.height = 64;
+    const ctx = cv.getContext("2d");
+    for (let mask = 0; mask < 16; mask++) {
+      const col = mask & 3;
+      const row = mask >> 2;
+      const ox = col * 16;
+      const oy = row * 16;
+      ctx.fillStyle = "rgba(186, 230, 253, 0.36)";
+      ctx.fillRect(ox, oy, 16, 16);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.30)";
+      ctx.fillRect(ox + 3, oy + 3, 2, 2);
+      ctx.fillRect(ox + 5, oy + 5, 1, 2);
+      ctx.fillStyle = "#334155";
+      if (mask & 1) ctx.fillRect(ox, oy, 16, 1.5);       // top
+      if (mask & 2) ctx.fillRect(ox + 14.5, oy, 1.5, 16); // right
+      if (mask & 4) ctx.fillRect(ox, oy + 14.5, 16, 1.5); // bottom
+      if (mask & 8) ctx.fillRect(ox, oy, 1.5, 16);       // left
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0.54,
+      roughness: 0.08,
+      metalness: 0.16,
+      envMapIntensity: 1.45,
+      depthWrite: false
+    });
+  })();
 
   const previewTexById = {
     grass: textures.grassSide.cv,
@@ -1163,7 +1201,7 @@
     return null;
   }
 
-  // Separate buildingMap (for 311 Hall + Stairwell + Elevator) + procedural 256x512 terrain + diffMap
+  // Separate buildingMap (for 311 Hall + Stairwell + Elevator) + procedural 256x256 terrain + diffMap
   const buildingMap = new Map(); // key -> blockId or "__AIR__"
   const diffMap = new Map();     // key -> blockId or "__DEL__"
   let roomAssignments = {};
@@ -1764,7 +1802,7 @@
   }
 
   // =========================================================================
-  // 16x16 Chunk Streaming & Exposure Culling (256x512 = 16x32 Chunks)
+  // 16x16 Chunk Streaming & Exposure Culling (256x256 = 16x16 Chunks)
   // =========================================================================
   const loadedChunks = new Map(); // "cx,cz" -> { meshes: [] }
   const lanternPositions = new Map(); // "x,y,z" -> { x, y, z }
@@ -1842,11 +1880,95 @@
     );
   }
 
+  const GLASS_FACES = [
+    { n: [1, 0, 0],  r: [0, 0, -1], u: [0, 1, 0] },
+    { n: [-1, 0, 0], r: [0, 0, 1],  u: [0, 1, 0] },
+    { n: [0, 1, 0],  r: [1, 0, 0],  u: [0, 0, -1] },
+    { n: [0, -1, 0], r: [1, 0, 0],  u: [0, 0, 1] },
+    { n: [0, 0, 1],  r: [1, 0, 0],  u: [0, 1, 0] },
+    { n: [0, 0, -1], r: [-1, 0, 0], u: [0, 1, 0] }
+  ];
+
+  function buildConnectedGlassMesh(list) {
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+    const eps = 0.002;
+    let vCount = 0;
+
+    for (let i = 0; i < list.length; i++) {
+      const [x, y, z] = list[i];
+      const cx0 = x + 0.5;
+      const cy0 = y + 0.5;
+      const cz0 = z + 0.5;
+      for (let f = 0; f < 6; f++) {
+        const face = GLASS_FACES[f];
+        const [nx, ny, nz] = face.n;
+        const nId = getBlockAt(x + nx, y + ny, z + nz);
+        if (nId === "glass" || isOpaqueAt(x + nx, y + ny, z + nz)) continue;
+
+        const [rx, ry, rz] = face.r;
+        const [ux, uy, uz] = face.u;
+        let mask = 0;
+        if (getBlockAt(x + ux, y + uy, z + uz) !== "glass") mask |= 1;
+        if (getBlockAt(x + rx, y + ry, z + rz) !== "glass") mask |= 2;
+        if (getBlockAt(x - ux, y - uy, z - uz) !== "glass") mask |= 4;
+        if (getBlockAt(x - rx, y - ry, z - rz) !== "glass") mask |= 8;
+
+        const fcX = cx0 + nx * 0.5;
+        const fcY = cy0 + ny * 0.5;
+        const fcZ = cz0 + nz * 0.5;
+        const hxR = rx * 0.5;
+        const hyR = ry * 0.5;
+        const hzR = rz * 0.5;
+        const hxU = ux * 0.5;
+        const hyU = uy * 0.5;
+        const hzU = uz * 0.5;
+
+        // bl, br, tr, tl
+        positions.push(
+          fcX - hxR - hxU, fcY - hyR - hyU, fcZ - hzR - hzU,
+          fcX + hxR - hxU, fcY + hyR - hyU, fcZ + hzR - hzU,
+          fcX + hxR + hxU, fcY + hyR + hyU, fcZ + hzR + hzU,
+          fcX - hxR + hxU, fcY - hyR + hyU, fcZ - hzR + hzU
+        );
+        for (let k = 0; k < 4; k++) normals.push(nx, ny, nz);
+
+        const col = mask & 3;
+        const row = mask >> 2;
+        const u0 = col * 0.25 + eps;
+        const u1 = (col + 1) * 0.25 - eps;
+        const v0 = 1 - (row + 1) * 0.25 + eps;
+        const v1 = 1 - row * 0.25 - eps;
+        uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
+
+        indices.push(vCount, vCount + 1, vCount + 2, vCount, vCount + 2, vCount + 3);
+        vCount += 4;
+      }
+    }
+
+    if (positions.length === 0) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    const mesh = new THREE.Mesh(geo, glassConnectedMat);
+    mesh.renderOrder = 2;
+    mesh.userData.ownGeo = true;
+    mesh.userData.blockId = "glass";
+    return mesh;
+  }
+
   function unloadChunk(ck) {
     const rec = loadedChunks.get(ck);
     if (!rec) return;
     rec.meshes.forEach((m) => {
       scene.remove(m);
+      if (m.userData && m.userData.ownGeo && m.geometry && typeof m.geometry.dispose === "function") {
+        m.geometry.dispose();
+      }
       if (typeof m.dispose === "function") m.dispose();
     });
     const [ucx, ucz] = ck.split(",").map(Number);
@@ -1910,6 +2032,14 @@
     BLOCKS.forEach((b) => {
       const list = buckets[b.id];
       if (!list || list.length === 0) return;
+      if (b.id === "glass") {
+        const gm = buildConnectedGlassMesh(list);
+        if (gm) {
+          scene.add(gm);
+          meshes.push(gm);
+        }
+        return;
+      }
       const geo = b.stair ? stairGeo : boxGeo;
       const im = new THREE.InstancedMesh(geo, blockMaterials[b.id], list.length);
       im.userData.blockId = b.id;
@@ -1952,7 +2082,7 @@
     });
 
     if (hudBlockCount) {
-      hudBlockCount.textContent = `256×512 · ${loadedChunks.size}청크`;
+      hudBlockCount.textContent = `256×256 · ${loadedChunks.size}청크`;
     }
   }
 
@@ -4542,11 +4672,12 @@
     ctx.fillStyle = "#0b1520";
     ctx.fillRect(0, 0, w, h);
 
-    // Preserve 256x512 (1:2) aspect inside 240x360
-    const mapH = h - 24;
-    const mapW = Math.round(mapH * 0.5);
+    // Preserve 256x256 (1:1) aspect inside canvas
+    const mapSize = Math.min(w, h) - 24;
+    const mapW = mapSize;
+    const mapH = mapSize;
     const offX = Math.round((w - mapW) * 0.5);
-    const offY = 12;
+    const offY = Math.round((h - mapH) * 0.5);
 
     const toMapX = (wx) => offX + ((wx - WORLD_MIN_X) / (WORLD_MAX_X - WORLD_MIN_X + 1)) * mapW;
     const toMapY = (wz) => offY + ((wz - WORLD_MIN_Z) / (WORLD_MAX_Z - WORLD_MIN_Z + 1)) * mapH;

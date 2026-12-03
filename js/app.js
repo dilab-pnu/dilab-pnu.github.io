@@ -3023,10 +3023,8 @@
       tagsKo: ["레이싱", "자동 관전", "파티 미니게임"],
       titleEn: "Run for Free!",
       titleKo: "Run for Free!",
-      descEn:
-        "Select lab members and watch an autonomous 3D MetaLab sprint with sudden stumbles and speed boosts, complete with a trophy & trash-can ceremony PNG.",
-      descKo:
-        "연구실 구성원들을 선택해 START만 누르면 3·2·1 후 넘어짐과 부스트가 난무하는 3D 스타디움 30초 자동 달리기가 펼쳐지며, 시상식 사진 저장과 기록 보관을 지원합니다.",
+      descEn: "Running is good for your health.",
+      descKo: "Running is good for your health.",
       playable: true
     },
     {
@@ -3038,10 +3036,8 @@
       tagsKo: ["복셀 샌드박스", "하우징", "멀티플레이"],
       titleEn: "Your Home Is Here",
       titleKo: "Your Home Is Here",
-      descEn:
-        "Explore the 3-story 311 Research Lab in 1st-person PBR voxel view, log in with GitHub to claim a 12×8×4 lab room, or join as a Guest.",
-      descKo:
-        "3층 311 공동연구기기동을 PBR 1인칭 복셀로 탐험하고, GitHub 로그인으로 12×8×4 개인 연구실을 배정받거나 게스트로 함께 건축해 보세요.",
+      descEn: "Prof. Kang: Come to the lab right now.",
+      descKo: "Prof. Kang: Come to the lab right now.",
       playable: true
     }
   ];

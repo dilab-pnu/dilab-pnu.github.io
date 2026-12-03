@@ -42,6 +42,7 @@
       </div>
       <div class="hud-actions">
         <button type="button" class="hud-btn" id="btn-claim-room" title="현재 방 배정/반납 (C)">방 배정 (C)</button>
+        <button type="button" class="hud-btn" id="btn-hud-props" title="3D 가구 소환 메뉴 (Q)">가구 (Q)</button>
         <button type="button" class="hud-btn hud-desktop-only" id="btn-hud-mode" title="게임모드 전환 (G)">MODE: SURVIVAL 🔒</button>
         <button type="button" class="hud-btn hud-desktop-only" id="btn-hud-time" title="낮/밤 전환 (T)">TIME: DAY</button>
         <button type="button" class="hud-btn" id="btn-hud-map" title="미니맵 및 접속자 명단 (Tab)">MAP</button>
@@ -89,6 +90,24 @@
 
     <!-- Targeted Block Indicator -->
     <div id="target-badge" class="mono"></div>
+
+    <!-- GMod-style Contextual Prop Action Bar -->
+    <div id="prop-action-bar" class="hidden" role="group" aria-label="가구 상호작용"></div>
+
+    <!-- GMod-style 3D Prop Spawnmenu (Q) -->
+    <div id="prop-menu" class="hidden" role="dialog" aria-modal="true" aria-label="3D 가구 소환 메뉴">
+      <div class="prop-menu-panel">
+        <div class="prop-menu-hdr">
+          <div>
+            <div class="tab-col-hdr mono">3D PROP SPAWNMENU (Q)</div>
+            <div class="prop-menu-sub">원하는 3D 가구·소품을 클릭해 소환 후 내 방이나 공간에 배치하세요</div>
+          </div>
+          <button type="button" class="hud-btn" id="btn-prop-menu-close">닫기 (Q)</button>
+        </div>
+        <div id="prop-menu-grid"></div>
+        <div class="prop-menu-help mono">F 앉기 · V 들기/배치 · R 45° 회전 · X 삭제</div>
+      </div>
+    </div>
 
     <!-- Toast Notification -->
     <div id="toast-banner" role="status" aria-live="polite"></div>
@@ -144,6 +163,7 @@
           <div class="ctrl-item"><kbd>G</kbd><span>게임모드 전환</span></div>
           <div class="ctrl-item"><kbd>Enter</kbd><span>채팅 입력</span></div>
           <div class="ctrl-item"><kbd>Tab</kbd><span>미니맵 · 접속자 명단</span></div>
+          <div class="ctrl-item"><kbd>Q / F / V / R / X</kbd><span>가구 소환·앉기·이동·회전·삭제</span></div>
           <div class="ctrl-item"><kbd>1-9, 0, - / 휠</kbd><span>블록 선택 (석고·패널·계단·베이지벽)</span></div>
         </div>
         <p class="menu-note">256×512(16×16 청크) 월드 · PC(WASD·마우스) 및 모바일 터치(조이스틱·드래그 시점) 지원</p>
@@ -153,6 +173,7 @@
   </div>
 
   <script src="js/three.min.js"></script>
+  <script src="js/props.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

@@ -52,6 +52,7 @@
   const hudOnline = document.getElementById("hud-online");
   const hudBlockCount = document.getElementById("hud-block-count");
   const btnClaimRoom = document.getElementById("btn-claim-room");
+  const btnHudProps = document.getElementById("btn-hud-props");
   const btnHudMode = document.getElementById("btn-hud-mode");
   const btnHudTime = document.getElementById("btn-hud-time");
   const btnHudMap = document.getElementById("btn-hud-map");
@@ -66,6 +67,10 @@
   const chatForm = document.getElementById("chat-form");
   const chatInput = document.getElementById("chat-input");
   const targetBadge = document.getElementById("target-badge");
+  const propActionBar = document.getElementById("prop-action-bar");
+  const propMenu = document.getElementById("prop-menu");
+  const propMenuGrid = document.getElementById("prop-menu-grid");
+  const btnPropMenuClose = document.getElementById("btn-prop-menu-close");
   const toastBanner = document.getElementById("toast-banner");
   const hotbarEl = document.getElementById("hotbar");
   const touchControls = document.getElementById("touch-controls");
@@ -518,7 +523,7 @@
     if (y === 0) return "stone";
     if (y === 1) return "dirt";
     if (y === 2) {
-      const inPlaza = x >= -30 && x <= 18 && z >= -16 && z <= 18;
+      const inPlaza = x >= -30 && x <= 23 && z >= -16 && z <= 18;
       return inPlaza ? "stone" : "grass";
     }
     return null;
@@ -892,7 +897,7 @@
     const minZ = Math.max(WORLD_MIN_Z, z0);
 
     // Quick upper Y bound inside chunk
-    const hasBuilding = x1 >= -30 && minX <= 18 && z1 >= -16 && minZ <= 18;
+    const hasBuilding = x1 >= -30 && minX <= 24 && z1 >= -16 && minZ <= 18;
     const scanMaxY = hasBuilding ? WORLD_MAX_Y : 8;
 
     const buckets = {};
@@ -1059,6 +1064,18 @@
     });
   }
 
+  // World 3D Props & Garry's Mod Furniture State
+  const PROPS_STORAGE_KEY = "yhih_props_v1";
+  const staticPropColliders = [];
+  const staticSeats = [];
+  const propLights = [];
+  let placedProps = [];
+  let grabbedProp = null;
+  let aimedProp = null;
+  let aimedSeat = null;
+  let sittingSeat = null;
+  let propMenuOpen = false;
+
   // Day / Night toggle
   let isNight = false;
   function applyTimeOfDay() {
@@ -1071,6 +1088,9 @@
       lanternLights.forEach((l) => {
         l.intensity = 1.85;
       });
+      propLights.forEach((l) => {
+        l.intensity = 1.65;
+      });
     } else {
       scene.background.copy(DAY_SKY);
       scene.fog.color.copy(DAY_SKY);
@@ -1079,6 +1099,9 @@
       sunLight.color.setHex(0xfffbeb);
       lanternLights.forEach((l) => {
         l.intensity = 0.45;
+      });
+      propLights.forEach((l) => {
+        l.intensity = 0.35;
       });
     }
     const label = isNight ? "NIGHT" : "DAY";
@@ -1103,6 +1126,21 @@
     eyeHeight: 1.52
   };
 
+  function getPropAabb(entry) {
+    const c = Math.abs(Math.cos(entry.rotY || 0));
+    const s = Math.abs(Math.sin(entry.rotY || 0));
+    const hx = entry.def.halfX * c + entry.def.halfZ * s;
+    const hz = entry.def.halfX * s + entry.def.halfZ * c;
+    return {
+      minX: entry.x - hx,
+      maxX: entry.x + hx,
+      minY: entry.y,
+      maxY: entry.y + entry.def.height,
+      minZ: entry.z - hz,
+      maxZ: entry.z + hz
+    };
+  }
+
   function collidesAt(px, py, pz) {
     const r = player.radius;
     const minX = Math.floor(px - r);
@@ -1119,7 +1157,78 @@
         }
       }
     }
+
+    const pMinX = px - r;
+    const pMaxX = px + r;
+    const pMinY = py + 0.001;
+    const pMaxY = py + player.height - 0.001;
+    const pMinZ = pz - r;
+    const pMaxZ = pz + r;
+
+    for (let i = 0; i < staticPropColliders.length; i++) {
+      const c = staticPropColliders[i];
+      if (pMaxX > c.minX && pMinX < c.maxX && pMaxY > c.minY && pMinY < c.maxY && pMaxZ > c.minZ && pMinZ < c.maxZ) {
+        return true;
+      }
+    }
+    for (let i = 0; i < placedProps.length; i++) {
+      const p = placedProps[i];
+      if (grabbedProp && p.id === grabbedProp.id) continue;
+      const c = getPropAabb(p);
+      if (pMaxX > c.minX && pMinX < c.maxX && pMaxY > c.minY && pMinY < c.maxY && pMaxZ > c.minZ && pMinZ < c.maxZ) {
+        return true;
+      }
+    }
     return false;
+  }
+
+  function getLandingSurfaceY(px, nextY, pz) {
+    const r = player.radius;
+    const minX = Math.floor(px - r);
+    const maxX = Math.floor(px + r);
+    const minY = Math.floor(nextY + 0.0005);
+    const maxY = Math.floor(nextY + player.height - 0.0005);
+    const minZ = Math.floor(pz - r);
+    const maxZ = Math.floor(pz + r);
+
+    let bestTop = Math.floor(nextY + 0.0005) + 1;
+    let found = false;
+
+    for (let x = minX; x <= maxX; x++) {
+      for (let y = minY; y <= maxY; y++) {
+        for (let z = minZ; z <= maxZ; z++) {
+          if (getBlockAt(x, y, z) !== null) {
+            const top = y + 1;
+            if (!found || top > bestTop) {
+              bestTop = top;
+              found = true;
+            }
+          }
+        }
+      }
+    }
+
+    const pMinX = px - r;
+    const pMaxX = px + r;
+    const pMinZ = pz - r;
+    const pMaxZ = pz + r;
+    const checkList = [];
+    staticPropColliders.forEach((c) => checkList.push(c));
+    placedProps.forEach((p) => {
+      if (!grabbedProp || p.id !== grabbedProp.id) checkList.push(getPropAabb(p));
+    });
+    for (let i = 0; i < checkList.length; i++) {
+      const c = checkList[i];
+      if (pMaxX > c.minX && pMinX < c.maxX && pMaxZ > c.minZ && pMinZ < c.maxZ) {
+        if (nextY < c.maxY && c.maxY <= player.y + 0.28) {
+          if (!found || c.maxY > bestTop) {
+            bestTop = c.maxY;
+            found = true;
+          }
+        }
+      }
+    }
+    return bestTop;
   }
 
   function canStepUpOntoStair(nx, py, nz) {
@@ -1459,6 +1568,490 @@
     currentHit = null;
   }
 
+  // =========================================================================
+  // 3D Smoking Pavilion + Garry's Mod Furniture System (Sit/Spawn/Move/Rotate/Del)
+  // =========================================================================
+  function savePlacedProps() {
+    try {
+      const data = placedProps.map((p) => ({
+        id: p.id,
+        typeId: p.typeId,
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        rotY: p.rotY,
+        ownerKey: p.ownerKey || ""
+      }));
+      localStorage.setItem(PROPS_STORAGE_KEY, JSON.stringify(data));
+    } catch (_) {}
+  }
+
+  function addPropInstanceFromData(rec) {
+    if (!window.YHIHProps || !window.YHIHProps.createCatalogProp) return null;
+    const built = window.YHIHProps.createCatalogProp(rec.typeId);
+    if (!built) return null;
+    const entry = {
+      id: rec.id || `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      typeId: rec.typeId,
+      x: rec.x,
+      y: rec.y,
+      z: rec.z,
+      rotY: rec.rotY || 0,
+      ownerKey: rec.ownerKey || "",
+      group: built.group,
+      def: built.def,
+      light: built.light || null
+    };
+    entry.group.position.set(entry.x, entry.y, entry.z);
+    entry.group.rotation.y = entry.rotY;
+    entry.group.traverse((obj) => {
+      if (obj.isMesh) obj.userData.propInstanceId = entry.id;
+    });
+    scene.add(entry.group);
+    if (entry.light) {
+      entry.light.intensity = isNight ? 1.65 : 0.35;
+      propLights.push(entry.light);
+    }
+    placedProps.push(entry);
+    return entry;
+  }
+
+  function buildWorldProps() {
+    if (!window.YHIHProps) return;
+    if (typeof window.YHIHProps.createSmokingPavilion === "function") {
+      const pav = window.YHIHProps.createSmokingPavilion(17.5, 3.0, 10.0);
+      scene.add(pav.group);
+      pav.colliders.forEach((c) => staticPropColliders.push(c));
+      (pav.seats || []).forEach((s) => staticSeats.push(s));
+      (pav.lights || []).forEach((l) => {
+        l.intensity = isNight ? 1.65 : 0.35;
+        propLights.push(l);
+      });
+    }
+    try {
+      const raw = localStorage.getItem(PROPS_STORAGE_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          arr.forEach((rec) => addPropInstanceFromData(rec));
+        }
+      }
+    } catch (_) {}
+  }
+
+  function canEditPropAt(px, py, pz) {
+    if (authState.isHuiyeol) return { ok: true };
+    const bx = Math.floor(px);
+    const by = Math.floor(py + 0.1);
+    const bz = Math.floor(pz);
+    let insideRoom = null;
+    for (let i = 0; i < ROOMS_META.length; i++) {
+      const r = ROOMS_META[i];
+      if (bx >= r.x0 && bx <= r.x1 && bz >= r.z0 && bz <= r.z1 && by >= r.y0 && by <= r.y1) {
+        insideRoom = r;
+        break;
+      }
+    }
+    if (!insideRoom) {
+      return { ok: false, reason: "본인이 배정받은 6×8×4 방 내부에 가구를 배치해 주세요!" };
+    }
+    const info = roomAssignments[insideRoom.id] || { owner: "", ownerKey: "" };
+    if (!info.ownerKey) {
+      return { ok: false, reason: `ROOM ${insideRoom.id}은(는) 빈 방입니다. C 키로 먼저 방을 배정받으세요.` };
+    }
+    if (info.ownerKey !== normKey(authState.name)) {
+      return { ok: false, reason: `ROOM ${insideRoom.id}은(는) ${info.owner}님의 개인 방입니다.` };
+    }
+    return { ok: true };
+  }
+
+  function setPropMenuOpen(open) {
+    propMenuOpen = Boolean(open) && isPlaying && !isChatTyping() && !menuOverlay.classList.contains("open");
+    if (!propMenu) return;
+    propMenu.classList.toggle("hidden", !propMenuOpen);
+    if (btnHudProps) btnHudProps.classList.toggle("active", propMenuOpen);
+    if (propMenuOpen) {
+      keys.clear();
+      resetTouchInputs();
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        try {
+          document.exitPointerLock();
+        } catch (_) {}
+      }
+    }
+  }
+
+  function spawnPropPreview(typeId) {
+    if (!window.YHIHProps || !window.YHIHProps.createCatalogProp) return;
+    if (sittingSeat) toggleSit();
+    if (grabbedProp) cancelGrabbedProp();
+    const built = window.YHIHProps.createCatalogProp(typeId);
+    if (!built) return;
+    const snapYaw = Math.round(player.yaw / (Math.PI / 4)) * (Math.PI / 4);
+    grabbedProp = {
+      id: null,
+      typeId,
+      group: built.group,
+      def: built.def,
+      light: built.light || null,
+      rotY: snapYaw + Math.PI,
+      ownerKey: normKey(authState.name),
+      prevState: null
+    };
+    grabbedProp.group.rotation.y = grabbedProp.rotY;
+    scene.add(grabbedProp.group);
+    setPropMenuOpen(false);
+    updateGrabbedPropPreview();
+    renderPropActionBar();
+    showToast(`${built.def.name} 소환 — R: 회전 · V/클릭: 배치 · X: 취소`);
+  }
+
+  function renderPropMenu() {
+    if (!propMenuGrid || !window.YHIHProps || !window.YHIHProps.PROP_CATALOG) return;
+    propMenuGrid.innerHTML = "";
+    window.YHIHProps.PROP_CATALOG.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "prop-card";
+      const nm = document.createElement("span");
+      nm.className = "prop-card-name";
+      nm.textContent = item.name;
+      const cat = document.createElement("span");
+      cat.className = "prop-card-cat mono";
+      cat.textContent = item.cat;
+      btn.appendChild(nm);
+      btn.appendChild(cat);
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        spawnPropPreview(item.id);
+      });
+      propMenuGrid.appendChild(btn);
+    });
+  }
+
+  function updateGrabbedPropPreview() {
+    if (!grabbedProp) return;
+    let tx = player.x - Math.sin(player.yaw) * 2.3;
+    let tz = player.z - Math.cos(player.yaw) * 2.3;
+    let ty = Math.floor(player.y + 0.05);
+    if (currentHit && currentHit.ny >= 0) {
+      tx = currentHit.bx + 0.5;
+      tz = currentHit.bz + 0.5;
+      ty = currentHit.ny > 0 ? currentHit.by + 1 : Math.floor(player.y + 0.05);
+    }
+    grabbedProp.x = tx;
+    grabbedProp.y = ty;
+    grabbedProp.z = tz;
+    grabbedProp.group.position.set(tx, ty, tz);
+    grabbedProp.group.rotation.y = grabbedProp.rotY;
+  }
+
+  function placeGrabbedProp() {
+    if (!grabbedProp) return false;
+    updateGrabbedPropPreview();
+    const perm = canEditPropAt(grabbedProp.x, grabbedProp.y, grabbedProp.z);
+    if (!perm.ok) {
+      showToast(perm.reason);
+      return false;
+    }
+    if (grabbedProp.id) {
+      // Moving existing prop
+      const existing = placedProps.find((p) => p.id === grabbedProp.id);
+      if (existing) {
+        existing.x = grabbedProp.x;
+        existing.y = grabbedProp.y;
+        existing.z = grabbedProp.z;
+        existing.rotY = grabbedProp.rotY;
+      }
+      grabbedProp = null;
+    } else {
+      const id = `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const entry = {
+        id,
+        typeId: grabbedProp.typeId,
+        x: grabbedProp.x,
+        y: grabbedProp.y,
+        z: grabbedProp.z,
+        rotY: grabbedProp.rotY,
+        ownerKey: normKey(authState.name),
+        group: grabbedProp.group,
+        def: grabbedProp.def,
+        light: grabbedProp.light || null
+      };
+      entry.group.traverse((obj) => {
+        if (obj.isMesh) obj.userData.propInstanceId = id;
+      });
+      if (entry.light) {
+        entry.light.intensity = isNight ? 1.65 : 0.35;
+        propLights.push(entry.light);
+      }
+      placedProps.push(entry);
+      grabbedProp = null;
+    }
+    savePlacedProps();
+    playVoxelSfx("place");
+    renderPropActionBar();
+    return true;
+  }
+
+  function cancelGrabbedProp() {
+    if (!grabbedProp) return;
+    if (grabbedProp.id && grabbedProp.prevState) {
+      const existing = placedProps.find((p) => p.id === grabbedProp.id);
+      if (existing) {
+        existing.x = grabbedProp.prevState.x;
+        existing.y = grabbedProp.prevState.y;
+        existing.z = grabbedProp.prevState.z;
+        existing.rotY = grabbedProp.prevState.rotY;
+        existing.group.position.set(existing.x, existing.y, existing.z);
+        existing.group.rotation.y = existing.rotY;
+      }
+    } else {
+      scene.remove(grabbedProp.group);
+    }
+    grabbedProp = null;
+    renderPropActionBar();
+  }
+
+  function findNearestSeat() {
+    const candidates = [];
+    staticSeats.forEach((s) => candidates.push(s));
+    placedProps.forEach((p) => {
+      if (p.def && p.def.sittable && (!grabbedProp || grabbedProp.id !== p.id)) {
+        candidates.push({
+          x: p.x,
+          y: p.y + (p.def.seatHeight || 0.48),
+          z: p.z,
+          yaw: p.rotY || 0,
+          label: p.def.name
+        });
+      }
+    });
+    const fx = -Math.sin(player.yaw);
+    const fz = -Math.cos(player.yaw);
+    let best = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < candidates.length; i++) {
+      const s = candidates[i];
+      const dx = s.x - player.x;
+      const dy = s.y - player.y;
+      const dz = s.z - player.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 2.6 || Math.abs(dy) > 1.8) continue;
+      const dot = dist > 0.05 ? (dx * fx + dz * fz) / dist : 1;
+      const score = dist - dot * 0.8;
+      if (score < bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    }
+    return best;
+  }
+
+  function updatePropTargeting() {
+    if (!isPlaying || propMenuOpen || isChatTyping()) {
+      aimedProp = null;
+      aimedSeat = null;
+      renderPropActionBar();
+      return;
+    }
+    if (grabbedProp) {
+      updateGrabbedPropPreview();
+      aimedProp = null;
+      aimedSeat = null;
+      renderPropActionBar();
+      return;
+    }
+
+    // Raycast placedProps
+    aimedProp = null;
+    if (placedProps.length > 0) {
+      const propGroups = placedProps.map((p) => p.group);
+      raycaster.setFromCamera(centerVec, camera);
+      const hits = raycaster.intersectObjects(propGroups, true);
+      if (hits.length > 0 && hits[0].distance <= 5.5) {
+        let obj = hits[0].object;
+        while (obj && !obj.userData.propInstanceId && obj.parent) obj = obj.parent;
+        if (obj && obj.userData && obj.userData.propInstanceId) {
+          aimedProp = placedProps.find((p) => p.id === obj.userData.propInstanceId) || null;
+        }
+      }
+    }
+    aimedSeat = findNearestSeat();
+    renderPropActionBar();
+  }
+
+  function toggleSit() {
+    if (sittingSeat) {
+      player.x = sittingSeat.prevX;
+      player.y = sittingSeat.prevY;
+      player.z = sittingSeat.prevZ;
+      player.vy = 0;
+      player.onGround = true;
+      sittingSeat = null;
+      showToast("자리에서 일어났습니다.");
+      renderPropActionBar();
+      sendMove(true);
+      return;
+    }
+    const seat = aimedSeat || findNearestSeat();
+    if (!seat) return;
+    if (grabbedProp) cancelGrabbedProp();
+    sittingSeat = {
+      x: seat.x,
+      y: seat.y,
+      z: seat.z,
+      prevX: player.x,
+      prevY: player.y,
+      prevZ: player.z,
+      label: seat.label || "의자"
+    };
+    player.x = seat.x;
+    player.z = seat.z;
+    player.y = seat.y - 0.42;
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+    isFlying = false;
+    refreshGameModeUI();
+    showToast(`${sittingSeat.label}에 앉았습니다 (F 또는 Space로 일어서기)`);
+    renderPropActionBar();
+    sendMove(true);
+  }
+
+  function grabOrPlaceProp() {
+    if (grabbedProp) {
+      placeGrabbedProp();
+      return;
+    }
+    if (!aimedProp) return;
+    if (aimedProp.ownerKey && aimedProp.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
+      showToast("다른 사람의 가구는 이동할 수 없습니다.");
+      return;
+    }
+    grabbedProp = {
+      id: aimedProp.id,
+      typeId: aimedProp.typeId,
+      group: aimedProp.group,
+      def: aimedProp.def,
+      light: aimedProp.light,
+      rotY: aimedProp.rotY || 0,
+      ownerKey: aimedProp.ownerKey,
+      prevState: { x: aimedProp.x, y: aimedProp.y, z: aimedProp.z, rotY: aimedProp.rotY || 0 }
+    };
+    updateGrabbedPropPreview();
+    renderPropActionBar();
+    showToast(`${aimedProp.def.name} 들기 — R: 회전 · V/클릭: 놓기`);
+  }
+
+  function rotateActiveProp() {
+    if (grabbedProp) {
+      grabbedProp.rotY = (grabbedProp.rotY || 0) + Math.PI / 4;
+      grabbedProp.group.rotation.y = grabbedProp.rotY;
+      playVoxelSfx("place");
+      return;
+    }
+    if (aimedProp) {
+      if (aimedProp.ownerKey && aimedProp.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
+        showToast("다른 사람의 가구는 회전할 수 없습니다.");
+        return;
+      }
+      aimedProp.rotY = (aimedProp.rotY || 0) + Math.PI / 4;
+      aimedProp.group.rotation.y = aimedProp.rotY;
+      savePlacedProps();
+      playVoxelSfx("place");
+    }
+  }
+
+  function deleteActiveProp() {
+    if (grabbedProp) {
+      if (grabbedProp.id) {
+        const idx = placedProps.findIndex((p) => p.id === grabbedProp.id);
+        if (idx >= 0) {
+          const target = placedProps[idx];
+          if (target.light) {
+            const li = propLights.indexOf(target.light);
+            if (li >= 0) propLights.splice(li, 1);
+          }
+          scene.remove(target.group);
+          placedProps.splice(idx, 1);
+          savePlacedProps();
+        }
+      } else {
+        scene.remove(grabbedProp.group);
+      }
+      grabbedProp = null;
+      playVoxelSfx("break");
+      renderPropActionBar();
+      return;
+    }
+    if (aimedProp) {
+      if (aimedProp.ownerKey && aimedProp.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
+        showToast("다른 사람의 가구는 삭제할 수 없습니다.");
+        return;
+      }
+      const idx = placedProps.findIndex((p) => p.id === aimedProp.id);
+      if (idx >= 0) {
+        if (aimedProp.light) {
+          const li = propLights.indexOf(aimedProp.light);
+          if (li >= 0) propLights.splice(li, 1);
+        }
+        scene.remove(aimedProp.group);
+        placedProps.splice(idx, 1);
+        aimedProp = null;
+        savePlacedProps();
+        playVoxelSfx("break");
+        renderPropActionBar();
+      }
+    }
+  }
+
+  function renderPropActionBar() {
+    if (!propActionBar) return;
+    if (!isPlaying || propMenuOpen || isChatTyping()) {
+      propActionBar.classList.add("hidden");
+      return;
+    }
+    const btns = [];
+    if (grabbedProp) {
+      btns.push(`<span class="prop-action-lbl">${grabbedProp.def.name}</span>`);
+      btns.push(`<button type="button" class="prop-act-btn primary" data-pact="place">배치 (V)</button>`);
+      btns.push(`<button type="button" class="prop-act-btn" data-pact="rotate">회전 45° (R)</button>`);
+      btns.push(`<button type="button" class="prop-act-btn danger" data-pact="cancel">취소 (X)</button>`);
+    } else if (sittingSeat) {
+      btns.push(`<span class="prop-action-lbl">${sittingSeat.label} 착석 중</span>`);
+      btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">일어나기 (F)</button>`);
+    } else {
+      if (aimedSeat) {
+        btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">${aimedSeat.label} 앉기 (F)</button>`);
+      }
+      if (aimedProp) {
+        btns.push(`<span class="prop-action-lbl">${aimedProp.def.name}</span>`);
+        btns.push(`<button type="button" class="prop-act-btn" data-pact="grab">들기 (V)</button>`);
+        btns.push(`<button type="button" class="prop-act-btn" data-pact="rotate">회전 (R)</button>`);
+        btns.push(`<button type="button" class="prop-act-btn danger" data-pact="del">삭제 (X)</button>`);
+      }
+    }
+    if (btns.length === 0) {
+      propActionBar.classList.add("hidden");
+      propActionBar.innerHTML = "";
+      return;
+    }
+    propActionBar.innerHTML = btns.join("");
+    propActionBar.classList.remove("hidden");
+    propActionBar.querySelectorAll("[data-pact]").forEach((b) => {
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const act = b.getAttribute("data-pact");
+        if (act === "sit") toggleSit();
+        else if (act === "place" || act === "grab") grabOrPlaceProp();
+        else if (act === "rotate") rotateActiveProp();
+        else if (act === "cancel") cancelGrabbedProp();
+        else if (act === "del") deleteActiveProp();
+      });
+    });
+  }
+
   async function postAction(payload) {
     try {
       const res = await fetch("/api/action", {
@@ -1734,6 +2327,7 @@
         const inBuilding = player.x >= -20 && player.x <= 11 && player.z >= -13 && player.z <= 13;
         const inLobby = player.x >= -2 && player.x <= 1 && player.z >= 2 && player.z <= 12;
         const inStairwell = player.x >= -28 && player.x <= -20 && player.z >= -5 && player.z <= 5;
+        const inSmokingPavilion = player.x >= 13 && player.x <= 22 && player.z >= 7 && player.z <= 13;
         hudRoomLabel.textContent = isPlayerNearElevator()
           ? `${fl}F 중앙 엘리베이터`
           : inStairwell
@@ -1742,6 +2336,8 @@
           ? `${fl}F 중앙 로비`
           : inBuilding
           ? `${fl}F 311 복도`
+          : inSmokingPavilion
+          ? "야외 흡연장"
           : "야외 캠퍼스";
       } else {
         const info = roomAssignments[r.id] || { owner: "" };
@@ -2099,6 +2695,17 @@
     ctx.textAlign = "left";
     ctx.fillText("311동", bx1 + 4, (by0 + by1) * 0.5);
 
+    // Outdoor Smoking Pavilion marker (x in [13..22], z in [7..13])
+    const sx0 = toMapX(13);
+    const sy0 = toMapY(7);
+    const sx1 = toMapX(22);
+    const sy1 = toMapY(13);
+    ctx.fillStyle = "#78402e";
+    ctx.fillRect(sx0, sy0, Math.max(4, sx1 - sx0), Math.max(4, sy1 - sy0));
+    ctx.fillStyle = "#fde68a";
+    ctx.font = "700 8px 'Noto Sans KR', sans-serif";
+    ctx.fillText("흡연장", sx0, sy1 + 9);
+
     // Remote players
     remotePlayers.forEach((entry) => {
       const p = entry.data;
@@ -2231,6 +2838,7 @@
       doubleTapSprinting = false;
       keys.clear();
       resetTouchInputs();
+      setPropMenuOpen(false);
       setTabOverlayOpen(false);
       closeChatInput();
     }
@@ -2296,9 +2904,11 @@
     }
     if (e.button === 0) {
       dragLook = true;
-      mineTargetBlock();
+      if (grabbedProp) placeGrabbedProp();
+      else mineTargetBlock();
     } else if (e.button === 2) {
-      placeTargetBlock();
+      if (grabbedProp) rotateActiveProp();
+      else placeTargetBlock();
     }
   });
 
@@ -2530,7 +3140,36 @@
       return;
     }
     if (e.code === "Escape") {
+      if (propMenuOpen) {
+        setPropMenuOpen(false);
+        return;
+      }
+      if (grabbedProp) {
+        cancelGrabbedProp();
+        return;
+      }
       if (isPlaying) setMenuOpen(true);
+      return;
+    }
+    if (e.code === "KeyQ" && isPlaying && !e.repeat) {
+      setPropMenuOpen(!propMenuOpen);
+      return;
+    }
+    if (propMenuOpen) return;
+    if (e.code === "KeyF" && isPlaying && !e.repeat) {
+      toggleSit();
+      return;
+    }
+    if (e.code === "KeyV" && isPlaying && !e.repeat) {
+      grabOrPlaceProp();
+      return;
+    }
+    if (e.code === "KeyR" && isPlaying && !e.repeat) {
+      rotateActiveProp();
+      return;
+    }
+    if ((e.code === "KeyX" || e.code === "Delete") && isPlaying && !e.repeat) {
+      deleteActiveProp();
       return;
     }
     if (e.code === "Enter" && isPlaying && !e.repeat) {
@@ -2613,8 +3252,30 @@
     dragLook = false;
     doubleTapSprinting = false;
     resetTouchInputs();
+    setPropMenuOpen(false);
     setTabOverlayOpen(false);
   });
+
+  if (btnHudProps) {
+    btnHudProps.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!isPlaying) return;
+      setPropMenuOpen(!propMenuOpen);
+    });
+  }
+
+  if (btnPropMenuClose) {
+    btnPropMenuClose.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setPropMenuOpen(false);
+    });
+  }
+
+  if (propMenu) {
+    propMenu.addEventListener("click", (e) => {
+      if (e.target === propMenu) setPropMenuOpen(false);
+    });
+  }
 
   if (btnHudMap) {
     btnHudMap.addEventListener("click", (e) => {
@@ -2676,7 +3337,18 @@
     }
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(PROPS_STORAGE_KEY);
     } catch (_) {}
+    if (sittingSeat) sittingSeat = null;
+    if (grabbedProp) cancelGrabbedProp();
+    placedProps.forEach((p) => {
+      if (p.light) {
+        const li = propLights.indexOf(p.light);
+        if (li >= 0) propLights.splice(li, 1);
+      }
+      scene.remove(p.group);
+    });
+    placedProps = [];
     diffMap.clear();
     ROOMS_META.forEach((r) => {
       roomAssignments[r.id] = { owner: "", ownerKey: "" };
@@ -2735,6 +3407,20 @@
     updateElevatorDoors(dt);
 
     if (isPlaying && !elevatorBusy) {
+      const jumpPressed = keys.has("Space") || touchJumpHeld;
+      if (sittingSeat) {
+        if (jumpPressed) {
+          toggleSit();
+        } else {
+          camera.position.set(player.x, player.y + player.eyeHeight, player.z);
+          camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+          updateTargetBlock();
+          updatePropTargeting();
+          updateRoomHud();
+          updateElevatorUI();
+          sendMove(false);
+        }
+      } else {
       let fwd = touchMoveY;
       let strafe = touchMoveX;
       if (keys.has("KeyW") || keys.has("ArrowUp")) fwd += 1;
@@ -2765,7 +3451,6 @@
       player.vx = moveX;
       player.vz = moveZ;
 
-      const jumpPressed = keys.has("Space") || touchJumpHeld;
       if (isFlying && gameMode === "creative" && authState.isHuiyeol) {
         let flyY = 0;
         if (jumpPressed) flyY += 6.8;
@@ -2803,7 +3488,7 @@
       } else {
         if (player.vy < 0) {
           player.onGround = true;
-          player.y = Math.floor(nextY + 0.0005) + 1;
+          player.y = getLandingSurfaceY(player.x, nextY, player.z);
           if (isFlying) {
             isFlying = false;
             refreshGameModeUI();
@@ -2833,9 +3518,11 @@
 
       updateVisibleChunks(false);
       updateTargetBlock();
+      updatePropTargeting();
       updateRoomHud();
       updateElevatorUI();
       sendMove(false);
+      }
     } else {
       camera.position.set(player.x, player.y + player.eyeHeight, player.z);
       camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
@@ -2918,6 +3605,8 @@
   buildRoomSigns();
   buildElevatorDoors();
   buildBuildingExteriorSign();
+  buildWorldProps();
+  renderPropMenu();
   applyTimeOfDay();
   detectSavedIdentity();
   refreshRoomSigns();

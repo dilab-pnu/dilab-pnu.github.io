@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb90";
+  const ASSET_VER = "orb91";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3016,7 +3016,7 @@
     },
     {
       id: "proctor_race",
-      thumb: "assets/pg_game_race.webp?v=orb90",
+      thumb: "assets/pg_game_race.webp?v=orb91",
       badgeEn: "Autonomous 30s Mini-Game · Proctor Draw",
       badgeKo: "30초 자동 레이스 · 시험감독 결정전",
       tagsEn: ["30s Auto Sprint", "Trip & Boost Drama", "Ceremony PNG"],

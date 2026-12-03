@@ -168,6 +168,7 @@
     pickMode: "bottom", // bottom (꼴찌 N명) | top (상위 N명)
     pickCount: 2,
     camMode: "broadcast", // broadcast (정면·측면 중계뷰) | chase (후방 추적) | overview (전체뷰)
+    fastForward: false,
     muted: false,
     countdownVal: 3,
     elapsed: 0,
@@ -848,11 +849,58 @@
     }, 750);
   }
 
+  function setFastForward(active) {
+    const next = Boolean(active) && raceState.phase === "running";
+    if (raceState.fastForward === next) return;
+    raceState.fastForward = next;
+    const btn = document.getElementById("race-ff-btn");
+    if (btn) {
+      btn.classList.toggle("active", next);
+      btn.textContent = next ? "⏩ 2.5x 가속 중" : "Space 꾹: 2.5x 가속";
+    }
+  }
+
+  let keyHandlersBound = false;
+  function onRaceKeyDown(e) {
+    if (e.code !== "Space" && e.key !== " ") return;
+    const ae = document.activeElement;
+    const tag = ae && ae.tagName ? ae.tagName.toUpperCase() : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (ae && ae.isContentEditable)) return;
+    if (raceState.phase === "running" || raceState.phase === "countdown") {
+      e.preventDefault();
+      if (raceState.phase === "running") setFastForward(true);
+    }
+  }
+  function onRaceKeyUp(e) {
+    if (e.code === "Space" || e.key === " ") {
+      setFastForward(false);
+    }
+  }
+  function onRaceWindowBlur() {
+    setFastForward(false);
+  }
+  function bindGlobalKeyListeners() {
+    if (keyHandlersBound) return;
+    keyHandlersBound = true;
+    window.addEventListener("keydown", onRaceKeyDown);
+    window.addEventListener("keyup", onRaceKeyUp);
+    window.addEventListener("blur", onRaceWindowBlur);
+  }
+  function unbindGlobalKeyListeners() {
+    if (!keyHandlersBound) return;
+    keyHandlersBound = false;
+    window.removeEventListener("keydown", onRaceKeyDown);
+    window.removeEventListener("keyup", onRaceKeyUp);
+    window.removeEventListener("blur", onRaceWindowBlur);
+  }
+
   function stepRaceLoop(ts) {
     if (raceState.phase !== "running") return;
     const rawDt = (ts - lastFrameTs) / 1000;
     lastFrameTs = ts;
-    const dt = Math.min(0.05, Math.max(0.004, rawDt));
+    const baseDt = Math.min(0.05, Math.max(0.004, rawDt));
+    const speedMult = raceState.fastForward ? 2.5 : 1.0;
+    const dt = baseDt * speedMult;
     raceState.elapsed += dt;
 
     const runners = raceState.runners;
@@ -954,6 +1002,7 @@
 
   function finishRace() {
     stopTimers();
+    setFastForward(false);
     raceState.phase = "finished";
     const total = raceState.finishOrder.length;
     const winnerTime = raceState.finishOrder[0] ? raceState.finishOrder[0].finishTime : raceState.elapsed;
@@ -1830,6 +1879,9 @@
               <div class="race-arena-hud">
                 <div class="race-hud-left">
                   <span class="race-timer-badge mono" id="race-timer-val">${raceState.elapsed.toFixed(1)}s</span>
+                  <button type="button" class="race-ff-btn ${raceState.fastForward ? "active" : ""}" id="race-ff-btn">${
+                    raceState.fastForward ? "⏩ 2.5x 가속 중" : "Space 꾹: 2.5x 가속"
+                  }</button>
                   <span class="race-spurt-pill" id="race-spurt-pill" style="display:none;">LAST SPURT!</span>
                 </div>
                 <div class="race-hud-legend">
@@ -1955,6 +2007,16 @@
       });
     }
 
+    const ffBtn = document.getElementById("race-ff-btn");
+    if (ffBtn) {
+      ffBtn.addEventListener("pointerdown", () => {
+        if (raceState.phase === "running") setFastForward(true);
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => {
+        ffBtn.addEventListener(ev, () => setFastForward(false));
+      });
+    }
+
     activeRoot.querySelectorAll("[data-race-cam]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const mode = btn.getAttribute("data-race-cam");
@@ -2036,14 +2098,18 @@
 
   window.disposeDILabProctorRace = function disposeDILabProctorRace() {
     stopTimers();
+    setFastForward(false);
+    unbindGlobalKeyListeners();
     disposeRace3D();
     activeRoot = null;
   };
 
   window.initDILabProctorRace = function initDILabProctorRace(rootEl, opts) {
     stopTimers();
+    setFastForward(false);
     disposeRace3D();
     activeRoot = rootEl;
+    bindGlobalKeyListeners();
     if (opts && Array.isArray(opts.npcs)) {
       cachedNpcs = opts.npcs;
     }

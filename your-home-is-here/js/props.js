@@ -483,6 +483,7 @@
         y: originY + 0.54,
         z: originZ + b.z,
         yaw: b.seatYaw,
+        isSmokingSeat: true,
         label: "흡연장 벤치"
       });
     });

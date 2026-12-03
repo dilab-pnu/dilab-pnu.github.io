@@ -115,6 +115,7 @@
       };
       if (kind === "break") playBeep("triangle", 190, 90, 0.08, 0.08, 0);
       else if (kind === "place") playBeep("sine", 280, 420, 0.06, 0.07, 0);
+      else if (kind === "puff") playBeep("sine", 160, 110, 0.22, 0.035, 0);
       else if (kind === "chime") {
         playBeep("sine", 659, 659, 0.14, 0.07, 0);
         playBeep("sine", 880, 880, 0.24, 0.08, 0.12);
@@ -407,6 +408,235 @@
   heldMesh.position.set(0.42, -0.34, -0.56);
   heldMesh.rotation.set(0.25, -0.55, 0.1);
   camera.add(heldMesh);
+
+  // 1st-Person Cigarette Rig & Smoke Particle System (Active when seated in Smoking Pavilion)
+  const cigaretteRig = new THREE.Group();
+  cigaretteRig.visible = false;
+  cigaretteRig.position.set(0.30, -0.25, -0.44);
+  cigaretteRig.rotation.set(0.32, 0.35, -0.18);
+  camera.add(cigaretteRig);
+
+  const emberMat = new THREE.MeshLambertMaterial({
+    color: 0x991b1b,
+    emissive: 0xef4444,
+    emissiveIntensity: 0.55
+  });
+  const emberTipObj = new THREE.Object3D();
+  (function buildCigaretteRig() {
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c7b0 });
+    const finger1 = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.11), skinMat);
+    finger1.position.set(-0.018, -0.008, 0.055);
+    const finger2 = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.11), skinMat);
+    finger2.position.set(0.018, -0.008, 0.055);
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.055, 0.10), skinMat);
+    palm.position.set(0.025, -0.045, 0.105);
+
+    const filterMat = new THREE.MeshLambertMaterial({ color: 0xd97736 });
+    const paperMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    const ashMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+
+    const cigGroup = new THREE.Group();
+    cigGroup.rotation.x = Math.PI * 0.5; // align cylinder length along Z toward camera/ember
+
+    const filter = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.052, 8), filterMat);
+    filter.position.set(0, 0.015, 0);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.12, 8), paperMat);
+    barrel.position.set(0, -0.071, 0);
+    const ash = new THREE.Mesh(new THREE.CylinderGeometry(0.0088, 0.009, 0.014, 8), ashMat);
+    ash.position.set(0, -0.138, 0);
+    const ember = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0088, 0.012, 8), emberMat);
+    ember.position.set(0, -0.151, 0);
+    emberTipObj.position.set(0, -0.16, 0);
+    cigGroup.add(filter, barrel, ash, ember, emberTipObj);
+
+    cigaretteRig.add(palm, finger1, finger2, cigGroup);
+  })();
+
+  const smokeTex = (function makeSmokeTexture() {
+    const cv = document.createElement("canvas");
+    cv.width = 64;
+    cv.height = 64;
+    const ctx = cv.getContext("2d");
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0, "rgba(241, 245, 249, 0.90)");
+    grad.addColorStop(0.5, "rgba(226, 232, 240, 0.45)");
+    grad.addColorStop(1, "rgba(226, 232, 240, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding;
+    return t;
+  })();
+
+  const smokeParticles = [];
+  const tempEmberPos = new THREE.Vector3();
+  const tempLookDir = new THREE.Vector3();
+  const smokeAnim = {
+    idleClock: 0,
+    puffTimer: 1.2,
+    puffPhase: -1,
+    exhaledCount: 0,
+    wispAccum: 0
+  };
+
+  function spawnSmokePuff(worldPos, vx, vy, vz, startScale, maxLife, startOpacity) {
+    if (smokeParticles.length >= 42) {
+      const oldest = smokeParticles.shift();
+      scene.remove(oldest.sprite);
+      oldest.sprite.material.dispose();
+    }
+    const mat = new THREE.SpriteMaterial({
+      map: smokeTex,
+      transparent: true,
+      opacity: startOpacity || 0.45,
+      depthWrite: false
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.position.copy(worldPos);
+    sp.scale.set(startScale, startScale, 1);
+    scene.add(sp);
+    smokeParticles.push({
+      sprite: sp,
+      vx,
+      vy,
+      vz,
+      age: 0,
+      maxLife: maxLife || 2.1,
+      startScale,
+      startOpacity: startOpacity || 0.45
+    });
+  }
+
+  function resetSmokingPose() {
+    cigaretteRig.visible = false;
+    heldMesh.visible = true;
+    smokeAnim.puffPhase = -1;
+    smokeAnim.exhaledCount = 0;
+    emberMat.emissiveIntensity = 0.55;
+  }
+
+  function triggerSmokePuff() {
+    if (!sittingSeat || !sittingSeat.isSmokingSeat) return;
+    if (smokeAnim.puffPhase >= 0) return;
+    smokeAnim.puffPhase = 0;
+    smokeAnim.exhaledCount = 0;
+    smokeAnim.puffTimer = 5.2;
+    playVoxelSfx("puff");
+  }
+
+  function updateSmokingAnimation(dt) {
+    // Always advance & fade existing smoke clouds even after standing up
+    for (let i = smokeParticles.length - 1; i >= 0; i--) {
+      const p = smokeParticles[i];
+      p.age += dt;
+      if (p.age >= p.maxLife) {
+        scene.remove(p.sprite);
+        p.sprite.material.dispose();
+        smokeParticles.splice(i, 1);
+        continue;
+      }
+      const u = p.age / p.maxLife;
+      p.sprite.position.x += (p.vx + Math.sin(p.age * 3.1 + i) * 0.08) * dt;
+      p.sprite.position.y += p.vy * dt;
+      p.sprite.position.z += (p.vz + Math.cos(p.age * 2.7 + i) * 0.08) * dt;
+      const sc = p.startScale + u * (p.startScale * 2.4 + 0.35);
+      p.sprite.scale.set(sc, sc, 1);
+      p.sprite.material.opacity = p.startOpacity * Math.pow(1 - u, 1.35);
+    }
+
+    const smokingNow = Boolean(isPlaying && sittingSeat && sittingSeat.isSmokingSeat);
+    if (!smokingNow) {
+      if (cigaretteRig.visible) resetSmokingPose();
+      return;
+    }
+
+    heldMesh.visible = false;
+    cigaretteRig.visible = true;
+    smokeAnim.idleClock += dt;
+    smokeAnim.wispAccum += dt;
+
+    // Gentle idle ember wisp every ~0.22s
+    if (smokeAnim.wispAccum >= 0.22) {
+      smokeAnim.wispAccum = 0;
+      emberTipObj.getWorldPosition(tempEmberPos);
+      spawnSmokePuff(
+        tempEmberPos,
+        (Math.random() - 0.5) * 0.08,
+        0.38 + Math.random() * 0.14,
+        (Math.random() - 0.5) * 0.08,
+        0.09,
+        1.65,
+        0.34
+      );
+    }
+
+    // Auto-puff timer
+    if (smokeAnim.puffPhase < 0) {
+      smokeAnim.puffTimer -= dt;
+      if (smokeAnim.puffTimer <= 0) {
+        triggerSmokePuff();
+      }
+    }
+
+    // Pose interpolation: rest vs inhale at mouth
+    let raiseAmt = 0;
+    let flare = 0;
+    if (smokeAnim.puffPhase >= 0) {
+      smokeAnim.puffPhase += dt;
+      const t = smokeAnim.puffPhase;
+      if (t < 0.55) {
+        raiseAmt = Math.sin((t / 0.55) * Math.PI * 0.5);
+      } else if (t < 1.10) {
+        raiseAmt = 1;
+        flare = Math.sin(((t - 0.55) / 0.55) * Math.PI);
+      } else if (t < 1.60) {
+        raiseAmt = 1 - Math.sin(((t - 1.10) / 0.50) * Math.PI * 0.5);
+      } else {
+        raiseAmt = 0;
+      }
+
+      // Exhale billowing smoke clouds forward & upward between t = 1.35s .. 2.25s
+      if (t >= 1.35 && t <= 2.25) {
+        const expected = Math.floor(((t - 1.35) / 0.90) * 10);
+        while (smokeAnim.exhaledCount < expected && smokeAnim.exhaledCount < 10) {
+          smokeAnim.exhaledCount++;
+          camera.getWorldDirection(tempLookDir);
+          tempEmberPos
+            .copy(camera.position)
+            .addScaledVector(tempLookDir, 0.34)
+            .add(new THREE.Vector3(0, -0.06, 0));
+          spawnSmokePuff(
+            tempEmberPos,
+            tempLookDir.x * (0.72 + Math.random() * 0.25) + (Math.random() - 0.5) * 0.14,
+            0.34 + Math.random() * 0.18 + tempLookDir.y * 0.35,
+            tempLookDir.z * (0.72 + Math.random() * 0.25) + (Math.random() - 0.5) * 0.14,
+            0.16 + Math.random() * 0.06,
+            2.45,
+            0.52
+          );
+        }
+      }
+
+      if (t >= 2.35) {
+        smokeAnim.puffPhase = -1;
+        smokeAnim.puffTimer = 5.2;
+      }
+    }
+
+    const idleSwayX = Math.sin(smokeAnim.idleClock * 1.4) * 0.012;
+    const idleSwayY = Math.cos(smokeAnim.idleClock * 1.1) * 0.010;
+    cigaretteRig.position.set(
+      0.30 + (0.04 - 0.30) * raiseAmt + idleSwayX * (1 - raiseAmt),
+      -0.25 + (-0.10 - -0.25) * raiseAmt + idleSwayY * (1 - raiseAmt),
+      -0.44 + (-0.24 - -0.44) * raiseAmt
+    );
+    cigaretteRig.rotation.set(
+      0.32 + (0.08 - 0.32) * raiseAmt,
+      0.35 + (0.68 - 0.35) * raiseAmt,
+      -0.18 + (-0.06 - -0.18) * raiseAmt
+    );
+    emberMat.emissiveIntensity = 0.55 + flare * 1.95;
+  }
 
   // Wireframe target highlight & hold-to-delete block fade overlay
   const highlightMesh = new THREE.LineSegments(
@@ -1900,6 +2130,7 @@
       player.vy = 0;
       player.onGround = true;
       sittingSeat = null;
+      resetSmokingPose();
       showToast("자리에서 일어났습니다.");
       renderPropActionBar();
       sendMove(true);
@@ -1915,6 +2146,7 @@
       prevX: player.x,
       prevY: player.y,
       prevZ: player.z,
+      isSmokingSeat: Boolean(seat.isSmokingSeat),
       label: seat.label || "의자"
     };
     player.x = seat.x;
@@ -1925,7 +2157,16 @@
     player.vz = 0;
     isFlying = false;
     refreshGameModeUI();
-    showToast(`${sittingSeat.label}에 앉았습니다 (F 또는 Space로 일어서기)`);
+    if (sittingSeat.isSmokingSeat) {
+      smokeAnim.idleClock = 0;
+      smokeAnim.puffPhase = -1;
+      smokeAnim.puffTimer = 1.1;
+      smokeAnim.wispAccum = 0;
+      showToast(`${sittingSeat.label}에 앉았습니다 (E: 한 모금 · F/Space: 일어서기)`);
+    } else {
+      resetSmokingPose();
+      showToast(`${sittingSeat.label}에 앉았습니다 (F 또는 Space로 일어서기)`);
+    }
     renderPropActionBar();
     sendMove(true);
   }
@@ -2150,7 +2391,7 @@
     const sig = grabbedProp
       ? `g:${grabbedProp.id || "new"}:${grabbedProp.def.name}`
       : sittingSeat
-      ? `s:${sittingSeat.label}`
+      ? `s:${sittingSeat.label}:${sittingSeat.isSmokingSeat ? 1 : 0}`
       : `a:${aimedSeat ? aimedSeat.label : ""}|${aimedProp ? aimedProp.id : ""}`;
     if (sig === lastPropActionSig) return;
     lastPropActionSig = sig;
@@ -2163,7 +2404,10 @@
       btns.push(`<button type="button" class="prop-act-btn danger" data-pact="cancel">취소 (X)</button>`);
     } else if (sittingSeat) {
       btns.push(`<span class="prop-action-lbl">${sittingSeat.label} 착석 중</span>`);
-      btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">일어나기 (F)</button>`);
+      if (sittingSeat.isSmokingSeat) {
+        btns.push(`<button type="button" class="prop-act-btn primary" data-pact="puff">한 모금 (E)</button>`);
+      }
+      btns.push(`<button type="button" class="prop-act-btn ${sittingSeat.isSmokingSeat ? "" : "primary"}" data-pact="sit">일어나기 (F)</button>`);
     } else {
       if (aimedSeat) {
         btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">${aimedSeat.label} 앉기 (F)</button>`);
@@ -2201,6 +2445,7 @@
         b.addEventListener("click", (e) => {
           e.stopPropagation();
           if (act === "sit") toggleSit();
+          else if (act === "puff") triggerSmokePuff();
           else if (act === "place" || act === "grab") grabOrPlaceProp();
           else if (act === "rotate") rotateActiveProp();
           else if (act === "cancel") cancelGrabbedProp();
@@ -3376,7 +3621,8 @@
       return;
     }
     if (e.code === "KeyE" && !e.repeat && isPlaying) {
-      placeTargetBlock();
+      if (sittingSeat && sittingSeat.isSmokingSeat) triggerSmokePuff();
+      else placeTargetBlock();
       return;
     }
     if (
@@ -3699,6 +3945,8 @@
       camera.position.set(player.x, player.y + player.eyeHeight, player.z);
       camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
     }
+
+    updateSmokingAnimation(dt);
 
     // Interpolate remote 3D players
     remotePlayers.forEach((entry) => {

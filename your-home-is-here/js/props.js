@@ -1,0 +1,690 @@
+// Your Home Is Here — Extensible 3D Prop & Furniture Library (window.YHIHProps)
+// Non-voxel detailed Three.js 3D models with world-space AABB colliders & lighting.
+
+(function () {
+  function jitterRgb(hex, seed, amp) {
+    const num = parseInt(hex.replace("#", ""), 16);
+    let r = (num >> 16) & 255;
+    let g = (num >> 8) & 255;
+    let b = num & 255;
+    const n = Math.sin(seed * 12.9898) * 43758.5453;
+    const d = ((n - Math.floor(n)) - 0.5) * 2 * (amp || 14);
+    r = Math.max(0, Math.min(255, Math.round(r + d)));
+    g = Math.max(0, Math.min(255, Math.round(g + d)));
+    b = Math.max(0, Math.min(255, Math.round(b + d)));
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function makeCanvasTex(w, h, drawFn, repeatX, repeatY) {
+    const cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext("2d");
+    drawFn(ctx, w, h);
+    const tex = new THREE.CanvasTexture(cv);
+    if (repeatX || repeatY) {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX || 1, repeatY || 1);
+    }
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function createSharedMaterials() {
+    const woodTex = makeCanvasTex(64, 128, (ctx, w, h) => {
+      for (let x = 0; x < w; x++) {
+        const grain = x % 6 === 0 ? "#4e271b" : x % 2 === 0 ? "#6e3927" : "#7d4330";
+        for (let y = 0; y < h; y += 2) {
+          ctx.fillStyle = jitterRgb(grain, x * 13 + y * 5, 10);
+          ctx.fillRect(x, y, 1, 2);
+        }
+      }
+    });
+    const darkWoodTex = makeCanvasTex(64, 64, (ctx, w, h) => {
+      for (let x = 0; x < w; x++) {
+        const grain = x % 5 === 0 ? "#361b12" : "#4e281b";
+        for (let y = 0; y < h; y += 2) {
+          ctx.fillStyle = jitterRgb(grain, x * 17 + y * 9, 8);
+          ctx.fillRect(x, y, 1, 2);
+        }
+      }
+    });
+    const plinthTex = makeCanvasTex(64, 64, (ctx, w, h) => {
+      for (let y = 0; y < h; y += 2) {
+        for (let x = 0; x < w; x += 2) {
+          ctx.fillStyle = jitterRgb("#e5e7eb", x * 19 + y * 11, 8);
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }
+      ctx.fillStyle = "rgba(100,116,139,0.22)";
+      ctx.fillRect(0, h - 6, w, 6);
+    });
+    const padTex = makeCanvasTex(
+      128,
+      128,
+      (ctx, w, h) => {
+        for (let y = 0; y < h; y += 2) {
+          for (let x = 0; x < w; x += 2) {
+            ctx.fillStyle = jitterRgb("#c9b99c", x * 7 + y * 23, 12);
+            ctx.fillRect(x, y, 2, 2);
+          }
+        }
+        ctx.strokeStyle = "rgba(100, 116, 139, 0.28)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, w - 2, h - 2);
+      },
+      4,
+      2
+    );
+    const benchSlatTex = makeCanvasTex(128, 32, (ctx, w, h) => {
+      for (let y = 0; y < h; y++) {
+        const col = y % 7 === 0 ? "#b8bec6" : "#d9dfe5";
+        for (let x = 0; x < w; x += 2) {
+          ctx.fillStyle = jitterRgb(col, x * 11 + y * 29, 7);
+          ctx.fillRect(x, y, 2, 1);
+        }
+      }
+    });
+    const roofTex = makeCanvasTex(
+      128,
+      128,
+      (ctx, w, h) => {
+        ctx.fillStyle = "#3f2e28";
+        ctx.fillRect(0, 0, w, h);
+        for (let x = 0; x < w; x += 8) {
+          ctx.fillStyle = x % 16 === 0 ? "#2d201c" : "#4b3831";
+          ctx.fillRect(x, 0, 5, h);
+        }
+      },
+      6,
+      3
+    );
+
+    const vendingFrontTex = makeCanvasTex(256, 512, (ctx, w, h) => {
+      // Deep cobalt blue cabinet matching photo vending machine
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, "#144ea4");
+      grad.addColorStop(0.55, "#0d3b80");
+      grad.addColorStop(1, "#08285c");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Left vertical soda logo stripe
+      ctx.fillStyle = "#061e46";
+      ctx.fillRect(10, 14, 52, h - 28);
+      // Circular tricolor wave badge
+      ctx.save();
+      ctx.translate(36, 92);
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.fillStyle = "#e11d48";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0.15, Math.PI - 0.15);
+      ctx.fillStyle = "#1d4ed8";
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(-19, -3, 38, 6);
+      ctx.restore();
+
+      // Stylized vertical lettering
+      ctx.save();
+      ctx.translate(36, 290);
+      ctx.rotate(-Math.PI * 0.5);
+      ctx.fillStyle = "#e0f2fe";
+      ctx.font = "800 32px 'Plus Jakarta Sans', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("COLD SODA", 0, 0);
+      ctx.restore();
+
+      // Lit beverage display window
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(74, 24, 166, 260);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(74, 24, 166, 260);
+
+      // 4 shelves of drink cans & bottles
+      const canColors = ["#2563eb", "#0284c7", "#16a34a", "#dc2626", "#f59e0b", "#0d9488"];
+      for (let row = 0; row < 4; row++) {
+        const sy = 36 + row * 62;
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillRect(80, sy + 44, 154, 6);
+        for (let col = 0; col < 5; col++) {
+          const cx = 86 + col * 29;
+          ctx.fillStyle = canColors[(row * 5 + col) % canColors.length];
+          ctx.fillRect(cx, sy + 8, 22, 34);
+          ctx.fillStyle = "rgba(255,255,255,0.45)";
+          ctx.fillRect(cx + 3, sy + 12, 5, 24);
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(cx, sy + 47, 22, 5);
+        }
+      }
+
+      // Price LED & coin slot
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(184, 300, 52, 68);
+      ctx.fillStyle = "#22c55e";
+      ctx.font = "700 14px monospace";
+      ctx.fillText("1200", 192, 320);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(204, 336, 12, 20);
+
+      // Pickup flap chute
+      ctx.fillStyle = "#040d1c";
+      ctx.fillRect(76, 386, 160, 74);
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(76, 386, 160, 74);
+    });
+
+    const vendingSideTex = makeCanvasTex(128, 256, (ctx, w, h) => {
+      ctx.fillStyle = "#0d3b80";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#1e3a8a";
+      ctx.fillRect(8, 8, w - 16, h - 16);
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.4, 32, 0, Math.PI * 2);
+      ctx.fillStyle = "#e11d48";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.4, 32, 0.1, Math.PI - 0.1);
+      ctx.fillStyle = "#0284c7";
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(w * 0.5 - 31, h * 0.4 - 4, 62, 8);
+    });
+
+    const plaqueTex = makeCanvasTex(256, 96, (ctx, w, h) => {
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "#2dd4bf";
+      ctx.lineWidth = 5;
+      ctx.strokeRect(4, 4, w - 8, h - 8);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 32px 'Noto Sans KR', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("흡연 구역", w * 0.5, 36);
+      ctx.fillStyle = "#5eead4";
+      ctx.font = "700 18px 'Inter', sans-serif";
+      ctx.fillText("SMOKING AREA", w * 0.5, 68);
+    });
+
+    const pcScreenTex = makeCanvasTex(128, 80, (ctx, w, h) => {
+      ctx.fillStyle = "#0b1520";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#0d9488";
+      ctx.fillRect(0, 0, w, 12);
+      ctx.fillStyle = "#5eead4";
+      ctx.fillRect(10, 22, 48, 6);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(10, 34, 72, 4);
+      ctx.fillRect(10, 42, 60, 4);
+      ctx.fillRect(10, 50, 82, 4);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(10, 62, 42, 8);
+      ctx.fillStyle = "#fde68a";
+      ctx.fillRect(62, 62, 34, 8);
+    });
+
+    return {
+      timberMat: new THREE.MeshLambertMaterial({ map: woodTex }),
+      darkTimberMat: new THREE.MeshLambertMaterial({ map: darkWoodTex }),
+      plinthMat: new THREE.MeshLambertMaterial({ map: plinthTex }),
+      padMat: new THREE.MeshLambertMaterial({ map: padTex }),
+      benchSlatMat: new THREE.MeshLambertMaterial({ map: benchSlatTex }),
+      ironMat: new THREE.MeshLambertMaterial({ color: 0x1e242b }),
+      roofMat: new THREE.MeshLambertMaterial({ map: roofTex }),
+      soffitMat: new THREE.MeshLambertMaterial({ map: darkWoodTex, side: THREE.DoubleSide }),
+      steelMat: new THREE.MeshLambertMaterial({ color: 0x94a3b8 }),
+      darkSteelMat: new THREE.MeshLambertMaterial({ color: 0x334155 }),
+      lampGlowMat: new THREE.MeshBasicMaterial({ color: 0xfef3c7 }),
+      vendingFrontMat: new THREE.MeshLambertMaterial({ map: vendingFrontTex }),
+      vendingSideMat: new THREE.MeshLambertMaterial({ map: vendingSideTex }),
+      plaqueMat: new THREE.MeshBasicMaterial({ map: plaqueTex }),
+      oakMat: new THREE.MeshLambertMaterial({ color: 0xc9a374 }),
+      cushionMat: new THREE.MeshLambertMaterial({ color: 0x1e293b }),
+      sofaFabricMat: new THREE.MeshLambertMaterial({ color: 0x2b5060 }),
+      sofaCushionMat: new THREE.MeshLambertMaterial({ color: 0x3b6e80 }),
+      potMat: new THREE.MeshLambertMaterial({ color: 0xb45339 }),
+      leafMat: new THREE.MeshLambertMaterial({ color: 0x2d7a47 }),
+      shadeMat: new THREE.MeshLambertMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.45 }),
+      pcScreenMat: new THREE.MeshBasicMaterial({ map: pcScreenTex })
+    };
+  }
+
+  let _cachedMats = null;
+  function getSharedMats() {
+    if (!_cachedMats) _cachedMats = createSharedMaterials();
+    return _cachedMats;
+  }
+
+  function addBox(parent, w, h, d, mat, x, y, z, rx, ry, rz) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x || 0, y || 0, z || 0);
+    if (rx) m.rotation.x = rx;
+    if (ry) m.rotation.y = ry;
+    if (rz) m.rotation.z = rz;
+    parent.add(m);
+    return m;
+  }
+
+  /**
+   * Backless slatted outdoor bench with curved cast-iron legs (matching campus pavilion benches).
+   */
+  function createParkBench(mats) {
+    const grp = new THREE.Group();
+    // 4 horizontal pale-wood slats along seat height y = 0.45
+    const slatZs = [-0.165, -0.055, 0.055, 0.165];
+    slatZs.forEach((sz) => {
+      addBox(grp, 1.66, 0.045, 0.092, mats.benchSlatMat, 0, 0.455, sz);
+    });
+    // Cast-iron side frames & scrolled legs at x = -0.68 and +0.68
+    [-0.68, 0.68].forEach((lx) => {
+      addBox(grp, 0.055, 0.045, 0.44, mats.ironMat, lx, 0.415, 0);
+      addBox(grp, 0.05, 0.41, 0.055, mats.ironMat, lx, 0.21, -0.17, 0.12, 0, 0);
+      addBox(grp, 0.05, 0.41, 0.055, mats.ironMat, lx, 0.21, 0.17, -0.12, 0, 0);
+      // Curved decorative iron arch under seat
+      addBox(grp, 0.04, 0.04, 0.30, mats.ironMat, lx, 0.22, 0);
+    });
+    // Longitudinal iron tie rod
+    addBox(grp, 1.38, 0.035, 0.035, mats.ironMat, 0, 0.16, 0);
+    return grp;
+  }
+
+  /**
+   * Blue beverage vending machine.
+   */
+  function createVendingMachine(mats) {
+    const grp = new THREE.Group();
+    const materials = [
+      mats.vendingSideMat,  // +X
+      mats.vendingSideMat,  // -X
+      mats.darkSteelMat,    // +Y
+      mats.darkSteelMat,    // -Y
+      mats.vendingFrontMat, // +Z front
+      mats.vendingSideMat   // -Z back
+    ];
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.86, 0.72), materials);
+    body.position.set(0, 0.93, 0);
+    grp.add(body);
+    return grp;
+  }
+
+  /**
+   * Standing steel cylindrical ashtray + outdoor trash bin.
+   */
+  function createAshtrayBin(mats) {
+    const grp = new THREE.Group();
+    // Standing cylindrical ashtray
+    const ashPost = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.86, 14), mats.steelMat);
+    ashPost.position.set(-0.26, 0.43, 0);
+    const ashBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 14), mats.darkSteelMat);
+    ashBowl.position.set(-0.26, 0.87, 0);
+    grp.add(ashPost, ashBowl);
+
+    // Dual metal waste bin
+    addBox(grp, 0.56, 0.78, 0.40, mats.steelMat, 0.26, 0.39, 0);
+    addBox(grp, 0.60, 0.07, 0.44, mats.darkSteelMat, 0.26, 0.81, 0);
+    return grp;
+  }
+
+  /**
+   * Classic campus iron streetlamp with glowing globe.
+   */
+  function createStreetLamp(mats) {
+    const grp = new THREE.Group();
+    // Base pedestal
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.45, 10), mats.darkTimberMat);
+    base.position.set(0, 0.225, 0);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 4.15, 10), mats.darkTimberMat);
+    pole.position.set(0, 2.3, 0);
+    grp.add(base, pole);
+
+    // Ornate arm extending +X
+    addBox(grp, 0.85, 0.06, 0.06, mats.darkTimberMat, 0.42, 4.15, 0);
+    addBox(grp, 0.52, 0.04, 0.04, mats.darkTimberMat, 0.25, 3.92, 0, 0, 0, 0.68);
+    // Glowing milk-glass lamp sphere hanging from arm
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), mats.lampGlowMat);
+    globe.position.set(0.74, 3.92, 0);
+    grp.add(globe);
+
+    const light = new THREE.PointLight(0xfef3c7, 0.45, 13, 1.7);
+    light.position.set(0.74, 3.85, 0);
+    grp.add(light);
+    return { group: grp, light };
+  }
+
+  /**
+   * Full 3D Modeled Smoking Pavilion (8.6 x 4.6m pitched wood gazebo matching user photo).
+   * Returns { group, colliders, lights }.
+   */
+  function createSmokingPavilion(originX, originY, originZ) {
+    const mats = createSharedMaterials();
+    const grp = new THREE.Group();
+    grp.position.set(originX, originY, originZ);
+
+    const colliders = [];
+    const seats = [];
+    const lights = [];
+    const matsShared = getSharedMats();
+    Object.assign(mats, matsShared);
+    const addCollider = (minX, maxX, minY, maxY, minZ, maxZ) => {
+      colliders.push({
+        minX: originX + minX,
+        maxX: originX + maxX,
+        minY: originY + minY,
+        maxY: originY + maxY,
+        minZ: originZ + minZ,
+        maxZ: originZ + maxZ
+      });
+    };
+
+    // 1) Raised stone/concrete pad (y = 0 .. 0.08)
+    addBox(grp, 8.6, 0.08, 4.6, mats.padMat, 0, 0.04, 0);
+
+    // 2) 6 Timber Posts on White Concrete Plinths + Diagonal Knee Braces
+    const postXs = [-3.5, 0, 3.5];
+    const postZs = [-1.7, 1.7];
+    const postH = 2.75; // plinth 0.42 + timber 2.75 -> top beam y = 3.17
+    postXs.forEach((px) => {
+      postZs.forEach((pz) => {
+        // White concrete plinth base
+        addBox(grp, 0.34, 0.42, 0.34, mats.plinthMat, px, 0.25, pz);
+        // Reddish-brown square timber post
+        addBox(grp, 0.24, postH, 0.24, mats.timberMat, px, 0.46 + postH * 0.5, pz);
+        addCollider(px - 0.17, px + 0.17, 0, 3.2, pz - 0.17, pz + 0.17);
+
+        // Knee braces along X toward beam
+        if (px <= 0) addBox(grp, 0.65, 0.11, 0.11, mats.timberMat, px + 0.31, 2.86, pz, 0, 0, 0.78);
+        if (px >= 0) addBox(grp, 0.65, 0.11, 0.11, mats.timberMat, px - 0.31, 2.86, pz, 0, 0, -0.78);
+        // Knee braces along Z toward tie beam
+        const zDir = pz < 0 ? 1 : -1;
+        addBox(grp, 0.11, 0.11, 0.62, mats.timberMat, px, 2.86, pz + zDir * 0.30, zDir * 0.78, 0, 0);
+      });
+    });
+
+    // Front-left post signage ("흡연 구역 · SMOKING AREA") facing South (+Z)
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.22), mats.plaqueMat);
+    plaque.position.set(-3.5, 1.85, 1.83);
+    grp.add(plaque);
+
+    // 3) Roof Framing: Eave Beams, Cross Tie Beams, King Posts, Ridge Beam, Rafters & Pitched Gable Roof
+    postZs.forEach((pz) => {
+      addBox(grp, 8.2, 0.22, 0.22, mats.darkTimberMat, 0, 3.18, pz);
+    });
+    postXs.forEach((px) => {
+      addBox(grp, 0.20, 0.22, 3.8, mats.darkTimberMat, px, 3.18, 0);
+      // Short king post supporting ridge beam
+      addBox(grp, 0.18, 0.72, 0.18, mats.darkTimberMat, px, 3.56, 0);
+    });
+    // Center ridge beam along X
+    addBox(grp, 8.5, 0.20, 0.20, mats.darkTimberMat, 0, 3.92, 0);
+
+    // Pitched Gable Roof Panels (left/North slope & right/South slope meeting at ridge y=4.02, z=0)
+    // Slope angle: drop 0.90m over z run 2.38m -> atan2(0.90, 2.38) ~= 0.362 rad (~20.7 deg)
+    const slopeAngle = Math.atan2(0.92, 2.38);
+    const slopeLen = Math.hypot(0.92, 2.38);
+    // North slope (z < 0)
+    addBox(grp, 8.7, 0.10, slopeLen, mats.roofMat, 0, 3.58, -1.16, -slopeAngle, 0, 0);
+    addBox(grp, 8.6, 0.04, slopeLen - 0.04, mats.soffitMat, 0, 3.52, -1.16, -slopeAngle, 0, 0);
+    // South slope (z > 0)
+    addBox(grp, 8.7, 0.10, slopeLen, mats.roofMat, 0, 3.58, 1.16, slopeAngle, 0, 0);
+    addBox(grp, 8.6, 0.04, slopeLen - 0.04, mats.soffitMat, 0, 3.52, 1.16, slopeAngle, 0, 0);
+    // Ridge cap & gable fascia boards
+    addBox(grp, 8.74, 0.10, 0.26, mats.darkTimberMat, 0, 4.04, 0);
+    addBox(grp, 8.74, 0.16, 0.08, mats.timberMat, 0, 3.12, -2.32);
+    addBox(grp, 8.74, 0.16, 0.08, mats.timberMat, 0, 3.12, 2.32);
+
+    // 7 Pairs of Exposed Interior Rafters
+    for (let i = -3; i <= 3; i++) {
+      const rx = i * 1.18;
+      addBox(grp, 0.08, 0.11, slopeLen - 0.15, mats.darkTimberMat, rx, 3.47, -1.12, -slopeAngle, 0, 0);
+      addBox(grp, 0.08, 0.11, slopeLen - 0.15, mats.darkTimberMat, rx, 3.47, 1.12, slopeAngle, 0, 0);
+    }
+
+    // 2 Warm Ceiling Pendant Lights inside pavilion bays
+    [-1.75, 1.75].forEach((lx) => {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.25, 8), mats.ironMat);
+      stem.position.set(lx, 3.68, 0);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), mats.lampGlowMat);
+      bulb.position.set(lx, 3.52, 0);
+      grp.add(stem, bulb);
+
+      const pt = new THREE.PointLight(0xfef08a, 0.45, 12, 1.7);
+      pt.position.set(lx, 3.42, 0);
+      grp.add(pt);
+      lights.push(pt);
+    });
+
+    // 4) 6 Slatted Park Benches (matching photo arrangement!)
+    const benches = [
+      { x: -1.75, z: 1.55, rotY: 0, seatYaw: 0 },
+      { x: 1.75, z: 1.55, rotY: 0, seatYaw: 0 },
+      { x: -3.22, z: 0.0, rotY: Math.PI * 0.5, seatYaw: -Math.PI * 0.5 },
+      { x: 3.22, z: 0.0, rotY: Math.PI * 0.5, seatYaw: Math.PI * 0.5 },
+      { x: -1.85, z: -1.35, rotY: 0, seatYaw: Math.PI },
+      { x: 1.55, z: -1.35, rotY: 0, seatYaw: Math.PI }
+    ];
+    benches.forEach((b) => {
+      const bench = createParkBench(mats);
+      bench.position.set(b.x, 0.08, b.z);
+      bench.rotation.y = b.rotY;
+      grp.add(bench);
+      const isSideways = Math.abs(Math.sin(b.rotY)) > 0.5;
+      const hx = isSideways ? 0.23 : 0.83;
+      const hz = isSideways ? 0.83 : 0.23;
+      addCollider(b.x - hx, b.x + hx, 0.08, 0.54, b.z - hz, b.z + hz);
+      seats.push({
+        x: originX + b.x,
+        y: originY + 0.54,
+        z: originZ + b.z,
+        yaw: b.seatYaw,
+        label: "흡연장 벤치"
+      });
+    });
+
+    // 5) Blue Vending Machine at Back-Center
+    const vm = createVendingMachine(mats);
+    vm.position.set(0.0, 0.08, -1.35);
+    grp.add(vm);
+    addCollider(-0.46, 0.46, 0.08, 1.94, -1.71, -0.99);
+
+    // 6) Standing Ashtray & Trash Bin near Back-Right
+    const bin = createAshtrayBin(mats);
+    bin.position.set(2.85, 0.08, -1.25);
+    grp.add(bin);
+    addCollider(2.40, 3.40, 0.08, 0.96, -1.50, -1.00);
+
+    // 7) Classic Street Lamp outside North-West Corner
+    const lamp = createStreetLamp(mats);
+    lamp.group.position.set(-4.55, 0.0, -1.95);
+    grp.add(lamp.group);
+    lights.push(lamp.light);
+    addCollider(-4.75, -4.35, 0.0, 4.3, -2.15, -1.75);
+
+    return { group: grp, colliders, seats, lights };
+  }
+
+  // =========================================================================
+  // Garry's Mod-style Placeable 3D Furniture & Prop Catalog
+  // =========================================================================
+  function createOfficeChair(mats) {
+    const grp = new THREE.Group();
+    // 5-star wheel base
+    for (let i = 0; i < 5; i++) {
+      const ang = (i / 5) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.28), mats.ironMat);
+      spoke.position.set(Math.sin(ang) * 0.14, 0.05, Math.cos(ang) * 0.14);
+      spoke.rotation.y = ang;
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 8), mats.darkSteelMat);
+      wheel.rotation.z = Math.PI * 0.5;
+      wheel.position.set(Math.sin(ang) * 0.26, 0.03, Math.cos(ang) * 0.26);
+      grp.add(spoke, wheel);
+    }
+    // Pneumatic lift cylinder
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.36, 10), mats.steelMat);
+    stem.position.set(0, 0.25, 0);
+    grp.add(stem);
+    // Cushioned seat
+    addBox(grp, 0.52, 0.08, 0.50, mats.cushionMat, 0, 0.45, 0);
+    // Contoured backrest & lumbar post (chair faces +Z; back at -Z)
+    addBox(grp, 0.07, 0.44, 0.05, mats.ironMat, 0, 0.68, -0.24, -0.08, 0, 0);
+    addBox(grp, 0.48, 0.52, 0.07, mats.cushionMat, 0, 0.78, -0.22, -0.06, 0, 0);
+    // Armrests
+    [-0.27, 0.27].forEach((ax) => {
+      addBox(grp, 0.04, 0.20, 0.05, mats.ironMat, ax, 0.56, -0.02);
+      addBox(grp, 0.06, 0.04, 0.30, mats.darkSteelMat, ax, 0.66, 0.02);
+    });
+    return grp;
+  }
+
+  function createSofa(mats) {
+    const grp = new THREE.Group();
+    // Wooden feet
+    [-0.74, 0.74].forEach((fx) => {
+      [-0.32, 0.32].forEach((fz) => {
+        addBox(grp, 0.07, 0.10, 0.07, mats.oakMat, fx, 0.05, fz);
+      });
+    });
+    // Base frame
+    addBox(grp, 1.66, 0.18, 0.78, mats.sofaFabricMat, 0, 0.19, 0);
+    // Two seat cushions
+    addBox(grp, 0.70, 0.16, 0.66, mats.sofaCushionMat, -0.36, 0.36, 0.04);
+    addBox(grp, 0.70, 0.16, 0.66, mats.sofaCushionMat, 0.36, 0.36, 0.04);
+    // Backrest & two side armrests
+    addBox(grp, 1.66, 0.58, 0.18, mats.sofaFabricMat, 0, 0.56, -0.30);
+    addBox(grp, 0.14, 0.42, 0.78, mats.sofaFabricMat, -0.78, 0.48, 0);
+    addBox(grp, 0.14, 0.42, 0.78, mats.sofaFabricMat, 0.78, 0.48, 0);
+    return grp;
+  }
+
+  function createLabDesk(mats) {
+    const grp = new THREE.Group();
+    // Desktop slab
+    addBox(grp, 1.54, 0.06, 0.78, mats.oakMat, 0, 0.73, 0);
+    // Left steel legs
+    [-0.32, 0.32].forEach((lz) => {
+      addBox(grp, 0.05, 0.70, 0.05, mats.ironMat, -0.70, 0.35, lz);
+    });
+    // Right drawer pedestal
+    addBox(grp, 0.42, 0.66, 0.68, mats.darkSteelMat, 0.52, 0.35, 0);
+    [0.54, 0.35, 0.16].forEach((dy) => {
+      addBox(grp, 0.38, 0.14, 0.03, mats.steelMat, 0.52, dy, 0.35);
+    });
+    // Modesty panel
+    addBox(grp, 0.98, 0.42, 0.03, mats.ironMat, -0.18, 0.48, -0.32);
+    return grp;
+  }
+
+  function createPcSetup(mats) {
+    const grp = new THREE.Group();
+    // Monitor stand + widescreen display
+    addBox(grp, 0.22, 0.02, 0.16, mats.darkSteelMat, -0.08, 0.01, -0.10);
+    addBox(grp, 0.04, 0.14, 0.04, mats.darkSteelMat, -0.08, 0.09, -0.12);
+    addBox(grp, 0.62, 0.38, 0.03, mats.ironMat, -0.08, 0.32, -0.11);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.34), mats.pcScreenMat);
+    screen.position.set(-0.08, 0.32, -0.093);
+    grp.add(screen);
+    // Keyboard & mouse
+    addBox(grp, 0.36, 0.02, 0.12, mats.darkSteelMat, -0.10, 0.01, 0.10);
+    addBox(grp, 0.06, 0.025, 0.09, mats.steelMat, 0.16, 0.012, 0.10);
+    // Compact lab workstation tower
+    addBox(grp, 0.18, 0.38, 0.34, mats.ironMat, 0.30, 0.19, -0.04);
+    addBox(grp, 0.02, 0.30, 0.04, mats.shadeMat, 0.30, 0.19, 0.135);
+    return grp;
+  }
+
+  function createPottedPlant(mats) {
+    const grp = new THREE.Group();
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.14, 0.34, 12), mats.potMat);
+    pot.position.set(0, 0.17, 0);
+    const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 12), mats.darkTimberMat);
+    soil.position.set(0, 0.33, 0);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.42, 8), mats.timberMat);
+    stem.position.set(0, 0.52, 0);
+    grp.add(pot, soil, stem);
+
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * Math.PI * 2;
+      const frond = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.42), mats.leafMat);
+      frond.position.set(Math.sin(ang) * 0.16, 0.68 + (i % 3) * 0.10, Math.cos(ang) * 0.16);
+      frond.rotation.y = ang;
+      frond.rotation.x = 0.42;
+      grp.add(frond);
+    }
+    addBox(grp, 0.16, 0.18, 0.16, mats.leafMat, 0, 0.94, 0);
+    return grp;
+  }
+
+  function createFloorLamp(mats) {
+    const grp = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 0.04, 14), mats.ironMat);
+    base.position.set(0, 0.02, 0);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.38, 10), mats.ironMat);
+    pole.position.set(0, 0.71, 0);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.30, 14), mats.shadeMat);
+    shade.position.set(0, 1.48, 0);
+    grp.add(base, pole, shade);
+    const light = new THREE.PointLight(0xfef08a, 0.45, 9, 1.8);
+    light.position.set(0, 1.38, 0);
+    grp.add(light);
+    return { group: grp, light };
+  }
+
+  const PROP_CATALOG = [
+    { id: "office_chair", name: "사무용 의자", cat: "앉기 가능", sittable: true, seatHeight: 0.48, halfX: 0.30, halfZ: 0.30, height: 1.05 },
+    { id: "park_bench", name: "공원 벤치", cat: "앉기 가능", sittable: true, seatHeight: 0.48, halfX: 0.83, halfZ: 0.24, height: 0.54 },
+    { id: "sofa", name: "2인 소파", cat: "앉기 가능", sittable: true, seatHeight: 0.46, halfX: 0.84, halfZ: 0.40, height: 0.86 },
+    { id: "lab_desk", name: "연구실 책상", cat: "가구", sittable: false, halfX: 0.78, halfZ: 0.40, height: 0.76 },
+    { id: "pc_setup", name: "모니터·PC", cat: "소품", sittable: false, halfX: 0.42, halfZ: 0.26, height: 0.56 },
+    { id: "potted_plant", name: "화분", cat: "소품", sittable: false, halfX: 0.24, halfZ: 0.24, height: 1.05 },
+    { id: "floor_lamp", name: "스탠드 조명", cat: "조명", sittable: false, halfX: 0.22, halfZ: 0.22, height: 1.65, hasLight: true },
+    { id: "vending_machine", name: "자판기", cat: "대형", sittable: false, halfX: 0.46, halfZ: 0.36, height: 1.86 }
+  ];
+
+  const PROP_DEF_BY_ID = {};
+  PROP_CATALOG.forEach((p) => {
+    PROP_DEF_BY_ID[p.id] = p;
+  });
+
+  function createCatalogProp(typeId) {
+    const def = PROP_DEF_BY_ID[typeId];
+    if (!def) return null;
+    const mats = getSharedMats();
+    let group = null;
+    let light = null;
+    if (typeId === "office_chair") group = createOfficeChair(mats);
+    else if (typeId === "park_bench") group = createParkBench(mats);
+    else if (typeId === "sofa") group = createSofa(mats);
+    else if (typeId === "lab_desk") group = createLabDesk(mats);
+    else if (typeId === "pc_setup") group = createPcSetup(mats);
+    else if (typeId === "potted_plant") group = createPottedPlant(mats);
+    else if (typeId === "floor_lamp") {
+      const res = createFloorLamp(mats);
+      group = res.group;
+      light = res.light;
+    } else if (typeId === "vending_machine") {
+      group = createVendingMachine(mats);
+    }
+    if (!group) return null;
+    group.traverse((obj) => {
+      if (obj.isMesh) obj.userData.propType = typeId;
+    });
+    return { group, def, light };
+  }
+
+  window.YHIHProps = {
+    PROP_CATALOG,
+    PROP_DEF_BY_ID,
+    createCatalogProp,
+    createParkBench,
+    createVendingMachine,
+    createAshtrayBin,
+    createStreetLamp,
+    createSmokingPavilion
+  };
+})();

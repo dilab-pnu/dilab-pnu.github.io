@@ -673,7 +673,9 @@
 
     const selectedEvents = byDate[calState.selectedDate] || [];
     const monthPrefix = `${calState.viewYear}-${String(calState.viewMonth + 1).padStart(2, "0")}`;
-    const monthEvents = visibleEvents.filter((ev) => String(ev.date || "").startsWith(monthPrefix));
+    const upcomingMonthEvents = visibleEvents.filter(
+      (ev) => String(ev.date || "").startsWith(monthPrefix) && String(ev.endDate || ev.date || "") >= todayIso
+    );
 
     const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -718,12 +720,12 @@
         `
         : `
           <div class="admin-card cal-list-card">
-            <h2 class="admin-sec-title">${calState.viewYear}년 ${calState.viewMonth + 1}월 전체 일정 (${monthEvents.length}건)</h2>
+            <h2 class="admin-sec-title">${calState.viewYear}년 ${calState.viewMonth + 1}월 남은 일정 (${upcomingMonthEvents.length}건)</h2>
             ${
-              monthEvents.length === 0
-                ? `<div class="cal-empty-msg">이번 달에 등록된 일정이 없습니다. 우측 폼에서 첫 일정을 추가해 보세요.</div>`
+              upcomingMonthEvents.length === 0
+                ? `<div class="cal-empty-msg">이번 달에 남은 일정이 없습니다. 우측 폼에서 새 일정을 추가해 보세요.</div>`
                 : `<div class="cal-agenda-list">
-                    ${monthEvents
+                    ${upcomingMonthEvents
                       .map((ev) => {
                         const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
                         return `

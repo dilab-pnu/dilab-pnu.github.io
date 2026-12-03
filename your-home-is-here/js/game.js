@@ -1,0 +1,2580 @@
+// Your Home Is Here — 256x512 Chunked Multiplayer Voxel Engine (311 공동연구기기동)
+// Controls: Pointer Lock Mouse Look, WASD / Arrow Keys, Double-Tap W / Shift Sprint,
+// Space Jump (Double-Tap Space Flight in Creative Mode),
+// Left Click Mine, Right Click / E Place, 1-9/0 / Scroll Hotbar, C Claim Room, G GameMode, Enter Chat
+
+(function () {
+  const WORLD_MIN_X = -128;
+  const WORLD_MAX_X = 127;
+  const WORLD_MIN_Z = -256;
+  const WORLD_MAX_Z = 255;
+  const WORLD_MAX_Y = 31;
+  const CHUNK_SIZE = 16;
+  const VIEW_CHUNK_RADIUS = 4; // 9x9 chunks (144x144 blocks visible around player)
+
+  const SURVIVAL_REACH = 5.5;
+  const CREATIVE_REACH = 7.5;
+  const STORAGE_KEY = "yhih_world_diff_v2";
+  const PLAYER_NAME_KEY = "yhih_player_name_v1";
+  const ALLOWED_HUIYEOL_KEYS = new Set(["이희열", "huiyeol", "huiyeollee", "polar2251"]);
+  const ALLOWED_BETA_KEYS = new Set(["손무근", "mugeunson", "mugeun", "sonmugeun", "이희열", "huiyeol", "huiyeollee", "polar2251"]);
+
+  const BLOCKS = [
+    { id: "grass", name: "잔디", label: "Grass", hotbar: true, keyLabel: "1" },
+    { id: "dirt", name: "흙", label: "Dirt", hotbar: true, keyLabel: "2" },
+    { id: "stone", name: "돌", label: "Stone", hotbar: true, keyLabel: "3" },
+    { id: "planks", name: "판자", label: "Planks", hotbar: true, keyLabel: "4" },
+    { id: "brick", name: "벽돌", label: "Brick", hotbar: true, keyLabel: "5" },
+    { id: "glass", name: "유리", label: "Glass", hotbar: true, keyLabel: "6", transparent: true },
+    { id: "lantern", name: "등불", label: "Lantern", hotbar: true, keyLabel: "7", light: true },
+    { id: "plaster", name: "석고", label: "Plaster", hotbar: true, keyLabel: "8" },
+    { id: "wood_panel", name: "우드패널", label: "WoodPanel", hotbar: true, keyLabel: "9" },
+    { id: "stairs", name: "계단", label: "Stairs", hotbar: true, keyLabel: "0", stair: true },
+    { id: "beige", name: "베이지벽", label: "Beige", hotbar: true, keyLabel: "-" },
+    { id: "wood", name: "원목", label: "Oak Log", hotbar: false },
+    { id: "leaves", name: "나뭇잎", label: "Leaves", hotbar: false }
+  ];
+
+  const BLOCK_BY_ID = {};
+  BLOCKS.forEach((b) => {
+    BLOCK_BY_ID[b.id] = b;
+  });
+  const HOTBAR_BLOCKS = BLOCKS.filter((b) => b.hotbar);
+
+  // DOM refs
+  const canvas = document.getElementById("game-canvas");
+  const crosshair = document.getElementById("crosshair");
+  const hudCoords = document.getElementById("hud-coords");
+  const hudRoomLabel = document.getElementById("hud-room-label");
+  const hudModeLabel = document.getElementById("hud-mode-label");
+  const hudTimeLabel = document.getElementById("hud-time-label");
+  const hudOnline = document.getElementById("hud-online");
+  const hudBlockCount = document.getElementById("hud-block-count");
+  const btnClaimRoom = document.getElementById("btn-claim-room");
+  const btnHudMode = document.getElementById("btn-hud-mode");
+  const btnHudTime = document.getElementById("btn-hud-time");
+  const btnHudMenu = document.getElementById("btn-hud-menu");
+  const elevatorPanel = document.getElementById("elevator-panel");
+  const tabOverlay = document.getElementById("tab-overlay");
+  const minimapCanvas = document.getElementById("minimap-canvas");
+  const tabPlayerCount = document.getElementById("tab-player-count");
+  const tabPlayerList = document.getElementById("tab-player-list");
+  const chatLogEl = document.getElementById("chat-log");
+  const chatForm = document.getElementById("chat-form");
+  const chatInput = document.getElementById("chat-input");
+  const targetBadge = document.getElementById("target-badge");
+  const toastBanner = document.getElementById("toast-banner");
+  const hotbarEl = document.getElementById("hotbar");
+  const menuOverlay = document.getElementById("menu-overlay");
+  const playerNameInput = document.getElementById("player-name-input");
+  const authRoleBadge = document.getElementById("auth-role-badge");
+  const btnPlay = document.getElementById("btn-play");
+  const btnGamemode = document.getElementById("btn-gamemode");
+  const btnToggleTime = document.getElementById("btn-toggle-time");
+  const btnResetWorld = document.getElementById("btn-reset-world");
+
+  // Audio SFX
+  let audioCtx = null;
+  function playVoxelSfx(kind) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      const now = audioCtx.currentTime;
+      const playBeep = (type, f0, f1, dur, vol, delay) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f0, now + delay);
+        osc.frequency.exponentialRampToValueAtTime(f1, now + delay + dur);
+        gain.gain.setValueAtTime(vol, now + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + delay);
+        osc.stop(now + delay + dur + 0.01);
+      };
+      if (kind === "break") playBeep("triangle", 190, 90, 0.08, 0.08, 0);
+      else if (kind === "place") playBeep("sine", 280, 420, 0.06, 0.07, 0);
+      else if (kind === "chime") {
+        playBeep("sine", 659, 659, 0.14, 0.07, 0);
+        playBeep("sine", 880, 880, 0.24, 0.08, 0.12);
+      }
+    } catch (_) {}
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    if (!toastBanner) return;
+    toastBanner.textContent = msg;
+    toastBanner.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastBanner.classList.remove("show");
+    }, 2000);
+  }
+
+  // Procedural 16x16 Pixel-Art Textures
+  function makePixelTex(drawFn) {
+    const cv = document.createElement("canvas");
+    cv.width = 16;
+    cv.height = 16;
+    const ctx = cv.getContext("2d");
+    drawFn(ctx, 16, 16);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    return { tex, cv };
+  }
+
+  function jitterHex(baseHex, seed, amp) {
+    const num = parseInt(baseHex.replace("#", ""), 16);
+    let r = (num >> 16) & 255;
+    let g = (num >> 8) & 255;
+    let b = num & 255;
+    const n = Math.sin(seed * 12.9898) * 43758.5453;
+    const d = ((n - Math.floor(n)) - 0.5) * 2 * (amp || 18);
+    r = Math.max(0, Math.min(255, Math.round(r + d)));
+    g = Math.max(0, Math.min(255, Math.round(g + d)));
+    b = Math.max(0, Math.min(255, Math.round(b + d)));
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function fillNoise(ctx, baseHex, seedOff, amp) {
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        ctx.fillStyle = jitterHex(baseHex, x * 31 + y * 17 + seedOff, amp);
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+
+  const textures = {};
+  textures.dirt = makePixelTex((ctx) => fillNoise(ctx, "#78533a", 3, 18));
+  textures.grassTop = makePixelTex((ctx) => fillNoise(ctx, "#43943c", 11, 20));
+  textures.grassSide = makePixelTex((ctx) => {
+    fillNoise(ctx, "#78533a", 19, 18);
+    for (let x = 0; x < 16; x++) {
+      const drop = 3 + ((x * 7) % 3);
+      for (let y = 0; y < drop; y++) {
+        ctx.fillStyle = jitterHex("#43943c", x * 13 + y * 29, 16);
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+  textures.stone = makePixelTex((ctx) => {
+    fillNoise(ctx, "#7c8591", 23, 18);
+    ctx.fillStyle = "#646d78";
+    ctx.fillRect(2, 4, 4, 2);
+    ctx.fillRect(9, 10, 5, 2);
+  });
+  textures.woodSide = makePixelTex((ctx) => {
+    for (let x = 0; x < 16; x++) {
+      const col = x % 4 === 0 ? "#543b24" : x % 2 === 0 ? "#694a2e" : "#755436";
+      for (let y = 0; y < 16; y++) {
+        ctx.fillStyle = jitterHex(col, x * 19 + y * 7, 10);
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+  textures.woodTop = makePixelTex((ctx) => {
+    fillNoise(ctx, "#b8905c", 31, 10);
+    ctx.strokeStyle = "#8a663b";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(1.5, 1.5, 13, 13);
+    ctx.strokeRect(4.5, 4.5, 7, 7);
+  });
+  textures.planks = makePixelTex((ctx) => {
+    for (let y = 0; y < 16; y++) {
+      const seam = y % 4 === 0;
+      for (let x = 0; x < 16; x++) {
+        const vertSeam = (x === 7 && y < 8) || (x === 12 && y >= 8);
+        ctx.fillStyle = seam || vertSeam ? "#85623b" : jitterHex("#b58954", x * 11 + y * 23, 12);
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+  textures.brick = makePixelTex((ctx) => {
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(0, 0, 16, 16);
+    for (let row = 0; row < 4; row++) {
+      const y0 = row * 4;
+      const off = (row % 2) * 4;
+      for (let bx = -4 + off; bx < 16; bx += 8) {
+        for (let px = Math.max(0, bx); px < Math.min(16, bx + 7); px++) {
+          for (let py = y0; py < y0 + 3; py++) {
+            ctx.fillStyle = jitterHex("#9f3636", px * 17 + py * 41, 14);
+            ctx.fillRect(px, py, 1, 1);
+          }
+        }
+      }
+    }
+  });
+  textures.glass = makePixelTex((ctx) => {
+    ctx.clearRect(0, 0, 16, 16);
+    ctx.fillStyle = "rgba(186, 230, 253, 0.36)";
+    ctx.fillRect(1, 1, 14, 14);
+    ctx.strokeStyle = "#e0f2fe";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, 15, 15);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+    ctx.fillRect(3, 3, 2, 2);
+    ctx.fillRect(4, 4, 2, 2);
+  });
+  textures.lantern = makePixelTex((ctx) => {
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(2, 2, 12, 12);
+    ctx.fillStyle = "#fef08a";
+    ctx.fillRect(3, 3, 10, 10);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(6, 5, 4, 5);
+  });
+  // Light gray-white plaster / architectural stone panel (matching 311 side wings)
+  textures.plaster = makePixelTex((ctx) => {
+    fillNoise(ctx, "#e5eaef", 71, 5);
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, 15, 15);
+  });
+  // Vertical warm-brown wood architectural cladding (matching 311 center facade!)
+  textures.wood_panel = makePixelTex((ctx) => {
+    for (let x = 0; x < 16; x++) {
+      const groove = x % 4 === 0;
+      const base = groove ? "#4a3020" : x % 2 === 0 ? "#6f4931" : "#7c5339";
+      for (let y = 0; y < 16; y++) {
+        ctx.fillStyle = jitterHex(base, x * 23 + y * 11, 8);
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  });
+  textures.stairs = makePixelTex((ctx) => {
+    fillNoise(ctx, "#cbd5e1", 91, 8);
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(0, 8, 16, 8);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(0, 0, 16, 2);
+    ctx.fillRect(0, 8, 16, 2);
+  });
+  // Warm beige interior wall block
+  textures.beige = makePixelTex((ctx) => {
+    fillNoise(ctx, "#e6dcc8", 107, 6);
+    ctx.strokeStyle = "#d5c7ad";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, 15, 15);
+  });
+  textures.leaves = makePixelTex((ctx) => fillNoise(ctx, "#2d6a34", 53, 22));
+
+  function makeMat(texObj, opts) {
+    const cfg = opts || {};
+    return new THREE.MeshLambertMaterial({
+      map: texObj.tex,
+      transparent: Boolean(cfg.transparent),
+      opacity: cfg.transparent ? 0.78 : 1,
+      emissive: cfg.emissive ? new THREE.Color(cfg.emissive) : new THREE.Color(0x000000),
+      emissiveIntensity: cfg.emissiveIntensity || 0
+    });
+  }
+
+  const blockMaterials = {
+    grass: [
+      makeMat(textures.grassSide),
+      makeMat(textures.grassSide),
+      makeMat(textures.grassTop),
+      makeMat(textures.dirt),
+      makeMat(textures.grassSide),
+      makeMat(textures.grassSide)
+    ],
+    dirt: makeMat(textures.dirt),
+    stone: makeMat(textures.stone),
+    wood: [
+      makeMat(textures.woodSide),
+      makeMat(textures.woodSide),
+      makeMat(textures.woodTop),
+      makeMat(textures.woodTop),
+      makeMat(textures.woodSide),
+      makeMat(textures.woodSide)
+    ],
+    planks: makeMat(textures.planks),
+    brick: makeMat(textures.brick),
+    glass: makeMat(textures.glass, { transparent: true }),
+    lantern: makeMat(textures.lantern, { emissive: 0xfde047, emissiveIntensity: 0.9 }),
+    plaster: makeMat(textures.plaster),
+    wood_panel: makeMat(textures.wood_panel),
+    stairs: makeMat(textures.stairs),
+    beige: makeMat(textures.beige),
+    leaves: makeMat(textures.leaves)
+  };
+
+  const previewTexById = {
+    grass: textures.grassSide.cv,
+    dirt: textures.dirt.cv,
+    stone: textures.stone.cv,
+    planks: textures.planks.cv,
+    brick: textures.brick.cv,
+    glass: textures.glass.cv,
+    lantern: textures.lantern.cv,
+    plaster: textures.plaster.cv,
+    wood_panel: textures.wood_panel.cv,
+    stairs: textures.stairs.cv,
+    beige: textures.beige.cv
+  };
+
+  // True 2-step L-shaped 3D Stair Geometry ascending toward -X (matching West stairwell)
+  function createStairGeo() {
+    const bottom = new THREE.BoxGeometry(1, 0.5, 1);
+    bottom.translate(0, -0.25, 0);
+    const upper = new THREE.BoxGeometry(0.5, 0.5, 1);
+    upper.translate(-0.25, 0.25, 0);
+    const g1 = bottom.toNonIndexed();
+    const g2 = upper.toNonIndexed();
+    const pos1 = g1.attributes.position.array;
+    const pos2 = g2.attributes.position.array;
+    const norm1 = g1.attributes.normal.array;
+    const norm2 = g2.attributes.normal.array;
+    const uv1 = g1.attributes.uv.array;
+    const uv2 = g2.attributes.uv.array;
+
+    const merged = new THREE.BufferGeometry();
+    const pos = new Float32Array(pos1.length + pos2.length);
+    pos.set(pos1, 0);
+    pos.set(pos2, pos1.length);
+    const norm = new Float32Array(norm1.length + norm2.length);
+    norm.set(norm1, 0);
+    norm.set(norm2, norm1.length);
+    const uv = new Float32Array(uv1.length + uv2.length);
+    uv.set(uv1, 0);
+    uv.set(uv2, uv1.length);
+
+    merged.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    merged.setAttribute("normal", new THREE.BufferAttribute(norm, 3));
+    merged.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    bottom.dispose();
+    upper.dispose();
+    g1.dispose();
+    g2.dispose();
+    return merged;
+  }
+
+  // Three.js Renderer, Scene & Lighting
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+
+  const scene = new THREE.Scene();
+  const DAY_SKY = new THREE.Color(0x93c5fd);
+  const NIGHT_SKY = new THREE.Color(0x0b1626);
+  scene.background = DAY_SKY.clone();
+  scene.fog = new THREE.Fog(DAY_SKY.clone(), 34, 86);
+
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 130);
+  camera.rotation.order = "YXZ";
+  scene.add(camera);
+
+  const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.88);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.96);
+  sunLight.position.set(22, 36, 20);
+  scene.add(sunLight);
+
+  // Subtle first-person held item in corner
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const stairGeo = createStairGeo();
+  const heldMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), blockMaterials.grass);
+  heldMesh.position.set(0.42, -0.34, -0.56);
+  heldMesh.rotation.set(0.25, -0.55, 0.1);
+  camera.add(heldMesh);
+
+  // Wireframe target highlight
+  const highlightMesh = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1.006, 1.006, 1.006)),
+    new THREE.LineBasicMaterial({ color: 0xf8fafc })
+  );
+  highlightMesh.visible = false;
+  scene.add(highlightMesh);
+
+  // =========================================================================
+  // 311 공동연구기기동 (3 Stories, 18 Private 6x8x4 Rooms, 2-Block Thick Shell)
+  // =========================================================================
+  const ROOM_COLS = [-18, -10, 4];
+  const ROOM_Z_WINGS = [-11, 4];
+  const FLOOR_YS = [
+    { floor: 1, y0: 3 },
+    { floor: 2, y0: 9 },
+    { floor: 3, y0: 15 }
+  ];
+  const ROOMS_META = [];
+  FLOOR_YS.forEach(({ floor, y0 }) => {
+    ROOM_Z_WINGS.forEach((z0, wIdx) => {
+      ROOM_COLS.forEach((x0, cIdx) => {
+        const num = floor * 100 + (wIdx * 3 + cIdx + 1);
+        ROOMS_META.push({
+          id: String(num),
+          label: `ROOM ${num}`,
+          floor,
+          x0,
+          x1: x0 + 5,
+          z0,
+          z1: z0 + 7,
+          y0,
+          y1: y0 + 3,
+          editX0: x0 - 1,
+          editX1: x0 + 6,
+          editZ0: z0 - 1,
+          editZ1: z0 + 8,
+          editY0: y0 - 1,
+          editY1: y0 + 4,
+          doorZ: wIdx === 0 ? -1.92 : 1.92
+        });
+      });
+    });
+  });
+
+  function findRoomEditAt(bx, by, bz) {
+    for (let i = 0; i < ROOMS_META.length; i++) {
+      const r = ROOMS_META[i];
+      if (
+        bx >= r.editX0 &&
+        bx <= r.editX1 &&
+        bz >= r.editZ0 &&
+        bz <= r.editZ1 &&
+        by >= r.editY0 &&
+        by <= r.editY1
+      ) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  function findRoomForPlayer(px, py, pz) {
+    const bx = Math.floor(px);
+    const by = Math.floor(py + 0.1);
+    const bz = Math.floor(pz);
+    for (let i = 0; i < ROOMS_META.length; i++) {
+      const r = ROOMS_META[i];
+      if (bx >= r.x0 && bx <= r.x1 && bz >= r.z0 && bz <= r.z1 && by >= r.y0 && by <= r.y1) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  function findRoomXZFloor(bx, by, bz) {
+    for (let i = 0; i < ROOMS_META.length; i++) {
+      const r = ROOMS_META[i];
+      if (bx >= r.x0 && bx <= r.x1 && bz >= r.z0 && bz <= r.z1 && by >= r.editY0 && by <= r.editY1) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  // Separate buildingMap (for 311 Hall + Stairwell + Elevator) + procedural 256x512 terrain + diffMap
+  const buildingMap = new Map(); // key -> blockId or "__AIR__"
+  const diffMap = new Map();     // key -> blockId or "__DEL__"
+  let roomAssignments = {};
+  ROOMS_META.forEach((r) => {
+    roomAssignments[r.id] = { owner: "", ownerKey: "" };
+  });
+
+  function kOf(x, y, z) {
+    return `${x},${y},${z}`;
+  }
+
+  function parseKey(k) {
+    const p = k.split(",");
+    return [parseInt(p[0], 10), parseInt(p[1], 10), parseInt(p[2], 10)];
+  }
+
+  function inBounds(x, y, z) {
+    return x >= WORLD_MIN_X && x <= WORLD_MAX_X && z >= WORLD_MIN_Z && z <= WORLD_MAX_Z && y >= 0 && y <= WORLD_MAX_Y;
+  }
+
+  function setBuild(x, y, z, id) {
+    if (!inBounds(x, y, z)) return;
+    buildingMap.set(kOf(x, y, z), id || "__AIR__");
+  }
+
+  function getBaseBlockAt(x, y, z) {
+    if (!inBounds(x, y, z)) return null;
+    const b = buildingMap.get(kOf(x, y, z));
+    if (b !== undefined) return b === "__AIR__" ? null : b;
+    if (y === 0) return "stone";
+    if (y === 1) return "dirt";
+    if (y === 2) {
+      const inPlaza = x >= -30 && x <= 18 && z >= -16 && z <= 18;
+      return inPlaza ? "stone" : "grass";
+    }
+    return null;
+  }
+
+  function getBlockAt(x, y, z) {
+    if (!inBounds(x, y, z)) return null;
+    const d = diffMap.get(kOf(x, y, z));
+    if (d !== undefined) return d === "__DEL__" ? null : d;
+    return getBaseBlockAt(x, y, z);
+  }
+
+  function build311Building() {
+    buildingMap.clear();
+    const bX0 = -20;
+    const bX1 = 11;
+    const bZ0 = -13;
+    const bZ1 = 13;
+
+    // 1) Floors & Ceilings (2-block-thick white plaster slabs — kept unchanged)
+    for (let x = bX0; x <= bX1; x++) {
+      for (let z = bZ0; z <= bZ1; z++) {
+        // Subfloor (y=1) & 1F floor (y=2), 2F floor (y=7,8), 3F floor (y=13,14), Roof (y=19,20)
+        [1, 2, 7, 8, 13, 14, 19, 20].forEach((sy) => setBuild(x, sy, z, "plaster"));
+        // Roof parapet trim (y=21)
+        if (x === bX0 || x === bX1 || z === bZ0 || z === bZ1) {
+          setBuild(x, 21, z, "plaster");
+        }
+      }
+    }
+
+    // 2) Double-thick Walls across 1F (3..6), 2F (9..12), 3F (15..18)
+    // Interior walls use beige; outer facade keeps plaster / wood_panel
+    const wallXBands = [-20, -19, -12, -11, -4, -3, 2, 3, 10, 11];
+    const wallZBands = [-13, -12, -3, -2, 2, 3, 12, 13];
+    const interiorYs = [3, 4, 5, 6, 9, 10, 11, 12, 15, 16, 17, 18];
+
+    interiorYs.forEach((y) => {
+      // X-partition walls
+      wallXBands.forEach((wx) => {
+        const isOuterX = wx === bX0 || wx === bX1;
+        for (let z = bZ0; z <= bZ1; z++) {
+          if (z >= -1 && z <= 1) {
+            // Corridor opening on all 3 floors at West (-20..-19) and East (10..11)
+            if (wx === 10 || wx === 11) {
+              // East Side Entrance preserved: 1F open doorway (y=3..5) + transom glass; 2F/3F glass curtain end
+              setBuild(wx, y, z, y <= 5 ? "__AIR__" : "glass");
+            }
+            if (wx === -20 || wx === -19) {
+              if (y === 6 || y === 12 || y === 18) setBuild(wx, y, z, wx === -20 ? "plaster" : "beige");
+            }
+            continue;
+          }
+          setBuild(wx, y, z, isOuterX ? "plaster" : "beige");
+        }
+      });
+
+      // Z-corridor & Exterior walls (Outer center core x in [-4..3] keeps brown vertical wood_panel; interior walls = beige)
+      for (let x = bX0; x <= bX1; x++) {
+        const isCenterCore = x >= -4 && x <= 3;
+        wallZBands.forEach((wz) => {
+          const isOuterShell = wz === bZ0 || wz === bZ1;
+          const mat = isOuterShell ? (isCenterCore ? "wood_panel" : "plaster") : "beige";
+          setBuild(x, y, wz, mat);
+        });
+      }
+    });
+
+    // 3) 311 Photo Center 3-Story Glass Curtain Wall + South Main Front Entrance (under canopy!)
+    for (let x = -2; x <= 1; x++) {
+      // North exterior 3-story curtain wall (x in [-2..1], z in [-13..-12])
+      for (let y = 4; y <= 18; y++) {
+        [-12, -13].forEach((fz) => {
+          if (y === 7 || y === 8 || y === 13 || y === 14) {
+            setBuild(x, y, fz, fz === -13 ? "glass" : "plaster");
+          } else {
+            setBuild(x, y, fz, "glass");
+          }
+        });
+      }
+      // South Main Entrance doorway (1F y=3..5 under canopy) + 2F/3F curtain wall (y=6..18)
+      for (let y = 3; y <= 18; y++) {
+        [12, 13].forEach((fz) => {
+          if (y <= 5) {
+            setBuild(x, y, fz, "__AIR__");
+          } else if (y === 7 || y === 8 || y === 13 || y === 14) {
+            setBuild(x, y, fz, fz === 13 ? "glass" : "plaster");
+          } else {
+            setBuild(x, y, fz, "glass");
+          }
+        });
+      }
+      // Central Lobby <-> Central Corridor passageways across 1F, 2F, 3F (z in [2..3])
+      [3, 4, 5, 9, 10, 11, 15, 16, 17].forEach((py) => {
+        setBuild(x, py, 2, "__AIR__");
+        setBuild(x, py, 3, "__AIR__");
+      });
+    }
+
+    // 311 South Front Entrance Canopy & Pillars (matching screenshot!)
+    for (let x = -3; x <= 2; x++) {
+      setBuild(x, 6, 14, "stone");
+      setBuild(x, 6, 15, "stone");
+    }
+    setBuild(-3, 3, 15, "stone");
+    setBuild(-3, 4, 15, "stone");
+    setBuild(-3, 5, 15, "stone");
+    setBuild(2, 3, 15, "stone");
+    setBuild(2, 4, 15, "stone");
+    setBuild(2, 5, 15, "stone");
+
+    // 4) Carve doorways, corridor glass windows, exterior windows & ceiling lanterns for all 18 6x8x4 rooms
+    ROOMS_META.forEach((r) => {
+      const isNorth = r.z0 < 0;
+      const corrZIn = isNorth ? -3 : 3;
+      const corrZOut = isNorth ? -2 : 2;
+      const extZIn = isNorth ? -12 : 12;
+      const extZOut = isNorth ? -13 : 13;
+      const doorX = r.x0 + 2; // centered door in 6-wide room
+
+      // 2-tall doorway through 2-block corridor wall
+      [r.y0, r.y0 + 1].forEach((dy) => {
+        setBuild(doorX, dy, corrZIn, "__AIR__");
+        setBuild(doorX, dy, corrZOut, "__AIR__");
+      });
+
+      // Corridor observation windows
+      [r.x0 + 1, r.x0 + 4].forEach((gx) => {
+        setBuild(gx, r.y0 + 1, corrZIn, "glass");
+        setBuild(gx, r.y0 + 1, corrZOut, "glass");
+      });
+
+      // Exterior wing daylight windows
+      [r.x0 + 1, r.x0 + 2, r.x0 + 4].forEach((gx) => {
+        [r.y0 + 1, r.y0 + 2].forEach((gy) => {
+          setBuild(gx, gy, extZIn, "glass");
+          setBuild(gx, gy, extZOut, "glass");
+        });
+      });
+
+      // Recessed ceiling lantern centered in 6x8 room
+      setBuild(r.x0 + 3, r.y1 + 1, r.z0 + 4, "lantern");
+    });
+
+    // Corridor & Central Lobby ceiling lanterns on 1F (y=7), 2F (y=13), 3F (y=19)
+    [-14, -7, 0, 7].forEach((lx) => {
+      setBuild(lx, 7, 0, "lantern");
+      setBuild(lx, 13, 0, "lantern");
+      setBuild(lx, 19, 0, "lantern");
+    });
+    setBuild(0, 7, 7, "lantern");
+    setBuild(0, 13, 7, "lantern");
+    setBuild(0, 19, 7, "lantern");
+
+    // 5) West Stairwell (x in [-28..-21], z in [-5..5]) with beige inner walls
+    for (let x = -28; x <= -21; x++) {
+      for (let z = -5; z <= 5; z++) {
+        setBuild(x, 1, z, "plaster");
+        setBuild(x, 2, z, "plaster");
+        setBuild(x, 20, z, Math.abs(z) <= 2 && x >= -26 ? "glass" : "plaster");
+        if (x === -28 || z === -5 || z === -4 || z === 4 || z === 5) {
+          const isOuterWall = x === -28 || z === -5 || z === 5;
+          for (let y = 3; y <= 19; y++) {
+            const isWin = x === -28 && Math.abs(z) <= 2 && y >= 5 && y <= 17;
+            setBuild(x, y, z, isWin ? "glass" : isOuterWall ? "plaster" : "beige");
+          }
+        }
+      }
+    }
+    setBuild(-24, 19, 0, "lantern");
+    setBuild(-24, 7, 0, "lantern");
+    setBuild(-24, 13, 0, "lantern");
+
+    // 2F & 3F Stairwell Bridge Platforms linking stairs to building corridors (x in [-27..-21])
+    for (let x = -27; x <= -21; x++) {
+      for (let z = -1; z <= 1; z++) {
+        setBuild(x, 8, z, "plaster");
+        setBuild(x, 14, z, "plaster");
+      }
+    }
+
+    // Flight 1 (1F y=3 -> 2F y=9) ascending West (-X) along z=-3,-2 using STAIRS blocks
+    for (let i = 0; i < 6; i++) {
+      const sx = -21 - i;
+      const sy = 3 + i;
+      setBuild(sx, sy, -3, "stairs");
+      setBuild(sx, sy, -2, "stairs");
+      for (let fy = 3; fy < sy; fy++) {
+        setBuild(sx, fy, -3, "beige");
+      }
+    }
+    for (let z = -3; z <= -1; z++) {
+      setBuild(-27, 8, z, "plaster");
+    }
+
+    // Flight 2 (2F y=9 -> 3F y=15) ascending West (-X) along z=-3,-2
+    for (let i = 0; i < 6; i++) {
+      const sx = -21 - i;
+      const sy = 9 + i;
+      setBuild(sx, sy, -3, "stairs");
+      setBuild(sx, sy, -2, "stairs");
+    }
+    for (let z = -3; z <= -1; z++) {
+      setBuild(-27, 14, z, "plaster");
+    }
+
+    // 6) Central Elevator in the Middle of the Building (x in [-2..1], z in [-4..-2])
+    // Doors open South onto Central Corridor (z=-1) across x in [-1..0]
+    for (let y = 3; y <= 19; y++) {
+      for (let x = -2; x <= 1; x++) {
+        setBuild(x, y, -4, "stone");
+      }
+      setBuild(-2, y, -3, "stone");
+      setBuild(1, y, -3, "stone");
+      setBuild(-2, y, -2, "stone");
+      setBuild(1, y, -2, "stone");
+      const isDoorHeight = (y >= 3 && y <= 4) || (y >= 9 && y <= 10) || (y >= 15 && y <= 16);
+      setBuild(-1, y, -2, isDoorHeight ? "__AIR__" : "stone");
+      setBuild(0, y, -2, isDoorHeight ? "__AIR__" : "stone");
+    }
+    setBuild(0, 6, -3, "lantern");
+    setBuild(0, 12, -3, "lantern");
+    setBuild(0, 18, -3, "lantern");
+  }
+
+  // Animated 3D Sliding Elevator Doors (at z = -1.95, centered at x = 0.0 on 1F, 2F, 3F)
+  const elevatorDoorsByFloor = {}; // floor -> { left, right, y0 }
+  let elevatorBusy = false;
+  let elevatorOpenState = { 1: 1, 2: 1, 3: 1 }; // 1 = open, 0 = closed
+
+  function buildElevatorDoors() {
+    const doorMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const trimMat = new THREE.MeshLambertMaterial({ color: 0x0d9488 });
+    FLOOR_YS.forEach(({ floor, y0 }) => {
+      const grp = new THREE.Group();
+      const left = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.0, 0.14), doorMat);
+      const right = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.0, 0.14), doorMat);
+      const header = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 0.22), trimMat);
+      header.position.set(0.0, y0 + 2.12, -1.95);
+      left.position.set(-1.42, y0 + 1.0, -1.95);
+      right.position.set(1.42, y0 + 1.0, -1.95);
+      grp.add(left, right, header);
+      scene.add(grp);
+      elevatorDoorsByFloor[floor] = { left, right, y0 };
+    });
+  }
+
+  function updateElevatorDoors(dt) {
+    FLOOR_YS.forEach(({ floor }) => {
+      const rec = elevatorDoorsByFloor[floor];
+      if (!rec) return;
+      const targetOpen = elevatorBusy ? 0 : 1;
+      elevatorOpenState[floor] += (targetOpen - elevatorOpenState[floor]) * Math.min(1, dt * 10);
+      const t = elevatorOpenState[floor]; // 0=closed (-0.48 / +0.48), 1=open (-1.42 / +1.42)
+      rec.left.position.x = -0.48 - t * 0.94;
+      rec.right.position.x = 0.48 + t * 0.94;
+    });
+  }
+
+  function buildBuildingExteriorSign() {
+    const cv = document.createElement("canvas");
+    cv.width = 768;
+    cv.height = 128;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "rgba(15, 29, 36, 0.90)";
+    ctx.beginPath();
+    ctx.roundRect(12, 12, cv.width - 24, cv.height - 24, 18);
+    ctx.fill();
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "800 48px 'Noto Sans KR', 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("311 공동연구기기동", cv.width * 0.5, cv.height * 0.5 + 2);
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+    const sp = new THREE.Sprite(mat);
+    sp.position.set(-13.5, 19.2, 13.8);
+    sp.scale.set(6.4, 1.06, 1);
+    scene.add(sp);
+  }
+
+  function applySavedDiff() {
+    diffMap.clear();
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const diff = JSON.parse(raw);
+      if (diff && Array.isArray(diff.del)) {
+        diff.del.forEach((k) => diffMap.set(k, "__DEL__"));
+      }
+      if (diff && Array.isArray(diff.add)) {
+        diff.add.forEach(([k, id]) => {
+          if (BLOCK_BY_ID[id]) diffMap.set(k, id);
+        });
+      }
+    } catch (_) {}
+  }
+
+  function saveWorldDiff(silent) {
+    const del = [];
+    const add = [];
+    diffMap.forEach((v, k) => {
+      if (v === "__DEL__") del.push(k);
+      else add.push([k, v]);
+    });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ del, add }));
+      if (!silent) showToast(`월드 저장 완료 (변경 ${del.length + add.length}개)`);
+    } catch (_) {}
+  }
+
+  // =========================================================================
+  // 16x16 Chunk Streaming & Exposure Culling (256x512 = 16x32 Chunks)
+  // =========================================================================
+  const loadedChunks = new Map(); // "cx,cz" -> { meshes: [] }
+  const lanternLights = new Map(); // "x,y,z" -> PointLight
+  const tempMatrix = new THREE.Matrix4();
+  let lastPlayerChunkX = null;
+  let lastPlayerChunkZ = null;
+
+  function chunkCoord(v) {
+    return Math.floor(v / CHUNK_SIZE);
+  }
+
+  function chunkKey(cx, cz) {
+    return `${cx},${cz}`;
+  }
+
+  function isOpaqueAt(x, y, z) {
+    const id = getBlockAt(x, y, z);
+    if (!id) return false;
+    const def = BLOCK_BY_ID[id];
+    return !(def && (def.transparent || def.stair));
+  }
+
+  function isExposed(x, y, z) {
+    return (
+      !isOpaqueAt(x + 1, y, z) ||
+      !isOpaqueAt(x - 1, y, z) ||
+      !isOpaqueAt(x, y + 1, z) ||
+      !isOpaqueAt(x, y - 1, z) ||
+      !isOpaqueAt(x, y, z + 1) ||
+      !isOpaqueAt(x, y, z - 1)
+    );
+  }
+
+  function unloadChunk(ck) {
+    const rec = loadedChunks.get(ck);
+    if (!rec) return;
+    rec.meshes.forEach((m) => {
+      scene.remove(m);
+      if (typeof m.dispose === "function") m.dispose();
+    });
+    loadedChunks.delete(ck);
+  }
+
+  function buildChunk(cx, cz) {
+    const ck = chunkKey(cx, cz);
+    unloadChunk(ck);
+
+    const x0 = cx * CHUNK_SIZE;
+    const z0 = cz * CHUNK_SIZE;
+    const x1 = Math.min(WORLD_MAX_X, x0 + CHUNK_SIZE - 1);
+    const z1 = Math.min(WORLD_MAX_Z, z0 + CHUNK_SIZE - 1);
+    if (x0 > WORLD_MAX_X || x1 < WORLD_MIN_X || z0 > WORLD_MAX_Z || z1 < WORLD_MIN_Z) return;
+
+    const minX = Math.max(WORLD_MIN_X, x0);
+    const minZ = Math.max(WORLD_MIN_Z, z0);
+
+    // Quick upper Y bound inside chunk
+    const hasBuilding = x1 >= -30 && minX <= 18 && z1 >= -16 && minZ <= 18;
+    const scanMaxY = hasBuilding ? WORLD_MAX_Y : 8;
+
+    const buckets = {};
+    BLOCKS.forEach((b) => {
+      buckets[b.id] = [];
+    });
+
+    for (let x = minX; x <= x1; x++) {
+      for (let z = minZ; z <= z1; z++) {
+        // Also scan any custom diff keys above scanMaxY if placed there
+        const maxScan = WORLD_MAX_Y;
+        for (let y = 0; y <= maxScan; y++) {
+          if (y > scanMaxY && !diffMap.has(kOf(x, y, z))) continue;
+          const id = getBlockAt(x, y, z);
+          if (!id || !buckets[id]) continue;
+          if (id === "lantern") {
+            const lk = kOf(x, y, z);
+            if (!lanternLights.has(lk) && lanternLights.size < 28) {
+              const pt = new THREE.PointLight(0xfde68a, isNight ? 1.85 : 0.45, 11, 1.8);
+              pt.position.set(x + 0.5, y + 0.5, z + 0.5);
+              scene.add(pt);
+              lanternLights.set(lk, pt);
+            }
+          }
+          if (isExposed(x, y, z)) {
+            buckets[id].push([x, y, z]);
+          }
+        }
+      }
+    }
+
+    const meshes = [];
+    BLOCKS.forEach((b) => {
+      const list = buckets[b.id];
+      if (!list || list.length === 0) return;
+      const geo = b.stair ? stairGeo : boxGeo;
+      const im = new THREE.InstancedMesh(geo, blockMaterials[b.id], list.length);
+      im.userData.blockId = b.id;
+      im.userData.coords = list;
+      for (let i = 0; i < list.length; i++) {
+        const [bx, by, bz] = list[i];
+        tempMatrix.makeTranslation(bx + 0.5, by + 0.5, bz + 0.5);
+        im.setMatrixAt(i, tempMatrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      scene.add(im);
+      meshes.push(im);
+    });
+
+    loadedChunks.set(ck, { meshes });
+  }
+
+  function updateVisibleChunks(force) {
+    const pcx = chunkCoord(Math.floor(player.x));
+    const pcz = chunkCoord(Math.floor(player.z));
+    if (!force && pcx === lastPlayerChunkX && pcz === lastPlayerChunkZ) return;
+    lastPlayerChunkX = pcx;
+    lastPlayerChunkZ = pcz;
+
+    const wanted = new Set();
+    for (let dx = -VIEW_CHUNK_RADIUS; dx <= VIEW_CHUNK_RADIUS; dx++) {
+      for (let dz = -VIEW_CHUNK_RADIUS; dz <= VIEW_CHUNK_RADIUS; dz++) {
+        const cx = pcx + dx;
+        const cz = pcz + dz;
+        const ck = chunkKey(cx, cz);
+        wanted.add(ck);
+        if (!loadedChunks.has(ck)) {
+          buildChunk(cx, cz);
+        }
+      }
+    }
+
+    Array.from(loadedChunks.keys()).forEach((ck) => {
+      if (!wanted.has(ck)) unloadChunk(ck);
+    });
+
+    if (hudBlockCount) {
+      hudBlockCount.textContent = `256×512 · ${loadedChunks.size}청크`;
+    }
+  }
+
+  function rebuildChunksAroundBlock(bx, bz) {
+    const cx = chunkCoord(bx);
+    const cz = chunkCoord(bz);
+    const lx = bx - cx * CHUNK_SIZE;
+    const lz = bz - cz * CHUNK_SIZE;
+    const toRebuild = new Set([chunkKey(cx, cz)]);
+    if (lx === 0) toRebuild.add(chunkKey(cx - 1, cz));
+    if (lx === CHUNK_SIZE - 1) toRebuild.add(chunkKey(cx + 1, cz));
+    if (lz === 0) toRebuild.add(chunkKey(cx, cz - 1));
+    if (lz === CHUNK_SIZE - 1) toRebuild.add(chunkKey(cx, cz + 1));
+
+    // Prune deleted lantern light if needed
+    lanternLights.forEach((pt, lk) => {
+      const [px, py, pz] = parseKey(lk);
+      if (getBlockAt(px, py, pz) !== "lantern") {
+        scene.remove(pt);
+        lanternLights.delete(lk);
+      }
+    });
+
+    toRebuild.forEach((ck) => {
+      if (loadedChunks.has(ck)) {
+        const [rcx, rcz] = ck.split(",").map(Number);
+        buildChunk(rcx, rcz);
+      }
+    });
+  }
+
+  function rebuildAllLoadedChunks() {
+    lanternLights.forEach((pt) => scene.remove(pt));
+    lanternLights.clear();
+    Array.from(loadedChunks.keys()).forEach((ck) => unloadChunk(ck));
+    lastPlayerChunkX = null;
+    lastPlayerChunkZ = null;
+    updateVisibleChunks(true);
+  }
+
+  // Hotbar UI (1-9, 0)
+  let activeSlotIdx = 0;
+  function selectHotbarSlot(idx) {
+    activeSlotIdx = ((idx % HOTBAR_BLOCKS.length) + HOTBAR_BLOCKS.length) % HOTBAR_BLOCKS.length;
+    const blk = HOTBAR_BLOCKS[activeSlotIdx];
+    heldMesh.geometry = blk.stair ? stairGeo : boxGeo;
+    heldMesh.scale.setScalar(0.28);
+    heldMesh.material = blockMaterials[blk.id];
+    hotbarEl.querySelectorAll(".hotbar-slot").forEach((el, i) => {
+      el.classList.toggle("active", i === activeSlotIdx);
+    });
+  }
+
+  function renderHotbar() {
+    hotbarEl.innerHTML = "";
+    HOTBAR_BLOCKS.forEach((blk, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `hotbar-slot${idx === activeSlotIdx ? " active" : ""}`;
+
+      const num = document.createElement("span");
+      num.className = "hotbar-num";
+      num.textContent = blk.keyLabel;
+      btn.appendChild(num);
+
+      const icon = document.createElement("canvas");
+      icon.width = 16;
+      icon.height = 16;
+      icon.className = "hotbar-icon";
+      const ictx = icon.getContext("2d");
+      ictx.imageSmoothingEnabled = false;
+      const srcCv = previewTexById[blk.id];
+      if (srcCv) ictx.drawImage(srcCv, 0, 0);
+      btn.appendChild(icon);
+
+      const lbl = document.createElement("span");
+      lbl.className = "hotbar-name";
+      lbl.textContent = blk.name;
+      btn.appendChild(lbl);
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectHotbarSlot(idx);
+      });
+      hotbarEl.appendChild(btn);
+    });
+  }
+
+  // Day / Night toggle
+  let isNight = false;
+  function applyTimeOfDay() {
+    if (isNight) {
+      scene.background.copy(NIGHT_SKY);
+      scene.fog.color.copy(NIGHT_SKY);
+      hemiLight.intensity = 0.28;
+      sunLight.intensity = 0.16;
+      sunLight.color.setHex(0x93c5fd);
+      lanternLights.forEach((l) => {
+        l.intensity = 1.85;
+      });
+    } else {
+      scene.background.copy(DAY_SKY);
+      scene.fog.color.copy(DAY_SKY);
+      hemiLight.intensity = 0.88;
+      sunLight.intensity = 0.96;
+      sunLight.color.setHex(0xfffbeb);
+      lanternLights.forEach((l) => {
+        l.intensity = 0.45;
+      });
+    }
+    const label = isNight ? "NIGHT" : "DAY";
+    if (hudTimeLabel) hudTimeLabel.textContent = label;
+    if (btnHudTime) btnHudTime.textContent = `TIME: ${label}`;
+    if (btnToggleTime) btnToggleTime.textContent = `TIME: ${label}`;
+  }
+
+  // Player Physics & State (Spawn inside 1F 311 Corridor looking North)
+  const player = {
+    x: 0.5,
+    y: 3.0,
+    z: 0.5,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    yaw: 0.0,
+    pitch: -0.06,
+    onGround: true,
+    radius: 0.28,
+    height: 1.72,
+    eyeHeight: 1.52
+  };
+
+  function collidesAt(px, py, pz) {
+    const r = player.radius;
+    const minX = Math.floor(px - r);
+    const maxX = Math.floor(px + r);
+    const minY = Math.floor(py + 0.0005);
+    const maxY = Math.floor(py + player.height - 0.0005);
+    const minZ = Math.floor(pz - r);
+    const maxZ = Math.floor(pz + r);
+
+    for (let x = minX; x <= maxX; x++) {
+      for (let y = minY; y <= maxY; y++) {
+        for (let z = minZ; z <= maxZ; z++) {
+          if (getBlockAt(x, y, z) !== null) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function canStepUpOntoStair(nx, py, nz) {
+    if (collidesAt(nx, py + 1.001, nz)) return false;
+    const r = player.radius;
+    const minX = Math.floor(nx - r);
+    const maxX = Math.floor(nx + r);
+    const minZ = Math.floor(nz - r);
+    const maxZ = Math.floor(nz + r);
+    const footBlockY = Math.floor(py + 0.05);
+    for (let x = minX; x <= maxX; x++) {
+      for (let z = minZ; z <= maxZ; z++) {
+        if (getBlockAt(x, footBlockY, z) === "stairs") return true;
+      }
+    }
+    return false;
+  }
+
+  function blockOverlapsPlayer(bx, by, bz) {
+    const r = player.radius;
+    return (
+      bx + 1 > player.x - r &&
+      bx < player.x + r &&
+      by + 1 > player.y &&
+      by < player.y + player.height &&
+      bz + 1 > player.z - r &&
+      bz < player.z + r
+    );
+  }
+
+  // Identity, Beta Gate, Game Mode & Multiplayer State
+  const clientId = "c_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const authState = {
+    name: "Guest",
+    ghLogin: "",
+    isHuiyeol: false,
+    isBetaAllowed: false
+  };
+  let gameMode = "survival";
+  let isFlying = false;
+  let multiplayerConnected = false;
+
+  function normKey(s) {
+    return String(s || "").replace(/\s+/g, "").toLowerCase();
+  }
+
+  function isHuiyeolIdentity(name, ghLogin) {
+    return ALLOWED_HUIYEOL_KEYS.has(normKey(name)) || normKey(ghLogin) === "polar2251";
+  }
+
+  function isBetaTester(name, ghLogin) {
+    return ALLOWED_BETA_KEYS.has(normKey(name)) || normKey(ghLogin) === "polar2251";
+  }
+
+  function refreshGameModeUI() {
+    if (!authState.isHuiyeol) {
+      gameMode = "survival";
+      isFlying = false;
+    }
+    const modeText = gameMode === "creative" ? (isFlying ? "CREATIVE · FLY" : "CREATIVE") : "SURVIVAL";
+    if (hudModeLabel) hudModeLabel.textContent = modeText;
+
+    const btnText = authState.isHuiyeol
+      ? `MODE: ${gameMode === "creative" ? "CREATIVE ✈" : "SURVIVAL"}`
+      : "MODE: SURVIVAL 🔒";
+    if (btnHudMode) {
+      btnHudMode.textContent = btnText;
+      btnHudMode.classList.toggle("active", gameMode === "creative");
+    }
+    if (btnGamemode) {
+      btnGamemode.textContent = btnText;
+      btnGamemode.classList.toggle("primary", gameMode === "creative");
+    }
+    if (authRoleBadge) {
+      authRoleBadge.textContent = authState.isBetaAllowed ? "BETA TESTER" : "CLOSED BETA";
+      authRoleBadge.classList.toggle("admin", authState.isBetaAllowed);
+    }
+    raycaster.far = gameMode === "creative" ? CREATIVE_REACH : SURVIVAL_REACH;
+  }
+
+  function setIdentity(nextName, nextGhLogin) {
+    const cleanName = String(nextName || "").trim().slice(0, 24) || "Guest";
+    authState.name = cleanName;
+    if (nextGhLogin !== undefined) authState.ghLogin = String(nextGhLogin || "").trim();
+    authState.isHuiyeol = isHuiyeolIdentity(authState.name, authState.ghLogin);
+    authState.isBetaAllowed = isBetaTester(authState.name, authState.ghLogin);
+    try {
+      localStorage.setItem(PLAYER_NAME_KEY, authState.name);
+    } catch (_) {}
+    if (playerNameInput && playerNameInput.value !== authState.name) {
+      playerNameInput.value = authState.name === "Guest" ? "" : authState.name;
+    }
+    refreshGameModeUI();
+  }
+
+  function toggleGameMode() {
+    if (!authState.isHuiyeol) {
+      refreshGameModeUI();
+      showToast("현재 모드에서는 전환할 수 없습니다.");
+      return;
+    }
+    if (gameMode === "survival") {
+      gameMode = "creative";
+      showToast("CREATIVE 모드 활성화 (Space 연타로 비행)");
+    } else {
+      gameMode = "survival";
+      isFlying = false;
+      showToast("SURVIVAL 모드로 전환했습니다.");
+    }
+    refreshGameModeUI();
+    sendMove(true);
+  }
+
+  // Live Chat UI
+  function appendChatLine(name, text, color, isSys) {
+    if (!chatLogEl) return;
+    const line = document.createElement("div");
+    line.className = `chat-line${isSys ? " sys" : ""}`;
+    if (!isSys) {
+      const sender = document.createElement("span");
+      sender.className = "chat-sender";
+      sender.style.color = color || "#5eead4";
+      sender.textContent = name || "Guest";
+      line.appendChild(sender);
+    }
+    line.appendChild(document.createTextNode(String(text || "")));
+    chatLogEl.appendChild(line);
+    while (chatLogEl.children.length > 8) {
+      chatLogEl.removeChild(chatLogEl.firstChild);
+    }
+  }
+
+  // Remote 3D Voxel Avatars
+  const remotePlayers = new Map();
+
+  function makeNameTagSprite(name, colorHex, isAdmin) {
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 80;
+    const ctx = cv.getContext("2d");
+    ctx.font = "700 32px 'Noto Sans KR', 'Inter', sans-serif";
+    const text = isAdmin ? `★ ${name}` : name;
+    const tw = Math.min(440, Math.ceil(ctx.measureText(text).width));
+    const pw = Math.max(120, tw + 44);
+    const x0 = (cv.width - pw) * 0.5;
+    ctx.fillStyle = "rgba(15, 29, 36, 0.86)";
+    ctx.beginPath();
+    ctx.roundRect(x0, 10, pw, 60, 16);
+    ctx.fill();
+    ctx.strokeStyle = colorHex || "#2dd4bf";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = isAdmin ? "#fde68a" : "#f8fafc";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, cv.width * 0.5, 42);
+
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(1.85, 0.29, 1);
+    return sp;
+  }
+
+  function createRemoteAvatar(p) {
+    const grp = new THREE.Group();
+    const shirtMat = new THREE.MeshLambertMaterial({ color: p.color || "#0d9488" });
+    const coatMat = new THREE.MeshLambertMaterial({ color: "#f1f5f9" });
+    const pantMat = new THREE.MeshLambertMaterial({ color: "#1e293b" });
+    const skinMat = new THREE.MeshLambertMaterial({ color: "#f2d2c0" });
+    const hairMat = new THREE.MeshLambertMaterial({ color: "#1e293b" });
+
+    const bodyPivot = new THREE.Group();
+    grp.add(bodyPivot);
+
+    function makeLeg(xOff) {
+      const lg = new THREE.Group();
+      lg.position.set(xOff, 0.7, 0);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.7, 0.24), pantMat);
+      mesh.position.y = -0.35;
+      lg.add(mesh);
+      return lg;
+    }
+    const legL = makeLeg(-0.13);
+    const legR = makeLeg(0.13);
+    bodyPivot.add(legL, legR);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.68, 0.28), shirtMat);
+    torso.position.y = 1.04;
+    bodyPivot.add(torso);
+
+    const coatBack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.66, 0.08), coatMat);
+    coatBack.position.set(0, 1.04, 0.12);
+    bodyPivot.add(coatBack);
+
+    function makeArm(xOff) {
+      const ag = new THREE.Group();
+      ag.position.set(xOff, 1.34, 0);
+      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.20), coatMat);
+      sleeve.position.y = -0.26;
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.18), skinMat);
+      hand.position.y = -0.58;
+      ag.add(sleeve, hand);
+      return ag;
+    }
+    const armL = makeArm(-0.35);
+    const armR = makeArm(0.35);
+    bodyPivot.add(armL, armR);
+
+    const headGrp = new THREE.Group();
+    headGrp.position.y = 1.62;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), skinMat);
+    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.16, 0.49), hairMat);
+    hair.position.y = 0.18;
+    const eyeGeo = new THREE.BoxGeometry(0.07, 0.07, 0.03);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeL.position.set(-0.1, 0.01, -0.23);
+    const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeR.position.set(0.1, 0.01, -0.23);
+    headGrp.add(head, hair, eyeL, eyeR);
+    bodyPivot.add(headGrp);
+
+    const tag = makeNameTagSprite(p.name || "Guest", p.color, Boolean(p.isHuiyeol));
+    tag.position.set(0, 2.24, 0);
+    grp.add(tag);
+
+    grp.position.set(p.x || 0, p.y || 3, p.z || 0);
+    scene.add(grp);
+    return {
+      data: p,
+      grp,
+      bodyPivot,
+      legL,
+      legR,
+      armL,
+      armR,
+      tag,
+      walkPhase: 0,
+      targetPos: new THREE.Vector3(p.x || 0, p.y || 3, p.z || 0),
+      targetYaw: p.yaw || 0
+    };
+  }
+
+  function removeRemoteAvatar(cid) {
+    const entry = remotePlayers.get(cid);
+    if (!entry) return;
+    scene.remove(entry.grp);
+    if (entry.tag && entry.tag.material) {
+      if (entry.tag.material.map) entry.tag.material.map.dispose();
+      entry.tag.material.dispose();
+    }
+    remotePlayers.delete(cid);
+    updateOnlineCountUI();
+  }
+
+  function upsertRemoteAvatar(p) {
+    if (!p || !p.cid || p.cid === clientId) return;
+    let entry = remotePlayers.get(p.cid);
+    if (!entry) {
+      entry = createRemoteAvatar(p);
+      remotePlayers.set(p.cid, entry);
+      updateOnlineCountUI();
+    } else {
+      if (entry.data.name !== p.name || entry.data.isHuiyeol !== p.isHuiyeol) {
+        entry.grp.remove(entry.tag);
+        if (entry.tag.material) {
+          if (entry.tag.material.map) entry.tag.material.map.dispose();
+          entry.tag.material.dispose();
+        }
+        entry.tag = makeNameTagSprite(p.name || "Guest", p.color, Boolean(p.isHuiyeol));
+        entry.tag.position.set(0, 2.24, 0);
+        entry.grp.add(entry.tag);
+      }
+      entry.data = p;
+      entry.targetPos.set(p.x, p.y, p.z);
+      entry.targetYaw = p.yaw || 0;
+    }
+  }
+
+  function updateOnlineCountUI() {
+    if (!hudOnline) return;
+    hudOnline.textContent = `ONLINE: ${remotePlayers.size + 1}명`;
+  }
+
+  // Raycast Targeting (only checks nearby 3x3 chunks for speed)
+  const raycaster = new THREE.Raycaster();
+  raycaster.far = SURVIVAL_REACH;
+  const centerVec = new THREE.Vector2(0, 0);
+  let currentHit = null;
+
+  function updateTargetBlock() {
+    if (menuOverlay.classList.contains("open") || isChatTyping()) {
+      highlightMesh.visible = false;
+      targetBadge.classList.remove("visible");
+      currentHit = null;
+      return;
+    }
+    const pcx = chunkCoord(Math.floor(player.x));
+    const pcz = chunkCoord(Math.floor(player.z));
+    const nearMeshes = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const rec = loadedChunks.get(chunkKey(pcx + dx, pcz + dz));
+        if (rec) rec.meshes.forEach((m) => nearMeshes.push(m));
+      }
+    }
+
+    raycaster.setFromCamera(centerVec, camera);
+    const hits = raycaster.intersectObjects(nearMeshes, false);
+    if (hits.length > 0 && hits[0].instanceId != null && hits[0].face) {
+      const h = hits[0];
+      const coords = h.object.userData.coords[h.instanceId];
+      if (coords) {
+        const [bx, by, bz] = coords;
+        const n = h.face.normal;
+        currentHit = {
+          bx,
+          by,
+          bz,
+          nx: Math.round(n.x),
+          ny: Math.round(n.y),
+          nz: Math.round(n.z),
+          blockId: h.object.userData.blockId
+        };
+        highlightMesh.position.set(bx + 0.5, by + 0.5, bz + 0.5);
+        highlightMesh.visible = true;
+        const bInfo = BLOCK_BY_ID[currentHit.blockId];
+        targetBadge.textContent = `${bInfo ? bInfo.name : currentHit.blockId} [${bx}, ${by}, ${bz}]`;
+        targetBadge.classList.add("visible");
+        return;
+      }
+    }
+    highlightMesh.visible = false;
+    targetBadge.classList.remove("visible");
+    currentHit = null;
+  }
+
+  async function postAction(payload) {
+    try {
+      const res = await fetch("/api/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ cid: clientId }, payload))
+      });
+      return res;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  let lastMoveSentTs = 0;
+  let lastSentX = -999;
+  let lastSentY = -999;
+  let lastSentZ = -999;
+  let lastSentYaw = -999;
+  let lastSentMode = "";
+  function sendMove(force) {
+    if (!multiplayerConnected) return;
+    const now = performance.now();
+    const dist = Math.hypot(player.x - lastSentX, player.y - lastSentY, player.z - lastSentZ);
+    const dYaw = Math.abs(player.yaw - lastSentYaw);
+    const modeSig = `${gameMode}_${isFlying ? 1 : 0}`;
+    if (!force && now - lastMoveSentTs < 55) return;
+    if (!force && dist < 0.03 && dYaw < 0.04 && modeSig === lastSentMode && now - lastMoveSentTs < 4000) return;
+    lastMoveSentTs = now;
+    lastSentX = player.x;
+    lastSentY = player.y;
+    lastSentZ = player.z;
+    lastSentYaw = player.yaw;
+    lastSentMode = modeSig;
+    postAction({
+      action: "move",
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      yaw: player.yaw,
+      pitch: player.pitch,
+      mode: gameMode,
+      flying: isFlying
+    });
+  }
+
+  function joinRoom() {
+    postAction({
+      action: "join",
+      name: authState.name,
+      ghLogin: authState.ghLogin,
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      yaw: player.yaw,
+      pitch: player.pitch,
+      mode: gameMode,
+      flying: isFlying
+    });
+  }
+
+  function connectMultiplayer() {
+    if (typeof EventSource === "undefined") return;
+    const es = new EventSource(`/api/events?cid=${encodeURIComponent(clientId)}`);
+    es.onmessage = (ev) => {
+      let msg = null;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch (_) {
+        return;
+      }
+      if (!msg || !msg.type) return;
+
+      if (msg.type === "init") {
+        multiplayerConnected = true;
+        diffMap.clear();
+        if (msg.diff) {
+          if (Array.isArray(msg.diff.del)) {
+            msg.diff.del.forEach((k) => diffMap.set(k, "__DEL__"));
+          }
+          if (Array.isArray(msg.diff.add)) {
+            msg.diff.add.forEach(([k, id]) => {
+              if (BLOCK_BY_ID[id]) diffMap.set(k, id);
+            });
+          }
+        }
+        rebuildAllLoadedChunks();
+        applyTimeOfDay();
+        if (msg.rooms && typeof msg.rooms === "object") {
+          roomAssignments = msg.rooms;
+          refreshRoomSigns();
+          updateRoomHud();
+        }
+
+        Array.from(remotePlayers.keys()).forEach((cid) => removeRemoteAvatar(cid));
+        if (Array.isArray(msg.players)) {
+          msg.players.forEach((p) => upsertRemoteAvatar(p));
+        }
+        updateOnlineCountUI();
+
+        if (chatLogEl) chatLogEl.innerHTML = "";
+        if (Array.isArray(msg.chat)) {
+          msg.chat.forEach((c) => appendChatLine(c.name, c.text, c.color, false));
+        }
+        joinRoom();
+      } else if (msg.type === "rooms_update" && msg.rooms) {
+        roomAssignments = msg.rooms;
+        refreshRoomSigns();
+        updateRoomHud();
+      } else if (msg.type === "player_join") {
+        if (msg.player && msg.player.cid !== clientId) {
+          upsertRemoteAvatar(msg.player);
+          appendChatLine("", `${msg.player.name} 님이 입장했습니다.`, "", true);
+        }
+      } else if (msg.type === "player_move") {
+        upsertRemoteAvatar(msg.player);
+      } else if (msg.type === "player_leave") {
+        const old = remotePlayers.get(msg.cid);
+        if (old) {
+          appendChatLine("", `${old.data.name} 님이 퇴장했습니다.`, "", true);
+          removeRemoteAvatar(msg.cid);
+        }
+      } else if (msg.type === "block_update") {
+        if (msg.cid === clientId) return;
+        const k = kOf(msg.x, msg.y, msg.z);
+        if (msg.op === "del") diffMap.set(k, "__DEL__");
+        else if (msg.op === "set" && BLOCK_BY_ID[msg.blockId]) diffMap.set(k, msg.blockId);
+        rebuildChunksAroundBlock(msg.x, msg.z);
+        updateTargetBlock();
+      } else if (msg.type === "chat" && msg.message) {
+        appendChatLine(msg.message.name, msg.message.text, msg.message.color, false);
+      } else if (msg.type === "world_reset") {
+        diffMap.clear();
+        if (msg.rooms && typeof msg.rooms === "object") {
+          roomAssignments = msg.rooms;
+        } else {
+          ROOMS_META.forEach((r) => {
+            roomAssignments[r.id] = { owner: "", ownerKey: "" };
+          });
+        }
+        rebuildAllLoadedChunks();
+        refreshRoomSigns();
+        updateRoomHud();
+        applyTimeOfDay();
+        showToast(`${msg.by || "관리자"}님이 월드를 초기화했습니다.`);
+      }
+    };
+    es.onerror = () => {
+      multiplayerConnected = false;
+    };
+  }
+
+  // 3D Corridor Doorway Signs & Room Protection Helpers
+  const roomSignSprites = new Map();
+
+  function drawRoomSignCanvas(cv, text, status) {
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const borderCol = status === "mine" ? "#2dd4bf" : status === "taken" ? "#f43f5e" : "#94a3b8";
+    ctx.fillStyle = "rgba(15, 29, 36, 0.90)";
+    ctx.beginPath();
+    ctx.roundRect(12, 8, cv.width - 24, cv.height - 16, 16);
+    ctx.fill();
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = status === "mine" ? "#99f6e4" : status === "taken" ? "#fecdd3" : "#f8fafc";
+    ctx.font = "700 32px 'Noto Sans KR', 'JetBrains Mono', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, cv.width * 0.5, cv.height * 0.5 + 1);
+  }
+
+  function buildRoomSigns() {
+    ROOMS_META.forEach((r) => {
+      const cv = document.createElement("canvas");
+      cv.width = 512;
+      cv.height = 84;
+      drawRoomSignCanvas(cv, `${r.label} · 빈 방`, "empty");
+      const tex = new THREE.CanvasTexture(cv);
+      if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+      const sp = new THREE.Sprite(mat);
+      sp.position.set(r.x0 + 2.5, r.y0 + 2.42, r.doorZ);
+      sp.scale.set(2.35, 0.39, 1);
+      scene.add(sp);
+      roomSignSprites.set(r.id, { sp, cv, tex });
+    });
+  }
+
+  function refreshRoomSigns() {
+    const myKey = normKey(authState.name);
+    ROOMS_META.forEach((r) => {
+      const rec = roomSignSprites.get(r.id);
+      if (!rec) return;
+      const info = roomAssignments[r.id] || { owner: "", ownerKey: "" };
+      const status = !info.ownerKey ? "empty" : info.ownerKey === myKey ? "mine" : "taken";
+      const label = info.owner ? `${r.label} · ${info.owner}` : `${r.label} · 빈 방`;
+      drawRoomSignCanvas(rec.cv, label, status);
+      rec.tex.needsUpdate = true;
+    });
+  }
+
+  function getContextRoom() {
+    const under = findRoomForPlayer(player.x, player.y, player.z);
+    if (under) return under;
+    if (currentHit) {
+      const aimed = findRoomXZFloor(currentHit.bx, currentHit.by, currentHit.bz);
+      if (aimed) return aimed;
+    }
+    return null;
+  }
+
+  function getPlayerFloorNum() {
+    if (player.y >= 14.5) return 3;
+    if (player.y >= 8.5) return 2;
+    return 1;
+  }
+
+  function isPlayerNearElevator() {
+    return player.x >= -2.5 && player.x <= 2.5 && player.z >= -4.5 && player.z <= 0.5;
+  }
+
+  function updateElevatorUI() {
+    if (!elevatorPanel) return;
+    const near = isPlayerNearElevator() && isPlaying && !isChatTyping();
+    elevatorPanel.classList.toggle("hidden", !near);
+    if (near) {
+      const fl = getPlayerFloorNum();
+      elevatorPanel.querySelectorAll("[data-elev-floor]").forEach((btn) => {
+        btn.classList.toggle("current", parseInt(btn.getAttribute("data-elev-floor"), 10) === fl);
+      });
+    }
+  }
+
+  function triggerElevatorToFloor(targetFloor) {
+    if (elevatorBusy) return;
+    const fl = Math.max(1, Math.min(3, targetFloor));
+    const targetY = fl === 3 ? 15.0 : fl === 2 ? 9.0 : 3.0;
+    if (Math.abs(player.y - targetY) < 1.2) {
+      showToast(`이미 ${fl}층입니다.`);
+      return;
+    }
+    elevatorBusy = true;
+    playVoxelSfx("place");
+    showToast(`엘리베이터 문이 닫힙니다 → ${fl}F`);
+    setTimeout(() => {
+      player.x = 0.0;
+      player.z = -2.6;
+      player.y = targetY;
+      player.vy = 0;
+      player.onGround = true;
+      isFlying = false;
+      refreshGameModeUI();
+      updateVisibleChunks(true);
+      sendMove(true);
+      playVoxelSfx("chime");
+      setTimeout(() => {
+        elevatorBusy = false;
+        showToast(`${fl}층 도착! 문이 열렸습니다.`);
+        updateRoomHud();
+        updateElevatorUI();
+      }, 260);
+    }, 360);
+  }
+
+  function updateRoomHud() {
+    const r = findRoomForPlayer(player.x, player.y, player.z);
+    const myKey = normKey(authState.name);
+    if (hudRoomLabel) {
+      if (!r) {
+        const fl = getPlayerFloorNum();
+        const inBuilding = player.x >= -20 && player.x <= 11 && player.z >= -13 && player.z <= 13;
+        const inLobby = player.x >= -2 && player.x <= 1 && player.z >= 2 && player.z <= 12;
+        const inStairwell = player.x >= -28 && player.x <= -20 && player.z >= -5 && player.z <= 5;
+        hudRoomLabel.textContent = isPlayerNearElevator()
+          ? `${fl}F 중앙 엘리베이터`
+          : inStairwell
+          ? `${fl}F 서쪽 계단실`
+          : inLobby
+          ? `${fl}F 중앙 로비`
+          : inBuilding
+          ? `${fl}F 311 복도`
+          : "야외 캠퍼스";
+      } else {
+        const info = roomAssignments[r.id] || { owner: "" };
+        hudRoomLabel.textContent = info.owner ? `${r.label} (${info.owner})` : `${r.label} (빈 방)`;
+      }
+    }
+    if (btnClaimRoom) {
+      const ctxR = getContextRoom();
+      if (!ctxR) {
+        btnClaimRoom.textContent = "방 배정 (C)";
+        btnClaimRoom.classList.remove("active");
+      } else {
+        const info = roomAssignments[ctxR.id] || { owner: "", ownerKey: "" };
+        if (info.ownerKey && info.ownerKey === myKey) {
+          btnClaimRoom.textContent = `${ctxR.id}호 반납 (C)`;
+          btnClaimRoom.classList.add("active");
+        } else if (info.ownerKey) {
+          btnClaimRoom.textContent = `${ctxR.id}호 (${info.owner})`;
+          btnClaimRoom.classList.remove("active");
+        } else {
+          btnClaimRoom.textContent = `${ctxR.id}호 배정 (C)`;
+          btnClaimRoom.classList.remove("active");
+        }
+      }
+    }
+  }
+
+  async function claimOrReleaseRoom() {
+    const ctxR = getContextRoom();
+    if (!ctxR) {
+      showToast("6×8×4 방 안으로 들어가거나 문을 조준한 상태에서 C 키를 눌러주세요.");
+      return;
+    }
+    const myKey = normKey(authState.name);
+    if (!myKey || myKey === "guest") {
+      showToast("메뉴(ESC)에서 본인 닉네임을 먼저 입력해 주세요.");
+      return;
+    }
+    const info = roomAssignments[ctxR.id] || { owner: "", ownerKey: "" };
+    const isMineOrAdmin = info.ownerKey === myKey || (info.ownerKey && authState.isHuiyeol);
+    const action = !info.ownerKey ? "claim_room" : isMineOrAdmin ? "unclaim_room" : "claim_room";
+    const res = await postAction({
+      action,
+      roomId: ctxR.id,
+      name: authState.name,
+      ghLogin: authState.ghLogin
+    });
+    const json = res ? await res.json().catch(() => null) : null;
+    if (res && res.ok && json && json.rooms) {
+      roomAssignments = json.rooms;
+      refreshRoomSigns();
+      updateRoomHud();
+      showToast(
+        action === "claim_room"
+          ? `ROOM ${ctxR.id} (6×8×4) 배정 완료!`
+          : `ROOM ${ctxR.id} 배정을 반납했습니다.`
+      );
+    } else if (json && json.error) {
+      showToast(json.error);
+    } else if (!multiplayerConnected) {
+      if (!info.ownerKey) {
+        roomAssignments[ctxR.id] = { owner: authState.name, ownerKey: myKey };
+        showToast(`ROOM ${ctxR.id} (6×8×4) 배정 완료!`);
+      } else if (isMineOrAdmin) {
+        roomAssignments[ctxR.id] = { owner: "", ownerKey: "" };
+        showToast(`ROOM ${ctxR.id} 배정을 반납했습니다.`);
+      } else {
+        showToast(`ROOM ${ctxR.id}은(는) ${info.owner}님의 개인 방입니다.`);
+      }
+      refreshRoomSigns();
+      updateRoomHud();
+    }
+  }
+
+  function canEditAt(bx, by, bz) {
+    if (by <= 1) {
+      return { ok: false, reason: "최하층 기초 지반(y<=1)은 변경할 수 없습니다." };
+    }
+    const room = findRoomEditAt(bx, by, bz);
+    if (!room) {
+      if (authState.isHuiyeol) return { ok: true };
+      return {
+        ok: false,
+        reason: "외벽·복도·공용 구조는 변경할 수 없습니다. 배정받은 6×8×4 방 내부·내벽·바닥·천장만 수정하세요!"
+      };
+    }
+    const info = roomAssignments[room.id] || { owner: "", ownerKey: "" };
+    if (!info.ownerKey) {
+      return { ok: false, reason: `ROOM ${room.id}은(는) 빈 방입니다. 방 안에서 C 키로 먼저 배정받으세요.` };
+    }
+    if (info.ownerKey !== normKey(authState.name)) {
+      return { ok: false, reason: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` };
+    }
+    return { ok: true };
+  }
+
+  function mineTargetBlock() {
+    if (!currentHit) return;
+    const { bx, by, bz } = currentHit;
+    const perm = canEditAt(bx, by, bz);
+    if (!perm.ok) {
+      showToast(perm.reason);
+      return;
+    }
+    diffMap.set(kOf(bx, by, bz), "__DEL__");
+    playVoxelSfx("break");
+    rebuildChunksAroundBlock(bx, bz);
+    saveWorldDiff(true);
+    postAction({ action: "block", op: "del", x: bx, y: by, z: bz, name: authState.name, ghLogin: authState.ghLogin });
+    updateTargetBlock();
+  }
+
+  function placeTargetBlock() {
+    if (!currentHit) return;
+    const { bx, by, bz, nx, ny, nz } = currentHit;
+    const px = bx + nx;
+    const py = by + ny;
+    const pz = bz + nz;
+    if (!inBounds(px, py, pz)) return;
+    if (getBlockAt(px, py, pz) !== null) return;
+    if (blockOverlapsPlayer(px, py, pz)) return;
+    const perm = canEditAt(px, py, pz);
+    if (!perm.ok) {
+      showToast(perm.reason);
+      return;
+    }
+    const blk = HOTBAR_BLOCKS[activeSlotIdx];
+    diffMap.set(kOf(px, py, pz), blk.id);
+    playVoxelSfx("place");
+    rebuildChunksAroundBlock(px, pz);
+    saveWorldDiff(true);
+    postAction({
+      action: "block",
+      op: "set",
+      x: px,
+      y: py,
+      z: pz,
+      blockId: blk.id,
+      name: authState.name,
+      ghLogin: authState.ghLogin
+    });
+    updateTargetBlock();
+  }
+
+  // Input Handling (Pointer Lock + Drag Fallback + Keyboard + Chat + Tab Minimap)
+  const keys = new Set();
+  let isPlaying = false;
+  let dragLook = false;
+  let tabOverlayOpen = false;
+  let lastForwardTapTs = 0;
+  let lastSpaceTapTs = 0;
+  let doubleTapSprinting = false;
+
+  function floorTagForY(yVal) {
+    if (yVal >= 14.5) return "3F";
+    if (yVal >= 8.5) return "2F";
+    return "1F";
+  }
+
+  function setTabOverlayOpen(open) {
+    tabOverlayOpen = Boolean(open) && isPlaying && !isChatTyping();
+    if (!tabOverlay) return;
+    tabOverlay.classList.toggle("hidden", !tabOverlayOpen);
+    if (tabOverlayOpen) {
+      renderMinimap();
+      renderTabPlayerList();
+    }
+  }
+
+  function renderMinimap() {
+    if (!minimapCanvas) return;
+    const ctx = minimapCanvas.getContext("2d");
+    const w = minimapCanvas.width;
+    const h = minimapCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Background
+    ctx.fillStyle = "#0b1520";
+    ctx.fillRect(0, 0, w, h);
+
+    // Preserve 256x512 (1:2) aspect inside 240x360
+    const mapH = h - 24;
+    const mapW = Math.round(mapH * 0.5);
+    const offX = Math.round((w - mapW) * 0.5);
+    const offY = 12;
+
+    const toMapX = (wx) => offX + ((wx - WORLD_MIN_X) / (WORLD_MAX_X - WORLD_MIN_X + 1)) * mapW;
+    const toMapY = (wz) => offY + ((wz - WORLD_MIN_Z) / (WORLD_MAX_Z - WORLD_MIN_Z + 1)) * mapH;
+
+    // World lawn fill & 64-block grid lines
+    ctx.fillStyle = "#183328";
+    ctx.fillRect(offX, offY, mapW, mapH);
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+    ctx.lineWidth = 1;
+    for (let gx = WORLD_MIN_X + 64; gx <= WORLD_MAX_X; gx += 64) {
+      const mx = toMapX(gx);
+      ctx.beginPath();
+      ctx.moveTo(mx, offY);
+      ctx.lineTo(mx, offY + mapH);
+      ctx.stroke();
+    }
+    for (let gz = WORLD_MIN_Z + 64; gz <= WORLD_MAX_Z; gz += 64) {
+      const my = toMapY(gz);
+      ctx.beginPath();
+      ctx.moveTo(offX, my);
+      ctx.lineTo(offX + mapW, my);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+    ctx.strokeRect(offX, offY, mapW, mapH);
+
+    // Compass labels
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 10px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("N", w * 0.5, 6);
+    ctx.fillText("S", w * 0.5, h - 6);
+    ctx.fillText("W", offX * 0.5, h * 0.5);
+    ctx.fillText("E", w - offX * 0.5, h * 0.5);
+
+    // Plaza & 311 Building footprint
+    const px0 = toMapX(-30);
+    const py0 = toMapY(-16);
+    const px1 = toMapX(19);
+    const py1 = toMapY(19);
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(px0, py0, px1 - px0, py1 - py0);
+
+    // West stairwell
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(toMapX(-28), toMapY(-5), toMapX(-20) - toMapX(-28), toMapY(6) - toMapY(-5));
+
+    // Main 311 body
+    const bx0 = toMapX(-20);
+    const by0 = toMapY(-13);
+    const bx1 = toMapX(12);
+    const by1 = toMapY(14);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
+    // Corridor & lobby cutout hint
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(toMapX(-20), toMapY(-1), bx1 - bx0, Math.max(2, toMapY(2) - toMapY(-1)));
+    ctx.fillRect(toMapX(-2), toMapY(2), Math.max(2, toMapX(2) - toMapX(-2)), toMapY(14) - toMapY(2));
+    // Central Elevator marker
+    ctx.fillStyle = "#0d9488";
+    ctx.fillRect(toMapX(-2), toMapY(-4), Math.max(3, toMapX(2) - toMapX(-2)), Math.max(2, toMapY(-2) - toMapY(-4)));
+
+    // 311 label beside building
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 9px 'Noto Sans KR', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("311동", bx1 + 4, (by0 + by1) * 0.5);
+
+    // Remote players
+    remotePlayers.forEach((entry) => {
+      const p = entry.data;
+      if (!p) return;
+      const rx = toMapX(p.x || 0);
+      const ry = toMapY(p.z || 0);
+      ctx.beginPath();
+      ctx.arc(rx, ry, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = p.color || "#fbbf24";
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "#0f172a";
+      ctx.stroke();
+
+      ctx.font = "600 9.5px 'Noto Sans KR', sans-serif";
+      ctx.fillStyle = "#fde68a";
+      ctx.textAlign = "left";
+      ctx.fillText(p.name || "Guest", rx + 6, ry);
+    });
+
+    // Local player arrow (camera forward vector is (-sin(yaw), -cos(yaw)))
+    const lx = toMapX(player.x);
+    const ly = toMapY(player.z);
+    const dirX = -Math.sin(player.yaw);
+    const dirZ = -Math.cos(player.yaw);
+    const angle = Math.atan2(dirZ, dirX);
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(6.5, 0);
+    ctx.lineTo(-4.5, -4);
+    ctx.lineTo(-2.5, 0);
+    ctx.lineTo(-4.5, 4);
+    ctx.closePath();
+    ctx.fillStyle = "#2dd4bf";
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "#042f2e";
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = "700 9.5px 'JetBrains Mono', monospace";
+    ctx.fillStyle = "#99f6e4";
+    ctx.textAlign = "right";
+    ctx.fillText(`${Math.floor(player.x)}, ${Math.floor(player.z)}`, w - 8, h - 7);
+  }
+
+  function renderTabPlayerList() {
+    if (!tabPlayerList) return;
+    const total = remotePlayers.size + 1;
+    if (tabPlayerCount) tabPlayerCount.textContent = `${total}명`;
+
+    tabPlayerList.innerHTML = "";
+    const addRow = (name, color, x, y, z, isMe, isAdmin) => {
+      const li = document.createElement("li");
+      li.className = `tab-player-row${isMe ? " me" : ""}`;
+
+      const left = document.createElement("span");
+      left.className = "tab-player-name";
+      const dot = document.createElement("i");
+      dot.className = "tab-player-dot";
+      dot.style.background = color || "#2dd4bf";
+      left.appendChild(dot);
+      const label = `${isAdmin ? "★ " : ""}${name || "Guest"}${isMe ? " (나)" : ""}`;
+      left.appendChild(document.createTextNode(label));
+
+      const loc = document.createElement("span");
+      loc.className = "tab-player-loc";
+      loc.textContent = `${floorTagForY(y)} · ${Math.floor(x)}, ${Math.floor(z)}`;
+
+      li.appendChild(left);
+      li.appendChild(loc);
+      tabPlayerList.appendChild(li);
+    };
+
+    addRow(authState.name, "#2dd4bf", player.x, player.y, player.z, true, authState.isHuiyeol);
+    remotePlayers.forEach((entry) => {
+      const p = entry.data;
+      if (!p) return;
+      addRow(p.name, p.color || "#fbbf24", p.x || 0, p.y || 3, p.z || 0, false, Boolean(p.isHuiyeol));
+    });
+  }
+
+  function isChatTyping() {
+    return Boolean(chatForm && !chatForm.classList.contains("hidden") && document.activeElement === chatInput);
+  }
+
+  function openChatInput() {
+    if (!chatForm || !chatInput) return;
+    keys.clear();
+    doubleTapSprinting = false;
+    chatForm.classList.remove("hidden");
+    chatInput.focus();
+    updateElevatorUI();
+    if (document.pointerLockElement === canvas && document.exitPointerLock) {
+      try {
+        document.exitPointerLock();
+      } catch (_) {}
+    }
+  }
+
+  function closeChatInput() {
+    if (!chatForm || !chatInput) return;
+    chatInput.value = "";
+    chatInput.blur();
+    chatForm.classList.add("hidden");
+  }
+
+  if (chatForm && chatInput) {
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      closeChatInput();
+      if (text) {
+        postAction({ action: "chat", name: authState.name, text });
+      }
+    });
+  }
+
+  function setMenuOpen(open) {
+    if (!open && !authState.isBetaAllowed) {
+      open = true;
+    }
+    isPlaying = !open;
+    if (open) {
+      doubleTapSprinting = false;
+      keys.clear();
+      setTabOverlayOpen(false);
+      closeChatInput();
+    }
+    menuOverlay.classList.toggle("open", open);
+    crosshair.classList.toggle("visible", !open);
+    updateElevatorUI();
+    if (btnPlay) {
+      btnPlay.textContent = open && hasStartedOnce ? "RESUME" : "PLAY";
+    }
+    if (open && document.pointerLockElement === canvas && document.exitPointerLock) {
+      try {
+        document.exitPointerLock();
+      } catch (_) {}
+    }
+  }
+
+  let hasStartedOnce = false;
+  function startOrResumeGame() {
+    if (playerNameInput) {
+      setIdentity(playerNameInput.value || authState.name);
+    }
+    if (!authState.isBetaAllowed) {
+      setMenuOpen(true);
+      showToast("현재 비공개 베타 테스트 기간입니다. 지정된 베타 테스터만 입장할 수 있습니다.");
+      return;
+    }
+    hasStartedOnce = true;
+    setMenuOpen(false);
+    joinRoom();
+    if (canvas.requestPointerLock) {
+      try {
+        const res = canvas.requestPointerLock();
+        if (res && typeof res.catch === "function") res.catch(() => {});
+      } catch (_) {}
+    }
+  }
+
+  document.addEventListener("pointerlockchange", () => {
+    const locked = document.pointerLockElement === canvas;
+    if (locked) {
+      setMenuOpen(false);
+    }
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!isPlaying || isChatTyping()) return;
+    if (document.pointerLockElement === canvas || dragLook) {
+      const sens = 0.0022;
+      player.yaw -= e.movementX * sens;
+      player.pitch = Math.max(-1.48, Math.min(1.48, player.pitch - e.movementY * sens));
+    }
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (!isPlaying || isChatTyping()) return;
+    if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+      try {
+        const res = canvas.requestPointerLock();
+        if (res && typeof res.catch === "function") res.catch(() => {});
+      } catch (_) {}
+    }
+    if (e.button === 0) {
+      dragLook = true;
+      mineTargetBlock();
+    } else if (e.button === 2) {
+      placeTargetBlock();
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    dragLook = false;
+  });
+
+  canvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+  });
+
+  window.addEventListener("wheel", (e) => {
+    if (!isPlaying || isChatTyping()) return;
+    if (e.deltaY > 0) selectHotbarSlot(activeSlotIdx + 1);
+    else if (e.deltaY < 0) selectHotbarSlot(activeSlotIdx - 1);
+  }, { passive: true });
+
+  window.addEventListener("keydown", (e) => {
+    const ae = document.activeElement;
+    const tag = ae && ae.tagName ? ae.tagName.toUpperCase() : "";
+    if (isChatTyping()) {
+      if (e.code === "Escape") {
+        e.preventDefault();
+        closeChatInput();
+      }
+      return;
+    }
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+    if (e.code === "Tab" && isPlaying) {
+      e.preventDefault();
+      if (!tabOverlayOpen) setTabOverlayOpen(true);
+      return;
+    }
+    if (e.code === "Escape") {
+      if (isPlaying) setMenuOpen(true);
+      return;
+    }
+    if (e.code === "Enter" && isPlaying && !e.repeat) {
+      e.preventDefault();
+      openChatInput();
+      return;
+    }
+    if (e.code === "KeyM" && !e.repeat) {
+      if (isPlaying) setMenuOpen(true);
+      else startOrResumeGame();
+      return;
+    }
+    if (e.code === "KeyG" && !e.repeat) {
+      toggleGameMode();
+      return;
+    }
+    if (e.code === "KeyC" && !e.repeat && isPlaying) {
+      claimOrReleaseRoom();
+      return;
+    }
+    if (e.code === "KeyT" && !e.repeat) {
+      isNight = !isNight;
+      applyTimeOfDay();
+      return;
+    }
+    if (e.code >= "Digit1" && e.code <= "Digit9") {
+      const slot = parseInt(e.code.replace("Digit", ""), 10) - 1;
+      selectHotbarSlot(slot);
+      return;
+    }
+    if (e.code === "Digit0") {
+      selectHotbarSlot(9);
+      return;
+    }
+    if (e.code === "Minus") {
+      selectHotbarSlot(10);
+      return;
+    }
+    if (e.code === "KeyE" && !e.repeat && isPlaying) {
+      placeTargetBlock();
+      return;
+    }
+    if (
+      ["Space", "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)
+    ) {
+      if (isPlaying) e.preventDefault();
+    }
+    if ((e.code === "KeyW" || e.code === "ArrowUp") && !e.repeat && isPlaying) {
+      const now = performance.now();
+      if (now - lastForwardTapTs <= 280) {
+        doubleTapSprinting = true;
+      }
+      lastForwardTapTs = now;
+    }
+    if (e.code === "Space" && !e.repeat && isPlaying && gameMode === "creative" && authState.isHuiyeol) {
+      const now = performance.now();
+      if (now - lastSpaceTapTs <= 280) {
+        isFlying = !isFlying;
+        player.vy = 0;
+        refreshGameModeUI();
+        sendMove(true);
+      }
+      lastSpaceTapTs = now;
+    }
+    keys.add(e.code);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+    if (e.code === "Tab") {
+      setTabOverlayOpen(false);
+    }
+    if ((e.code === "KeyW" || e.code === "ArrowUp") && !keys.has("KeyW") && !keys.has("ArrowUp")) {
+      doubleTapSprinting = false;
+    }
+  });
+
+  window.addEventListener("blur", () => {
+    keys.clear();
+    dragLook = false;
+    doubleTapSprinting = false;
+    setTabOverlayOpen(false);
+  });
+
+  if (playerNameInput) {
+    playerNameInput.addEventListener("input", () => {
+      setIdentity(playerNameInput.value || "Guest");
+      refreshRoomSigns();
+      updateRoomHud();
+      if (multiplayerConnected) joinRoom();
+    });
+  }
+
+  if (elevatorPanel) {
+    elevatorPanel.querySelectorAll("[data-elev-floor]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const fl = parseInt(btn.getAttribute("data-elev-floor"), 10) || 1;
+        triggerElevatorToFloor(fl);
+      });
+    });
+  }
+
+  btnPlay.addEventListener("click", startOrResumeGame);
+  btnHudMenu.addEventListener("click", () => setMenuOpen(true));
+  if (btnClaimRoom) btnClaimRoom.addEventListener("click", claimOrReleaseRoom);
+  if (btnHudMode) btnHudMode.addEventListener("click", toggleGameMode);
+  if (btnGamemode) btnGamemode.addEventListener("click", toggleGameMode);
+  btnHudTime.addEventListener("click", () => {
+    isNight = !isNight;
+    applyTimeOfDay();
+  });
+  btnToggleTime.addEventListener("click", () => {
+    isNight = !isNight;
+    applyTimeOfDay();
+  });
+  btnResetWorld.addEventListener("click", async () => {
+    if (!authState.isHuiyeol) {
+      showToast("초기화 권한이 없습니다.");
+      return;
+    }
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (_) {}
+    diffMap.clear();
+    ROOMS_META.forEach((r) => {
+      roomAssignments[r.id] = { owner: "", ownerKey: "" };
+    });
+    player.x = 0.5;
+    player.y = 3.0;
+    player.z = 0.5;
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+    player.yaw = 0.0;
+    player.pitch = -0.06;
+    rebuildAllLoadedChunks();
+    refreshRoomSigns();
+    updateRoomHud();
+    applyTimeOfDay();
+    await postAction({ action: "reset", name: authState.name, ghLogin: authState.ghLogin });
+    showToast("초기 월드로 복원되었습니다.");
+  });
+
+  window.addEventListener("resize", () => {
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  window.addEventListener("beforeunload", () => {
+    try {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(
+          "/api/action",
+          new Blob([JSON.stringify({ cid: clientId, action: "leave" })], { type: "application/json" })
+        );
+      }
+    } catch (_) {}
+  });
+
+  // Main Simulation & Render Loop
+  let lastTs = performance.now();
+  let bobClock = 0;
+
+  function stepFrame(ts) {
+    const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
+    lastTs = ts;
+
+    updateElevatorDoors(dt);
+
+    if (isPlaying && !elevatorBusy) {
+      let fwd = 0;
+      let strafe = 0;
+      if (keys.has("KeyW") || keys.has("ArrowUp")) fwd += 1;
+      if (keys.has("KeyS") || keys.has("ArrowDown")) fwd -= 1;
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) strafe -= 1;
+      if (keys.has("KeyD") || keys.has("ArrowRight")) strafe += 1;
+
+      const sprint = (fwd > 0 && doubleTapSprinting) || keys.has("ShiftLeft") || keys.has("ShiftRight");
+      const baseSpd = isFlying ? (sprint ? 11.5 : 8.4) : sprint ? 7.4 : 4.8;
+      const targetFov = sprint && fwd > 0 ? 78 : 72;
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 12);
+        camera.updateProjectionMatrix();
+      }
+
+      let moveX = 0;
+      let moveZ = 0;
+      if (fwd !== 0 || strafe !== 0) {
+        const len = Math.hypot(fwd, strafe);
+        const nf = fwd / len;
+        const ns = strafe / len;
+        const sinY = Math.sin(player.yaw);
+        const cosY = Math.cos(player.yaw);
+        moveX = (-sinY * nf + cosY * ns) * baseSpd;
+        moveZ = (-cosY * nf - sinY * ns) * baseSpd;
+      }
+
+      player.vx = moveX;
+      player.vz = moveZ;
+
+      if (isFlying && gameMode === "creative" && authState.isHuiyeol) {
+        let flyY = 0;
+        if (keys.has("Space")) flyY += 6.8;
+        if (keys.has("ShiftLeft") || keys.has("ShiftRight")) flyY -= 6.8;
+        player.vy = flyY;
+      } else {
+        if (keys.has("Space") && player.onGround) {
+          player.vy = 7.4;
+          player.onGround = false;
+        }
+        player.vy = Math.max(-24, player.vy - 20.5 * dt);
+      }
+
+      // Axis-separated AABB resolution with automatic Stair block step-up!
+      const nextX = Math.max(WORLD_MIN_X + 0.5, Math.min(WORLD_MAX_X - 0.5, player.x + player.vx * dt));
+      if (!collidesAt(nextX, player.y, player.z)) {
+        player.x = nextX;
+      } else if (player.onGround && canStepUpOntoStair(nextX, player.y, player.z)) {
+        player.x = nextX;
+        player.y = Math.floor(player.y + 0.05) + 1;
+      }
+
+      const nextZ = Math.max(WORLD_MIN_Z + 0.5, Math.min(WORLD_MAX_Z - 0.5, player.z + player.vz * dt));
+      if (!collidesAt(player.x, player.y, nextZ)) {
+        player.z = nextZ;
+      } else if (player.onGround && canStepUpOntoStair(player.x, player.y, nextZ)) {
+        player.z = nextZ;
+        player.y = Math.floor(player.y + 0.05) + 1;
+      }
+
+      const nextY = player.y + player.vy * dt;
+      if (!collidesAt(player.x, nextY, player.z)) {
+        player.y = Math.min(WORLD_MAX_Y + 4, nextY);
+        player.onGround = false;
+      } else {
+        if (player.vy < 0) {
+          player.onGround = true;
+          player.y = Math.floor(nextY + 0.0005) + 1;
+          if (isFlying) {
+            isFlying = false;
+            refreshGameModeUI();
+          }
+        } else if (player.vy > 0) {
+          player.y = Math.floor(nextY + player.height - 0.0005) - player.height - 0.0005;
+        }
+        player.vy = 0;
+      }
+
+      if (player.y < -6) {
+        player.x = 0.5;
+        player.y = 6;
+        player.z = 0.5;
+        player.vy = 0;
+        isFlying = false;
+        refreshGameModeUI();
+      }
+
+      const moving = (moveX !== 0 || moveZ !== 0) && player.onGround;
+      if (moving) bobClock += dt * (sprint ? 12 : 9);
+      const bobY = moving ? Math.sin(bobClock) * 0.032 : 0;
+      heldMesh.position.y = -0.34 + (moving ? Math.abs(Math.cos(bobClock)) * 0.025 : 0);
+
+      camera.position.set(player.x, player.y + player.eyeHeight + bobY, player.z);
+      camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+
+      updateVisibleChunks(false);
+      updateTargetBlock();
+      updateRoomHud();
+      updateElevatorUI();
+      sendMove(false);
+    } else {
+      camera.position.set(player.x, player.y + player.eyeHeight, player.z);
+      camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+    }
+
+    // Interpolate remote 3D players
+    remotePlayers.forEach((entry) => {
+      const prevX = entry.grp.position.x;
+      const prevZ = entry.grp.position.z;
+      entry.grp.position.lerp(entry.targetPos, Math.min(1, dt * 14));
+      entry.bodyPivot.rotation.y = entry.targetYaw;
+      const moveDist = Math.hypot(entry.grp.position.x - prevX, entry.grp.position.z - prevZ);
+      if (moveDist > 0.003) {
+        entry.walkPhase += dt * 12;
+        const sw = Math.sin(entry.walkPhase) * 0.6;
+        entry.legL.rotation.x = sw;
+        entry.legR.rotation.x = -sw;
+        entry.armL.rotation.x = -sw * 0.7;
+        entry.armR.rotation.x = sw * 0.7;
+      } else {
+        entry.legL.rotation.x *= 0.85;
+        entry.legR.rotation.x *= 0.85;
+        entry.armL.rotation.x *= 0.85;
+        entry.armR.rotation.x *= 0.85;
+      }
+    });
+
+    if (hudCoords) {
+      hudCoords.textContent = `XYZ ${Math.floor(player.x)}, ${Math.floor(player.y)}, ${Math.floor(player.z)}`;
+    }
+    if (tabOverlayOpen) {
+      renderMinimap();
+      renderTabPlayerList();
+    }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(stepFrame);
+  }
+
+  function detectSavedIdentity() {
+    let savedName = "";
+    try {
+      savedName = localStorage.getItem(PLAYER_NAME_KEY) || "";
+      if (!savedName) {
+        const profRaw = localStorage.getItem("dilab_member_profile_v1");
+        if (profRaw) {
+          const prof = JSON.parse(profRaw);
+          savedName = (prof && (prof.nameKo || prof.login)) || "";
+        }
+      }
+    } catch (_) {}
+    setIdentity(savedName || "Guest", "");
+
+    try {
+      const ghToken = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token");
+      if (ghToken) {
+        fetch("https://api.github.com/user", {
+          headers: { Authorization: `Bearer ${ghToken}`, Accept: "application/vnd.github+json" }
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((u) => {
+            if (u && u.login) {
+              const nextName =
+                authState.name === "Guest" ? (normKey(u.login) === "polar2251" ? "이희열" : u.login) : authState.name;
+              setIdentity(nextName, u.login);
+              if (multiplayerConnected) joinRoom();
+            }
+          })
+          .catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  // Boot
+  build311Building();
+  applySavedDiff();
+  renderHotbar();
+  selectHotbarSlot(0);
+  updateVisibleChunks(true);
+  buildRoomSigns();
+  buildElevatorDoors();
+  buildBuildingExteriorSign();
+  applyTimeOfDay();
+  detectSavedIdentity();
+  refreshRoomSigns();
+  updateRoomHud();
+  setMenuOpen(true);
+  connectMultiplayer();
+  requestAnimationFrame(stepFrame);
+})();

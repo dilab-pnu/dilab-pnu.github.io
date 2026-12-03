@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Your Home Is Here — 멀티플레이 1인칭 복셀</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Your Home Is Here">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Center Crosshair -->
+    <div id="crosshair" aria-hidden="true"></div>
+
+    <!-- Top HUD -->
+    <header id="hud-top">
+      <div class="hud-card mono" id="hud-stats">
+        <span id="hud-coords">XYZ 0, 0, 0</span>
+        <span class="hud-sep">|</span>
+        <span id="hud-room-label">연구소 복도</span>
+        <span class="hud-sep">|</span>
+        <span id="hud-mode-label">SURVIVAL</span>
+        <span class="hud-sep">|</span>
+        <span id="hud-time-label">DAY</span>
+        <span class="hud-sep">|</span>
+        <span id="hud-online">ONLINE: 1명</span>
+        <span class="hud-sep">|</span>
+        <span id="hud-block-count">0 blocks</span>
+      </div>
+      <div class="hud-actions">
+        <button type="button" class="hud-btn" id="btn-claim-room" title="현재 방 배정/반납 (C)">방 배정 (C)</button>
+        <button type="button" class="hud-btn" id="btn-hud-mode" title="게임모드 전환 (G)">MODE: SURVIVAL 🔒</button>
+        <button type="button" class="hud-btn" id="btn-hud-time" title="낮/밤 전환 (T)">TIME: DAY</button>
+        <button type="button" class="hud-btn" id="btn-hud-menu" title="일시정지 및 메뉴 (ESC)">MENU</button>
+      </div>
+    </header>
+
+    <!-- Bottom-Left Live Multiplayer Chat -->
+    <section id="chat-wrap" aria-label="실시간 채팅">
+      <div id="chat-log"></div>
+      <form id="chat-form" class="hidden">
+        <input type="text" id="chat-input" maxlength="160" placeholder="메시지 입력 후 Enter (ESC 취소)" autocomplete="off">
+      </form>
+    </section>
+
+    <!-- Elevator Floor Panel (Shown when inside/near central elevator) -->
+    <div id="elevator-panel" class="hidden" role="group" aria-label="엘리베이터 층 선택">
+      <div class="elev-title mono">311 ELEVATOR</div>
+      <div class="elev-btns">
+        <button type="button" class="elev-btn" data-elev-floor="1">1F</button>
+        <button type="button" class="elev-btn" data-elev-floor="2">2F</button>
+        <button type="button" class="elev-btn" data-elev-floor="3">3F</button>
+      </div>
+    </div>
+
+    <!-- Tab Minimap & Online Players Overlay -->
+    <div id="tab-overlay" class="hidden" aria-label="미니맵 및 접속자 명단">
+      <div class="tab-panel">
+        <div class="tab-map-col">
+          <div class="tab-col-hdr mono">WORLD MAP (256×512)</div>
+          <canvas id="minimap-canvas" width="240" height="360"></canvas>
+          <div class="tab-legend mono">
+            <span><i class="lg-dot lg-me"></i>나</span>
+            <span><i class="lg-dot lg-other"></i>다른 플레이어</span>
+            <span><i class="lg-dot lg-311"></i>311동</span>
+          </div>
+        </div>
+        <div class="tab-list-col">
+          <div class="tab-col-hdr mono">ONLINE PLAYERS <span id="tab-player-count">1명</span></div>
+          <ul id="tab-player-list"></ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Targeted Block Indicator -->
+    <div id="target-badge" class="mono"></div>
+
+    <!-- Toast Notification -->
+    <div id="toast-banner" role="status" aria-live="polite"></div>
+
+    <!-- Bottom Voxel Hotbar -->
+    <nav id="hotbar" aria-label="블록 핫바"></nav>
+
+    <!-- Translucent Start / Pause Menu Overlay -->
+    <div id="menu-overlay" class="open" role="dialog" aria-modal="true" aria-labelledby="game-title">
+      <div class="menu-panel">
+        <div class="menu-eyebrow mono">311 공동연구기기동 · CLOSED BETA</div>
+        <h1 id="game-title">YOUR HOME IS HERE</h1>
+        <p class="menu-sub">공동연구기기동(311) 3층 건물 안 18개 6×8×4 개인 연구실 중 내 방을 배정받아 내벽·바닥·천장까지 자유롭게 꾸며보세요.</p>
+
+        <div class="player-id-row">
+          <label for="player-name-input" class="mono">PLAYER NAME</label>
+          <div class="player-id-inputs">
+            <input type="text" id="player-name-input" maxlength="24" placeholder="이름을 입력하세요">
+            <span id="auth-role-badge" class="role-badge mono">CLOSED BETA</span>
+          </div>
+        </div>
+
+        <div class="menu-actions">
+          <button type="button" class="menu-cta primary" id="btn-play">PLAY</button>
+          <div class="menu-row">
+            <button type="button" class="menu-cta" id="btn-gamemode">MODE: SURVIVAL 🔒</button>
+            <button type="button" class="menu-cta" id="btn-toggle-time">TIME: DAY</button>
+            <button type="button" class="menu-cta danger" id="btn-reset-world">RESET WORLD</button>
+          </div>
+        </div>
+
+        <div class="controls-grid">
+          <div class="ctrl-item"><kbd>WASD / 방향키</kbd><span>이동</span></div>
+          <div class="ctrl-item"><kbd>W 연타 / Shift</kbd><span>달리기</span></div>
+          <div class="ctrl-item"><kbd>Space</kbd><span>점프 (크리에이티브: 연타 비행)</span></div>
+          <div class="ctrl-item"><kbd>C</kbd><span>현재 6×8×4 방 배정/반납</span></div>
+          <div class="ctrl-item"><kbd>좌 / 우클릭</kbd><span>블록 캐기 / 놓기</span></div>
+          <div class="ctrl-item"><kbd>G</kbd><span>게임모드 전환</span></div>
+          <div class="ctrl-item"><kbd>Enter</kbd><span>채팅 입력</span></div>
+          <div class="ctrl-item"><kbd>Tab</kbd><span>미니맵 · 접속자 명단</span></div>
+          <div class="ctrl-item"><kbd>1-9, 0, - / 휠</kbd><span>블록 선택 (석고·패널·계단·베이지벽)</span></div>
+        </div>
+        <p class="menu-note">256×512(16×16 청크) 월드 · 엘리베이터/계단실로 1~3층 이동 · 이중 벽·바닥 구조로 내 방 자유 리모델링</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/three.min.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

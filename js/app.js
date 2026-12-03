@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb87";
+  const ASSET_VER = "orb88";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3015,19 +3015,19 @@
       playable: true
     },
     {
-      id: "coming_soon",
-      thumb: "",
-      badgeEn: "Upcoming Mini-Game · Slot #02",
-      badgeKo: "차기 미니게임 · 슬롯 #02",
-      tagsEn: ["Coming Soon", "Materials Arcade"],
-      tagsKo: ["준비 중", "연구실 미니게임"],
-      titleEn: "Next DI Lab Game (Coming Soon)",
-      titleKo: "다음 DI Lab 미니게임 (준비 중)",
+      id: "proctor_race",
+      thumb: "assets/pg_game_race.webp?v=orb88",
+      badgeEn: "Autonomous 30s Mini-Game · Proctor Draw",
+      badgeKo: "30초 자동 레이스 · 시험감독 결정전",
+      tagsEn: ["30s Auto Sprint", "Trip & Boost Drama", "Ceremony PNG"],
+      tagsKo: ["30초 자동 레이스", "넘어짐·부스트", "시상식 사진 저장"],
+      titleEn: "DI Lab Proctor Sprint",
+      titleKo: "시험감독 달리기 대결",
       descEn:
-        "Reserved Playground slot for upcoming materials-AI & physics mini-games.",
+        "Select lab members and watch an autonomous 30-second sprint with sudden stumbles and speed boosts, complete with a trophy & trash-can ceremony PNG.",
       descKo:
-        "새로운 DI Lab 미니게임이 추가될 예정인 플레이그라운드 슬롯입니다.",
-      playable: false
+        "연구실 구성원들을 선택해 START만 누르면 3·2·1 후 넘어짐과 부스트가 난무하는 30초 자동 달리기가 펼쳐지며, 시상식 사진 저장과 기록 보관을 지원합니다.",
+      playable: true
     }
   ];
 
@@ -3804,6 +3804,19 @@
                 </article>
               `;
             }).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    if (state.pgActiveGame === "proctor_race") {
+      return `
+        <div id="race-app-root" class="container race-shell">
+          <div class="admin-gate-card">
+            <div class="admin-gate-badge">DI LAB ARCADE</div>
+            <p style="margin:0;color:var(--ink-secondary);">${
+              ko ? "시험감독 달리기 게임을 불러오는 중입니다..." : "Loading Proctor Sprint..."
+            }</p>
           </div>
         </div>
       `;
@@ -4676,6 +4689,39 @@
       initHeroInteractiveShowcase();
     } else if (state.route === "research") {
       initOrbitalChronicleCanvas();
+    } else if (state.route === "playground" && state.pgActiveGame === "proctor_race") {
+      window.__dilabExitPlaygroundGame = () => {
+        state.pgActiveGame = null;
+        render();
+        window.scrollTo({ top: 0, behavior: "instant" });
+      };
+      const raceRoot = document.getElementById("race-app-root");
+      if (raceRoot) {
+        if (typeof window.initDILabProctorRace === "function") {
+          window.initDILabProctorRace(raceRoot);
+        } else {
+          const tokenAtStart = asyncMountToken;
+          loadScriptOnce(`js/race.js?v=${ASSET_VER}`)
+            .then(() => {
+              const curRoot = document.getElementById("race-app-root");
+              if (
+                tokenAtStart === asyncMountToken &&
+                state.route === "playground" &&
+                state.pgActiveGame === "proctor_race" &&
+                curRoot &&
+                typeof window.initDILabProctorRace === "function"
+              ) {
+                window.initDILabProctorRace(curRoot);
+              }
+            })
+            .catch((err) => {
+              if (tokenAtStart !== asyncMountToken || state.route !== "playground") return;
+              main.innerHTML = `<div class="container admin-shell"><div class="admin-gate-card"><div class="admin-gate-badge">ERROR</div><p style="margin:0 0 14px;color:var(--ink-secondary);">${escapeHtml(err && err.message ? err.message : "Failed to load Proctor Sprint.")}</p><button type="button" class="sim-btn" id="race-retry-load">Retry</button></div></div>`;
+              const retry = document.getElementById("race-retry-load");
+              if (retry) retry.addEventListener("click", render);
+            });
+        }
+      }
     } else if (state.route === "playground" && state.pgActiveGame) {
       initPlaygroundCanvas();
     } else if (state.route === "admin") {
@@ -4789,7 +4835,7 @@
   function render() {
     asyncMountToken++;
     document.documentElement.lang = state.lang;
-    const isImmersivePg = state.route === "playground" && Boolean(state.pgActiveGame);
+    const isImmersivePg = state.route === "playground" && state.pgActiveGame === "superliminal";
     document.body.classList.toggle("pg-immersive-active", isImmersivePg);
     if (!isImmersivePg && document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {});

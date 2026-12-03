@@ -3031,17 +3031,17 @@
     },
     {
       id: "your_home_is_here",
-      thumb: "assets/pg_game_yhih.webp?v=ac1",
-      badgeEn: "Closed Beta · 311 Research Lab Voxel",
-      badgeKo: "비공개 베타 · 311 공동연구기기동 복셀",
-      tagsEn: ["311 Research Lab", "256×512 Voxel", "Closed Beta"],
-      tagsKo: ["311 공동연구기기동", "256×512 복셀", "비공개 베타"],
+      thumb: "assets/pg_game_yhih.webp?v=ac2",
+      badgeEn: "Open Multiplayer · 311 Research Lab Voxel",
+      badgeKo: "실시간 멀티플레이 · 311 공동연구기기동 복셀",
+      tagsEn: ["311 Research Lab", "12×8×4 Rooms", "GitHub & Guest"],
+      tagsKo: ["311 공동연구기기동", "12×8×4 개인실", "GitHub · 게스트"],
       titleEn: "Your Home Is Here",
       titleKo: "Your Home Is Here",
       descEn:
-        "Explore the 3-story 311 Research Lab in 1st-person voxel view, claim a 6×8×4 room, and remodel it freely. (Closed Beta)",
+        "Explore the 3-story 311 Research Lab in 1st-person PBR voxel view, log in with GitHub to claim a 12×8×4 lab room, or join as a Guest.",
       descKo:
-        "3층 311 공동연구기기동을 1인칭 복셀로 탐험하고 6×8×4 개인 연구실을 꾸미는 공간입니다. (현재 비공개 베타 테스트 중)",
+        "3층 311 공동연구기기동을 PBR 1인칭 복셀로 탐험하고, GitHub 로그인으로 12×8×4 개인 연구실을 배정받거나 게스트로 함께 건축해 보세요.",
       playable: true
     }
   ];

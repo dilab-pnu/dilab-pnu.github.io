@@ -17,7 +17,48 @@
   const STORAGE_KEY = "yhih_world_diff_v2";
   const PLAYER_NAME_KEY = "yhih_player_name_v1";
   const ALLOWED_HUIYEOL_KEYS = new Set(["이희열", "huiyeol", "huiyeollee", "polar2251"]);
-  const ALLOWED_BETA_KEYS = new Set(["손무근", "mugeunson", "mugeun", "sonmugeun", "이희열", "huiyeol", "huiyeollee", "polar2251"]);
+  const GITHUB_OAUTH_RELAY = "https://dilab-oauth.pages.dev";
+  const GUEST_BLOCK_TTL_MS = 10 * 60 * 1000;
+  const LAB_FACE_UV_BY_KEY = {
+    "이희열": "../assets/face_uv_11.jpg",
+    "huiyeol": "../assets/face_uv_11.jpg",
+    "huiyeollee": "../assets/face_uv_11.jpg",
+    "polar2251": "../assets/face_uv_11.jpg",
+    "강준희": "../assets/face_uv_01.jpg",
+    "profkang": "../assets/face_uv_01.jpg",
+    "kangjunhee": "../assets/face_uv_01.jpg",
+    "신가흔": "../assets/face_uv_06.jpg",
+    "gaheun": "../assets/face_uv_06.jpg",
+    "shingaheun": "../assets/face_uv_06.jpg",
+    "김보경": "../assets/face_uv_10.jpg",
+    "bokyeong": "../assets/face_uv_10.jpg",
+    "kimbokyeong": "../assets/face_uv_10.jpg",
+    "신현지": "../assets/face_uv_05.jpg",
+    "hyeonji": "../assets/face_uv_05.jpg",
+    "shinhyunji": "../assets/face_uv_05.jpg",
+    "서혁진": "../assets/face_uv_13.jpg",
+    "hyeokjin": "../assets/face_uv_13.jpg",
+    "seohyeokjin": "../assets/face_uv_13.jpg",
+    "석소현": "../assets/face_uv_12.jpg",
+    "sohyun": "../assets/face_uv_12.jpg",
+    "seoksohyun": "../assets/face_uv_12.jpg",
+    "진채윤": "../assets/face_uv_14.jpg",
+    "chaeyun": "../assets/face_uv_14.jpg",
+    "jinchaeyun": "../assets/face_uv_14.jpg",
+    "이성호": "../assets/face_uv_09.jpg",
+    "seongho": "../assets/face_uv_09.jpg",
+    "leeseongho": "../assets/face_uv_09.jpg",
+    "이운환": "../assets/face_uv_07.jpg",
+    "unhwan": "../assets/face_uv_07.jpg",
+    "leeunhwan": "../assets/face_uv_07.jpg",
+    "손무근": "../assets/face_uv_04.jpg",
+    "mugeun": "../assets/face_uv_04.jpg",
+    "mugeunson": "../assets/face_uv_04.jpg",
+    "sonmugeun": "../assets/face_uv_04.jpg",
+    "이소윤": "../assets/face_uv_08.jpg",
+    "soyun": "../assets/face_uv_08.jpg",
+    "leesoyun": "../assets/face_uv_08.jpg"
+  };
 
   const BLOCKS = [
     { id: "grass", name: "잔디", label: "Grass", hotbar: true, keyLabel: "1" },
@@ -100,7 +141,11 @@
   const btnTouchPlace = document.getElementById("btn-touch-place");
   const btnTouchJump = document.getElementById("btn-touch-jump");
   const menuOverlay = document.getElementById("menu-overlay");
-  const playerNameInput = document.getElementById("player-name-input");
+  const ghAvatarImg = document.getElementById("gh-avatar-img");
+  const ghUserName = document.getElementById("gh-user-name");
+  const ghUserSub = document.getElementById("gh-user-sub");
+  const btnGithubLogin = document.getElementById("btn-github-login");
+  const btnGithubLogout = document.getElementById("btn-github-logout");
   const authRoleBadge = document.getElementById("auth-role-badge");
   const btnPlay = document.getElementById("btn-play");
   const btnGamemode = document.getElementById("btn-gamemode");
@@ -360,7 +405,7 @@
       map: texObj.tex,
       roughness: cfg.roughness != null ? cfg.roughness : 0.86,
       metalness: cfg.metalness != null ? cfg.metalness : 0.02,
-      envMapIntensity: cfg.envMapIntensity != null ? cfg.envMapIntensity : 0.85,
+      envMapIntensity: cfg.envMapIntensity != null ? cfg.envMapIntensity : 0.42,
       transparent: Boolean(cfg.transparent),
       opacity: cfg.opacity != null ? cfg.opacity : cfg.transparent ? 0.58 : 1,
       emissive: cfg.emissive ? new THREE.Color(cfg.emissive) : new THREE.Color(0x000000),
@@ -480,11 +525,11 @@
   if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
   if (THREE.ACESFilmicToneMapping) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 0.80;
   }
 
   const scene = new THREE.Scene();
-  const DAY_SKY = new THREE.Color(0x93c5fd);
+  const DAY_SKY = new THREE.Color(0x7cb9f8);
   const NIGHT_SKY = new THREE.Color(0x0b1626);
   scene.background = DAY_SKY.clone();
   scene.fog = new THREE.Fog(DAY_SKY.clone(), 34, 86);
@@ -532,7 +577,7 @@
         return rt.texture;
       };
 
-      const day = makeEnv("#7dd3fc", "#f0f9ff", "#334155", 0xfff7ed);
+      const day = makeEnv("#60a5fa", "#cbd5e1", "#334155", 0xfff3d6);
       const night = makeEnv("#0b1626", "#1e3a5f", "#0f172a", 0xbae6fd);
       pmrem.dispose();
       return { day, night };
@@ -544,16 +589,209 @@
   const pbrEnvs = buildPbrEnvTextures();
   scene.environment = pbrEnvs.day;
 
-  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 130);
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 150);
   camera.rotation.order = "YXZ";
   scene.add(camera);
 
-  const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.88);
+  const hemiLight = new THREE.HemisphereLight(0xe2e8f0, 0x334155, 0.48);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.96);
+  const sunLight = new THREE.DirectionalLight(0xfff5db, 0.62);
   sunLight.position.set(22, 36, 20);
   scene.add(sunLight);
+
+  // Tileable Realistic Soft Cloud Texture Dome Plane (1 lightweight scrolling quad)
+  const cloudTex = (function createRealisticCloudTexture() {
+    const size = 256;
+    const cv = document.createElement("canvas");
+    cv.width = size;
+    cv.height = size;
+    const ctx = cv.getContext("2d");
+
+    function prng(s) {
+      const v = Math.sin(s * 127.1 + 311.7) * 43758.5453123;
+      return v - Math.floor(v);
+    }
+
+    function drawTiledPuff(cx, cy, r, rCol, gCol, bCol, alpha) {
+      for (let ox = -size; ox <= size; ox += size) {
+        for (let oy = -size; oy <= size; oy += size) {
+          const px = cx + ox;
+          const py = cy + oy;
+          if (px + r < 0 || px - r > size || py + r < 0 || py - r > size) continue;
+          const g = ctx.createRadialGradient(px, py, r * 0.08, px, py, r);
+          g.addColorStop(0.0, `rgba(${rCol},${gCol},${bCol},${alpha})`);
+          g.addColorStop(0.45, `rgba(${rCol},${gCol},${bCol},${(alpha * 0.62).toFixed(3)})`);
+          g.addColorStop(1.0, `rgba(${rCol},${gCol},${bCol},0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // 14 soft cloud banks with cool shaded underside + warm bright sunlit crests
+    for (let c = 0; c < 14; c++) {
+      const bx = prng(c * 3.1 + 1) * size;
+      const by = prng(c * 5.7 + 2) * size;
+      const puffs = 8;
+      for (let k = 0; k < puffs; k++) {
+        const ang = prng(c * 17 + k * 2.3) * Math.PI * 2;
+        const dist = prng(c * 19 + k * 3.7) * 26;
+        const rad = 16 + prng(c * 23 + k * 4.1) * 22;
+        const px = bx + Math.cos(ang) * dist;
+        const py = by + Math.sin(ang) * dist * 0.65;
+        // Cool lower cloud volume
+        drawTiledPuff(px + 2, py + 4, rad * 1.05, 198, 212, 228, 0.14);
+        // Bright realistic cloud puff core
+        drawTiledPuff(px, py, rad * 0.86, 255, 255, 255, 0.18);
+      }
+    }
+
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(3, 3);
+    if (THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding;
+    return t;
+  })();
+
+  const cloudMat = new THREE.MeshBasicMaterial({
+    map: cloudTex,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    fog: false,
+    side: THREE.DoubleSide
+  });
+  const skyCloudMesh = new THREE.Mesh(new THREE.PlaneGeometry(340, 340), cloudMat);
+  skyCloudMesh.rotation.x = Math.PI * 0.5;
+  skyCloudMesh.position.set(0, 58, 0);
+  scene.add(skyCloudMesh);
+
+  function createCelestialFaceSprite(kind, primaryUrl, fallbackUrl) {
+    const cv = document.createElement("canvas");
+    cv.width = 256;
+    cv.height = 256;
+    const ctx = cv.getContext("2d");
+
+    function renderFace(img, isUvSheet) {
+      ctx.clearRect(0, 0, 256, 256);
+      const cx = 128;
+      const cy = 128;
+      if (kind === "sun") {
+        // Golden outer corona & 16 Teletubbies sun rays
+        const halo = ctx.createRadialGradient(cx, cy, 42, cx, cy, 124);
+        halo.addColorStop(0.0, "rgba(254, 240, 138, 0.98)");
+        halo.addColorStop(0.56, "rgba(250, 204, 21, 0.72)");
+        halo.addColorStop(1.0, "rgba(245, 158, 11, 0.0)");
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 124, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(253, 224, 71, 0.92)";
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(a);
+          ctx.beginPath();
+          ctx.moveTo(-10, -70);
+          ctx.lineTo(0, -118);
+          ctx.lineTo(10, -70);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      } else {
+        // Silver-blue luminous moon glow & disc
+        const halo = ctx.createRadialGradient(cx, cy, 44, cx, cy, 120);
+        halo.addColorStop(0.0, "rgba(226, 232, 240, 0.96)");
+        halo.addColorStop(0.55, "rgba(148, 197, 253, 0.45)");
+        halo.addColorStop(1.0, "rgba(15, 23, 42, 0.0)");
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 120, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const r = 64;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+
+      ctx.fillStyle = kind === "sun" ? "#fef08a" : "#e2e8f0";
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+      if (img && img.naturalWidth > 0) {
+        const nw = img.naturalWidth;
+        const nh = img.naturalHeight;
+        let sx, sy, sw, sh;
+        if (isUvSheet) {
+          sw = nw * 0.30;
+          sh = nh * 0.56;
+          sx = nw * 0.35;
+          sy = nh * 0.22;
+        } else {
+          sw = Math.min(nw, nh) * 0.66;
+          sh = sw;
+          sx = (nw - sw) * 0.5;
+          sy = nh * 0.05;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, cx - r, cy - r, r * 2, r * 2);
+        ctx.fillStyle = kind === "sun" ? "rgba(254, 215, 102, 0.24)" : "rgba(186, 214, 250, 0.28)";
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = kind === "sun" ? "rgba(253, 224, 71, 0.95)" : "rgba(226, 232, 240, 0.85)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    renderFace(null, false);
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+
+    const loadImg = (url, isUv, onErr) => {
+      const im = new Image();
+      im.crossOrigin = "anonymous";
+      im.onload = () => {
+        renderFace(im, isUv);
+        tex.needsUpdate = true;
+      };
+      im.onerror = () => {
+        if (onErr) onErr();
+      };
+      im.src = url;
+    };
+    loadImg(primaryUrl, false, () => {
+      if (fallbackUrl) loadImg(fallbackUrl, true, null);
+    });
+
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      fog: false
+    });
+    const sp = new THREE.Sprite(mat);
+    const sc = kind === "sun" ? 19 : 16;
+    sp.scale.set(sc, sc, 1);
+    sp.position.set(34, 52, -48);
+    scene.add(sp);
+    return sp;
+  }
+
+  const profSunSprite = createCelestialFaceSprite("sun", "../assets/members_01.webp", "../assets/face_uv_01.jpg");
+  const mugeunMoonSprite = createCelestialFaceSprite("moon", "../assets/members_04.webp", "../assets/face_uv_04.jpg");
+  mugeunMoonSprite.visible = false;
 
   // Subtle first-person held item in corner
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -1188,6 +1426,36 @@
     setBuild(0, 6, -3, "lantern");
     setBuild(0, 12, -3, "lantern");
     setBuild(0, 18, -3, "lantern");
+
+    // 7) 4-Side Entrances/Exits (Keep South Main Entrance intact; compact N/E/W entrances)
+    // East compact entrance overhang & stone threshold (doorway x in [16..17], z in [-1..1] is already open)
+    for (let z = -1; z <= 1; z++) {
+      setBuild(18, 6, z, "slate_tile");
+      setBuild(18, 2, z, "stone");
+    }
+    // West stairwell compact entrance (x = -40, z in [-1..0], y in [3..5])
+    for (let z = -1; z <= 0; z++) {
+      for (let y = 3; y <= 5; y++) {
+        setBuild(-40, y, z, "__AIR__");
+      }
+      setBuild(-41, 6, z, "slate_tile");
+      setBuild(-41, 2, z, "stone");
+    }
+    // North compact entrance (x in [-1..0], z in [-13..-12], y in [3..5]) + East elevator bypass (x = 2, z in [-4..-2])
+    for (let x = -1; x <= 0; x++) {
+      for (let y = 3; y <= 5; y++) {
+        setBuild(x, y, -13, "__AIR__");
+        setBuild(x, y, -12, "__AIR__");
+      }
+      setBuild(x, 6, -14, "slate_tile");
+      setBuild(x, 2, -14, "stone");
+    }
+    for (let z = -4; z <= -2; z++) {
+      for (let y = 3; y <= 5; y++) {
+        setBuild(2, y, z, "__AIR__");
+      }
+    }
+    setBuild(0, 7, -8, "lantern");
   }
 
   // Animated 3D Sliding Elevator Doors (at z = -1.95, centered at x = 0.0 on 1F, 2F, 3F)
@@ -1622,9 +1890,14 @@
       scene.background.copy(NIGHT_SKY);
       scene.fog.color.copy(NIGHT_SKY);
       if (pbrEnvs.night) scene.environment = pbrEnvs.night;
+      if (THREE.ACESFilmicToneMapping) renderer.toneMappingExposure = 0.96;
       hemiLight.intensity = 0.28;
       sunLight.intensity = 0.16;
       sunLight.color.setHex(0x93c5fd);
+      cloudMat.opacity = 0.22;
+      cloudMat.color.setHex(0x64748b);
+      profSunSprite.visible = false;
+      mugeunMoonSprite.visible = true;
       lanternLights.forEach((l) => {
         l.intensity = 1.85;
       });
@@ -1635,9 +1908,14 @@
       scene.background.copy(DAY_SKY);
       scene.fog.color.copy(DAY_SKY);
       if (pbrEnvs.day) scene.environment = pbrEnvs.day;
-      hemiLight.intensity = 0.88;
-      sunLight.intensity = 0.96;
-      sunLight.color.setHex(0xfffbeb);
+      if (THREE.ACESFilmicToneMapping) renderer.toneMappingExposure = 0.80;
+      hemiLight.intensity = 0.48;
+      sunLight.intensity = 0.62;
+      sunLight.color.setHex(0xfff5db);
+      cloudMat.opacity = 0.72;
+      cloudMat.color.setHex(0xffffff);
+      profSunSprite.visible = true;
+      mugeunMoonSprite.visible = false;
       lanternLights.forEach((l) => {
         l.intensity = 0.45;
       });
@@ -1807,28 +2085,68 @@
     );
   }
 
-  // Identity, Beta Gate, Game Mode & Multiplayer State
+  // Identity, GitHub Auth, Guest Block TTL & Multiplayer State
   const clientId = "c_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   const authState = {
     name: "Guest",
     ghLogin: "",
-    isHuiyeol: false,
-    isBetaAllowed: false
+    avatarUrl: "",
+    faceUv: "",
+    isGuest: true,
+    isHuiyeol: false
   };
   let gameMode = "survival";
   let isFlying = false;
   let multiplayerConnected = false;
+  const guestPlacedBlocks = new Map();
 
   function normKey(s) {
     return String(s || "").replace(/\s+/g, "").toLowerCase();
   }
 
   function isHuiyeolIdentity(name, ghLogin) {
-    return ALLOWED_HUIYEOL_KEYS.has(normKey(name)) || normKey(ghLogin) === "polar2251";
+    if (ghLogin) return normKey(ghLogin) === "polar2251";
+    return false;
   }
 
-  function isBetaTester(name, ghLogin) {
-    return ALLOWED_BETA_KEYS.has(normKey(name)) || normKey(ghLogin) === "polar2251";
+  function resolveMemberFaceUv(name, ghLogin) {
+    return LAB_FACE_UV_BY_KEY[normKey(ghLogin)] || LAB_FACE_UV_BY_KEY[normKey(name)] || "";
+  }
+
+  function refreshAuthMenuUI() {
+    if (ghUserName) {
+      ghUserName.textContent = authState.isGuest
+        ? "게스트 (Guest)"
+        : `${authState.name}${authState.ghLogin ? ` (@${authState.ghLogin})` : ""}`;
+    }
+    if (ghUserSub) {
+      ghUserSub.textContent = authState.isGuest
+        ? "야외 블록만 설치 · 본인 블록만 삭제 가능 · 10분 후 자동 철거"
+        : "GitHub 인증 완료 · 311호 방 배정 · 내 얼굴 아바타 · 영구 건축 가능";
+    }
+    if (ghAvatarImg) {
+      const picUrl = authState.avatarUrl || authState.faceUv;
+      if (!authState.isGuest && picUrl) {
+        ghAvatarImg.src = picUrl;
+        ghAvatarImg.classList.remove("hidden");
+      } else {
+        ghAvatarImg.removeAttribute("src");
+        ghAvatarImg.classList.add("hidden");
+      }
+    }
+    if (btnGithubLogin) btnGithubLogin.classList.toggle("hidden", !authState.isGuest);
+    if (btnGithubLogout) btnGithubLogout.classList.toggle("hidden", authState.isGuest);
+    if (authRoleBadge) {
+      authRoleBadge.textContent = authState.isHuiyeol ? "ADMIN" : authState.isGuest ? "GUEST" : "GITHUB";
+      authRoleBadge.classList.toggle("admin", !authState.isGuest);
+    }
+    if (btnPlay) {
+      if (hasStartedOnce && menuOverlay && menuOverlay.classList.contains("open")) {
+        btnPlay.textContent = "RESUME";
+      } else {
+        btnPlay.textContent = authState.isGuest ? "게스트로 입장" : "PLAY (GitHub 입장)";
+      }
+    }
   }
 
   function refreshGameModeUI() {
@@ -1850,25 +2168,24 @@
       btnGamemode.textContent = btnText;
       btnGamemode.classList.toggle("primary", gameMode === "creative");
     }
-    if (authRoleBadge) {
-      authRoleBadge.textContent = authState.isBetaAllowed ? "BETA TESTER" : "CLOSED BETA";
-      authRoleBadge.classList.toggle("admin", authState.isBetaAllowed);
-    }
     raycaster.far = gameMode === "creative" ? CREATIVE_REACH : SURVIVAL_REACH;
+    refreshAuthMenuUI();
   }
 
-  function setIdentity(nextName, nextGhLogin) {
-    const cleanName = String(nextName || "").trim().slice(0, 24) || "Guest";
-    authState.name = cleanName;
-    if (nextGhLogin !== undefined) authState.ghLogin = String(nextGhLogin || "").trim();
-    authState.isHuiyeol = isHuiyeolIdentity(authState.name, authState.ghLogin);
-    authState.isBetaAllowed = isBetaTester(authState.name, authState.ghLogin);
+  function setIdentity(nextName, nextGhLogin, nextAvatarUrl) {
+    const cleanGh = nextGhLogin !== undefined ? String(nextGhLogin || "").trim() : authState.ghLogin;
+    const cleanName = cleanGh ? String(nextName || cleanGh).trim().slice(0, 24) : "Guest";
+    authState.ghLogin = cleanGh;
+    authState.isGuest = !cleanGh;
+    authState.name = cleanGh ? cleanName : "Guest";
+    if (nextAvatarUrl !== undefined) authState.avatarUrl = cleanGh ? String(nextAvatarUrl || "").trim() : "";
+    else if (!cleanGh) authState.avatarUrl = "";
+    authState.faceUv = cleanGh ? resolveMemberFaceUv(authState.name, cleanGh) : "";
+    authState.isHuiyeol = isHuiyeolIdentity(authState.name, cleanGh);
     try {
-      localStorage.setItem(PLAYER_NAME_KEY, authState.name);
+      if (cleanGh) localStorage.setItem(PLAYER_NAME_KEY, authState.name);
+      else localStorage.removeItem(PLAYER_NAME_KEY);
     } catch (_) {}
-    if (playerNameInput && playerNameInput.value !== authState.name) {
-      playerNameInput.value = authState.name === "Guest" ? "" : authState.name;
-    }
     refreshGameModeUI();
   }
 
@@ -1942,13 +2259,81 @@
     return sp;
   }
 
+  const avatarHeadTexLoader = typeof THREE.TextureLoader === "function" ? new THREE.TextureLoader() : null;
+  if (avatarHeadTexLoader && typeof avatarHeadTexLoader.setCrossOrigin === "function") {
+    avatarHeadTexLoader.setCrossOrigin("anonymous");
+  }
+
+  function buildAvatarHeadMaterial(p) {
+    const hairColor = "#1e293b";
+    if (p.faceUv && avatarHeadTexLoader) {
+      const tex = avatarHeadTexLoader.load(p.faceUv);
+      if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+      return {
+        mat: new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65, metalness: 0.02, envMapIntensity: 0.35 }),
+        hasHumanTex: true,
+        tex
+      };
+    }
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 256;
+    const ctx = cv.getContext("2d");
+
+    function paintBase() {
+      ctx.fillStyle = "#f2d2c0";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = hairColor;
+      ctx.fillRect(0, 0, cv.width, 64);
+      ctx.fillRect(0, 0, 146, cv.height);
+      ctx.fillRect(cv.width - 146, 0, 146, cv.height);
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(224, 134, 11, 0, Math.PI * 2);
+      ctx.arc(288, 134, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#7c3b2f";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(256, 152, 16, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+    }
+
+    paintBase();
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+
+    if (p.avatarUrl) {
+      const im = new Image();
+      im.crossOrigin = "anonymous";
+      im.onload = () => {
+        paintBase();
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(256, 142, 74, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(im, 256 - 74, 142 - 74, 148, 148);
+        ctx.restore();
+        tex.needsUpdate = true;
+      };
+      im.src = p.avatarUrl;
+    }
+
+    return {
+      mat: new THREE.MeshStandardMaterial({ map: tex, roughness: 0.68, metalness: 0.02, envMapIntensity: 0.35 }),
+      hasHumanTex: Boolean(p.avatarUrl),
+      tex
+    };
+  }
+
   function createRemoteAvatar(p) {
     const grp = new THREE.Group();
-    const shirtMat = new THREE.MeshLambertMaterial({ color: p.color || "#0d9488" });
-    const coatMat = new THREE.MeshLambertMaterial({ color: "#f1f5f9" });
-    const pantMat = new THREE.MeshLambertMaterial({ color: "#1e293b" });
-    const skinMat = new THREE.MeshLambertMaterial({ color: "#f2d2c0" });
-    const hairMat = new THREE.MeshLambertMaterial({ color: "#1e293b" });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: p.color || "#0d9488", roughness: 0.8 });
+    const coatMat = new THREE.MeshStandardMaterial({ color: "#f1f5f9", roughness: 0.78 });
+    const pantMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.88 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: "#f2d2c0", roughness: 0.75 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.78 });
 
     const bodyPivot = new THREE.Group();
     grp.add(bodyPivot);
@@ -1988,21 +2373,23 @@
     bodyPivot.add(armL, armR);
 
     const headGrp = new THREE.Group();
-    headGrp.position.y = 1.62;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), skinMat);
-    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.16, 0.49), hairMat);
-    hair.position.y = 0.18;
-    const eyeGeo = new THREE.BoxGeometry(0.07, 0.07, 0.03);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeL.position.set(-0.1, 0.01, -0.23);
-    const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeR.position.set(0.1, 0.01, -0.23);
-    headGrp.add(head, hair, eyeL, eyeR);
+    headGrp.position.y = 1.66;
+    const headVisual = buildAvatarHeadMaterial(p);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.285, 24, 18), headVisual.mat);
+    head.rotation.y = Math.PI * 0.5;
+    head.scale.set(0.86, 0.94, 0.86);
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.295, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      hairMat
+    );
+    hair.position.set(0, 0.015, 0.015);
+    hair.rotation.x = 0.26;
+    hair.scale.set(0.88, 0.94, 0.88);
+    headGrp.add(head, hair);
     bodyPivot.add(headGrp);
 
     const tag = makeNameTagSprite(p.name || "Guest", p.color, Boolean(p.isHuiyeol));
-    tag.position.set(0, 2.24, 0);
+    tag.position.set(0, 2.26, 0);
     grp.add(tag);
 
     grp.position.set(p.x || 0, p.y || 3, p.z || 0);
@@ -2011,6 +2398,9 @@
       data: p,
       grp,
       bodyPivot,
+      head,
+      headMat: headVisual.mat,
+      headTex: headVisual.tex,
       legL,
       legR,
       armL,
@@ -2026,6 +2416,8 @@
     const entry = remotePlayers.get(cid);
     if (!entry) return;
     scene.remove(entry.grp);
+    if (entry.headTex && typeof entry.headTex.dispose === "function") entry.headTex.dispose();
+    if (entry.headMat && typeof entry.headMat.dispose === "function") entry.headMat.dispose();
     if (entry.tag && entry.tag.material) {
       if (entry.tag.material.map) entry.tag.material.map.dispose();
       entry.tag.material.dispose();
@@ -2049,8 +2441,16 @@
           entry.tag.material.dispose();
         }
         entry.tag = makeNameTagSprite(p.name || "Guest", p.color, Boolean(p.isHuiyeol));
-        entry.tag.position.set(0, 2.24, 0);
+        entry.tag.position.set(0, 2.26, 0);
         entry.grp.add(entry.tag);
+      }
+      if (entry.data.faceUv !== p.faceUv || entry.data.avatarUrl !== p.avatarUrl) {
+        if (entry.headTex && typeof entry.headTex.dispose === "function") entry.headTex.dispose();
+        if (entry.headMat && typeof entry.headMat.dispose === "function") entry.headMat.dispose();
+        const hv = buildAvatarHeadMaterial(p);
+        entry.head.material = hv.mat;
+        entry.headMat = hv.mat;
+        entry.headTex = hv.tex;
       }
       entry.data = p;
       entry.targetPos.set(p.x, p.y, p.z);
@@ -2539,6 +2939,22 @@
     return best;
   }
 
+  function findPropSeat(propEntry) {
+    if (!propEntry || !propEntry.def || !propEntry.def.sittable) return null;
+    const h = propEntry.def.seatHeight || 0.46;
+    return {
+      x: propEntry.x,
+      y: propEntry.y + h,
+      z: propEntry.z,
+      facing: propEntry.rotY || 0,
+      isSmokingSeat: false,
+      label: propEntry.def.name,
+      propId: propEntry.id
+    };
+  }
+
+  let selectedProp = null;
+
   function updatePropTargeting() {
     if (!isPlaying || propMenuOpen || invMenuOpen || isChatTyping()) {
       aimedProp = null;
@@ -2554,6 +2970,12 @@
       aimedDoor = null;
       renderPropActionBar();
       return;
+    }
+
+    if (selectedProp) {
+      const stillExists = placedProps.some((p) => p.id === selectedProp.id);
+      const distSel = Math.hypot(selectedProp.x - player.x, selectedProp.y - player.y, selectedProp.z - player.z);
+      if (!stillExists || distSel > 6.5) selectedProp = null;
     }
 
     // Raycast placedProps
@@ -2589,7 +3011,7 @@
       sendMove(true);
       return;
     }
-    const seat = aimedSeat || findNearestSeat();
+    const seat = findPropSeat(selectedProp) || aimedSeat || findNearestSeat();
     if (!seat) return;
     if (grabbedProp) cancelGrabbedProp();
     sittingSeat = {
@@ -2629,24 +3051,26 @@
       placeGrabbedProp();
       return;
     }
-    if (!aimedProp) return;
-    if (aimedProp.ownerKey && aimedProp.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
+    const target = selectedProp || aimedProp;
+    if (!target) return;
+    if (target.ownerKey && target.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
       showToast("다른 사람의 가구는 이동할 수 없습니다.");
       return;
     }
+    selectedProp = null;
     grabbedProp = {
-      id: aimedProp.id,
-      typeId: aimedProp.typeId,
-      group: aimedProp.group,
-      def: aimedProp.def,
-      light: aimedProp.light,
-      rotY: aimedProp.rotY || 0,
-      ownerKey: aimedProp.ownerKey,
-      prevState: { x: aimedProp.x, y: aimedProp.y, z: aimedProp.z, rotY: aimedProp.rotY || 0 }
+      id: target.id,
+      typeId: target.typeId,
+      group: target.group,
+      def: target.def,
+      light: target.light,
+      rotY: target.rotY || 0,
+      ownerKey: target.ownerKey,
+      prevState: { x: target.x, y: target.y, z: target.z, rotY: target.rotY || 0 }
     };
     updateGrabbedPropPreview();
     renderPropActionBar();
-    showToast(`${aimedProp.def.name} 들기 — R: 회전 · V/클릭: 놓기`);
+    showToast(`${target.def.name} 들기 — R: 회전 · V/클릭: 놓기`);
   }
 
   function rotateActiveProp() {
@@ -2656,13 +3080,14 @@
       playVoxelSfx("place");
       return;
     }
-    if (aimedProp) {
-      if (aimedProp.ownerKey && aimedProp.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
+    const target = selectedProp;
+    if (target) {
+      if (target.ownerKey && target.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
         showToast("다른 사람의 가구는 회전할 수 없습니다.");
         return;
       }
-      aimedProp.rotY = (aimedProp.rotY || 0) + Math.PI / 4;
-      aimedProp.group.rotation.y = aimedProp.rotY;
+      target.rotY = (target.rotY || 0) + Math.PI / 4;
+      target.group.rotation.y = target.rotY;
       savePlacedProps();
       playVoxelSfx("place");
     }
@@ -2679,6 +3104,7 @@
     scene.remove(targetProp.group);
     placedProps.splice(idx, 1);
     if (aimedProp && aimedProp.id === targetProp.id) aimedProp = null;
+    if (selectedProp && selectedProp.id === targetProp.id) selectedProp = null;
     savePlacedProps();
     playVoxelSfx("break");
     renderPropActionBar();
@@ -2697,8 +3123,8 @@
       renderPropActionBar();
       return;
     }
-    if (aimedProp) {
-      startHoldDeleteProp(aimedProp);
+    if (selectedProp) {
+      startHoldDeleteProp(selectedProp);
     }
   }
 
@@ -2836,7 +3262,7 @@
   let lastPropActionSig = "";
   function renderPropActionBar() {
     if (!propActionBar) return;
-    if (!isPlaying || propMenuOpen || isChatTyping()) {
+    if (!isPlaying || propMenuOpen || invMenuOpen || isChatTyping()) {
       propActionBar.classList.add("hidden");
       lastPropActionSig = "";
       return;
@@ -2845,7 +3271,7 @@
       ? `g:${grabbedProp.id || "new"}:${grabbedProp.def.name}`
       : sittingSeat
       ? `s:${sittingSeat.label}:${sittingSeat.isSmokingSeat ? 1 : 0}`
-      : `a:${aimedDoor ? `${aimedDoor.roomId}:${aimedDoor.isOpen ? 1 : 0}` : ""}|${aimedSeat ? aimedSeat.label : ""}|${aimedProp ? aimedProp.id : ""}`;
+      : `a:${aimedDoor ? `${aimedDoor.roomId}:${aimedDoor.isOpen ? 1 : 0}` : ""}|${aimedSeat && aimedSeat.isStatic ? aimedSeat.label : ""}|${selectedProp ? selectedProp.id : ""}`;
     if (sig === lastPropActionSig) return;
     lastPropActionSig = sig;
 
@@ -2865,14 +3291,18 @@
       if (aimedDoor) {
         btns.push(`<button type="button" class="prop-act-btn primary" data-pact="door">${aimedDoor.roomId}호 ${aimedDoor.isOpen ? "문 닫기" : "문 열기"} (E)</button>`);
       }
-      if (aimedSeat) {
+      if (aimedSeat && aimedSeat.isStatic) {
         btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">${aimedSeat.label} 앉기 (F)</button>`);
       }
-      if (aimedProp) {
-        btns.push(`<span class="prop-action-lbl">${aimedProp.def.name}</span>`);
+      if (selectedProp) {
+        btns.push(`<span class="prop-action-lbl">${selectedProp.def.name}</span>`);
+        if (selectedProp.def.sittable) {
+          btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">앉기 (F)</button>`);
+        }
         btns.push(`<button type="button" class="prop-act-btn" data-pact="grab">들기 (V)</button>`);
         btns.push(`<button type="button" class="prop-act-btn" data-pact="rotate">회전 (R)</button>`);
         btns.push(`<button type="button" class="prop-act-btn danger" data-pact="del">꾹 눌러 삭제 (X)</button>`);
+        btns.push(`<button type="button" class="prop-act-btn" data-pact="unselect">닫기</button>`);
       }
     }
     if (btns.length === 0) {
@@ -2888,7 +3318,7 @@
         const startHold = (e) => {
           e.stopPropagation();
           if (e.type === "touchstart") e.preventDefault();
-          if (aimedProp) startHoldDeleteProp(aimedProp);
+          if (selectedProp) startHoldDeleteProp(selectedProp);
         };
         const stopHold = () => cancelHoldDelete();
         b.addEventListener("mousedown", startHold);
@@ -2906,6 +3336,10 @@
           else if (act === "place" || act === "grab") grabOrPlaceProp();
           else if (act === "rotate") rotateActiveProp();
           else if (act === "cancel") cancelGrabbedProp();
+          else if (act === "unselect") {
+            selectedProp = null;
+            renderPropActionBar();
+          }
         });
       }
     });
@@ -2961,6 +3395,8 @@
       action: "join",
       name: authState.name,
       ghLogin: authState.ghLogin,
+      avatarUrl: authState.avatarUrl,
+      faceUv: authState.faceUv,
       x: player.x,
       y: player.y,
       z: player.z,
@@ -3036,8 +3472,13 @@
       } else if (msg.type === "block_update") {
         if (msg.cid === clientId) return;
         const k = kOf(msg.x, msg.y, msg.z);
-        if (msg.op === "del") diffMap.set(k, "__DEL__");
-        else if (msg.op === "set" && BLOCK_BY_ID[msg.blockId]) diffMap.set(k, msg.blockId);
+        if (msg.op === "del") {
+          guestPlacedBlocks.delete(k);
+          if (getBaseBlockAt(msg.x, msg.y, msg.z) === null) diffMap.delete(k);
+          else diffMap.set(k, "__DEL__");
+        } else if (msg.op === "set" && BLOCK_BY_ID[msg.blockId]) {
+          diffMap.set(k, msg.blockId);
+        }
         rebuildChunksAroundBlock(msg.x, msg.z);
         updateTargetBlock();
       } else if (msg.type === "chat" && msg.message) {
@@ -3226,16 +3667,16 @@
   }
 
   async function claimOrReleaseRoom() {
+    if (authState.isGuest || !authState.ghLogin) {
+      showToast("방 배정은 메뉴(ESC)에서 GitHub 로그인 후 이용할 수 있습니다.");
+      return;
+    }
     const ctxR = getContextRoom();
     if (!ctxR) {
       showToast("12×8×4 방 안으로 들어가거나 문을 조준한 상태에서 C 키를 눌러주세요.");
       return;
     }
     const myKey = normKey(authState.name);
-    if (!myKey || myKey === "guest") {
-      showToast("메뉴(ESC)에서 본인 닉네임을 먼저 입력해 주세요.");
-      return;
-    }
     const info = roomAssignments[ctxR.id] || { owner: "", ownerKey: "" };
     const isMineOrAdmin = info.ownerKey === myKey || (info.ownerKey && authState.isHuiyeol);
     const action = !info.ownerKey ? "claim_room" : isMineOrAdmin ? "unclaim_room" : "claim_room";
@@ -3276,6 +3717,18 @@
     if (by <= 0) {
       return { ok: false, reason: "최하층 기반암(y=0)은 부술 수 없습니다." };
     }
+    if (authState.isGuest) {
+      if (isLabBuildingZone(bx, by, bz)) {
+        return { ok: false, reason: "게스트는 연구소 외부(야외)에만 블록을 설치할 수 있습니다." };
+      }
+      if (op === "del") {
+        const rec = guestPlacedBlocks.get(kOf(bx, by, bz));
+        if (!rec || rec.ownerCid !== clientId) {
+          return { ok: false, reason: "게스트는 본인이 설치한 블록만 삭제할 수 있습니다." };
+        }
+      }
+      return { ok: true };
+    }
     if (isLabBuildingZone(bx, by, bz)) {
       const room = findRoomEditAt(bx, by, bz);
       if (!room) {
@@ -3297,7 +3750,7 @@
       }
       return { ok: true };
     }
-    // Outside 311 Building: all players can build & break (y >= 1)
+    // Outside 311 Building: authenticated players can build & break (y >= 1)
     return { ok: true };
   }
 
@@ -3310,6 +3763,7 @@
       return;
     }
     const key = kOf(bx, by, bz);
+    guestPlacedBlocks.delete(key);
     if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
     else diffMap.set(key, "__DEL__");
     playVoxelSfx("break");
@@ -3334,7 +3788,13 @@
       return;
     }
     const blk = HOTBAR_BLOCKS[activeSlotIdx];
-    diffMap.set(kOf(px, py, pz), blk.id);
+    const pk = kOf(px, py, pz);
+    diffMap.set(pk, blk.id);
+    if (authState.isGuest) {
+      guestPlacedBlocks.set(pk, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
+    } else {
+      guestPlacedBlocks.delete(pk);
+    }
     playVoxelSfx("place");
     rebuildChunksAroundBlock(px, pz);
     saveWorldDiff(true);
@@ -3350,6 +3810,29 @@
     });
     updateTargetBlock();
   }
+
+  setInterval(() => {
+    const nowMs = Date.now();
+    let changed = false;
+    const touchedChunks = new Set();
+    guestPlacedBlocks.forEach((rec, key) => {
+      if (rec.expiresAt <= nowMs) {
+        guestPlacedBlocks.delete(key);
+        diffMap.delete(key);
+        const [ex, , ez] = parseKey(key);
+        touchedChunks.add(key);
+        changed = true;
+        rebuildChunksAroundBlock(ex, ez);
+      }
+    });
+    if (changed) {
+      saveWorldDiff(true);
+      updateTargetBlock();
+      if (touchedChunks.size > 0) {
+        showToast(`게스트 설치 블록 ${touchedChunks.size}개가 10분 경과로 자동 철거되었습니다.`);
+      }
+    }
+  }, 5000);
 
   // Input Handling (Pointer Lock + Drag + Mobile Multi-Touch + Fullscreen + Chat + Tab Minimap)
   const keys = new Set();
@@ -3701,15 +4184,13 @@
   }
 
   function setMenuOpen(open) {
-    if (!open && !authState.isBetaAllowed) {
-      open = true;
-    }
     isPlaying = !open;
     if (open) {
       doubleTapSprinting = false;
       keys.clear();
       resetTouchInputs();
       cancelHoldDelete();
+      selectedProp = null;
       setPropMenuOpen(false);
       setInvMenuOpen(false);
       setTabOverlayOpen(false);
@@ -3719,9 +4200,7 @@
     crosshair.classList.toggle("visible", !open);
     updateTouchControlsUI();
     updateElevatorUI();
-    if (btnPlay) {
-      btnPlay.textContent = open && hasStartedOnce ? "RESUME" : "PLAY";
-    }
+    refreshAuthMenuUI();
     if (open && document.pointerLockElement === canvas && document.exitPointerLock) {
       try {
         document.exitPointerLock();
@@ -3746,14 +4225,6 @@
 
   let hasStartedOnce = false;
   function startOrResumeGame() {
-    if (playerNameInput) {
-      setIdentity(playerNameInput.value || authState.name);
-    }
-    if (!authState.isBetaAllowed) {
-      setMenuOpen(true);
-      showToast("현재 비공개 베타 테스트 기간입니다. 지정된 베타 테스터만 입장할 수 있습니다.");
-      return;
-    }
     hasStartedOnce = true;
     setMenuOpen(false);
     joinRoom();
@@ -3792,9 +4263,18 @@
     }
     if (e.button === 0) {
       dragLook = true;
-      if (grabbedProp) placeGrabbedProp();
-      else if (aimedProp) startHoldDeleteProp(aimedProp);
-      else startHoldDeleteBlock();
+      if (grabbedProp) {
+        placeGrabbedProp();
+      } else if (aimedProp) {
+        selectedProp = aimedProp;
+        renderPropActionBar();
+      } else {
+        if (selectedProp) {
+          selectedProp = null;
+          renderPropActionBar();
+        }
+        startHoldDeleteBlock();
+      }
     } else if (e.button === 2) {
       if (grabbedProp) rotateActiveProp();
       else placeTargetBlock();
@@ -4050,6 +4530,11 @@
         cancelGrabbedProp();
         return;
       }
+      if (selectedProp) {
+        selectedProp = null;
+        renderPropActionBar();
+        return;
+      }
       if (isPlaying) setMenuOpen(true);
       return;
     }
@@ -4244,12 +4729,106 @@
     });
   }
 
-  if (playerNameInput) {
-    playerNameInput.addEventListener("input", () => {
-      setIdentity(playerNameInput.value || "Guest");
+  let activeGhPopup = null;
+
+  async function authenticateGitHubToken(token) {
+    if (!token) return false;
+    try {
+      const r = await fetch("https://api.github.com/user", {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
+      });
+      if (!r.ok) return false;
+      const u = await r.json();
+      if (!u || !u.login) return false;
+      try {
+        localStorage.setItem("dilab_gh_token", token);
+      } catch (_) {}
+      const displayName = normKey(u.login) === "polar2251" ? "이희열" : (u.name || u.login);
+      setIdentity(displayName, u.login, u.avatar_url || "");
       refreshRoomSigns();
       updateRoomHud();
       if (multiplayerConnected) joinRoom();
+      showToast(`GitHub 로그인: ${displayName} (@${u.login})`);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function startGitHubOAuthLogin() {
+    const relay = GITHUB_OAUTH_RELAY.replace(/\/+$/, "");
+    const baseAuthUrl = `${relay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=yhih`;
+    const isStandaloneOrMobile =
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true ||
+      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
+    if (isStandaloneOrMobile) {
+      window.location.assign(baseAuthUrl);
+      return;
+    }
+    const popupUrl = `${baseAuthUrl}&popup=1`;
+    const w = 520;
+    const h = 640;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) * 0.5));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) * 0.5));
+    activeGhPopup = window.open(popupUrl, "dilab_gh_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+    if (!activeGhPopup) {
+      window.location.assign(baseAuthUrl);
+    }
+  }
+
+  window.addEventListener("message", (ev) => {
+    if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
+    try {
+      if (ev.origin !== new URL(GITHUB_OAUTH_RELAY).origin) return;
+    } catch (_) {
+      return;
+    }
+    if (activeGhPopup && ev.source !== activeGhPopup) return;
+    activeGhPopup = null;
+    if (ev.data.token) {
+      authenticateGitHubToken(ev.data.token);
+    } else if (ev.data.error) {
+      showToast(`GitHub 로그인 실패: ${ev.data.error}`);
+    }
+  });
+
+  window.addEventListener("storage", (ev) => {
+    if (ev.key === "dilab_gh_token" && ev.newValue && authState.isGuest) {
+      authenticateGitHubToken(ev.newValue);
+    }
+  });
+
+  if (typeof BroadcastChannel === "function") {
+    try {
+      const ghBc = new BroadcastChannel("dilab_auth");
+      ghBc.addEventListener("message", (ev) => {
+        if (ev.data && ev.data.type === "dilab_github_oauth" && ev.data.token && authState.isGuest) {
+          authenticateGitHubToken(ev.data.token);
+        }
+      });
+    } catch (_) {}
+  }
+
+  if (btnGithubLogin) {
+    btnGithubLogin.addEventListener("click", (e) => {
+      e.stopPropagation();
+      startGitHubOAuthLogin();
+    });
+  }
+
+  if (btnGithubLogout) {
+    btnGithubLogout.addEventListener("click", (e) => {
+      e.stopPropagation();
+      try {
+        localStorage.removeItem("dilab_gh_token");
+        sessionStorage.removeItem("dilab_gh_token");
+      } catch (_) {}
+      setIdentity("Guest", "", "");
+      refreshRoomSigns();
+      updateRoomHud();
+      if (multiplayerConnected) joinRoom();
+      showToast("로그아웃했습니다. 게스트 상태로 전환됩니다.");
     });
   }
 
@@ -4349,6 +4928,13 @@
   function stepFrame(ts) {
     const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
     lastTs = ts;
+
+    // Scroll lightweight sky cloud texture and keep celestial bodies anchored around player
+    cloudTex.offset.x = (cloudTex.offset.x + dt * 0.0045) % 1;
+    cloudTex.offset.y = (cloudTex.offset.y + dt * 0.0012) % 1;
+    skyCloudMesh.position.set(player.x, 58, player.z);
+    profSunSprite.position.set(player.x + 34, 52, player.z - 48);
+    mugeunMoonSprite.position.set(player.x + 34, 52, player.z - 48);
 
     updateElevatorDoors(dt);
     updateRoomDoors(dt);
@@ -4513,35 +5099,11 @@
   }
 
   function detectSavedIdentity() {
-    let savedName = "";
-    try {
-      savedName = localStorage.getItem(PLAYER_NAME_KEY) || "";
-      if (!savedName) {
-        const profRaw = localStorage.getItem("dilab_member_profile_v1");
-        if (profRaw) {
-          const prof = JSON.parse(profRaw);
-          savedName = (prof && (prof.nameKo || prof.login)) || "";
-        }
-      }
-    } catch (_) {}
-    setIdentity(savedName || "Guest", "");
-
+    setIdentity("Guest", "", "");
     try {
       const ghToken = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token");
       if (ghToken) {
-        fetch("https://api.github.com/user", {
-          headers: { Authorization: `Bearer ${ghToken}`, Accept: "application/vnd.github+json" }
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((u) => {
-            if (u && u.login) {
-              const nextName =
-                authState.name === "Guest" ? (normKey(u.login) === "polar2251" ? "이희열" : u.login) : authState.name;
-              setIdentity(nextName, u.login);
-              if (multiplayerConnected) joinRoom();
-            }
-          })
-          .catch(() => {});
+        authenticateGitHubToken(ghToken);
       }
     } catch (_) {}
   }

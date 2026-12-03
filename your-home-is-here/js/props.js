@@ -363,15 +363,13 @@
    * Returns { group, colliders, lights }.
    */
   function createSmokingPavilion(originX, originY, originZ) {
-    const mats = createSharedMaterials();
+    const mats = getSharedMats();
     const grp = new THREE.Group();
     grp.position.set(originX, originY, originZ);
 
     const colliders = [];
     const seats = [];
     const lights = [];
-    const matsShared = getSharedMats();
-    Object.assign(mats, matsShared);
     const addCollider = (minX, maxX, minY, maxY, minZ, maxZ) => {
       colliders.push({
         minX: originX + minX,
@@ -484,6 +482,7 @@
         z: originZ + b.z,
         yaw: b.seatYaw,
         isSmokingSeat: true,
+        isStatic: true,
         label: "흡연장 벤치"
       });
     });

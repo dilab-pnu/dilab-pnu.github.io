@@ -525,7 +525,12 @@
   }
 
   // Three.js Renderer, Scene & PBR Lighting
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  const _preferDesktopAA = !(
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches &&
+    !window.matchMedia("(any-pointer: fine)").matches
+  );
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: _preferDesktopAA, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
   if (THREE.ACESFilmicToneMapping) {
@@ -2994,12 +2999,31 @@
     return best;
   }
 
-  function toggleRoomDoor(door) {
+  function clearAllPlacedProps() {
+    placedProps.forEach((p) => {
+      if (p.light) {
+        const li = propLights.indexOf(p.light);
+        if (li >= 0) propLights.splice(li, 1);
+      }
+      scene.remove(p.group);
+      disposePropGroup(p.group);
+    });
+    placedProps = [];
+    selectedProp = null;
+    aimedProp = null;
+    propPreviewOutline.visible = false;
+    selectedPropOutline.visible = false;
+  }
+
+  function toggleRoomDoor(door, fromRemote) {
     if (!door) return;
     door.isOpen = !door.isOpen;
     playVoxelSfx("place");
     lastPropActionSig = "";
     renderPropActionBar();
+    if (!fromRemote) {
+      postAction({ action: "door_toggle", roomId: door.roomId, isOpen: door.isOpen });
+    }
   }
 
   function buildWorldProps() {
@@ -3222,6 +3246,7 @@
       showToast(perm.reason);
       return false;
     }
+    let placedEntry = null;
     if (grabbedProp.id) {
       // Moving existing prop
       const existing = placedProps.find((p) => p.id === grabbedProp.id);
@@ -3230,6 +3255,7 @@
         existing.y = grabbedProp.y;
         existing.z = grabbedProp.z;
         existing.rotY = grabbedProp.rotY;
+        placedEntry = existing;
       }
       grabbedProp = null;
     } else {
@@ -3254,9 +3280,26 @@
         propLights.push(entry.light);
       }
       placedProps.push(entry);
+      placedEntry = entry;
       grabbedProp = null;
     }
     savePlacedProps();
+    if (placedEntry && !authState.isGuest && authState.ghLogin) {
+      postAction({
+        action: "prop_upsert",
+        name: authState.name,
+        ghLogin: authState.ghLogin,
+        prop: {
+          id: placedEntry.id,
+          typeId: placedEntry.typeId,
+          x: placedEntry.x,
+          y: placedEntry.y,
+          z: placedEntry.z,
+          rotY: placedEntry.rotY,
+          ownerKey: placedEntry.ownerKey
+        }
+      });
+    }
     playVoxelSfx("place");
     propPreviewOutline.visible = false;
     renderPropActionBar();
@@ -3470,11 +3513,27 @@
       target.rotY = (target.rotY || 0) + Math.PI / 4;
       target.group.rotation.y = target.rotY;
       savePlacedProps();
+      if (!authState.isGuest && authState.ghLogin) {
+        postAction({
+          action: "prop_upsert",
+          name: authState.name,
+          ghLogin: authState.ghLogin,
+          prop: {
+            id: target.id,
+            typeId: target.typeId,
+            x: target.x,
+            y: target.y,
+            z: target.z,
+            rotY: target.rotY,
+            ownerKey: target.ownerKey
+          }
+        });
+      }
       playVoxelSfx("place");
     }
   }
 
-  function removePlacedPropNow(targetProp) {
+  function removePlacedPropNow(targetProp, fromRemote) {
     if (!targetProp) return;
     const idx = placedProps.findIndex((p) => p.id === targetProp.id);
     if (idx < 0) return;
@@ -3488,6 +3547,14 @@
     if (aimedProp && aimedProp.id === targetProp.id) aimedProp = null;
     if (selectedProp && selectedProp.id === targetProp.id) selectedProp = null;
     savePlacedProps();
+    if (!fromRemote && !authState.isGuest && authState.ghLogin) {
+      postAction({
+        action: "prop_del",
+        id: targetProp.id,
+        name: authState.name,
+        ghLogin: authState.ghLogin
+      });
+    }
     playVoxelSfx("break");
     renderPropActionBar();
   }
@@ -3824,6 +3891,11 @@
           refreshRoomSigns();
           updateRoomHud();
         }
+        if (Array.isArray(msg.props)) {
+          clearAllPlacedProps();
+          msg.props.forEach((rec) => addPropInstanceFromData(rec));
+          savePlacedProps();
+        }
 
         Array.from(remotePlayers.keys()).forEach((cid) => removeRemoteAvatar(cid));
         if (Array.isArray(msg.players)) {
@@ -3865,11 +3937,42 @@
         }
         rebuildChunksAroundBlock(msg.x, msg.z);
         updateTargetBlock();
+      } else if (msg.type === "prop_upsert" && msg.prop) {
+        if (msg.cid === clientId) return;
+        const p = msg.prop;
+        const existing = placedProps.find((x) => x.id === p.id);
+        if (existing) {
+          existing.x = p.x;
+          existing.y = p.y;
+          existing.z = p.z;
+          existing.rotY = p.rotY || 0;
+          existing.group.position.set(p.x, p.y, p.z);
+          existing.group.rotation.y = existing.rotY;
+        } else {
+          addPropInstanceFromData(p);
+        }
+        savePlacedProps();
+      } else if (msg.type === "prop_del" && msg.id) {
+        if (msg.cid === clientId) return;
+        const target = placedProps.find((x) => x.id === msg.id);
+        if (target) removePlacedPropNow(target, true);
+      } else if (msg.type === "door_toggle" && msg.roomId) {
+        if (msg.cid === clientId) return;
+        const door = roomDoors.find((d) => String(d.roomId) === String(msg.roomId));
+        if (door) {
+          door.isOpen = Boolean(msg.isOpen);
+          lastPropActionSig = "";
+          renderPropActionBar();
+        }
       } else if (msg.type === "chat" && msg.message) {
         appendChatLine(msg.message.name, msg.message.text, msg.message.color, false);
       } else if (msg.type === "world_reset") {
         diffMap.clear();
         guestPlacedBlocks.clear();
+        clearAllPlacedProps();
+        try {
+          localStorage.removeItem(PROPS_STORAGE_KEY);
+        } catch (_) {}
         if (msg.rooms && typeof msg.rooms === "object") {
           roomAssignments = msg.rooms;
         } else {
@@ -4174,6 +4277,49 @@
     return { ok: true };
   }
 
+  const editUndoStack = [];
+  function pushUndoEdit(bx, by, bz, prevId, nextId) {
+    editUndoStack.push({ bx, by, bz, prevId: prevId || null, nextId: nextId || null });
+    if (editUndoStack.length > 15) editUndoStack.shift();
+  }
+
+  function undoLastBlockEdit() {
+    if (editUndoStack.length === 0) {
+      showToast("되돌릴 최근 블록 작업이 없습니다.");
+      return;
+    }
+    const item = editUndoStack.pop();
+    const { bx, by, bz, prevId } = item;
+    const key = kOf(bx, by, bz);
+    if (prevId) {
+      const perm = canEditAt(bx, by, bz, "set");
+      if (!perm.ok) {
+        showToast(perm.reason);
+        return;
+      }
+      diffMap.set(key, prevId);
+      if (authState.isGuest) {
+        guestPlacedBlocks.set(key, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
+      }
+      postAction({ action: "block", op: "set", x: bx, y: by, z: bz, blockId: prevId, name: authState.name, ghLogin: authState.ghLogin });
+    } else {
+      const perm = canEditAt(bx, by, bz, "del");
+      if (!perm.ok) {
+        showToast(perm.reason);
+        return;
+      }
+      guestPlacedBlocks.delete(key);
+      if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
+      else diffMap.set(key, "__DEL__");
+      postAction({ action: "block", op: "del", x: bx, y: by, z: bz, name: authState.name, ghLogin: authState.ghLogin });
+    }
+    playVoxelSfx("place");
+    rebuildChunksAroundBlock(bx, bz);
+    saveWorldDiff(true);
+    updateTargetBlock();
+    showToast("이전 블록 편집을 되돌렸습니다 (Ctrl+Z)");
+  }
+
   function mineTargetBlockNow() {
     if (!currentHit) return;
     const { bx, by, bz } = currentHit;
@@ -4182,6 +4328,8 @@
       showToast(perm.reason);
       return;
     }
+    const prevBlock = getBlockAt(bx, by, bz);
+    pushUndoEdit(bx, by, bz, prevBlock, null);
     const key = kOf(bx, by, bz);
     guestPlacedBlocks.delete(key);
     if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
@@ -4209,6 +4357,7 @@
     }
     const blk = HOTBAR_BLOCKS[activeSlotIdx];
     const pk = kOf(px, py, pz);
+    pushUndoEdit(px, py, pz, null, blk.id);
     diffMap.set(pk, blk.id);
     if (authState.isGuest) {
       guestPlacedBlocks.set(pk, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
@@ -4708,6 +4857,11 @@
         }
         startHoldDeleteBlock();
       }
+    } else if (e.button === 1) {
+      e.preventDefault();
+      if (currentHit && currentHit.blockId && BLOCK_BY_ID[currentHit.blockId]) {
+        selectInventoryBlock(currentHit.blockId);
+      }
     } else if (e.button === 2) {
       if (grabbedProp) rotateActiveProp();
       else placeTargetBlock();
@@ -4982,6 +5136,11 @@
       return;
     }
     if (propMenuOpen || invMenuOpen) return;
+    if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ" && isPlaying && !e.repeat) {
+      e.preventDefault();
+      undoLastBlockEdit();
+      return;
+    }
     if (e.code === "KeyF" && isPlaying && !e.repeat) {
       toggleSit();
       return;

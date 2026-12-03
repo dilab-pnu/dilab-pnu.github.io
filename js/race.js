@@ -164,7 +164,7 @@
     phase: "setup", // setup | countdown | running | finished
     roster: [],
     selectedIds: new Set(),
-    raceTitle: "시험감독 정하기 달리기",
+    raceTitle: "Run for Free! 시험감독 결정전",
     pickMode: "bottom", // bottom (꼴찌 N명) | top (상위 N명)
     pickCount: 2,
     camMode: "broadcast", // broadcast (정면·측면 중계뷰) | chase (후방 추적) | overview (전체뷰)
@@ -816,7 +816,7 @@
     stopTimers();
     const titleInp = document.getElementById("race-title-input");
     if (titleInp) {
-      raceState.raceTitle = titleInp.value.trim() || "시험감독 정하기 달리기";
+      raceState.raceTitle = titleInp.value.trim() || "Run for Free! 시험감독 결정전";
     }
     initRunnersFromSelection();
     raceState.phase = "countdown";
@@ -1747,8 +1747,8 @@
       <div class="race-top-bar">
         <div>
           <div class="page-eyebrow">DI Lab Playground · Mini-Game #02 · MetaLab 3D Stadium</div>
-          <h1 class="page-title" style="margin-bottom:4px;">시험감독 달리기 대결 (3D)</h1>
-          <p class="page-desc" style="margin-bottom:0;">메타랩 3D 캐릭터들이 3D 경기장을 달립니다. 참가자와 당첨 기준을 고르고 START를 누르면 3, 2, 1 카운트다운 후 약 30초 자동 레이스로 순위를 정합니다.</p>
+          <h1 class="page-title" style="margin-bottom:4px;">Run for Free!</h1>
+          <p class="page-desc" style="margin-bottom:0;">시험감독 달리기 대결 · 메타랩 3D 캐릭터들이 3D 경기장을 달립니다. 참가자와 당첨 기준을 고르고 START를 누르면 3, 2, 1 카운트다운 후 약 30초 자동 레이스로 순위를 정합니다.</p>
         </div>
         <div class="race-top-actions">
           <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>

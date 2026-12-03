@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb89";
+  const ASSET_VER = "orb90";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3016,17 +3016,17 @@
     },
     {
       id: "proctor_race",
-      thumb: "assets/pg_game_race.webp?v=orb89",
+      thumb: "assets/pg_game_race.webp?v=orb90",
       badgeEn: "Autonomous 30s Mini-Game · Proctor Draw",
       badgeKo: "30초 자동 레이스 · 시험감독 결정전",
       tagsEn: ["30s Auto Sprint", "Trip & Boost Drama", "Ceremony PNG"],
       tagsKo: ["30초 자동 레이스", "넘어짐·부스트", "시상식 사진 저장"],
-      titleEn: "DI Lab Proctor Sprint",
-      titleKo: "시험감독 달리기 대결",
+      titleEn: "Run for Free!",
+      titleKo: "Run for Free!",
       descEn:
-        "Select lab members and watch an autonomous 30-second sprint with sudden stumbles and speed boosts, complete with a trophy & trash-can ceremony PNG.",
+        "Select lab members and watch an autonomous 3D MetaLab sprint with sudden stumbles and speed boosts, complete with a trophy & trash-can ceremony PNG.",
       descKo:
-        "연구실 구성원들을 선택해 START만 누르면 3·2·1 후 넘어짐과 부스트가 난무하는 30초 자동 달리기가 펼쳐지며, 시상식 사진 저장과 기록 보관을 지원합니다.",
+        "연구실 구성원들을 선택해 START만 누르면 3·2·1 후 넘어짐과 부스트가 난무하는 3D 스타디움 30초 자동 달리기가 펼쳐지며, 시상식 사진 저장과 기록 보관을 지원합니다.",
       playable: true
     }
   ];

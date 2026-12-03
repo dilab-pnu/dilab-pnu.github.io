@@ -32,7 +32,19 @@
     { id: "stairs", name: "계단", label: "Stairs", hotbar: true, keyLabel: "0", stair: true },
     { id: "beige", name: "베이지벽", label: "Beige", hotbar: true, keyLabel: "-" },
     { id: "wood", name: "원목", label: "Oak Log", hotbar: false },
-    { id: "leaves", name: "나뭇잎", label: "Leaves", hotbar: false }
+    { id: "leaves", name: "나뭇잎", label: "Leaves", hotbar: false },
+    { id: "dark_oak", name: "다크우드", label: "DarkOak", hotbar: false },
+    { id: "marble", name: "대리석", label: "Marble", hotbar: false },
+    { id: "slate_tile", name: "슬레이트", label: "SlateTile", hotbar: false },
+    { id: "carpet_teal", name: "티얼카펫", label: "TealCarpet", hotbar: false },
+    { id: "carpet_cream", name: "크림카펫", label: "CreamCarpet", hotbar: false },
+    { id: "bookshelf", name: "책장", label: "Bookshelf", hotbar: false },
+    { id: "concrete_gray", name: "콘크리트", label: "Concrete", hotbar: false },
+    { id: "terracotta", name: "테라코타", label: "Terracotta", hotbar: false },
+    { id: "gold_block", name: "골드", label: "Gold", hotbar: false },
+    { id: "copper_block", name: "코퍼", label: "Copper", hotbar: false },
+    { id: "moss_stone", name: "이끼돌", label: "MossStone", hotbar: false },
+    { id: "sand", name: "모래", label: "Sand", hotbar: false }
   ];
 
   const BLOCK_BY_ID = {};
@@ -52,7 +64,11 @@
   const hudOnline = document.getElementById("hud-online");
   const hudBlockCount = document.getElementById("hud-block-count");
   const btnClaimRoom = document.getElementById("btn-claim-room");
+  const btnHudInv = document.getElementById("btn-hud-inv");
   const btnHudProps = document.getElementById("btn-hud-props");
+  const invMenu = document.getElementById("inv-menu");
+  const invMenuGrid = document.getElementById("inv-menu-grid");
+  const btnInvMenuClose = document.getElementById("btn-inv-menu-close");
   const btnHudMode = document.getElementById("btn-hud-mode");
   const btnHudTime = document.getElementById("btn-hud-time");
   const btnHudMap = document.getElementById("btn-hud-map");
@@ -287,6 +303,56 @@
     ctx.strokeRect(0.5, 0.5, 15, 15);
   });
   textures.leaves = makePixelTex((ctx) => fillNoise(ctx, "#2d6a34", 53, 22));
+  textures.dark_oak = makePixelTex((ctx) => fillNoise(ctx, "#4b3222", 121, 10));
+  textures.marble = makePixelTex((ctx) => {
+    fillNoise(ctx, "#f1f5f9", 131, 4);
+    ctx.fillStyle = "rgba(148, 163, 184, 0.35)";
+    ctx.fillRect(2, 4, 8, 1);
+    ctx.fillRect(6, 11, 7, 1);
+  });
+  textures.slate_tile = makePixelTex((ctx) => {
+    fillNoise(ctx, "#334155", 139, 8);
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, 7, 7);
+    ctx.strokeRect(8.5, 8.5, 7, 7);
+  });
+  textures.carpet_teal = makePixelTex((ctx) => fillNoise(ctx, "#0f766e", 149, 10));
+  textures.carpet_cream = makePixelTex((ctx) => fillNoise(ctx, "#efe5d1", 157, 7));
+  textures.bookshelf = makePixelTex((ctx) => {
+    fillNoise(ctx, "#8b5a2b", 163, 8);
+    ctx.fillStyle = "#472c14";
+    ctx.fillRect(1, 2, 14, 5);
+    ctx.fillRect(1, 9, 14, 5);
+    const cols = ["#dc2626", "#2563eb", "#16a34a", "#eab308", "#0d9488"];
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.fillRect(2 + i * 2, 3, 2, 4);
+      ctx.fillStyle = cols[(i + 2) % cols.length];
+      ctx.fillRect(2 + i * 2, 10, 2, 4);
+    }
+  });
+  textures.concrete_gray = makePixelTex((ctx) => fillNoise(ctx, "#64748b", 173, 7));
+  textures.terracotta = makePixelTex((ctx) => fillNoise(ctx, "#b86b52", 181, 10));
+  textures.gold_block = makePixelTex((ctx) => {
+    fillNoise(ctx, "#eab308", 191, 14);
+    ctx.strokeStyle = "#ca8a04";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(1.5, 1.5, 13, 13);
+  });
+  textures.copper_block = makePixelTex((ctx) => {
+    fillNoise(ctx, "#c26d48", 197, 12);
+    ctx.strokeStyle = "#7c3f26";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(1.5, 1.5, 13, 13);
+  });
+  textures.moss_stone = makePixelTex((ctx) => {
+    fillNoise(ctx, "#737b85", 211, 14);
+    ctx.fillStyle = "#3f7d3a";
+    ctx.fillRect(2, 2, 5, 4);
+    ctx.fillRect(9, 8, 5, 4);
+  });
+  textures.sand = makePixelTex((ctx) => fillNoise(ctx, "#e7d4a5", 223, 10));
 
   function makeMat(texObj, opts) {
     const cfg = opts || {};
@@ -326,7 +392,19 @@
     wood_panel: makeMat(textures.wood_panel),
     stairs: makeMat(textures.stairs),
     beige: makeMat(textures.beige),
-    leaves: makeMat(textures.leaves)
+    leaves: makeMat(textures.leaves),
+    dark_oak: makeMat(textures.dark_oak),
+    marble: makeMat(textures.marble),
+    slate_tile: makeMat(textures.slate_tile),
+    carpet_teal: makeMat(textures.carpet_teal),
+    carpet_cream: makeMat(textures.carpet_cream),
+    bookshelf: makeMat(textures.bookshelf),
+    concrete_gray: makeMat(textures.concrete_gray),
+    terracotta: makeMat(textures.terracotta),
+    gold_block: makeMat(textures.gold_block),
+    copper_block: makeMat(textures.copper_block),
+    moss_stone: makeMat(textures.moss_stone),
+    sand: makeMat(textures.sand)
   };
 
   const previewTexById = {
@@ -340,7 +418,21 @@
     plaster: textures.plaster.cv,
     wood_panel: textures.wood_panel.cv,
     stairs: textures.stairs.cv,
-    beige: textures.beige.cv
+    beige: textures.beige.cv,
+    wood: textures.woodSide.cv,
+    leaves: textures.leaves.cv,
+    dark_oak: textures.dark_oak.cv,
+    marble: textures.marble.cv,
+    slate_tile: textures.slate_tile.cv,
+    carpet_teal: textures.carpet_teal.cv,
+    carpet_cream: textures.carpet_cream.cv,
+    bookshelf: textures.bookshelf.cv,
+    concrete_gray: textures.concrete_gray.cv,
+    terracotta: textures.terracotta.cv,
+    gold_block: textures.gold_block.cv,
+    copper_block: textures.copper_block.cv,
+    moss_stone: textures.moss_stone.cv,
+    sand: textures.sand.cv
   };
 
   // True 2-step L-shaped 3D Stair Geometry ascending toward -X (matching West stairwell)
@@ -654,9 +746,9 @@
   scene.add(breakOverlayMesh);
 
   // =========================================================================
-  // 311 공동연구기기동 (3 Stories, 18 Private 6x8x4 Rooms, 2-Block Thick Shell)
+  // 311 공동연구기기동 (3 Stories, 18 Private 12x8x4 Rooms, 2-Block Thick Shell)
   // =========================================================================
-  const ROOM_COLS = [-18, -10, 4];
+  const ROOM_COLS = [-30, -16, 4];
   const ROOM_Z_WINGS = [-11, 4];
   const FLOOR_YS = [
     { floor: 1, y0: 3 },
@@ -673,13 +765,13 @@
           label: `ROOM ${num}`,
           floor,
           x0,
-          x1: x0 + 5,
+          x1: x0 + 11,
           z0,
           z1: z0 + 7,
           y0,
           y1: y0 + 3,
           editX0: x0 - 1,
-          editX1: x0 + 6,
+          editX1: x0 + 12,
           editZ0: z0 - 1,
           editZ1: z0 + 8,
           editY0: y0 - 1,
@@ -816,7 +908,7 @@
       if (y === 0) return "stone";
       if (y === 1) return "dirt";
       if (y === 2) {
-        const inPlaza = x >= -31 && x <= 18 && z >= -16 && z <= 18;
+        const inPlaza = x >= -43 && x <= 20 && z >= -16 && z <= 18;
         return inPlaza ? "stone" : "grass";
       }
       return null;
@@ -839,17 +931,15 @@
 
   function build311Building() {
     buildingMap.clear();
-    const bX0 = -20;
-    const bX1 = 11;
+    const bX0 = -32;
+    const bX1 = 17;
     const bZ0 = -13;
     const bZ1 = 13;
 
-    // 1) Floors & Ceilings (2-block-thick white plaster slabs — kept unchanged)
+    // 1) Floors & Ceilings (2-block-thick white plaster slabs)
     for (let x = bX0; x <= bX1; x++) {
       for (let z = bZ0; z <= bZ1; z++) {
-        // Subfloor (y=1) & 1F floor (y=2), 2F floor (y=7,8), 3F floor (y=13,14), Roof (y=19,20)
         [1, 2, 7, 8, 13, 14, 19, 20].forEach((sy) => setBuild(x, sy, z, "plaster"));
-        // Roof parapet trim (y=21)
         if (x === bX0 || x === bX1 || z === bZ0 || z === bZ1) {
           setBuild(x, 21, z, "plaster");
         }
@@ -857,24 +947,20 @@
     }
 
     // 2) Double-thick Walls across 1F (3..6), 2F (9..12), 3F (15..18)
-    // Interior walls use beige; outer facade keeps plaster / wood_panel
-    const wallXBands = [-20, -19, -12, -11, -4, -3, 2, 3, 10, 11];
+    const wallXBands = [-32, -31, -18, -17, -4, -3, 2, 3, 16, 17];
     const wallZBands = [-13, -12, -3, -2, 2, 3, 12, 13];
     const interiorYs = [3, 4, 5, 6, 9, 10, 11, 12, 15, 16, 17, 18];
 
     interiorYs.forEach((y) => {
-      // X-partition walls
       wallXBands.forEach((wx) => {
         const isOuterX = wx === bX0 || wx === bX1;
         for (let z = bZ0; z <= bZ1; z++) {
           if (z >= -1 && z <= 1) {
-            // Corridor opening on all 3 floors at West (-20..-19) and East (10..11)
-            if (wx === 10 || wx === 11) {
-              // East Side Entrance preserved: 1F open doorway (y=3..5) + transom glass; 2F/3F glass curtain end
+            if (wx === 16 || wx === 17) {
               setBuild(wx, y, z, y <= 5 ? "__AIR__" : "glass");
             }
-            if (wx === -20 || wx === -19) {
-              if (y === 6 || y === 12 || y === 18) setBuild(wx, y, z, wx === -20 ? "plaster" : "beige");
+            if (wx === -32 || wx === -31) {
+              if (y === 6 || y === 12 || y === 18) setBuild(wx, y, z, wx === -32 ? "plaster" : "beige");
             }
             continue;
           }
@@ -882,7 +968,6 @@
         }
       });
 
-      // Z-corridor & Exterior walls (Outer center core x in [-4..3] keeps brown vertical wood_panel; interior walls = beige)
       for (let x = bX0; x <= bX1; x++) {
         const isCenterCore = x >= -4 && x <= 3;
         wallZBands.forEach((wz) => {
@@ -893,9 +978,8 @@
       }
     });
 
-    // 3) 311 Photo Center 3-Story Glass Curtain Wall + South Main Front Entrance (under canopy!)
+    // 3) 311 Center 3-Story Glass Curtain Wall + South Main Front Entrance
     for (let x = -2; x <= 1; x++) {
-      // North exterior 3-story curtain wall (x in [-2..1], z in [-13..-12])
       for (let y = 4; y <= 18; y++) {
         [-12, -13].forEach((fz) => {
           if (y === 7 || y === 8 || y === 13 || y === 14) {
@@ -905,7 +989,6 @@
           }
         });
       }
-      // South Main Entrance doorway (1F y=3..5 under canopy) + 2F/3F curtain wall (y=6..18)
       for (let y = 3; y <= 18; y++) {
         [12, 13].forEach((fz) => {
           if (y <= 5) {
@@ -917,14 +1000,13 @@
           }
         });
       }
-      // Central Lobby <-> Central Corridor passageways across 1F, 2F, 3F (z in [2..3])
       [3, 4, 5, 9, 10, 11, 15, 16, 17].forEach((py) => {
         setBuild(x, py, 2, "__AIR__");
         setBuild(x, py, 3, "__AIR__");
       });
     }
 
-    // 311 South Front Entrance Canopy & Pillars (matching screenshot!)
+    // 311 South Front Entrance Canopy & Pillars
     for (let x = -3; x <= 2; x++) {
       setBuild(x, 6, 14, "stone");
       setBuild(x, 6, 15, "stone");
@@ -936,41 +1018,38 @@
     setBuild(2, 4, 15, "stone");
     setBuild(2, 5, 15, "stone");
 
-    // 4) Carve doorways, corridor glass windows, exterior windows & ceiling lanterns for all 18 6x8x4 rooms
+    // 4) Carve doorways, corridor glass windows, exterior windows & ceiling lanterns for 18 12x8x4 rooms
     ROOMS_META.forEach((r) => {
       const isNorth = r.z0 < 0;
       const corrZIn = isNorth ? -3 : 3;
       const corrZOut = isNorth ? -2 : 2;
       const extZIn = isNorth ? -12 : 12;
       const extZOut = isNorth ? -13 : 13;
-      const doorX = r.x0 + 2; // centered door in 6-wide room
+      const doorX = r.x0 + 5;
 
-      // 2-tall doorway through 2-block corridor wall
       [r.y0, r.y0 + 1].forEach((dy) => {
         setBuild(doorX, dy, corrZIn, "__AIR__");
         setBuild(doorX, dy, corrZOut, "__AIR__");
       });
 
-      // Corridor observation windows
-      [r.x0 + 1, r.x0 + 4].forEach((gx) => {
+      [r.x0 + 2, r.x0 + 3, r.x0 + 8, r.x0 + 9].forEach((gx) => {
         setBuild(gx, r.y0 + 1, corrZIn, "glass");
         setBuild(gx, r.y0 + 1, corrZOut, "glass");
       });
 
-      // Exterior wing daylight windows
-      [r.x0 + 1, r.x0 + 2, r.x0 + 4].forEach((gx) => {
+      [r.x0 + 2, r.x0 + 4, r.x0 + 7, r.x0 + 9].forEach((gx) => {
         [r.y0 + 1, r.y0 + 2].forEach((gy) => {
           setBuild(gx, gy, extZIn, "glass");
           setBuild(gx, gy, extZOut, "glass");
         });
       });
 
-      // Recessed ceiling lantern centered in 6x8 room
       setBuild(r.x0 + 3, r.y1 + 1, r.z0 + 4, "lantern");
+      setBuild(r.x0 + 8, r.y1 + 1, r.z0 + 4, "lantern");
     });
 
-    // Corridor & Central Lobby ceiling lanterns on 1F (y=7), 2F (y=13), 3F (y=19)
-    [-14, -7, 0, 7].forEach((lx) => {
+    // Corridor & Central Lobby ceiling lanterns
+    [-25, -13, 0, 10].forEach((lx) => {
       setBuild(lx, 7, 0, "lantern");
       setBuild(lx, 13, 0, "lantern");
       setBuild(lx, 19, 0, "lantern");
@@ -979,36 +1058,36 @@
     setBuild(0, 13, 7, "lantern");
     setBuild(0, 19, 7, "lantern");
 
-    // 5) West Stairwell (x in [-28..-21], z in [-5..5]) with beige inner walls
-    for (let x = -28; x <= -21; x++) {
+    // 5) West Stairwell (x in [-40..-33], z in [-5..5])
+    for (let x = -40; x <= -33; x++) {
       for (let z = -5; z <= 5; z++) {
         setBuild(x, 1, z, "plaster");
         setBuild(x, 2, z, "plaster");
-        setBuild(x, 20, z, Math.abs(z) <= 2 && x >= -26 ? "glass" : "plaster");
-        if (x === -28 || z === -5 || z === -4 || z === 4 || z === 5) {
-          const isOuterWall = x === -28 || z === -5 || z === 5;
+        setBuild(x, 20, z, Math.abs(z) <= 2 && x >= -38 ? "glass" : "plaster");
+        if (x === -40 || z === -5 || z === -4 || z === 4 || z === 5) {
+          const isOuterWall = x === -40 || z === -5 || z === 5;
           for (let y = 3; y <= 19; y++) {
-            const isWin = x === -28 && Math.abs(z) <= 2 && y >= 5 && y <= 17;
+            const isWin = x === -40 && Math.abs(z) <= 2 && y >= 5 && y <= 17;
             setBuild(x, y, z, isWin ? "glass" : isOuterWall ? "plaster" : "beige");
           }
         }
       }
     }
-    setBuild(-24, 19, 0, "lantern");
-    setBuild(-24, 7, 0, "lantern");
-    setBuild(-24, 13, 0, "lantern");
+    setBuild(-36, 19, 0, "lantern");
+    setBuild(-36, 7, 0, "lantern");
+    setBuild(-36, 13, 0, "lantern");
 
-    // 2F & 3F Stairwell Bridge Platforms linking stairs to building corridors (x in [-27..-21])
-    for (let x = -27; x <= -21; x++) {
+    // 2F & 3F Stairwell Bridge Platforms linking stairs to building corridors (x in [-39..-33])
+    for (let x = -39; x <= -33; x++) {
       for (let z = -1; z <= 1; z++) {
         setBuild(x, 8, z, "plaster");
         setBuild(x, 14, z, "plaster");
       }
     }
 
-    // Flight 1 (1F y=3 -> 2F y=9) ascending West (-X) along z=-3,-2 using STAIRS blocks
+    // Flight 1 (1F y=3 -> 2F y=9) ascending West (-X)
     for (let i = 0; i < 6; i++) {
-      const sx = -21 - i;
+      const sx = -33 - i;
       const sy = 3 + i;
       setBuild(sx, sy, -3, "stairs");
       setBuild(sx, sy, -2, "stairs");
@@ -1017,22 +1096,21 @@
       }
     }
     for (let z = -3; z <= -1; z++) {
-      setBuild(-27, 8, z, "plaster");
+      setBuild(-39, 8, z, "plaster");
     }
 
-    // Flight 2 (2F y=9 -> 3F y=15) ascending West (-X) along z=-3,-2
+    // Flight 2 (2F y=9 -> 3F y=15) ascending West (-X)
     for (let i = 0; i < 6; i++) {
-      const sx = -21 - i;
+      const sx = -33 - i;
       const sy = 9 + i;
       setBuild(sx, sy, -3, "stairs");
       setBuild(sx, sy, -2, "stairs");
     }
     for (let z = -3; z <= -1; z++) {
-      setBuild(-27, 14, z, "plaster");
+      setBuild(-39, 14, z, "plaster");
     }
 
     // 6) Central Elevator in the Middle of the Building (x in [-2..1], z in [-4..-2])
-    // Doors open South onto Central Corridor (z=-1) across x in [-1..0]
     for (let y = 3; y <= 19; y++) {
       for (let x = -2; x <= 1; x++) {
         setBuild(x, y, -4, "stone");
@@ -1105,13 +1183,13 @@
     if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.06), mat);
-    mesh.position.set(-13.5, 19.6, 14.04);
+    mesh.position.set(-22.0, 19.6, 14.04);
     scene.add(mesh);
   }
 
   function isLabBuildingZone(bx, by, bz) {
-    const inMain = bx >= -20 && bx <= 11 && bz >= -13 && bz <= 13 && by >= 0 && by <= 22;
-    const inStair = bx >= -28 && bx <= -21 && bz >= -5 && bz <= 5 && by >= 0 && by <= 22;
+    const inMain = bx >= -32 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 0 && by <= 22;
+    const inStair = bx >= -40 && bx <= -33 && bz >= -5 && bz <= 5 && by >= 0 && by <= 22;
     const inCanopy = bx >= -3 && bx <= 2 && bz >= 14 && bz <= 15 && by >= 2 && by <= 7;
     return inMain || inStair || inCanopy;
   }
@@ -1220,7 +1298,7 @@
     const minZ = Math.max(WORLD_MIN_Z, z0);
 
     // Quick upper Y bound inside chunk
-    const hasBuilding = x1 >= -31 && minX <= 18 && z1 >= -16 && minZ <= 18;
+    const hasBuilding = x1 >= -43 && minX <= 20 && z1 >= -16 && minZ <= 18;
     const nearHills = Math.hypot(Math.max(Math.abs(minX), Math.abs(x1)), Math.max(Math.abs(minZ), Math.abs(z1))) >= 44;
     const scanMaxY = hasBuilding ? WORLD_MAX_Y : nearHills ? 22 : 8;
 
@@ -1340,8 +1418,10 @@
     updateVisibleChunks(true);
   }
 
-  // Hotbar UI (1-9, 0)
+  // Hotbar UI (1-9, 0, -) & Block Inventory
+  const HOTBAR_KEY_LABELS = HOTBAR_BLOCKS.map((b) => b.keyLabel || "");
   let activeSlotIdx = 0;
+  let invMenuOpen = false;
   function selectHotbarSlot(idx) {
     activeSlotIdx = ((idx % HOTBAR_BLOCKS.length) + HOTBAR_BLOCKS.length) % HOTBAR_BLOCKS.length;
     const blk = HOTBAR_BLOCKS[activeSlotIdx];
@@ -1362,7 +1442,7 @@
 
       const num = document.createElement("span");
       num.className = "hotbar-num";
-      num.textContent = blk.keyLabel;
+      num.textContent = HOTBAR_KEY_LABELS[idx] || String(idx + 1);
       btn.appendChild(num);
 
       const icon = document.createElement("canvas");
@@ -1386,6 +1466,76 @@
       });
       hotbarEl.appendChild(btn);
     });
+  }
+
+  function selectInventoryBlock(blockId) {
+    const blk = BLOCK_BY_ID[blockId];
+    if (!blk) return;
+    const existingIdx = HOTBAR_BLOCKS.findIndex((b) => b.id === blockId);
+    if (existingIdx >= 0 && existingIdx !== activeSlotIdx) {
+      const tmp = HOTBAR_BLOCKS[activeSlotIdx];
+      HOTBAR_BLOCKS[activeSlotIdx] = HOTBAR_BLOCKS[existingIdx];
+      HOTBAR_BLOCKS[existingIdx] = tmp;
+    } else {
+      HOTBAR_BLOCKS[activeSlotIdx] = blk;
+    }
+    renderHotbar();
+    selectHotbarSlot(activeSlotIdx);
+    setInvMenuOpen(false);
+    showToast(`${HOTBAR_KEY_LABELS[activeSlotIdx] || activeSlotIdx + 1}번 슬롯 ← ${blk.name}`);
+  }
+
+  function renderInvMenu() {
+    if (!invMenuGrid) return;
+    invMenuGrid.innerHTML = "";
+    const activeIds = new Set(HOTBAR_BLOCKS.map((b) => b.id));
+    BLOCKS.forEach((blk) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `inv-card${activeIds.has(blk.id) ? " active" : ""}`;
+
+      const icon = document.createElement("canvas");
+      icon.width = 16;
+      icon.height = 16;
+      icon.className = "inv-icon";
+      const ictx = icon.getContext("2d");
+      ictx.imageSmoothingEnabled = false;
+      const srcCv = previewTexById[blk.id];
+      if (srcCv) ictx.drawImage(srcCv, 0, 0);
+      btn.appendChild(icon);
+
+      const nm = document.createElement("span");
+      nm.className = "inv-name";
+      nm.textContent = blk.name;
+      btn.appendChild(nm);
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectInventoryBlock(blk.id);
+      });
+      invMenuGrid.appendChild(btn);
+    });
+  }
+
+  function setInvMenuOpen(open) {
+    invMenuOpen = Boolean(open) && isPlaying && !isChatTyping() && !menuOverlay.classList.contains("open");
+    if (!invMenu) return;
+    if (invMenuOpen) {
+      setPropMenuOpen(false);
+      renderInvMenu();
+    }
+    invMenu.classList.toggle("hidden", !invMenuOpen);
+    if (btnHudInv) btnHudInv.classList.toggle("active", invMenuOpen);
+    if (invMenuOpen) {
+      keys.clear();
+      resetTouchInputs();
+      cancelHoldDelete();
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        try {
+          document.exitPointerLock();
+        } catch (_) {}
+      }
+    }
   }
 
   // World 3D Props, Room Swing Doors & Garry's Mod Furniture State
@@ -1886,6 +2036,9 @@
           nx: Math.round(n.x),
           ny: Math.round(n.y),
           nz: Math.round(n.z),
+          dist: h.distance,
+          px: h.point.x,
+          pz: h.point.z,
           blockId: h.object.userData.blockId
         };
         highlightMesh.position.set(bx + 0.5, by + 0.5, bz + 0.5);
@@ -1957,7 +2110,7 @@
 
     ROOMS_META.forEach((r) => {
       const isNorth = r.z0 < 0;
-      const hingeX = r.x0 + 2.0;
+      const hingeX = r.x0 + 5.0;
       const hingeY = r.y0;
       const hingeZ = isNorth ? -1.06 : 2.06;
 
@@ -1982,11 +2135,11 @@
         pivot,
         isOpen: false,
         openAmt: 0,
-        cx: r.x0 + 2.5,
+        cx: r.x0 + 5.5,
         cy: r.y0 + 1.0,
         cz: hingeZ,
-        minX: r.x0 + 2.0,
-        maxX: r.x0 + 3.0,
+        minX: r.x0 + 5.0,
+        maxX: r.x0 + 6.0,
         minY: r.y0,
         maxY: r.y0 + 2.0,
         minZ: hingeZ - 0.10,
@@ -2039,7 +2192,7 @@
   function buildWorldProps() {
     if (!window.YHIHProps) return;
     if (typeof window.YHIHProps.createSmokingPavilion === "function") {
-      const pav = window.YHIHProps.createSmokingPavilion(-25.5, 3.0, 10.0);
+      const pav = window.YHIHProps.createSmokingPavilion(-37.5, 3.0, 10.0);
       scene.add(pav.group);
       pav.colliders.forEach((c) => staticPropColliders.push(c));
       (pav.seats || []).forEach((s) => staticSeats.push(s));
@@ -2073,7 +2226,7 @@
       }
     }
     if (!insideRoom) {
-      return { ok: false, reason: "본인이 배정받은 6×8×4 방 내부에 가구를 배치해 주세요!" };
+      return { ok: false, reason: "본인이 배정받은 12×8×4 방 내부에 가구를 배치해 주세요!" };
     }
     const info = roomAssignments[insideRoom.id] || { owner: "", ownerKey: "" };
     if (!info.ownerKey) {
@@ -2088,6 +2241,7 @@
   function setPropMenuOpen(open) {
     propMenuOpen = Boolean(open) && isPlaying && !isChatTyping() && !menuOverlay.classList.contains("open");
     if (!propMenu) return;
+    if (propMenuOpen) setInvMenuOpen(false);
     propMenu.classList.toggle("hidden", !propMenuOpen);
     if (btnHudProps) btnHudProps.classList.toggle("active", propMenuOpen);
     if (propMenuOpen) {
@@ -2150,16 +2304,59 @@
     });
   }
 
+  function snapHalf(v) {
+    return Math.round(v * 2) / 2;
+  }
+
   function updateGrabbedPropPreview() {
     if (!grabbedProp) return;
-    let tx = player.x - Math.sin(player.yaw) * 2.3;
-    let tz = player.z - Math.cos(player.yaw) * 2.3;
+    let tx = snapHalf(player.x - Math.sin(player.yaw) * 2.3);
+    let tz = snapHalf(player.z - Math.cos(player.yaw) * 2.3);
     let ty = Math.floor(player.y + 0.05);
-    if (currentHit && currentHit.ny >= 0) {
-      tx = currentHit.bx + 0.5;
-      tz = currentHit.bz + 0.5;
-      ty = currentHit.ny > 0 ? currentHit.by + 1 : Math.floor(player.y + 0.05);
+
+    let placedOnProp = false;
+    const propTargets = placedProps.filter((p) => !grabbedProp || p.id !== grabbedProp.id);
+    if (propTargets.length > 0) {
+      const maxReach = gameMode === "creative" ? CREATIVE_REACH : SURVIVAL_REACH;
+      raycaster.setFromCamera(centerVec, camera);
+      const pHits = raycaster.intersectObjects(
+        propTargets.map((p) => p.group),
+        true
+      );
+      if (pHits.length > 0 && pHits[0].distance <= maxReach) {
+        const ph = pHits[0];
+        const blockDist = currentHit && currentHit.dist != null ? currentHit.dist : Infinity;
+        if (ph.distance <= blockDist + 0.05) {
+          let obj = ph.object;
+          while (obj && !obj.userData.propInstanceId && obj.parent) obj = obj.parent;
+          const hitProp =
+            obj && obj.userData && obj.userData.propInstanceId
+              ? placedProps.find((p) => p.id === obj.userData.propInstanceId)
+              : null;
+          if (hitProp && hitProp.def) {
+            tx = snapHalf(ph.point.x);
+            tz = snapHalf(ph.point.z);
+            ty = Number((hitProp.y + hitProp.def.height).toFixed(3));
+            placedOnProp = true;
+          }
+        }
+      }
     }
+
+    if (!placedOnProp && currentHit && currentHit.ny >= 0) {
+      if (currentHit.ny > 0) {
+        tx = snapHalf(currentHit.px != null ? currentHit.px : currentHit.bx + 0.5);
+        tz = snapHalf(currentHit.pz != null ? currentHit.pz : currentHit.bz + 0.5);
+        ty = currentHit.by + 1;
+      } else {
+        const px = currentHit.px != null ? currentHit.px : currentHit.bx + 0.5;
+        const pz = currentHit.pz != null ? currentHit.pz : currentHit.bz + 0.5;
+        tx = snapHalf(px + currentHit.nx * 0.25);
+        tz = snapHalf(pz + currentHit.nz * 0.25);
+        ty = Math.floor(player.y + 0.05);
+      }
+    }
+
     grabbedProp.x = tx;
     grabbedProp.y = ty;
     grabbedProp.z = tz;
@@ -2270,7 +2467,7 @@
   }
 
   function updatePropTargeting() {
-    if (!isPlaying || propMenuOpen || isChatTyping()) {
+    if (!isPlaying || propMenuOpen || invMenuOpen || isChatTyping()) {
       aimedProp = null;
       aimedSeat = null;
       aimedDoor = null;
@@ -2825,7 +3022,7 @@
       if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
       const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
       const sp = new THREE.Mesh(signGeo, mat);
-      sp.position.set(r.x0 + 2.5, r.y0 + 2.48, r.doorZ);
+      sp.position.set(r.x0 + 5.5, r.y0 + 2.48, r.doorZ);
       sp.rotation.y = r.z0 < 0 ? 0 : Math.PI;
       scene.add(sp);
       roomSignSprites.set(r.id, { sp, cv, tex });
@@ -2914,10 +3111,10 @@
     if (hudRoomLabel) {
       if (!r) {
         const fl = getPlayerFloorNum();
-        const inBuilding = player.x >= -20 && player.x <= 11 && player.z >= -13 && player.z <= 13;
+        const inBuilding = player.x >= -32 && player.x <= 17 && player.z >= -13 && player.z <= 13;
         const inLobby = player.x >= -2 && player.x <= 1 && player.z >= 2 && player.z <= 12;
-        const inStairwell = player.x >= -28 && player.x <= -20 && player.z >= -5 && player.z <= 5;
-        const inSmokingPavilion = player.x >= -30 && player.x <= -21 && player.z >= 7 && player.z <= 13;
+        const inStairwell = player.x >= -40 && player.x <= -32 && player.z >= -5 && player.z <= 5;
+        const inSmokingPavilion = player.x >= -42 && player.x <= -33 && player.z >= 7 && player.z <= 13;
         hudRoomLabel.textContent = isPlayerNearElevator()
           ? `${fl}F 중앙 엘리베이터`
           : inStairwell
@@ -2958,7 +3155,7 @@
   async function claimOrReleaseRoom() {
     const ctxR = getContextRoom();
     if (!ctxR) {
-      showToast("6×8×4 방 안으로 들어가거나 문을 조준한 상태에서 C 키를 눌러주세요.");
+      showToast("12×8×4 방 안으로 들어가거나 문을 조준한 상태에서 C 키를 눌러주세요.");
       return;
     }
     const myKey = normKey(authState.name);
@@ -2982,7 +3179,7 @@
       updateRoomHud();
       showToast(
         action === "claim_room"
-          ? `ROOM ${ctxR.id} (6×8×4) 배정 완료!`
+          ? `ROOM ${ctxR.id} (12×8×4) 배정 완료!`
           : `ROOM ${ctxR.id} 배정을 반납했습니다.`
       );
     } else if (json && json.error) {
@@ -2990,7 +3187,7 @@
     } else if (!multiplayerConnected) {
       if (!info.ownerKey) {
         roomAssignments[ctxR.id] = { owner: authState.name, ownerKey: myKey };
-        showToast(`ROOM ${ctxR.id} (6×8×4) 배정 완료!`);
+        showToast(`ROOM ${ctxR.id} (12×8×4) 배정 완료!`);
       } else if (isMineOrAdmin) {
         roomAssignments[ctxR.id] = { owner: "", ownerKey: "" };
         showToast(`ROOM ${ctxR.id} 배정을 반납했습니다.`);
@@ -3262,27 +3459,27 @@
     ctx.fillText("E", w - offX * 0.5, h * 0.5);
 
     // Plaza & 311 Building footprint
-    const px0 = toMapX(-30);
+    const px0 = toMapX(-43);
     const py0 = toMapY(-16);
-    const px1 = toMapX(19);
+    const px1 = toMapX(21);
     const py1 = toMapY(19);
     ctx.fillStyle = "#475569";
     ctx.fillRect(px0, py0, px1 - px0, py1 - py0);
 
     // West stairwell
     ctx.fillStyle = "#94a3b8";
-    ctx.fillRect(toMapX(-28), toMapY(-5), toMapX(-20) - toMapX(-28), toMapY(6) - toMapY(-5));
+    ctx.fillRect(toMapX(-40), toMapY(-5), toMapX(-32) - toMapX(-40), toMapY(6) - toMapY(-5));
 
     // Main 311 body
-    const bx0 = toMapX(-20);
+    const bx0 = toMapX(-32);
     const by0 = toMapY(-13);
-    const bx1 = toMapX(12);
+    const bx1 = toMapX(18);
     const by1 = toMapY(14);
     ctx.fillStyle = "#cbd5e1";
     ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
     // Corridor & lobby cutout hint
     ctx.fillStyle = "#64748b";
-    ctx.fillRect(toMapX(-20), toMapY(-1), bx1 - bx0, Math.max(2, toMapY(2) - toMapY(-1)));
+    ctx.fillRect(toMapX(-32), toMapY(-1), bx1 - bx0, Math.max(2, toMapY(2) - toMapY(-1)));
     ctx.fillRect(toMapX(-2), toMapY(2), Math.max(2, toMapX(2) - toMapX(-2)), toMapY(14) - toMapY(2));
     // Central Elevator marker
     ctx.fillStyle = "#0d9488";
@@ -3294,10 +3491,10 @@
     ctx.textAlign = "left";
     ctx.fillText("311동", bx1 + 4, (by0 + by1) * 0.5);
 
-    // Outdoor Smoking Pavilion marker (West of 311: x in [-30..-21], z in [7..13])
-    const sx0 = toMapX(-30);
+    // Outdoor Smoking Pavilion marker (West of 311: x in [-42..-33], z in [7..13])
+    const sx0 = toMapX(-42);
     const sy0 = toMapY(7);
-    const sx1 = toMapX(-21);
+    const sx1 = toMapX(-33);
     const sy1 = toMapY(13);
     ctx.fillStyle = "#78402e";
     ctx.fillRect(sx0, sy0, Math.max(4, sx1 - sx0), Math.max(4, sy1 - sy0));
@@ -3441,6 +3638,7 @@
       resetTouchInputs();
       cancelHoldDelete();
       setPropMenuOpen(false);
+      setInvMenuOpen(false);
       setTabOverlayOpen(false);
       closeChatInput();
     }
@@ -3750,6 +3948,10 @@
       return;
     }
     if (e.code === "Escape") {
+      if (invMenuOpen) {
+        setInvMenuOpen(false);
+        return;
+      }
       if (propMenuOpen) {
         setPropMenuOpen(false);
         return;
@@ -3761,11 +3963,15 @@
       if (isPlaying) setMenuOpen(true);
       return;
     }
+    if (e.code === "KeyI" && isPlaying && !e.repeat) {
+      setInvMenuOpen(!invMenuOpen);
+      return;
+    }
     if (e.code === "KeyQ" && isPlaying && !e.repeat) {
       setPropMenuOpen(!propMenuOpen);
       return;
     }
-    if (propMenuOpen) return;
+    if (propMenuOpen || invMenuOpen) return;
     if (e.code === "KeyF" && isPlaying && !e.repeat) {
       toggleSit();
       return;
@@ -3869,8 +4075,30 @@
     resetTouchInputs();
     cancelHoldDelete();
     setPropMenuOpen(false);
+    setInvMenuOpen(false);
     setTabOverlayOpen(false);
   });
+
+  if (btnHudInv) {
+    btnHudInv.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!isPlaying) return;
+      setInvMenuOpen(!invMenuOpen);
+    });
+  }
+
+  if (btnInvMenuClose) {
+    btnInvMenuClose.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setInvMenuOpen(false);
+    });
+  }
+
+  if (invMenu) {
+    invMenu.addEventListener("click", (e) => {
+      if (e.target === invMenu) setInvMenuOpen(false);
+    });
+  }
 
   if (btnHudProps) {
     btnHudProps.addEventListener("click", (e) => {
@@ -4228,6 +4456,7 @@
   buildBuildingExteriorSign();
   buildWorldProps();
   renderPropMenu();
+  renderInvMenu();
   applyTimeOfDay();
   detectSavedIdentity();
   refreshRoomSigns();

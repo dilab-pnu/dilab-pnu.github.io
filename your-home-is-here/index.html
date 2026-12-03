@@ -46,6 +46,7 @@
       </div>
       <div class="hud-actions">
         <button type="button" class="hud-btn" id="btn-claim-room" title="현재 방 배정/반납 (C)">방 배정 (C)</button>
+        <button type="button" class="hud-btn" id="btn-hud-inv" title="블록 인벤토리 (I)">인벤토리 (I)</button>
         <button type="button" class="hud-btn" id="btn-hud-props" title="3D 가구 소환 메뉴 (Q)">가구 (Q)</button>
         <button type="button" class="hud-btn hud-desktop-only" id="btn-hud-mode" title="게임모드 전환 (G)">MODE: SURVIVAL 🔒</button>
         <button type="button" class="hud-btn hud-desktop-only" id="btn-hud-time" title="낮/밤 전환 (T)">TIME: DAY</button>
@@ -97,6 +98,20 @@
 
     <!-- GMod-style Contextual Prop Action Bar -->
     <div id="prop-action-bar" class="hidden" role="group" aria-label="가구 상호작용"></div>
+
+    <!-- Block Inventory Modal (I) -->
+    <div id="inv-menu" class="hidden" role="dialog" aria-modal="true" aria-label="블록 인벤토리">
+      <div class="prop-menu-panel">
+        <div class="prop-menu-hdr">
+          <div>
+            <div class="tab-col-hdr mono">BLOCK INVENTORY (I)</div>
+            <div class="prop-menu-sub">원하는 블록을 클릭하면 현재 선택된 핫바 슬롯에 장착됩니다</div>
+          </div>
+          <button type="button" class="hud-btn" id="btn-inv-menu-close">닫기 (I)</button>
+        </div>
+        <div id="inv-menu-grid"></div>
+      </div>
+    </div>
 
     <!-- GMod-style 3D Prop Spawnmenu (Q) -->
     <div id="prop-menu" class="hidden" role="dialog" aria-modal="true" aria-label="3D 가구 소환 메뉴">
@@ -162,12 +177,12 @@
           <div class="ctrl-item"><kbd>WASD / 방향키</kbd><span>이동</span></div>
           <div class="ctrl-item"><kbd>W 연타 / Shift</kbd><span>달리기</span></div>
           <div class="ctrl-item"><kbd>Space</kbd><span>점프 (크리에이티브: 연타 비행)</span></div>
-          <div class="ctrl-item"><kbd>C</kbd><span>현재 6×8×4 방 배정/반납</span></div>
+          <div class="ctrl-item"><kbd>Q / I</kbd><span>가구 소환 · 블록 인벤토리</span></div>
+          <div class="ctrl-item"><kbd>F / V / R / X</kbd><span>앉기 · 배치(반칸) · 회전 · 삭제</span></div>
+          <div class="ctrl-item"><kbd>C</kbd><span>현재 12×8×4 방 배정/반납</span></div>
           <div class="ctrl-item"><kbd>좌 / 우클릭</kbd><span>블록 캐기 / 놓기</span></div>
-          <div class="ctrl-item"><kbd>G</kbd><span>게임모드 전환</span></div>
-          <div class="ctrl-item"><kbd>Enter</kbd><span>채팅 입력</span></div>
-          <div class="ctrl-item"><kbd>Tab</kbd><span>미니맵 · 접속자 명단</span></div>
-          <div class="ctrl-item"><kbd>Q / F / V / R / X</kbd><span>가구 소환·앉기·이동·회전·삭제</span></div>
+          <div class="ctrl-item"><kbd>G / T</kbd><span>게임모드 · 낮/밤 전환</span></div>
+          <div class="ctrl-item"><kbd>Enter / Tab</kbd><span>채팅 · 미니맵/접속자</span></div>
           <div class="ctrl-item"><kbd>1-9, 0, - / 휠</kbd><span>블록 선택 (석고·패널·계단·베이지벽)</span></div>
         </div>
         <p class="menu-note">256×512(16×16 청크) 월드 · PC(WASD·마우스) 및 모바일 터치(조이스틱·드래그 시점) 지원</p>

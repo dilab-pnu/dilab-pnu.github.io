@@ -3016,7 +3016,7 @@
     },
     {
       id: "proctor_race",
-      thumb: "assets/pg_game_race.webp?v=orb91",
+      thumb: "assets/pg_game_race.webp?v=orb92",
       badgeEn: "Autonomous 30s Mini-Game · Proctor Draw",
       badgeKo: "30초 자동 레이스 · 시험감독 결정전",
       tagsEn: ["Racing", "Auto-Battler", "Party Mini-Game"],
@@ -3031,7 +3031,7 @@
     },
     {
       id: "your_home_is_here",
-      thumb: "assets/pg_game_yhih.webp?v=ac3",
+      thumb: "assets/pg_game_yhih.webp?v=ac4",
       badgeEn: "Open Multiplayer · 311 Research Lab Voxel",
       badgeKo: "실시간 멀티플레이 · 311 공동연구기기동 복셀",
       tagsEn: ["Voxel Sandbox", "Housing", "Multiplayer"],

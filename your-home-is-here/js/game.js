@@ -3740,7 +3740,8 @@
       tag,
       walkPhase: 0,
       targetPos: new THREE.Vector3(p.x || 0, p.y || 3, p.z || 0),
-      targetYaw: p.yaw || 0
+      targetYaw: p.yaw || 0,
+      lastSeenAt: performance.now()
     };
   }
 
@@ -3775,12 +3776,21 @@
     if (!authState.isGuest && authState.ghLogin && p.ghLogin && normKey(p.ghLogin) === normKey(authState.ghLogin)) {
       return;
     }
+    if (p.ghLogin) {
+      const targetGh = normKey(p.ghLogin);
+      Array.from(remotePlayers.entries()).forEach(([oldCid, oldEntry]) => {
+        if (oldCid !== p.cid && oldEntry.data && oldEntry.data.ghLogin && normKey(oldEntry.data.ghLogin) === targetGh) {
+          removeRemoteAvatar(oldCid);
+        }
+      });
+    }
     let entry = remotePlayers.get(p.cid);
     if (!entry) {
       entry = createRemoteAvatar(p);
       remotePlayers.set(p.cid, entry);
       updateOnlineCountUI();
     } else {
+      entry.lastSeenAt = performance.now();
       if (entry.data.name !== p.name || entry.data.isHuiyeol !== p.isHuiyeol) {
         entry.grp.remove(entry.tag);
         if (entry.tag.material) {
@@ -7306,7 +7316,11 @@
 
     // Interpolate remote 3D players (legs, arms, sitting, smoking wisps/puffs, speech bubbles)
     const nowMs = performance.now();
-    remotePlayers.forEach((entry) => {
+    remotePlayers.forEach((entry, cid) => {
+      if (entry.lastSeenAt && nowMs - entry.lastSeenAt > 35000) {
+        removeRemoteAvatar(cid);
+        return;
+      }
       const prevX = entry.grp.position.x;
       const prevZ = entry.grp.position.z;
       entry.grp.position.lerp(entry.targetPos, Math.min(1, dt * 14));
@@ -8224,6 +8238,9 @@
     maybeShowPatchNotes();
     checkClientVersion();
     setInterval(checkClientVersion, 60000);
+    setInterval(() => {
+      if (multiplayerConnected) sendMove(true);
+    }, 15000);
     // Spawn permanent Shop Vending Machine at Smoking Pavilion
     if (window.YHIHProps && typeof window.YHIHProps.createCatalogProp === "function") {
       const res = window.YHIHProps.createCatalogProp("vending_machine");

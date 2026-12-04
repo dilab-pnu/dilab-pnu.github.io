@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.1.7";
+  const CLIENT_VERSION = "0.1.8";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -8021,12 +8021,13 @@
         scene.fog.far = 110;
       }
     } else if (inDarkZone) {
-      hemiLight.intensity = 0.08;
-      if (typeof sunLight !== "undefined" && sunLight) sunLight.intensity = 0.05;
+      hemiLight.intensity = 0.015;
+      if (typeof sunLight !== "undefined" && sunLight) sunLight.intensity = 0.0;
+      if (scene.background && typeof scene.background.setHex === "function") scene.background.setHex(0x020306);
       if (scene.fog) {
-        scene.fog.near = 3;
-        scene.fog.far = 16;
-        scene.fog.color.setHex(0x050811);
+        scene.fog.near = 0.8;
+        scene.fog.far = 5.5;
+        scene.fog.color.setHex(0x020306);
       }
     } else if (scene.fog && scene.fog.near < 30) {
       scene.fog.near = 34;

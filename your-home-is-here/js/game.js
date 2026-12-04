@@ -10,7 +10,10 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.3.0";
+  const CLIENT_VERSION = "0.3.1";
+  const IDLE_KICK_MS = 10 * 60 * 1000;
+  let lastActivityAt = Date.now();
+  let idleKicked = false;
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -1180,7 +1183,9 @@
       saveEconState();
       if (typeof vitaBuff !== "undefined" && vitaBuff.tier > 0 && performance.now() < vitaBuff.expiresAt && !vitaBuff.smokeBoost) {
         vitaBuff.smokeBoost = true;
-        showToast("흡연 시너지! 비타파워 효과 2배 증폭!");
+        const rem = vitaBuff.expiresAt - performance.now();
+        if (rem > 0) vitaBuff.expiresAt = performance.now() + rem * 2;
+        showToast("흡연 시너지! 비타파워 효과·지속시간 2배 증폭!");
       }
     }
     smokeAnim.puffPhase = 0;
@@ -2619,9 +2624,11 @@
           saveEconState();
           playVoxelSfx("puff");
           if (multiplayerConnected) postAction({ action: "smoke_puff" });
-          if (vitaBuff.tier > 0 && performance.now() < vitaBuff.expiresAt) {
+          if (vitaBuff.tier > 0 && performance.now() < vitaBuff.expiresAt && !vitaBuff.smokeBoost) {
             vitaBuff.smokeBoost = true;
-            showToast("🚬 흡연! 비타파워 효과 2배 증폭!");
+            const rem = vitaBuff.expiresAt - performance.now();
+            if (rem > 0) vitaBuff.expiresAt = performance.now() + rem * 2;
+            showToast("🚬 흡연! 비타파워 효과·지속시간 2배 증폭!");
           } else {
             showToast(`🚬 담배를 한 대 피웠습니다. (남은 ${econState.cigarettes}개비)`);
           }
@@ -5571,7 +5578,7 @@
   }
 
   function connectWebSocketMultiplayer() {
-    if (typeof WebSocket === "undefined") return;
+    if (idleKicked || typeof WebSocket === "undefined") return;
     if (mpReconnectTimer) {
       clearTimeout(mpReconnectTimer);
       mpReconnectTimer = null;
@@ -5627,6 +5634,7 @@
       multiplayerConnected = false;
       updateOnlineCountUI();
       _clearMpPending("연결 재시도 중");
+      if (idleKicked) return;
       if (!mpReconnectTimer) {
         const delay = mpReconnectMs;
         mpReconnectMs = Math.min(5000, Math.round(mpReconnectMs * 1.5));
@@ -7709,8 +7717,9 @@
     const today = getKstDateKey();
     if (econState.dailyStipendDate !== today) {
       econState.dailyStipendDate = today;
-      econState.coins = (econState.coins || 0) + 100;
-      setTimeout(() => showToast("오늘의 기본배급 +100 C가 지급되었습니다!"), 1200);
+      if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
+      econState.consumables.vita1000 = (econState.consumables.vita1000 || 0) + 1;
+      setTimeout(() => showToast("교수님의 따뜻한 은총이다 (비타파워 1000 +1)"), 1200);
     }
     if (econState.workDate !== today) {
       econState.workDate = today;
@@ -7912,8 +7921,9 @@
     const today = getKstDateKey();
     if (econState.dailyStipendDate !== today) {
       econState.dailyStipendDate = today;
-      econState.coins = (econState.coins || 0) + 100;
-      setTimeout(() => showToast("오늘의 기본배급 +100 C가 지급되었습니다!"), 1200);
+      if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
+      econState.consumables.vita1000 = (econState.consumables.vita1000 || 0) + 1;
+      setTimeout(() => showToast("교수님의 따뜻한 은총이다 (비타파워 1000 +1)"), 1200);
     }
     if (econState.workDate !== today) {
       econState.workDate = today;
@@ -8437,6 +8447,39 @@
   if (btnVersionReload) {
     btnVersionReload.addEventListener("click", () => window.location.reload());
   }
+  const idleKickOverlay = document.getElementById("idle-kick-overlay");
+  const btnIdleReconnect = document.getElementById("btn-idle-reconnect");
+  if (btnIdleReconnect) {
+    btnIdleReconnect.addEventListener("click", () => window.location.reload());
+  }
+  function markPlayerActivity() {
+    if (!idleKicked) lastActivityAt = Date.now();
+  }
+  ["keydown", "mousedown", "mousemove", "pointerdown", "touchstart", "wheel"].forEach((evName) => {
+    window.addEventListener(evName, markPlayerActivity, { passive: true });
+  });
+  setInterval(() => {
+    if (idleKicked || Date.now() - lastActivityAt < IDLE_KICK_MS) return;
+    idleKicked = true;
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    if (mpReconnectTimer) {
+      clearTimeout(mpReconnectTimer);
+      mpReconnectTimer = null;
+    }
+    if (mpHeartbeatTimer) {
+      clearInterval(mpHeartbeatTimer);
+      mpHeartbeatTimer = null;
+    }
+    if (mpWs) {
+      try {
+        mpWs.close();
+      } catch (_) {}
+      mpWs = null;
+    }
+    multiplayerConnected = false;
+    updateOnlineCountUI();
+    if (idleKickOverlay) idleKickOverlay.classList.remove("hidden");
+  }, 10000);
   function maybeShowPatchNotes() {
     const vBadge = document.getElementById("menu-version-badge");
     if (vBadge) vBadge.textContent = `v${CLIENT_VERSION}`;

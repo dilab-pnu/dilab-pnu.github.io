@@ -159,11 +159,42 @@
     const liked = isGameLiked(gameId);
     const count = typeof state.pgLikes[gameId] === "number" ? state.pgLikes[gameId] : 0;
     const label = state.lang === "ko" ? "좋아요" : "Like";
-    return `<button type="button" class="pg-like-btn ${liked ? "liked" : ""}" data-like-game="${escapeHtml(gameId)}" aria-pressed="${liked}" aria-label="${label}" title="${label}">
+    const likeHtml = `<button type="button" class="pg-like-btn ${liked ? "liked" : ""}" data-like-game="${escapeHtml(gameId)}" aria-pressed="${liked}" aria-label="${label}" title="${label}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7-4.55-9.2-8.45C1.2 9.2 2.4 5.5 6 4.7c2.2-.48 4.45.45 6 2.3 1.55-1.85 3.8-2.78 6-2.3 3.6.8 4.8 4.5 3.2 7.35C19 15.95 12 20.5 12 20.5z" stroke-linejoin="round"/></svg>
       <span class="pg-like-label">Liked</span>
       <span class="pg-like-count">${count}</span>
     </button>`;
+    if (gameId !== "your_home_is_here") return likeHtml;
+    setTimeout(refreshYhihLiveOnlineCount, 60);
+    const liveLabel = typeof yhihOnlineCount === "number"
+      ? (state.lang === "ko" ? `${yhihOnlineCount}명 온라인` : `${yhihOnlineCount} Online`)
+      : (state.lang === "ko" ? "접속 확인 중..." : "Checking...");
+    return `${likeHtml}<span class="yhih-live-online-pill" style="display:inline-flex;align-items:center;gap:5px;margin-left:8px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#047857;vertical-align:middle;"><span style="width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block;"></span><span class="yhih-live-online-text">${liveLabel}</span></span>`;
+  }
+
+  let yhihOnlineCount = null;
+  let yhihOnlineLastFetch = 0;
+  async function refreshYhihLiveOnlineCount() {
+    const els = document.querySelectorAll(".yhih-live-online-text");
+    if (!els.length) return;
+    const now = Date.now();
+    if (yhihOnlineCount !== null && now - yhihOnlineLastFetch < 12000) {
+      els.forEach((el) => {
+        el.textContent = state.lang === "ko" ? `${yhihOnlineCount}명 온라인` : `${yhihOnlineCount} Online`;
+      });
+      return;
+    }
+    yhihOnlineLastFetch = now;
+    try {
+      const res = await fetch("https://yhih-multiplayer.core-deck.workers.dev/api/state", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const n = data && data.players && typeof data.players === "object" ? Object.keys(data.players).length : 0;
+      yhihOnlineCount = n;
+      document.querySelectorAll(".yhih-live-online-text").forEach((el) => {
+        el.textContent = state.lang === "ko" ? `${n}명 온라인` : `${n} Online`;
+      });
+    } catch (_) {}
   }
 
   function syncGameLikeButtons(gameId) {

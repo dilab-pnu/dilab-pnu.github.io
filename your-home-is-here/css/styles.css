@@ -43,6 +43,16 @@ html, body {
   touch-action: none;
 }
 
+#damage-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  transition: opacity 0.14s ease-out;
+  background: radial-gradient(ellipse at center, rgba(127, 29, 29, 0) 46%, rgba(153, 27, 27, 0.78) 100%);
+}
+
 #game-canvas {
   display: block;
   width: 100%;

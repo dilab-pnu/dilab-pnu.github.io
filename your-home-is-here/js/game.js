@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.1.2";
+  const CLIENT_VERSION = "0.1.3";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -1170,6 +1170,19 @@
   function triggerSmokePuff() {
     if (!sittingSeat || !sittingSeat.isSmokingSeat) return;
     if (smokeAnim.puffPhase >= 0) return;
+    if (gameMode !== "creative") {
+      const cigs = (typeof econState !== "undefined" && econState.cigarettes) || 0;
+      if (cigs <= 0) {
+        showToast("담배가 없습니다! 흡연장 자판기에서 담배 한 갑(300C)을 구매하세요.");
+        return;
+      }
+      econState.cigarettes = cigs - 1;
+      saveEconState();
+      if (typeof vitaBuff !== "undefined" && vitaBuff.tier > 0 && performance.now() < vitaBuff.expiresAt && !vitaBuff.smokeBoost) {
+        vitaBuff.smokeBoost = true;
+        showToast("흡연 시너지! 비타파워 효과 2배 증폭!");
+      }
+    }
     smokeAnim.puffPhase = 0;
     smokeAnim.exhaledCount = 0;
     smokeAnim.puffTimer = 5.2;
@@ -1199,7 +1212,8 @@
       p.sprite.material.opacity = p.startOpacity * Math.pow(1 - u, 1.35);
     }
 
-    const smokingNow = Boolean(isPlaying && sittingSeat && sittingSeat.isSmokingSeat);
+    const hasCig = gameMode === "creative" || ((typeof econState !== "undefined" && econState.cigarettes) || 0) > 0;
+    const smokingNow = Boolean(isPlaying && sittingSeat && sittingSeat.isSmokingSeat && hasCig);
     if (!smokingNow) {
       if (cigaretteRig.visible) resetSmokingPose();
       return;
@@ -2529,21 +2543,28 @@
   function selectInventoryBlock(blockId) {
     const blk = BLOCK_BY_ID[blockId];
     if (!blk) return;
+    if (gameMode !== "creative" && !BASIC_BLOCK_IDS.has(blk.id)) {
+      const stock = (typeof econState !== "undefined" && econState.blockPacks && econState.blockPacks[blk.id]) || 0;
+      if (stock <= 0) {
+        showToast(`${blk.name}은(는) 흡연장 자판기에서 구매 후 사용할 수 있습니다.`);
+        return;
+      }
+    }
     const existingIdx = HOTBAR_BLOCKS.findIndex((b) => b.id === blockId);
     if (existingIdx >= 0) {
       selectHotbarSlot(existingIdx);
       setInvMenuOpen(false);
       relockPointerIfPlaying();
-      showToast(`${HOTBAR_KEY_LABELS[existingIdx] || existingIdx + 1}번 슬롯 ← ${blk.name}`);
+      showToast(`${existingIdx + 1}번 슬롯 ← ${blk.name}`);
       return;
     }
-    const targetIdx = activeSlotIdx === 0 ? 1 : activeSlotIdx;
+    const targetIdx = activeSlotIdx < 2 ? 2 : activeSlotIdx;
     HOTBAR_BLOCKS[targetIdx] = blk;
     renderHotbar();
     selectHotbarSlot(targetIdx);
     setInvMenuOpen(false);
     relockPointerIfPlaying();
-    showToast(`${HOTBAR_KEY_LABELS[targetIdx] || targetIdx + 1}번 슬롯 ← ${blk.name}`);
+    showToast(`${targetIdx + 1}번 슬롯 ← ${blk.name}`);
   }
 
   function renderInvMenu() {
@@ -2551,6 +2572,10 @@
     invMenuGrid.innerHTML = "";
     const activeIds = new Set(HOTBAR_BLOCKS.map((b) => b.id));
     BLOCKS.forEach((blk) => {
+      if (blk.isOre && gameMode !== "creative") return;
+      const isBasic = BASIC_BLOCK_IDS.has(blk.id);
+      const stock = (typeof econState !== "undefined" && econState.blockPacks && econState.blockPacks[blk.id]) || 0;
+      if (gameMode !== "creative" && !isBasic && stock <= 0) return;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `inv-card${activeIds.has(blk.id) ? " active" : ""}`;
@@ -2567,7 +2592,7 @@
 
       const nm = document.createElement("span");
       nm.className = "inv-name";
-      nm.textContent = blk.name;
+      nm.textContent = !isBasic && gameMode !== "creative" ? `${blk.name} (${stock})` : blk.name;
       btn.appendChild(nm);
 
       btn.addEventListener("click", (e) => {
@@ -8030,6 +8055,7 @@
       }
     } catch (_) {}
     renderPropMenu();
+    renderInvMenu();
     maybeShowPatchNotes();
     checkClientVersion();
     setInterval(checkClientVersion, 60000);

@@ -272,18 +272,27 @@
       </div>
     </div>
 
+    <!-- Idle Kick Overlay (10 minutes inactivity) -->
+    <div id="idle-kick-overlay" class="modal-backdrop hidden" style="z-index:230;" role="alertdialog" aria-label="장시간 미활동 안내">
+      <div class="modal-card version-card">
+        <h2 class="mono">장시간 미활동으로 퇴장되었습니다</h2>
+        <p class="work-desc">10분 이상 조작이 없어 서버 접속이 종료되었습니다.</p>
+        <button type="button" class="menu-cta primary" id="btn-idle-reconnect">다시 입장하기</button>
+      </div>
+    </div>
+
     <!-- Patch Notes Announcement Modal (Shown once per version) -->
     <div id="patch-notes-modal" class="modal-backdrop hidden" style="z-index:220;" role="dialog" aria-label="업데이트 공지">
       <div class="modal-card">
         <div class="modal-hdr">
-          <span class="mono" id="patch-notes-title">UPDATE v0.1.4 · 업데이트 공지</span>
+          <span class="mono" id="patch-notes-title">UPDATE v0.3.1 · 업데이트 공지</span>
           <button type="button" class="hud-btn" id="btn-patch-close">확인</button>
         </div>
         <ul class="work-desc" style="padding-left:18px;margin:4px 0 8px;">
+          <li><strong>10분 미활동 자동 퇴장</strong>: 접속 후 10분 이상 조작이 없으면 자동으로 서버에서 퇴장됩니다.</li>
           <li><strong>소모품 인벤토리(I) 보관·사용</strong>: 비타파워·구급상자·담배를 구매 후 인벤토리에서 원할 때 사용</li>
           <li><strong>흡연장 자판기·컴퓨터·프리미엄 가구 [F] 버튼 통합</strong>: 벤치 앉기 겹침 해결 및 모바일 터치 지원</li>
           <li><strong>계정별 코인·장비 동기화 & 내 방 권한·채팅 버그 수정</strong>: 맥/윈도우 기기 간 동기화 지원</li>
-          <li><strong>미니맵 정문/북문/서문/동문·광산 표기 & 야간 전투(비타파워 드랍)</strong></li>
         </ul>
         <button type="button" class="menu-cta primary" id="btn-patch-ok">확인하고 닫기</button>
       </div>
@@ -292,6 +301,6 @@
 
   <script src="js/three.min.js"></script>
   <script src="js/props.js?v=20261204y"></script>
-  <script src="js/game.js?v=20261204ac"></script>
+  <script src="js/game.js?v=20261204ad"></script>
 </body>
 </html>

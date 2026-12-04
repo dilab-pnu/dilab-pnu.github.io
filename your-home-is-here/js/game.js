@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.1.1";
+  const CLIENT_VERSION = "0.1.2";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -2319,17 +2319,16 @@
       buckets[b.id] = [];
     });
 
-    let hasUndergroundDiff = false;
+    let minChunkDiffY = 2;
     if (hasDiffs) {
       for (const dk of diffMap.keys()) {
         const [dx, dy, dz] = parseKey(dk);
-        if (dy <= 1 && dx >= minX - 1 && dx <= x1 + 1 && dz >= minZ - 1 && dz <= z1 + 1) {
-          hasUndergroundDiff = true;
-          break;
+        if (dy < minChunkDiffY && dx >= minX - 1 && dx <= x1 + 1 && dz >= minZ - 1 && dz <= z1 + 1) {
+          minChunkDiffY = dy;
         }
       }
     }
-    const scanMinY = hasUndergroundDiff ? WORLD_MIN_Y : 0;
+    const scanMinY = minChunkDiffY <= 0 ? Math.max(WORLD_MIN_Y, minChunkDiffY - 1) : 0;
     for (let x = minX; x <= x1; x++) {
       for (let z = minZ; z <= z1; z++) {
         for (let y = scanMinY; y <= maxScan; y++) {
@@ -2501,7 +2500,7 @@
 
       const num = document.createElement("span");
       num.className = "hotbar-num";
-      num.textContent = HOTBAR_KEY_LABELS[idx] || String(idx + 1);
+      num.textContent = idx < 9 ? String(idx + 1) : idx === 9 ? "0" : "-";
       btn.appendChild(num);
 
       const icon = document.createElement("canvas");
@@ -3604,6 +3603,7 @@
     const hairMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.78 });
 
     const bodyPivot = new THREE.Group();
+    bodyPivot.rotation.order = "YXZ";
     grp.add(bodyPivot);
 
     function makeLeg(xOff) {
@@ -3753,6 +3753,9 @@
 
   function upsertRemoteAvatar(p) {
     if (!p || !p.cid || p.cid === clientId) return;
+    if (!authState.isGuest && authState.ghLogin && p.ghLogin && normKey(p.ghLogin) === normKey(authState.ghLogin)) {
+      return;
+    }
     let entry = remotePlayers.get(p.cid);
     if (!entry) {
       entry = createRemoteAvatar(p);
@@ -7308,7 +7311,7 @@
       if (entry.hitTimer > 0) {
         entry.hitTimer = Math.max(0, entry.hitTimer - dt);
         const ratio = entry.hitTimer / 0.36;
-        entry.bodyPivot.rotation.x = -0.34 * ratio;
+        entry.bodyPivot.rotation.x = 0.24 * ratio;
         if (entry.hitFlashMats) {
           for (let i = 0; i < entry.hitFlashMats.length; i++) {
             const m = entry.hitFlashMats[i];

@@ -713,9 +713,9 @@
   );
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   let currentAppliedDpr = 0;
+  let onlinePlayerCount = 1;
   function updateAdaptiveQuality(forceResize) {
-    const totalPlayers = (typeof remotePlayers !== "undefined" ? remotePlayers.size : 0) + 1;
-    const dprCap = totalPlayers <= 10 ? 3 : totalPlayers <= 20 ? 1.5 : 1.25;
+    const dprCap = onlinePlayerCount <= 10 ? 3 : onlinePlayerCount <= 20 ? 1.5 : 1.25;
     const targetDpr = Math.min(window.devicePixelRatio || 1, dprCap);
     if (targetDpr !== currentAppliedDpr || forceResize) {
       currentAppliedDpr = targetDpr;
@@ -3753,9 +3753,10 @@
   }
 
   function updateOnlineCountUI() {
+    onlinePlayerCount = remotePlayers.size + 1;
     updateAdaptiveQuality(false);
     if (!hudOnline) return;
-    hudOnline.textContent = multiplayerConnected ? `ONLINE: ${remotePlayers.size + 1}명` : "ONLINE: 연결 중...";
+    hudOnline.textContent = multiplayerConnected ? `ONLINE: ${onlinePlayerCount}명` : "ONLINE: 연결 중...";
   }
 
   // Fast 3D Voxel DDA Raymarch Targeting (zero matrix/chunk raycast overhead)
@@ -7931,12 +7932,12 @@
     checkClientVersion();
     setInterval(checkClientVersion, 60000);
     // Spawn permanent Shop Vending Machine at Smoking Pavilion
-    if (window.YHIHProps && typeof window.YHIHProps.createVendingMachine === "function") {
-      const vm = window.YHIHProps.createVendingMachine();
-      if (vm) {
-        vm.position.set(SHOP_VENDING_POS.x, SHOP_VENDING_POS.y, SHOP_VENDING_POS.z);
-        vm.rotation.y = -Math.PI * 0.5;
-        scene.add(vm);
+    if (window.YHIHProps && typeof window.YHIHProps.createCatalogProp === "function") {
+      const res = window.YHIHProps.createCatalogProp("vending_machine");
+      if (res && res.group) {
+        res.group.position.set(SHOP_VENDING_POS.x, SHOP_VENDING_POS.y, SHOP_VENDING_POS.z);
+        res.group.rotation.y = -Math.PI * 0.5;
+        scene.add(res.group);
       }
     }
   }

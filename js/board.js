@@ -581,6 +581,29 @@
     });
   }
 
+  function stripBoardImages(raw) {
+    return String(raw || "").replace(/\n?\[IMG:data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+\]/g, "").trim();
+  }
+
+  function renderBoardBodyWithImages(raw) {
+    const str = String(raw || "");
+    const imgRe = /\[IMG:(data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+)\]/g;
+    let html = "";
+    let lastIdx = 0;
+    let m;
+    while ((m = imgRe.exec(str)) !== null) {
+      if (m.index > lastIdx) {
+        html += esc(str.slice(lastIdx, m.index));
+      }
+      html += `<img src="${m[1]}" alt="첨부 사진" style="max-width:100%;max-height:420px;border-radius:10px;margin-top:10px;display:block;border:1px solid rgba(148,163,184,0.28);cursor:zoom-in;" onclick="window.open(this.src,'_blank')">`;
+      lastIdx = imgRe.lastIndex;
+    }
+    if (lastIdx < str.length) {
+      html += esc(str.slice(lastIdx));
+    }
+    return html;
+  }
+
   function renderFeedHtml() {
     const user = boardState.user || LOCAL_MOCK_USER;
     const filtered = getFilteredPosts();
@@ -655,7 +678,7 @@
             </div>
 
             <h2 class="board-post-title">${esc(post.title)}</h2>
-            <div class="board-post-body">${esc(post.body)}</div>
+            <div class="board-post-body">${renderBoardBodyWithImages(post.body)}</div>
 
             <div class="board-author-row">
               <div class="board-author-info">
@@ -876,8 +899,16 @@
                     placeholder="연구실 발전을 위한 건의사항, 불편한 점, 필요한 장비·비품, 세미나 제안 등을 자유롭게 적어주세요."
                     required
                   >${esc(
-                    boardState.draft ? boardState.draft.body || "" : editingPost ? editingPost.body : ""
+                    boardState.draft ? boardState.draft.body || "" : editingPost ? stripBoardImages(editingPost.body) : ""
                   )}</textarea>
+                </div>
+                <div class="admin-field">
+                  <label for="board-in-image">사진 첨부 (선택)</label>
+                  <input type="file" id="board-in-image" accept="image/*">
+                  <div id="board-img-preview-wrap" style="margin-top:8px;${boardState.pendingImageData ? "" : "display:none;"}">
+                    <img id="board-img-preview" src="${boardState.pendingImageData || ""}" alt="첨부 사진 미리보기" style="max-width:240px;max-height:180px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);display:block;">
+                    <button type="button" class="filter-btn danger" id="board-img-remove-btn" style="margin-top:6px;">사진 삭제</button>
+                  </div>
                 </div>
                 <div class="board-form-actions">
                   <button type="submit" class="sim-btn" id="board-submit-btn" ${boardState.busy ? "disabled" : ""}>
@@ -1190,6 +1221,60 @@
       });
     }
 
+    function compressBoardImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("파일을 읽을 수 없습니다."));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("이미지를 불러올 수 없습니다."));
+          img.onload = () => {
+            const maxW = 560;
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const cv = document.createElement("canvas");
+            cv.width = w;
+            cv.height = h;
+            const ctx = cv.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            let dataUrl = cv.toDataURL("image/jpeg", 0.68);
+            if (dataUrl.length > 48000) dataUrl = cv.toDataURL("image/jpeg", 0.45);
+            resolve(dataUrl);
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    const imgInput = document.getElementById("board-in-image");
+    const imgPreviewWrap = document.getElementById("board-img-preview-wrap");
+    const imgPreview = document.getElementById("board-img-preview");
+    const imgRemoveBtn = document.getElementById("board-img-remove-btn");
+    if (imgInput) {
+      imgInput.addEventListener("change", async () => {
+        const file = imgInput.files && imgInput.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressBoardImageFile(file);
+          boardState.pendingImageData = dataUrl;
+          if (imgPreview) imgPreview.src = dataUrl;
+          if (imgPreviewWrap) imgPreviewWrap.style.display = "";
+        } catch (err) {
+          setStatus(`사진 처리 실패: ${err.message}`, "err");
+        }
+      });
+    }
+    if (imgRemoveBtn) {
+      imgRemoveBtn.addEventListener("click", () => {
+        boardState.pendingImageData = "";
+        if (imgInput) imgInput.value = "";
+        if (imgPreview) imgPreview.src = "";
+        if (imgPreviewWrap) imgPreviewWrap.style.display = "none";
+      });
+    }
+
     const postForm = document.getElementById("board-post-form");
     if (postForm) {
       postForm.addEventListener("input", captureBoardDraft);
@@ -1198,8 +1283,12 @@
         e.preventDefault();
         const cat = (document.getElementById("board-in-cat").value || "suggestion").trim();
         const title = (document.getElementById("board-in-title").value || "").trim();
-        const body = (document.getElementById("board-in-body").value || "").trim();
+        let body = (document.getElementById("board-in-body").value || "").trim();
         if (!title || !body) return;
+        if (boardState.pendingImageData) {
+          body = `${body}\n[IMG:${boardState.pendingImageData}]`;
+        }
+        boardState.pendingImageData = "";
         if (boardState.editingPostId) {
           runBoardMutation(
             { action: "update_post", id: boardState.editingPostId, category: cat, title, body },

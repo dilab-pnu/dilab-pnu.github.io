@@ -2495,6 +2495,7 @@
   let hpRegenAccum = 0;
   let hurtFlash = 0;
   let lowHpPulseClock = 0;
+  let fallPeakY = 3.0;
 
   function damagePlayer(amount, fromX, fromZ) {
     if (!isPlaying || gameMode === "creative") return;
@@ -6662,16 +6663,33 @@
 
       const nextY = player.y + player.vy * dt;
       if (!collidesAt(player.x, nextY, player.z)) {
+        const wasOnGround = player.onGround;
         player.y = Math.min(WORLD_MAX_Y + 4, nextY);
         player.onGround = false;
+        if (isFlying || sittingSeat) {
+          fallPeakY = player.y;
+        } else if (wasOnGround) {
+          fallPeakY = player.y;
+        } else {
+          fallPeakY = Math.max(fallPeakY, player.y);
+        }
       } else {
         if (player.vy < 0) {
+          const wasAirborne = !player.onGround;
+          const landedFromFlight = isFlying;
           player.onGround = true;
           player.y = getLandingSurfaceY(player.x, nextY, player.z);
           if (isFlying) {
             isFlying = false;
             refreshGameModeUI();
           }
+          if (wasAirborne && !landedFromFlight && gameMode !== "creative") {
+            const fallDist = fallPeakY - player.y;
+            if (fallDist >= 20) {
+              damagePlayer(MAX_PLAYER_HP, player.x, player.z);
+            }
+          }
+          fallPeakY = player.y;
         } else if (player.vy > 0) {
           player.y = Math.floor(nextY + player.height - 0.0005) - player.height - 0.0005;
         }

@@ -6860,11 +6860,28 @@
     } catch (_) {
       activeGhPopup = null;
     }
-    if (!activeGhPopup || activeGhPopup.closed || typeof activeGhPopup.focus !== "function") {
+    if (!activeGhPopup) {
       window.location.assign(baseAuthUrl);
-    } else {
-      try { activeGhPopup.focus(); } catch (_) {}
+      return;
     }
+    // Poll same-origin localStorage token in case OAuth relay redirects popup to main site
+    let polls = 0;
+    const pollId = setInterval(() => {
+      polls++;
+      try {
+        const tok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token");
+        if (tok && authState.isGuest) {
+          clearInterval(pollId);
+          authenticateGitHubToken(tok);
+          try { if (activeGhPopup && !activeGhPopup.closed) activeGhPopup.close(); } catch (_) {}
+          activeGhPopup = null;
+          return;
+        }
+      } catch (_) {}
+      if (polls >= 75 || (activeGhPopup && activeGhPopup.closed)) {
+        clearInterval(pollId);
+      }
+    }, 800);
   }
 
   window.addEventListener("message", (ev) => {

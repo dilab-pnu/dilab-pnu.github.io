@@ -2566,6 +2566,8 @@
     showToast(`${targetIdx + 1}번 슬롯 ← ${blk.name}`);
   }
 
+  let lastConsumableUseAt = 0;
+
   function renderInvMenu() {
     if (!invMenuGrid) return;
     invMenuGrid.innerHTML = "";
@@ -2594,12 +2596,15 @@
         btn.appendChild(nm);
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
+          if (!invMenuOpen || performance.now() - lastConsumableUseAt < 500) return;
           if (!econState.consumables || (econState.consumables[cd.id] || 0) <= 0) return;
+          lastConsumableUseAt = performance.now();
+          btn.blur();
+          setInvMenuOpen(false);
           econState.consumables[cd.id] -= 1;
           saveEconState();
           cd.use();
           renderInvMenu();
-          setInvMenuOpen(false);
           relockPointerIfPlaying();
         });
         invMenuGrid.appendChild(btn);
@@ -2619,7 +2624,11 @@
         btn.appendChild(nm);
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
+          if (!invMenuOpen || performance.now() - lastConsumableUseAt < 500) return;
           if ((econState.cigarettes || 0) <= 0) return;
+          lastConsumableUseAt = performance.now();
+          btn.blur();
+          setInvMenuOpen(false);
           econState.cigarettes -= 1;
           saveEconState();
           playVoxelSfx("puff");
@@ -2633,7 +2642,6 @@
             showToast(`🚬 담배를 한 대 피웠습니다. (남은 ${econState.cigarettes}개비)`);
           }
           renderInvMenu();
-          setInvMenuOpen(false);
           relockPointerIfPlaying();
         });
         invMenuGrid.appendChild(btn);

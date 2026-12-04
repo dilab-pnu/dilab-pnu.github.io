@@ -248,11 +248,18 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 168px;
-  overflow: hidden;
+  max-height: 184px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+#chat-log::-webkit-scrollbar {
+  display: none;
 }
 
 .chat-line {
+  flex-shrink: 0;
   align-self: flex-start;
   max-width: 100%;
   padding: 5px 10px;
@@ -1129,7 +1136,7 @@ html, body {
     width: min(260px, calc(100vw - 24px));
   }
   #chat-log {
-    max-height: 92px;
+    max-height: 112px;
   }
   .hotbar-slot {
     width: 42px;

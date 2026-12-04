@@ -19,7 +19,8 @@ const RATE_LIMITED_ACTIONS = new Set([
   "block",
   "prop_upsert",
   "prop_del",
-  "door_toggle"
+  "door_toggle",
+  "smoke_puff"
 ]);
 
 const ALLOWED_ORIGINS = [
@@ -151,6 +152,8 @@ function publicPlayer(p) {
     pitch: p.pitch,
     mode: p.mode,
     flying: Boolean(p.flying),
+    sitting: Boolean(p.sitting),
+    smoking: Boolean(p.smoking),
     isHuiyeol: Boolean(p.isHuiyeol)
   };
 }
@@ -535,7 +538,9 @@ export class WorldRoom extends DurableObject {
         yaw: pyaw,
         pitch: ppitch,
         mode: canGm && data.mode === "creative" ? "creative" : "survival",
-        flying: Boolean(canGm && data.flying)
+        flying: Boolean(canGm && data.flying),
+        sitting: Boolean(data.sitting),
+        smoking: Boolean(data.sitting && data.smoking)
       };
       if (targetWs) {
         targetWs.serializeAttachment({ cid, player: playerObj });
@@ -568,7 +573,9 @@ export class WorldRoom extends DurableObject {
         yaw: Math.round(myaw * 1000) / 1000,
         pitch: Math.round(mpitch * 1000) / 1000,
         mode,
-        flying: Boolean(canGm && mode === "creative" && data.flying)
+        flying: Boolean(canGm && mode === "creative" && data.flying),
+        sitting: data.sitting !== undefined ? Boolean(data.sitting) : Boolean(currentPlayer.sitting),
+        smoking: data.smoking !== undefined ? Boolean(data.smoking) : Boolean(currentPlayer.smoking)
       };
       if (targetWs) {
         targetWs.serializeAttachment({ cid, player: updated });
@@ -815,6 +822,11 @@ export class WorldRoom extends DurableObject {
       return { status: 200, body: { ok: true } };
     }
 
+    if (action === "smoke_puff") {
+      this.broadcast({ type: "smoke_puff", cid }, cid);
+      return { status: 200, body: { ok: true } };
+    }
+
     if (action === "chat") {
       if (!this.checkRateLimit(cid, "chat", 5, 10000)) {
         return { status: 429, body: { error: "채팅을 너무 빠르게 입력하고 있습니다. 잠시 후 다시 시도해 주세요." } };
@@ -825,6 +837,7 @@ export class WorldRoom extends DurableObject {
       const senderCol = currentPlayer ? currentPlayer.color : "#0d9488";
       const msg = {
         id: `c_${Date.now()}_${cid.slice(0, 6)}`,
+        cid,
         name: senderName,
         color: senderCol,
         text

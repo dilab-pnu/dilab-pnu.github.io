@@ -20,46 +20,69 @@
   const GITHUB_OAUTH_RELAY = "https://dilab-oauth.pages.dev";
   const GUEST_BLOCK_TTL_MS = 10 * 60 * 1000;
   const LAB_FACE_UV_BY_KEY = {
-    "이희열": "../assets/face_uv_11.jpg",
-    "huiyeol": "../assets/face_uv_11.jpg",
-    "huiyeollee": "../assets/face_uv_11.jpg",
-    "polar2251": "../assets/face_uv_11.jpg",
     "강준희": "../assets/face_uv_01.jpg",
     "profkang": "../assets/face_uv_01.jpg",
     "kangjunhee": "../assets/face_uv_01.jpg",
-    "신가흔": "../assets/face_uv_06.jpg",
-    "gaheun": "../assets/face_uv_06.jpg",
-    "shingaheun": "../assets/face_uv_06.jpg",
-    "김보경": "../assets/face_uv_10.jpg",
-    "bokyeong": "../assets/face_uv_10.jpg",
-    "kimbokyeong": "../assets/face_uv_10.jpg",
-    "bbok": "../assets/face_uv_10.jpg",
-    "신현지": "../assets/face_uv_05.jpg",
-    "hyeonji": "../assets/face_uv_05.jpg",
-    "shinhyunji": "../assets/face_uv_05.jpg",
-    "shinhyeonji": "../assets/face_uv_05.jpg",
-    "서혁진": "../assets/face_uv_13.jpg",
-    "hyeokjin": "../assets/face_uv_13.jpg",
-    "seohyeokjin": "../assets/face_uv_13.jpg",
-    "석소현": "../assets/face_uv_12.jpg",
-    "sohyun": "../assets/face_uv_12.jpg",
-    "seoksohyun": "../assets/face_uv_12.jpg",
-    "진채윤": "../assets/face_uv_14.jpg",
-    "chaeyun": "../assets/face_uv_14.jpg",
-    "jinchaeyun": "../assets/face_uv_14.jpg",
-    "이성호": "../assets/face_uv_09.jpg",
-    "seongho": "../assets/face_uv_09.jpg",
-    "leeseongho": "../assets/face_uv_09.jpg",
-    "이운환": "../assets/face_uv_07.jpg",
-    "unhwan": "../assets/face_uv_07.jpg",
-    "leeunhwan": "../assets/face_uv_07.jpg",
+    "kangjoonhee": "../assets/face_uv_01.jpg",
+    "joonheekang": "../assets/face_uv_01.jpg",
+    "김민경": "../assets/face_uv_02.jpg",
+    "minkyung": "../assets/face_uv_02.jpg",
+    "minkyungkim": "../assets/face_uv_02.jpg",
+    "kimminkyung": "../assets/face_uv_02.jpg",
+    "화영식": "../assets/face_uv_03.jpg",
+    "yeongsik": "../assets/face_uv_03.jpg",
+    "yeongsikhwa": "../assets/face_uv_03.jpg",
+    "hwayeongsik": "../assets/face_uv_03.jpg",
     "손무근": "../assets/face_uv_04.jpg",
     "mugeun": "../assets/face_uv_04.jpg",
     "mugeunson": "../assets/face_uv_04.jpg",
     "sonmugeun": "../assets/face_uv_04.jpg",
+    "mugy": "../assets/face_uv_04.jpg",
+    "신현지": "../assets/face_uv_05.jpg",
+    "hyeonji": "../assets/face_uv_05.jpg",
+    "shinhyunji": "../assets/face_uv_05.jpg",
+    "shinhyeonji": "../assets/face_uv_05.jpg",
+    "hyeonjishin": "../assets/face_uv_05.jpg",
+    "신가흔": "../assets/face_uv_06.jpg",
+    "gaheun": "../assets/face_uv_06.jpg",
+    "shingaheun": "../assets/face_uv_06.jpg",
+    "gaheunshin": "../assets/face_uv_06.jpg",
+    "이운환": "../assets/face_uv_07.jpg",
+    "unhwan": "../assets/face_uv_07.jpg",
+    "leeunhwan": "../assets/face_uv_07.jpg",
+    "unhwanlee": "../assets/face_uv_07.jpg",
     "이소윤": "../assets/face_uv_08.jpg",
     "soyun": "../assets/face_uv_08.jpg",
-    "leesoyun": "../assets/face_uv_08.jpg"
+    "leesoyun": "../assets/face_uv_08.jpg",
+    "soyunlee": "../assets/face_uv_08.jpg",
+    "이성호": "../assets/face_uv_09.jpg",
+    "seongho": "../assets/face_uv_09.jpg",
+    "leeseongho": "../assets/face_uv_09.jpg",
+    "seongholee": "../assets/face_uv_09.jpg",
+    "김보경": "../assets/face_uv_10.jpg",
+    "bokyeong": "../assets/face_uv_10.jpg",
+    "kimbokyeong": "../assets/face_uv_10.jpg",
+    "bokyeongkim": "../assets/face_uv_10.jpg",
+    "bbok": "../assets/face_uv_10.jpg",
+    "이희열": "../assets/face_uv_11.jpg",
+    "huiyeol": "../assets/face_uv_11.jpg",
+    "huiyeollee": "../assets/face_uv_11.jpg",
+    "leehuiyeol": "../assets/face_uv_11.jpg",
+    "polar2251": "../assets/face_uv_11.jpg",
+    "석소현": "../assets/face_uv_12.jpg",
+    "sohyun": "../assets/face_uv_12.jpg",
+    "seoksohyun": "../assets/face_uv_12.jpg",
+    "sohyunsuk": "../assets/face_uv_12.jpg",
+    "sohyunseok": "../assets/face_uv_12.jpg",
+    "suksohyun": "../assets/face_uv_12.jpg",
+    "서혁진": "../assets/face_uv_13.jpg",
+    "hyeokjin": "../assets/face_uv_13.jpg",
+    "seohyeokjin": "../assets/face_uv_13.jpg",
+    "hyeokjinseo": "../assets/face_uv_13.jpg",
+    "진채윤": "../assets/face_uv_14.jpg",
+    "chaeyun": "../assets/face_uv_14.jpg",
+    "jinchaeyun": "../assets/face_uv_14.jpg",
+    "chaeyunjin": "../assets/face_uv_14.jpg"
   };
 
   const BLOCKS = [
@@ -190,8 +213,11 @@
         playBeep("sine", 659, 659, 0.14, 0.07, 0);
         playBeep("sine", 880, 880, 0.24, 0.08, 0.12);
       } else if (kind === "hurt") {
-        playBeep("sawtooth", 150, 52, 0.22, 0.12, 0);
-        playBeep("square", 95, 42, 0.18, 0.08, 0.04);
+        playBeep("sawtooth", 165, 48, 0.24, 0.14, 0);
+        playBeep("square", 105, 38, 0.20, 0.10, 0.03);
+      } else if (kind === "punch") {
+        playBeep("triangle", 220, 62, 0.11, 0.14, 0);
+        playBeep("sawtooth", 140, 48, 0.09, 0.09, 0.015);
       } else if (kind === "creature_attack") {
         playBeep("sawtooth", 420, 120, 0.32, 0.10, 0);
         playBeep("sawtooth", 290, 75, 0.36, 0.09, 0.06);
@@ -3249,8 +3275,13 @@
 
   function buildAvatarHeadMaterial(p) {
     const hairColor = "#1e293b";
-    if (p.faceUv && avatarHeadTexLoader) {
-      const tex = avatarHeadTexLoader.load(p.faceUv);
+    const resolvedFaceUv =
+      (p && p.faceUv) ||
+      (p && p.ghLogin && LAB_FACE_UV_BY_KEY[normKey(p.ghLogin)]) ||
+      (p && p.name && LAB_FACE_UV_BY_KEY[normKey(p.name)]) ||
+      "";
+    if (resolvedFaceUv && avatarHeadTexLoader) {
+      const tex = avatarHeadTexLoader.load(resolvedFaceUv);
       if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
       return {
         mat: new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65, metalness: 0.02, envMapIntensity: 0.35 }),
@@ -3450,6 +3481,9 @@
       smokeWispAccum: 0,
       smokePuffPhase: -1,
       smokeExhaledCount: 0,
+      hitFlashMats: [shirtMat, coatMat, pantMat, skinMat, headVisual.mat],
+      hitTimer: 0,
+      punchTimer: 0,
       speechSprite: null,
       speechExpiresAt: 0,
       tag,
@@ -4405,7 +4439,9 @@
     });
     if (!bestCid) return false;
     lastPvpAttackTs = now;
-    playVoxelSfx("break");
+    playVoxelSfx("punch");
+    const victimEntry = remotePlayers.get(bestCid);
+    if (victimEntry) victimEntry.hitTimer = 0.36;
     postAction({
       action: "player_attack",
       targetCid: bestCid,
@@ -4863,6 +4899,19 @@
     } else if (msg.type === "player_hit") {
       if (msg.targetCid === clientId) {
         damagePlayer(msg.damage || 1, msg.fromX, msg.fromZ);
+      } else if (msg.targetCid) {
+        const victim = remotePlayers.get(msg.targetCid);
+        if (victim) {
+          victim.hitTimer = 0.36;
+          if (msg.fromCid !== clientId) {
+            const dHit = Math.hypot(victim.grp.position.x - player.x, victim.grp.position.z - player.z);
+            if (dHit < 14) playVoxelSfx("punch");
+          }
+        }
+      }
+      if (msg.fromCid && msg.fromCid !== clientId) {
+        const attacker = remotePlayers.get(msg.fromCid);
+        if (attacker) attacker.punchTimer = 0.28;
       }
     } else if (msg.type === "smoke_puff" && msg.cid) {
       if (msg.cid === clientId) return;
@@ -6762,6 +6811,30 @@
         entry.legR.rotation.x *= 0.85;
         entry.armL.rotation.x *= 0.85;
         if (!isSmoking) entry.armR.rotation.x *= 0.85;
+      }
+
+      if (entry.hitTimer > 0) {
+        entry.hitTimer = Math.max(0, entry.hitTimer - dt);
+        const ratio = entry.hitTimer / 0.36;
+        entry.bodyPivot.rotation.x = -0.34 * ratio;
+        if (entry.hitFlashMats) {
+          for (let i = 0; i < entry.hitFlashMats.length; i++) {
+            const m = entry.hitFlashMats[i];
+            if (m && m.emissive) {
+              m.emissive.setHex(ratio > 0.01 ? 0xef4444 : 0x000000);
+              m.emissiveIntensity = ratio > 0.01 ? 0.85 * ratio : 0;
+            }
+          }
+        }
+      } else if (entry.bodyPivot.rotation.x !== 0) {
+        entry.bodyPivot.rotation.x = 0;
+      }
+
+      if (entry.punchTimer > 0) {
+        entry.punchTimer = Math.max(0, entry.punchTimer - dt);
+        if (!isSmoking) {
+          entry.armR.rotation.x = 1.55 * Math.sin((entry.punchTimer / 0.28) * Math.PI);
+        }
       }
 
       if (entry.cigGroup) {

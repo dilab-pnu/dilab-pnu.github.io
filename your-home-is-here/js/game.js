@@ -2448,7 +2448,7 @@
       player.vz = 0;
       player.yaw = 0.0;
       player.pitch = -0.04;
-      showToast("어둠 속 크리쳐에게 당했습니다... 연구소 정문에서 부활합니다.");
+      showToast("어둠 속에서 정신을 잃었습니다...");
       sendMove(true);
     }
   }

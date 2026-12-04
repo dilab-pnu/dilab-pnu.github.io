@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.2.5";
+  const CLIENT_VERSION = "0.2.6";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -7505,7 +7505,8 @@
       workDate: getKstDateKey(),
       workSetsToday: 0,
       lastMineDate: getKstDateKey(),
-      dailyStipendDate: ""
+      dailyStipendDate: "",
+      trophyDate: ""
     };
   }
 
@@ -7514,6 +7515,7 @@
   let vitaBuff = { tier: 0, expiresAt: 0, smokeBoost: false }; // tier: 1=500, 2=1000, 3=max
   let currentShopTab = "consumables";
   let workSetCount = 0;
+  let workRewardPerSet = 100;
   let lastWorkInputLen = 0;
   let clientOutdated = false;
 
@@ -7690,8 +7692,9 @@
   }
 
   // Computer Typing Job Modal ("강준희 만세" x3 = 100C, 10 sets/day, anti-paste)
-  function openWorkModal() {
+  function openWorkModal(isRgbDesk) {
     if (!workModal) return;
+    workRewardPerSet = isRgbDesk ? 200 : 100;
     const today = getKstDateKey();
     if (econState.dailyStipendDate !== today) {
       econState.dailyStipendDate = today;
@@ -7761,8 +7764,8 @@
         workSetCount = 0;
         econState.workSetsToday++;
         playVoxelSfx("chime");
-        addCoins(100, "연구비 지급 완료!");
-        if (workFeedback) workFeedback.textContent = `세트 완료! +100 C 지급 (오늘 ${econState.workSetsToday}/10)`;
+        addCoins(workRewardPerSet, workRewardPerSet >= 200 ? "RGB 데스크 2배 연구비 지급!" : "연구비 지급 완료!");
+        if (workFeedback) workFeedback.textContent = `세트 완료! +${workRewardPerSet} C 지급 (오늘 ${econState.workSetsToday}/10)`;
       } else {
         playVoxelSfx("place");
         if (workFeedback) workFeedback.textContent = `좋아요! (${workSetCount}/3)`;
@@ -7793,9 +7796,9 @@
     });
   }
 
-  function makeShopCard(title, desc, priceText, btnLabel, disabled, onClick, iconCanvasOrEmoji) {
+  function makeShopCard(title, desc, priceText, btnLabel, disabled, onClick, iconCanvasOrEmoji, isPremium) {
     const div = document.createElement("div");
-    div.className = "shop-item";
+    div.className = isPremium ? "shop-item premium" : "shop-item";
     const hdr = document.createElement("div");
     hdr.style.cssText = "display:flex;align-items:center;gap:10px;";
     if (iconCanvasOrEmoji && iconCanvasOrEmoji.tagName === "CANVAS") {
@@ -7914,7 +7917,8 @@
             showToast(`${p.name} 구매 완료!${p.worldUnique ? " (월드 단 1개 한정 획득!)" : ""}`);
             renderShopBody();
           },
-          furnIcons[p.id] || "🪑"
+          furnIcons[p.id] || "🪑",
+          Boolean(p.worldUnique)
         ));
       });
     } else if (currentShopTab === "vehicles") {
@@ -8018,11 +8022,48 @@
         const d = Math.hypot(player.x - pr.x, player.z - pr.z);
         if (d < 2.6 && Math.abs(player.y - pr.y) < 1.8) {
           if (pr.typeId === "pc_setup" || pr.typeId === "rgb_desk") {
-            openWorkModal();
+            openWorkModal(pr.typeId === "rgb_desk");
             return;
           }
           if (pr.typeId === "espresso_machine") {
             activateVitaBuff(2, "에스프레소 추출! 눈이 맑아지고 힘이 난다! (1분)");
+            return;
+          }
+          if (pr.typeId === "arcade_machine") {
+            if (!spendCoins(100)) return;
+            const roll = Math.random();
+            if (roll < 0.015) {
+              playVoxelSfx("chime");
+              addCoins(1500, "🎰 오락기 잭팟!! 대박 당첨!");
+            } else if (roll < 0.08) {
+              playVoxelSfx("chime");
+              addCoins(500, "🎰 오락기 대박 당첨!");
+            } else if (roll < 0.34) {
+              playVoxelSfx("place");
+              addCoins(150, "🎰 오락기 소소한 당첨!");
+            } else {
+              playVoxelSfx("break");
+              showToast("🎰 아쉽네요... 꽝! (-100 C)");
+            }
+            return;
+          }
+          if (pr.typeId === "glow_aquarium") {
+            playerHp = MAX_PLAYER_HP;
+            vitaBuff.tier = Math.max(vitaBuff.tier, 1);
+            vitaBuff.expiresAt = Math.max(vitaBuff.expiresAt, performance.now() + 120000);
+            playVoxelSfx("chime");
+            showToast("🐠 물멍 힐링! 체력 100% 회복 + 2분간 야간시야!");
+            return;
+          }
+          if (pr.typeId === "nature_trophy") {
+            const today = getKstDateKey();
+            if (econState.trophyDate === today) {
+              showToast("🏆 오늘의 Nature 논문 인센티브는 이미 받았습니다! 내일 다시 오세요.");
+            } else {
+              econState.trophyDate = today;
+              playVoxelSfx("chime");
+              addCoins(500, "🏆 Nature 논문 성과 인센티브!");
+            }
             return;
           }
         }

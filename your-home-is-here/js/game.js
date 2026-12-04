@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.1.6";
+  const CLIENT_VERSION = "0.1.7";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -1527,15 +1527,9 @@
 
   function getBaseBlockAt(x, y, z) {
     if (!inBounds(x, y, z)) return null;
-    if (y <= -6) {
-      const r = hash3D(x, y, z, getDailySeedNum());
-      if (r < 0.004) return "ore_gold";
-      if (r < 0.016) return "ore_lithium";
-      if (r < 0.046) return "ore_iron";
-      return "stone";
-    }
+    if (y <= -6) return "stone";
     if (y < 0) return "dirt";
-    // Huge North Mine Mountain (indestructible shell + spacious mine hall & daily-reset ore veins)
+    // Huge North Mine Mountain (indestructible shell + spacious mine hall & hidden daily-reset ore veins)
     const mineH = getMineMountainHeight(x, z);
     if (mineH >= 3 && y >= 3 && y <= mineH) {
       if (isMineEntrance(x, y, z)) {
@@ -1551,10 +1545,15 @@
       // Large open central mine cavern & side tunnels
       if (x >= -14 && x <= 8 && z >= -62 && z <= -48 && y >= 3 && y <= 8) return null;
       if (x >= -6 && x <= 0 && z >= -74 && z <= -62 && y >= 3 && y <= 7) return null;
+      // Cover exposed 1-block walls around cavern/tunnels with plain stone so ores are hidden inside
+      const nearCavern = x >= -15 && x <= 9 && z >= -63 && z <= -47 && y >= 2 && y <= 9;
+      const nearTunnel = x >= -7 && x <= 1 && z >= -75 && z <= -61 && y >= 2 && y <= 8;
+      if (nearCavern || nearTunnel) return "stone";
+      // 1-month economy pace (5 players): Gold 0.15%, Lithium 0.45%, Iron 1.2%
       const r = hash3D(x, y, z, getDailySeedNum() + 311);
-      if (r < 0.007) return "ore_gold";
-      if (r < 0.024) return "ore_lithium";
-      if (r < 0.062) return "ore_iron";
+      if (r < 0.0015) return "ore_gold";
+      if (r < 0.0060) return "ore_lithium";
+      if (r < 0.0180) return "ore_iron";
       return "stone";
     }
     const b = buildingMap.get(kOf(x, y, z));
@@ -8022,15 +8021,17 @@
         scene.fog.far = 110;
       }
     } else if (inDarkZone) {
-      hemiLight.intensity = Math.min(hemiLight.intensity, 0.25);
+      hemiLight.intensity = 0.08;
+      if (typeof sunLight !== "undefined" && sunLight) sunLight.intensity = 0.05;
       if (scene.fog) {
-        scene.fog.near = 6;
-        scene.fog.far = 28;
-        scene.fog.color.setHex(0x0b1120);
+        scene.fog.near = 3;
+        scene.fog.far = 16;
+        scene.fog.color.setHex(0x050811);
       }
     } else if (scene.fog && scene.fog.near < 30) {
       scene.fog.near = 34;
       scene.fog.far = 86;
+      applyTimeOfDay();
     }
 
     // Rocket Lab Chair flame particles when moving

@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.1.8";
+  const CLIENT_VERSION = "0.1.9";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -1477,7 +1477,7 @@
   }
 
   const MINE_CX = -3;
-  const MINE_CZ = -66;
+  const MINE_CZ = -98;
   const MINE_RADIUS = 28;
   let _cachedDailySeed = 0;
   let _cachedDailySeedTs = 0;
@@ -1499,15 +1499,19 @@
     return n - Math.floor(n);
   }
   function getMineMountainHeight(x, z) {
-    if (x < -32 || x > 26 || z < -95 || z > -37) return 0;
-    const d = Math.hypot(x - MINE_CX, z - MINE_CZ);
+    if (x < -36 || x > 30 || z < -127 || z > -69) return 0;
+    const dx = (x - MINE_CX) / 1.15;
+    const dz = z - MINE_CZ;
+    const d = Math.hypot(dx, dz);
     if (d > MINE_RADIUS) return 0;
     const t = 1 - d / MINE_RADIUS;
-    const noise = smoothNoise2D(x * 0.14 + 3.1, z * 0.14 - 5.4) * 4.0;
-    return Math.min(28, Math.floor(3 + t * t * 24 + noise * t));
+    const dome = Math.sin(t * Math.PI * 0.5);
+    const ridge = smoothNoise2D(x * 0.09 + 3.1, z * 0.09 - 5.4) * 5.5;
+    const detail = smoothNoise2D(x * 0.22 - 1.7, z * 0.22 + 2.3) * 2.0;
+    return Math.min(22, Math.floor(3 + dome * 14.5 + (ridge + detail) * dome));
   }
   function isMineEntrance(x, y, z) {
-    return x >= -6 && x <= 0 && y >= 3 && y <= 7 && z >= -48 && z <= -36;
+    return x >= -6 && x <= 0 && y >= 3 && y <= 7 && z >= -82 && z <= -70;
   }
   function isMineShell(x, y, z) {
     if (y < 3) return false;
@@ -1533,21 +1537,21 @@
     const mineH = getMineMountainHeight(x, z);
     if (mineH >= 3 && y >= 3 && y <= mineH) {
       if (isMineEntrance(x, y, z)) {
-        if ((x === -6 || x === 0) && y <= 7 && (z === -39 || z === -44)) return "dark_oak";
-        if (y === 7 && (z === -39 || z === -44) && x >= -6 && x <= 0) return "dark_oak";
-        if ((x === -6 || x === 0) && y === 6 && z === -38) return "lantern";
+        if ((x === -6 || x === 0) && y <= 7 && (z === -73 || z === -78)) return "dark_oak";
+        if (y === 7 && (z === -73 || z === -78) && x >= -6 && x <= 0) return "dark_oak";
+        if ((x === -6 || x === 0) && y === 6 && z === -72) return "lantern";
         return null;
       }
       if (isMineShell(x, y, z)) {
-        if (y === mineH && mineH >= 18) return "grass";
+        if (y === mineH && mineH >= 15) return "grass";
         return "stone";
       }
       // Large open central mine cavern & side tunnels
-      if (x >= -14 && x <= 8 && z >= -62 && z <= -48 && y >= 3 && y <= 8) return null;
-      if (x >= -6 && x <= 0 && z >= -74 && z <= -62 && y >= 3 && y <= 7) return null;
+      if (x >= -14 && x <= 8 && z >= -96 && z <= -82 && y >= 3 && y <= 8) return null;
+      if (x >= -6 && x <= 0 && z >= -108 && z <= -96 && y >= 3 && y <= 7) return null;
       // Cover exposed 1-block walls around cavern/tunnels with plain stone so ores are hidden inside
-      const nearCavern = x >= -15 && x <= 9 && z >= -63 && z <= -47 && y >= 2 && y <= 9;
-      const nearTunnel = x >= -7 && x <= 1 && z >= -75 && z <= -61 && y >= 2 && y <= 8;
+      const nearCavern = x >= -15 && x <= 9 && z >= -97 && z <= -81 && y >= 2 && y <= 9;
+      const nearTunnel = x >= -7 && x <= 1 && z >= -109 && z <= -95 && y >= 2 && y <= 8;
       if (nearCavern || nearTunnel) return "stone";
       // 1-month economy pace (5 players): Gold 0.15%, Lithium 0.45%, Iron 1.2%
       const r = hash3D(x, y, z, getDailySeedNum() + 311);
@@ -2322,7 +2326,7 @@
 
     // Quick upper Y bound inside chunk
     const hasBuilding = x1 >= -43 && minX <= 20 && z1 >= -16 && minZ <= 18;
-    const hasMine = x1 >= -33 && minX <= 27 && z1 >= -96 && minZ <= -36;
+    const hasMine = x1 >= -36 && minX <= 30 && z1 >= -128 && minZ <= -69;
     const nearHills = Math.hypot(Math.max(Math.abs(minX), Math.abs(x1)), Math.max(Math.abs(minZ), Math.abs(z1))) >= 64;
     const scanMaxY = hasBuilding ? WORLD_MAX_Y : hasMine ? 29 : nearHills ? 22 : 8;
     const hasDiffs = diffMap.size > 0;

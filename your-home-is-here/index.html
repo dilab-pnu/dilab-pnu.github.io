@@ -67,6 +67,7 @@
         <input type="text" id="chat-input" maxlength="160" enterkeyhint="send" placeholder="메시지 입력 후 전송 (ESC 취소)" autocomplete="off">
         <button type="submit" id="chat-send-btn">전송</button>
       </form>
+      <div class="mono" style="font-size:11px;color:rgba(226,232,240,0.72);padding:2px 6px;text-shadow:0 1px 3px rgba(0,0,0,0.75);">Enter 키로 채팅 입력</div>
     </section>
 
     <!-- Elevator Floor & Door Panel (Shown near elevator & synced with 3D wall buttons) -->
@@ -279,8 +280,10 @@
           <button type="button" class="hud-btn" id="btn-patch-close">확인</button>
         </div>
         <ul class="work-desc" style="padding-left:18px;margin:4px 0 8px;">
-          <li><strong>네온 아케이드 오락기 규칙 추가</strong>: 하루 최대 20회 이용 제한 (KST 자정 초기화)</li>
-          <li><strong>방 주인 동반 이용</strong>: 개인 방에 설치된 오락기는 방 주인과 같은 방에 함께 있을 때만 이용 가능</li>
+          <li><strong>소모품 인벤토리(I) 보관·사용</strong>: 비타파워·구급상자·담배를 구매 후 인벤토리에서 원할 때 사용</li>
+          <li><strong>흡연장 자판기·컴퓨터·프리미엄 가구 [F] 버튼 통합</strong>: 벤치 앉기 겹침 해결 및 모바일 터치 지원</li>
+          <li><strong>계정별 코인·장비 동기화 & 내 방 권한·채팅 버그 수정</strong>: 맥/윈도우 기기 간 동기화 지원</li>
+          <li><strong>미니맵 정문/북문/서문/동문·광산 표기 & 야간 전투(비타파워 드랍)</strong></li>
         </ul>
         <button type="button" class="menu-cta primary" id="btn-patch-ok">확인하고 닫기</button>
       </div>
@@ -289,6 +292,6 @@
 
   <script src="js/three.min.js"></script>
   <script src="js/props.js?v=20261204y"></script>
-  <script src="js/game.js?v=20261204ab"></script>
+  <script src="js/game.js?v=20261204ac"></script>
 </body>
 </html>

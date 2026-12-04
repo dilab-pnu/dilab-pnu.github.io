@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.2.7";
+  const CLIENT_VERSION = "0.3.0";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -2564,6 +2564,74 @@
   function renderInvMenu() {
     if (!invMenuGrid) return;
     invMenuGrid.innerHTML = "";
+    // Owned consumables (use on click from inventory)
+    if (typeof econState !== "undefined" && econState) {
+      const cons = econState.consumables || {};
+      const consDefs = [
+        { id: "vita500", name: "비타파워 500", icon: "⚡", count: cons.vita500 || 0, use: () => activateVitaBuff(1, "눈이 맑아졌다! (비타파워 500 · 1분)") },
+        { id: "vita1000", name: "비타파워 1000", icon: "🔋", count: cons.vita1000 || 0, use: () => activateVitaBuff(2, "눈이 맑아지고 힘이 난다! (비타파워 1000 · 1분)") },
+        { id: "vitamax", name: "비타파워 맥스", icon: "🌈", count: cons.vitamax || 0, use: () => activateVitaBuff(3, "뭐든 할 수 있을 것 같다! (비타파워 맥스 · 1분)") },
+        { id: "medkit", name: "구급상자", icon: "🩹", count: cons.medkit || 0, use: () => { playerHp = MAX_PLAYER_HP; playVoxelSfx("chime"); showToast("구급상자로 체력을 모두 회복했습니다!"); } }
+      ];
+      consDefs.forEach((cd) => {
+        if (cd.count <= 0) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "inv-card";
+        btn.style.borderColor = "rgba(45, 212, 191, 0.55)";
+        const ic = document.createElement("span");
+        ic.style.cssText = "font-size:22px;line-height:1;";
+        ic.textContent = cd.icon;
+        btn.appendChild(ic);
+        const nm = document.createElement("span");
+        nm.className = "inv-name";
+        nm.textContent = `${cd.name} (${cd.count})`;
+        btn.appendChild(nm);
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!econState.consumables || (econState.consumables[cd.id] || 0) <= 0) return;
+          econState.consumables[cd.id] -= 1;
+          saveEconState();
+          cd.use();
+          renderInvMenu();
+          setInvMenuOpen(false);
+          relockPointerIfPlaying();
+        });
+        invMenuGrid.appendChild(btn);
+      });
+      if ((econState.cigarettes || 0) > 0) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "inv-card";
+        btn.style.borderColor = "rgba(250, 204, 21, 0.55)";
+        const ic = document.createElement("span");
+        ic.style.cssText = "font-size:22px;line-height:1;";
+        ic.textContent = "🚬";
+        btn.appendChild(ic);
+        const nm = document.createElement("span");
+        nm.className = "inv-name";
+        nm.textContent = `담배 (${econState.cigarettes}개비)`;
+        btn.appendChild(nm);
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if ((econState.cigarettes || 0) <= 0) return;
+          econState.cigarettes -= 1;
+          saveEconState();
+          playVoxelSfx("puff");
+          if (multiplayerConnected) postAction({ action: "smoke_puff" });
+          if (vitaBuff.tier > 0 && performance.now() < vitaBuff.expiresAt) {
+            vitaBuff.smokeBoost = true;
+            showToast("🚬 흡연! 비타파워 효과 2배 증폭!");
+          } else {
+            showToast(`🚬 담배를 한 대 피웠습니다. (남은 ${econState.cigarettes}개비)`);
+          }
+          renderInvMenu();
+          setInvMenuOpen(false);
+          relockPointerIfPlaying();
+        });
+        invMenuGrid.appendChild(btn);
+      }
+    }
     const activeIds = new Set(HOTBAR_BLOCKS.map((b) => b.id));
     BLOCKS.forEach((blk) => {
       if (blk.isOre && gameMode !== "creative") return;
@@ -3347,6 +3415,9 @@
     if (nextAvatarUrl !== undefined) authState.avatarUrl = cleanGh ? String(nextAvatarUrl || "").trim() : "";
     else if (!cleanGh) authState.avatarUrl = "";
     authState.faceUv = cleanGh ? resolveMemberFaceUv(authState.name, cleanGh) : "";
+    if (cleanGh && typeof syncEconFromServer === "function") {
+      syncEconFromServer(cleanGh);
+    }
     authState.isHuiyeol = isHuiyeolIdentity(authState.name, cleanGh);
     try {
       if (cleanGh) localStorage.setItem(PLAYER_NAME_KEY, authState.name);
@@ -3376,6 +3447,9 @@
   // Live Chat UI
   function appendChatLine(name, text, color, isSys) {
     if (!chatLogEl) return;
+    if (typeof text === "string" && (text.startsWith("[PEBBLE:") || text.startsWith("[COIN_SEND:") || text.startsWith("[UNIQUE_BOUGHT:"))) {
+      return;
+    }
     const line = document.createElement("div");
     line.className = `chat-line${isSys ? " sys" : ""}`;
     if (!isSys) {
@@ -4128,10 +4202,14 @@
     } catch (_) {}
   }
 
-  function isMyOwnerKey(ownerKey) {
-    if (!ownerKey) return false;
-    if (ownerKey === normKey(authState.name)) return true;
-    if (authState.ghLogin && ownerKey === normKey(authState.ghLogin)) return true;
+  function isMyOwnerKey(ownerKey, ownerName) {
+    const myN = normKey(authState.name);
+    const myG = authState.ghLogin ? normKey(authState.ghLogin) : "";
+    const ok = ownerKey ? normKey(ownerKey) : "";
+    const on = ownerName ? normKey(ownerName) : "";
+    if (!ok && !on) return false;
+    if (myN && (ok === myN || on === myN)) return true;
+    if (myG && (ok === myG || on === myG)) return true;
     return false;
   }
 
@@ -4155,7 +4233,7 @@
     if (!info.ownerKey) {
       return { ok: false, reason: `ROOM ${insideRoom.id}은(는) 빈 방입니다. C 키로 먼저 방을 배정받으세요.` };
     }
-    if (!isMyOwnerKey(info.ownerKey)) {
+    if (!isMyOwnerKey(info.ownerKey, info.owner)) {
       return { ok: false, reason: `ROOM ${insideRoom.id}은(는) ${info.owner}님의 개인 방입니다.` };
     }
     return { ok: true };
@@ -4891,7 +4969,54 @@
     }
   }
 
+  // Attack night creature (20 HP, drops random VitaPower into inventory on kill)
+  function damageNightCreature(dmg) {
+    if (!nightCreature || !nightCreature.active || !nightCreature.root.visible) return false;
+    if (typeof nightCreature.hp !== "number") nightCreature.hp = 20;
+    nightCreature.hp -= dmg;
+    playVoxelSfx("punch");
+    if (nightCreature.hp <= 0) {
+      nightCreature.hp = 20;
+      nightCreature.active = false;
+      nightCreature.root.visible = false;
+      nightCreature.deadUntilNextNight = true;
+      if (econState && econState.consumables) {
+        const r = Math.random();
+        let dropId = "vita500";
+        let dropName = "비타파워 500";
+        if (r < 0.15) { dropId = "vitamax"; dropName = "비타파워 맥스"; }
+        else if (r < 0.50) { dropId = "vita1000"; dropName = "비타파워 1000"; }
+        econState.consumables[dropId] = (econState.consumables[dropId] || 0) + 1;
+        saveEconState();
+        renderInvMenu();
+        playVoxelSfx("chime");
+        showToast(`처치 성공! ${dropName} 획득 (인벤토리 I 확인)`);
+      }
+      return true;
+    }
+    showToast(`타격! (남은 체력 ${nightCreature.hp}/20)`);
+    return true;
+  }
+
   function tryAttackRemotePlayer() {
+    if (nightCreature && nightCreature.active && nightCreature.root.visible) {
+      const nowC = performance.now();
+      if (nowC - lastPvpAttackTs >= 450) {
+        camera.getWorldDirection(tempPvpDir);
+        const cdx = nightCreature.x - player.x;
+        const cdy = (nightCreature.y + 1.8) - (player.y + player.eyeHeight);
+        const cdz = nightCreature.z - player.z;
+        const cd = Math.hypot(cdx, cdy, cdz);
+        if (cd < 5.2 && cd > 0.1) {
+          const cdot = (cdx * tempPvpDir.x + cdy * tempPvpDir.y + cdz * tempPvpDir.z) / cd;
+          if (cdot > 0.78) {
+            lastPvpAttackTs = nowC;
+            const dmg = vitaBuff.tier >= 3 ? (vitaBuff.smokeBoost ? 4 : 2) : 1;
+            return damageNightCreature(dmg);
+          }
+        }
+      }
+    }
     if (!multiplayerConnected || remotePlayers.size === 0) return false;
     const now = performance.now();
     if (now - lastPvpAttackTs < 550) return false;
@@ -5061,10 +5186,13 @@
       lastPropActionSig = "";
       return;
     }
+    const specialAct = typeof getNearbySpecialInteract === "function" ? getNearbySpecialInteract() : null;
     const sig = grabbedProp
       ? `g:${grabbedProp.id || "new"}:${grabbedProp.def.name}`
       : sittingSeat
       ? `s:${sittingSeat.label}:${sittingSeat.isSmokingSeat ? 1 : 0}`
+      : specialAct
+      ? `sp:${specialAct.label}`
       : `a:${aimedDoor ? `${aimedDoor.roomId}:${aimedDoor.isOpen ? 1 : 0}` : ""}|${aimedSeat && aimedSeat.isStatic ? aimedSeat.label : ""}|${selectedProp ? selectedProp.id : ""}`;
     if (sig === lastPropActionSig) return;
     lastPropActionSig = sig;
@@ -5081,6 +5209,8 @@
         btns.push(`<button type="button" class="prop-act-btn primary" data-pact="puff">한 모금 (E)</button>`);
       }
       btns.push(`<button type="button" class="prop-act-btn ${sittingSeat.isSmokingSeat ? "" : "primary"}" data-pact="sit">일어나기 (F)</button>`);
+    } else if (specialAct) {
+      btns.push(`<button type="button" class="prop-act-btn primary" data-pact="special">${specialAct.label}</button>`);
     } else {
       if (aimedDoor) {
         btns.push(`<button type="button" class="prop-act-btn primary" data-pact="door">${aimedDoor.roomId}호 ${aimedDoor.isOpen ? "문 닫기" : "문 열기"} (E)</button>`);
@@ -5108,7 +5238,13 @@
     propActionBar.classList.remove("hidden");
     propActionBar.querySelectorAll("[data-pact]").forEach((b) => {
       const act = b.getAttribute("data-pact");
-      if (act === "del") {
+      if (act === "special") {
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const sp = typeof getNearbySpecialInteract === "function" ? getNearbySpecialInteract() : null;
+          if (sp) sp.run();
+        });
+      } else if (act === "del") {
         const startHold = (e) => {
           e.stopPropagation();
           if (e.type === "touchstart") e.preventDefault();
@@ -5814,7 +5950,7 @@
       if (!info.ownerKey) {
         return { ok: false, reason: `ROOM ${room.id}은(는) 빈 방입니다. 방 안에서 C 키로 먼저 배정받으세요.` };
       }
-      if (!isMyOwnerKey(info.ownerKey)) {
+      if (!isMyOwnerKey(info.ownerKey, info.owner)) {
         return { ok: false, reason: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` };
       }
       return { ok: true };
@@ -6149,6 +6285,23 @@
     const py1 = toMapY(19);
     ctx.fillStyle = "#475569";
     ctx.fillRect(px0, py0, px1 - px0, py1 - py0);
+
+    // North Mine marker on minimap
+    ctx.fillStyle = "rgba(100, 116, 139, 0.55)";
+    ctx.beginPath();
+    ctx.arc(toMapX(MINE_CX), toMapY(MINE_CZ), 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fde047";
+    ctx.font = "700 9px sans-serif";
+    ctx.fillText("광산", toMapX(MINE_CX), toMapY(MINE_CZ));
+
+    // Gate labels (정문, 북문, 서문, 동문)
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 9px sans-serif";
+    ctx.fillText("정문", toMapX(-1), toMapY(23));
+    ctx.fillText("북문", toMapX(-1), toMapY(-21));
+    ctx.fillText("서문", toMapX(-48), toMapY(0));
+    ctx.fillText("동문", toMapX(27), toMapY(0));
 
     // West stairwell
     ctx.fillStyle = "#94a3b8";
@@ -6733,6 +6886,13 @@
       return;
     }
     if (e.code === "KeyF" && isPlaying && !e.repeat) {
+      if (typeof getNearbySpecialInteract === "function") {
+        const sp = getNearbySpecialInteract();
+        if (sp) {
+          sp.run();
+          return;
+        }
+      }
       toggleSit();
       return;
     }
@@ -7512,6 +7672,7 @@
       drill: false,
       rooftopUnlocked: false,
       cigarettes: 0,
+      consumables: { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 },
       vehicles: [],
       activeVehicle: "",
       blockPacks: {},
@@ -7575,9 +7736,46 @@
     updateEconomyHud();
   }
 
+  let _econSyncTimer = null;
   function saveEconState() {
     try {
       localStorage.setItem(ECON_STORAGE_KEY, JSON.stringify(econState));
+    } catch (_) {}
+    if (!authState.isGuest && authState.ghLogin && MP_WORKER_ORIGIN) {
+      if (_econSyncTimer) clearTimeout(_econSyncTimer);
+      _econSyncTimer = setTimeout(() => {
+        fetch(`${MP_WORKER_ORIGIN}/api/econ`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ghLogin: authState.ghLogin, econ: econState })
+        }).catch(() => {});
+      }, 600);
+    }
+  }
+
+  async function syncEconFromServer(ghLogin) {
+    if (!ghLogin || !MP_WORKER_ORIGIN) return;
+    try {
+      const res = await fetch(`${MP_WORKER_ORIGIN}/api/econ?ghLogin=${encodeURIComponent(ghLogin)}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.econ && typeof data.econ === "object") {
+        const remote = data.econ;
+        econState = Object.assign(defaultEconState(), econState, remote, {
+          coins: Math.max(econState.coins || 0, remote.coins || 0),
+          drill: Boolean(econState.drill || remote.drill),
+          rooftopUnlocked: Boolean(econState.rooftopUnlocked || remote.rooftopUnlocked),
+          vehicles: Array.from(new Set([...(econState.vehicles || []), ...(remote.vehicles || [])]))
+        });
+        try {
+          localStorage.setItem(ECON_STORAGE_KEY, JSON.stringify(econState));
+        } catch (_) {}
+        updateEconomyHud();
+        renderInvMenu();
+        renderPropMenu();
+      } else {
+        saveEconState();
+      }
     } catch (_) {}
   }
 
@@ -7849,34 +8047,51 @@
     if (!shopBodyEl) return;
     shopBodyEl.innerHTML = "";
     if (currentShopTab === "consumables") {
-      shopBodyEl.appendChild(makeShopCard("비타파워 500", "1분간 야간시야 + 채굴속도 업", "50 C", "구매", false, () => {
+      if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
+      const c = econState.consumables;
+      shopBodyEl.appendChild(makeShopCard(`비타파워 500 (보유 ${c.vita500 || 0})`, "인벤토리(I)에서 사용 · 1분 야간시야 + 채굴속도 업", "50 C", "구매", false, () => {
         if (!spendCoins(50)) return;
-        activateVitaBuff(1, "눈이 맑아졌다! (비타파워 500 · 1분)");
+        c.vita500 = (c.vita500 || 0) + 1;
+        saveEconState();
+        renderInvMenu();
+        playVoxelSfx("chime");
+        showToast("비타파워 500 구매 완료! 인벤토리(I)에서 사용하세요.");
         renderShopBody();
       }, "⚡"));
-      shopBodyEl.appendChild(makeShopCard("비타파워 1000", "1분간 야간시야 + 채굴속도 + 달리기 속도 업", "120 C", "구매", false, () => {
+      shopBodyEl.appendChild(makeShopCard(`비타파워 1000 (보유 ${c.vita1000 || 0})`, "인벤토리(I)에서 사용 · 1분 야간시야 + 채굴 + 달리기 업", "120 C", "구매", false, () => {
         if (!spendCoins(120)) return;
-        activateVitaBuff(2, "눈이 맑아지고 힘이 난다! (비타파워 1000 · 1분)");
+        c.vita1000 = (c.vita1000 || 0) + 1;
+        saveEconState();
+        renderInvMenu();
+        playVoxelSfx("chime");
+        showToast("비타파워 1000 구매 완료! 인벤토리(I)에서 사용하세요.");
         renderShopBody();
       }, "🔋"));
-      shopBodyEl.appendChild(makeShopCard("비타파워 맥스", "1분간 야간시야·채굴·점프·달리기·공격력 업 + 무지개 발광", "400 C", "구매", false, () => {
+      shopBodyEl.appendChild(makeShopCard(`비타파워 맥스 (보유 ${c.vitamax || 0})`, "인벤토리(I)에서 사용 · 1분 올스탯 업 + 무지개 발광", "400 C", "구매", false, () => {
         if (!spendCoins(400)) return;
-        activateVitaBuff(3, "뭐든 할 수 있을 것 같다! (비타파워 맥스 · 1분)");
+        c.vitamax = (c.vitamax || 0) + 1;
+        saveEconState();
+        renderInvMenu();
+        playVoxelSfx("chime");
+        showToast("비타파워 맥스 구매 완료! 인벤토리(I)에서 사용하세요.");
         renderShopBody();
       }, "🌈"));
-      shopBodyEl.appendChild(makeShopCard(`담배 한 갑 (보유 ${econState.cigarettes || 0}개비)`, "20개비 · 흡연 시 비타파워 효과 2배 증폭!", "100 C", "구매", false, () => {
+      shopBodyEl.appendChild(makeShopCard(`담배 한 갑 (보유 ${econState.cigarettes || 0}개비)`, "20개비 · 인벤토리(I)/흡연장 사용 시 비타파워 2배 증폭!", "100 C", "구매", false, () => {
         if (!spendCoins(100)) return;
         econState.cigarettes = (econState.cigarettes || 0) + 20;
         saveEconState();
+        renderInvMenu();
         playVoxelSfx("chime");
         showToast("담배 한 갑(20개비) 구매 완료!");
         renderShopBody();
       }, "🚬"));
-      shopBodyEl.appendChild(makeShopCard("구급상자", "체력을 즉시 100% 회복", "50 C", "사용", false, () => {
+      shopBodyEl.appendChild(makeShopCard(`구급상자 (보유 ${c.medkit || 0})`, "인벤토리(I)에서 사용 · 체력 100% 즉시 회복", "50 C", "구매", false, () => {
         if (!spendCoins(50)) return;
-        playerHp = MAX_PLAYER_HP;
+        c.medkit = (c.medkit || 0) + 1;
+        saveEconState();
+        renderInvMenu();
         playVoxelSfx("chime");
-        showToast("구급상자로 체력을 모두 회복했습니다!");
+        showToast("구급상자 구매 완료! 인벤토리(I)에서 사용하세요.");
         renderShopBody();
       }, "🩹"));
     } else if (currentShopTab === "blocks") {
@@ -8017,7 +8232,121 @@
     });
   }
 
-  // F key extra interactions (Vending Machine Shop, Computer Typing Job, Espresso Machine) + B key Vehicle
+  function getNearbySpecialInteract() {
+    const dVend = Math.hypot(player.x - SHOP_VENDING_POS.x, player.z - SHOP_VENDING_POS.z);
+    if (dVend < 3.4 && Math.abs(player.y - SHOP_VENDING_POS.y) < 2.2) {
+      return { label: "흡연장 자판기 상점 (F)", run: openShopModal };
+    }
+    for (let i = 0; i < placedProps.length; i++) {
+      const pr = placedProps[i];
+      const d = Math.hypot(player.x - pr.x, player.z - pr.z);
+      if (d < 2.6 && Math.abs(player.y - pr.y) < 1.8) {
+        if (pr.typeId === "pc_setup" || pr.typeId === "rgb_desk") {
+          return {
+            label: pr.typeId === "rgb_desk" ? "RGB 데스크 알바 · 2배 (F)" : "컴퓨터 알바 · 강준희 만세 (F)",
+            run: () => openWorkModal(pr.typeId === "rgb_desk")
+          };
+        }
+        if (pr.typeId === "espresso_machine") {
+          return {
+            label: "에스프레소 추출 (F)",
+            run: () => activateVitaBuff(2, "에스프레소 추출! 눈이 맑아지고 힘이 난다! (1분)")
+          };
+        }
+        if (pr.typeId === "arcade_machine") {
+          return {
+            label: "오락기 뽑기 · 100C (F)",
+            run: () => runArcadeMachine(pr)
+          };
+        }
+        if (pr.typeId === "glow_aquarium") {
+          return {
+            label: "어항 물멍 힐링 (F)",
+            run: () => {
+              playerHp = MAX_PLAYER_HP;
+              vitaBuff.tier = Math.max(vitaBuff.tier, 1);
+              vitaBuff.expiresAt = Math.max(vitaBuff.expiresAt, performance.now() + 120000);
+              playVoxelSfx("chime");
+              showToast("🐠 물멍 힐링! 체력 100% 회복 + 2분간 야간시야!");
+            }
+          };
+        }
+        if (pr.typeId === "nature_trophy") {
+          return {
+            label: "Nature 트로피 인센티브 (F)",
+            run: () => {
+              const today = getKstDateKey();
+              if (econState.trophyDate === today) {
+                showToast("🏆 오늘의 Nature 논문 인센티브는 이미 받았습니다! 내일 다시 오세요.");
+              } else {
+                econState.trophyDate = today;
+                playVoxelSfx("chime");
+                addCoins(500, "🏆 Nature 논문 성과 인센티브!");
+              }
+            }
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  function runArcadeMachine(pr) {
+    const today = getKstDateKey();
+    if (econState.arcadeDate !== today) {
+      econState.arcadeDate = today;
+      econState.arcadePlaysToday = 0;
+    }
+    if ((econState.arcadePlaysToday || 0) >= 20) {
+      showToast("🎰 오늘의 오락기 이용 한도(20회)를 모두 사용했습니다! 내일 다시 도전하세요.");
+      return;
+    }
+    const arcRoom = findRoomEditAt(Math.floor(pr.x), Math.floor(pr.y + 0.5), Math.floor(pr.z));
+    if (arcRoom) {
+      const rInfo = roomAssignments[arcRoom.id] || { owner: "", ownerKey: "" };
+      if (rInfo.ownerKey && !isMyOwnerKey(rInfo.ownerKey, rInfo.owner)) {
+        let ownerHere = false;
+        remotePlayers.forEach((entry) => {
+          const ed = entry.data;
+          if (!ed) return;
+          const matchOwner =
+            (ed.name && normKey(ed.name) === normKey(rInfo.ownerKey)) ||
+            (ed.ghLogin && normKey(ed.ghLogin) === normKey(rInfo.ownerKey));
+          if (!matchOwner) return;
+          const ex = entry.grp.position.x;
+          const ey = entry.grp.position.y + 0.5;
+          const ez = entry.grp.position.z;
+          if (ex >= arcRoom.x0 && ex <= arcRoom.x1 + 1 && ez >= arcRoom.z0 && ez <= arcRoom.z1 + 1 && ey >= arcRoom.y0 && ey <= arcRoom.y1 + 1) {
+            ownerHere = true;
+          }
+        });
+        if (!ownerHere) {
+          showToast(`🎰 방 주인(${rInfo.owner}님)과 함께 방에 있을 때만 오락기를 돌릴 수 있습니다!`);
+          return;
+        }
+      }
+    }
+    if (!spendCoins(100)) return;
+    econState.arcadePlaysToday = (econState.arcadePlaysToday || 0) + 1;
+    saveEconState();
+    const roll = Math.random();
+    const remTxt = ` (${econState.arcadePlaysToday}/20)`;
+    if (roll < 0.015) {
+      playVoxelSfx("chime");
+      addCoins(1500, `🎰 오락기 잭팟!! 대박 당첨!${remTxt}`);
+    } else if (roll < 0.08) {
+      playVoxelSfx("chime");
+      addCoins(500, `🎰 오락기 대박 당첨!${remTxt}`);
+    } else if (roll < 0.34) {
+      playVoxelSfx("place");
+      addCoins(150, `🎰 오락기 소소한 당첨!${remTxt}`);
+    } else {
+      playVoxelSfx("break");
+      showToast(`🎰 아쉽네요... 꽝! (-100 C)${remTxt}`);
+    }
+  }
+
+  // B key Vehicle toggle (KeyF is unified in main keydown handler)
   window.addEventListener("keydown", (e) => {
     if (!isPlaying || isChatTyping()) return;
     const ae = document.activeElement;
@@ -8025,102 +8354,6 @@
     if (tag === "INPUT" || tag === "TEXTAREA") return;
     if (e.code === "KeyB") {
       cycleVehicle();
-      return;
-    }
-    if (e.code === "KeyF") {
-      const dVend = Math.hypot(player.x - SHOP_VENDING_POS.x, player.z - SHOP_VENDING_POS.z);
-      if (dVend < 3.6 && Math.abs(player.y - SHOP_VENDING_POS.y) < 2.2) {
-        openShopModal();
-        return;
-      }
-      for (let i = 0; i < placedProps.length; i++) {
-        const pr = placedProps[i];
-        const d = Math.hypot(player.x - pr.x, player.z - pr.z);
-        if (d < 2.6 && Math.abs(player.y - pr.y) < 1.8) {
-          if (pr.typeId === "pc_setup" || pr.typeId === "rgb_desk") {
-            openWorkModal(pr.typeId === "rgb_desk");
-            return;
-          }
-          if (pr.typeId === "espresso_machine") {
-            activateVitaBuff(2, "에스프레소 추출! 눈이 맑아지고 힘이 난다! (1분)");
-            return;
-          }
-          if (pr.typeId === "arcade_machine") {
-            const today = getKstDateKey();
-            if (econState.arcadeDate !== today) {
-              econState.arcadeDate = today;
-              econState.arcadePlaysToday = 0;
-            }
-            if ((econState.arcadePlaysToday || 0) >= 20) {
-              showToast("🎰 오늘의 오락기 이용 한도(20회)를 모두 사용했습니다! 내일 다시 도전하세요.");
-              return;
-            }
-            const arcRoom = findRoomEditAt(Math.floor(pr.x), Math.floor(pr.y + 0.5), Math.floor(pr.z));
-            if (arcRoom) {
-              const rInfo = roomAssignments[arcRoom.id] || { owner: "", ownerKey: "" };
-              if (rInfo.ownerKey && !isMyOwnerKey(rInfo.ownerKey)) {
-                let ownerHere = false;
-                remotePlayers.forEach((entry) => {
-                  const ed = entry.data;
-                  if (!ed) return;
-                  const matchOwner =
-                    (ed.name && normKey(ed.name) === rInfo.ownerKey) ||
-                    (ed.ghLogin && normKey(ed.ghLogin) === rInfo.ownerKey);
-                  if (!matchOwner) return;
-                  const ex = entry.grp.position.x;
-                  const ey = entry.grp.position.y + 0.5;
-                  const ez = entry.grp.position.z;
-                  if (ex >= arcRoom.x0 && ex <= arcRoom.x1 + 1 && ez >= arcRoom.z0 && ez <= arcRoom.z1 + 1 && ey >= arcRoom.y0 && ey <= arcRoom.y1 + 1) {
-                    ownerHere = true;
-                  }
-                });
-                if (!ownerHere) {
-                  showToast(`🎰 방 주인(${rInfo.owner}님)과 함께 방에 있을 때만 오락기를 돌릴 수 있습니다!`);
-                  return;
-                }
-              }
-            }
-            if (!spendCoins(100)) return;
-            econState.arcadePlaysToday = (econState.arcadePlaysToday || 0) + 1;
-            saveEconState();
-            const roll = Math.random();
-            const remTxt = ` (${econState.arcadePlaysToday}/20)`;
-            if (roll < 0.015) {
-              playVoxelSfx("chime");
-              addCoins(1500, `🎰 오락기 잭팟!! 대박 당첨!${remTxt}`);
-            } else if (roll < 0.08) {
-              playVoxelSfx("chime");
-              addCoins(500, `🎰 오락기 대박 당첨!${remTxt}`);
-            } else if (roll < 0.34) {
-              playVoxelSfx("place");
-              addCoins(150, `🎰 오락기 소소한 당첨!${remTxt}`);
-            } else {
-              playVoxelSfx("break");
-              showToast(`🎰 아쉽네요... 꽝! (-100 C)${remTxt}`);
-            }
-            return;
-          }
-          if (pr.typeId === "glow_aquarium") {
-            playerHp = MAX_PLAYER_HP;
-            vitaBuff.tier = Math.max(vitaBuff.tier, 1);
-            vitaBuff.expiresAt = Math.max(vitaBuff.expiresAt, performance.now() + 120000);
-            playVoxelSfx("chime");
-            showToast("🐠 물멍 힐링! 체력 100% 회복 + 2분간 야간시야!");
-            return;
-          }
-          if (pr.typeId === "nature_trophy") {
-            const today = getKstDateKey();
-            if (econState.trophyDate === today) {
-              showToast("🏆 오늘의 Nature 논문 인센티브는 이미 받았습니다! 내일 다시 오세요.");
-            } else {
-              econState.trophyDate = today;
-              playVoxelSfx("chime");
-              addCoins(500, "🏆 Nature 논문 성과 인센티브!");
-            }
-            return;
-          }
-        }
-      }
     }
   });
 

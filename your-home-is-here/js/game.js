@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.2.0";
+  const CLIENT_VERSION = "0.2.1";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -7514,7 +7514,8 @@
       propStock: {},
       workDate: getKstDateKey(),
       workSetsToday: 0,
-      lastMineDate: getKstDateKey()
+      lastMineDate: getKstDateKey(),
+      dailyStipendDate: ""
     };
   }
 
@@ -7536,6 +7537,11 @@
       }
     } catch (_) {}
     const today = getKstDateKey();
+    if (econState.dailyStipendDate !== today) {
+      econState.dailyStipendDate = today;
+      econState.coins = (econState.coins || 0) + 100;
+      setTimeout(() => showToast("오늘의 기본배급 +100 C가 지급되었습니다!"), 1200);
+    }
     if (econState.workDate !== today) {
       econState.workDate = today;
       econState.workSetsToday = 0;
@@ -7688,6 +7694,11 @@
   function openWorkModal() {
     if (!workModal) return;
     const today = getKstDateKey();
+    if (econState.dailyStipendDate !== today) {
+      econState.dailyStipendDate = today;
+      econState.coins = (econState.coins || 0) + 100;
+      setTimeout(() => showToast("오늘의 기본배급 +100 C가 지급되었습니다!"), 1200);
+    }
     if (econState.workDate !== today) {
       econState.workDate = today;
       econState.workSetsToday = 0;

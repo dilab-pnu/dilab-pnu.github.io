@@ -3462,7 +3462,7 @@
   // Live Chat UI
   function appendChatLine(name, text, color, isSys) {
     if (!chatLogEl) return;
-    if (typeof text === "string" && (text.startsWith("[PEBBLE:") || text.startsWith("[COIN_SEND:") || text.startsWith("[UNIQUE_BOUGHT:"))) {
+    if (typeof text === "string" && (text.startsWith("[PEBBLE:") || text.startsWith("[COIN_SEND:") || text.startsWith("[UNIQUE_BOUGHT:") || text.startsWith("[VEH:"))) {
       return;
     }
     const line = document.createElement("div");
@@ -3802,12 +3802,18 @@
     tag.position.set(0, 2.26, 0);
     grp.add(tag);
 
+    const vehicleMount = new THREE.Group();
+    bodyPivot.add(vehicleMount);
+
     grp.position.set(p.x || 0, p.y || 3, p.z || 0);
     scene.add(grp);
-    return {
+    const createdEntry = {
       data: p,
       grp,
       bodyPivot,
+      vehicleMount,
+      vehicleId: "",
+      vehFlameAccum: 0,
       head,
       headMat: headVisual.mat,
       headTex: headVisual.tex,
@@ -3832,6 +3838,109 @@
       targetYaw: p.yaw || 0,
       lastSeenAt: performance.now()
     };
+    if (p.vehicle) setRemoteAvatarVehicle(createdEntry, p.vehicle);
+    return createdEntry;
+  }
+
+  function buildRemoteVehicleGroup(vehId) {
+    const g = new THREE.Group();
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.25 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.7 });
+    if (vehId === "bike") {
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.42, metalness: 0.45 });
+      const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.08, 14);
+      const wFront = new THREE.Mesh(wheelGeo, darkMat);
+      wFront.rotation.z = Math.PI * 0.5;
+      wFront.position.set(0, 0.28, -0.58);
+      const wBack = new THREE.Mesh(wheelGeo, darkMat);
+      wBack.rotation.z = Math.PI * 0.5;
+      wBack.position.set(0, 0.28, 0.52);
+      const barTop = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.85), frameMat);
+      barTop.position.set(0, 0.62, -0.04);
+      const fork = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.08), frameMat);
+      fork.position.set(0, 0.55, -0.46);
+      fork.rotation.x = 0.26;
+      const seatPost = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.46, 0.07), frameMat);
+      seatPost.position.set(0, 0.52, 0.24);
+      const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.28), darkMat);
+      saddle.position.set(0, 0.76, 0.24);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 0.06), metalMat);
+      handle.position.set(0, 0.86, -0.54);
+      g.add(wFront, wBack, barTop, fork, seatPost, saddle, handle);
+    } else if (vehId === "scooter") {
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.35 });
+      const lightMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85, roughness: 0.25 });
+      const wheelGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.09, 12);
+      const wFront = new THREE.Mesh(wheelGeo, darkMat);
+      wFront.rotation.z = Math.PI * 0.5;
+      wFront.position.set(0, 0.14, -0.52);
+      const wBack = new THREE.Mesh(wheelGeo, darkMat);
+      wBack.rotation.z = Math.PI * 0.5;
+      wBack.position.set(0, 0.14, 0.44);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.96), deckMat);
+      deck.position.set(0, 0.18, -0.04);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.98, 10), metalMat);
+      stem.position.set(0, 0.65, -0.46);
+      stem.rotation.x = 0.14;
+      const tbar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.055, 0.055), darkMat);
+      tbar.position.set(0, 1.12, -0.52);
+      const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.06), lightMat);
+      headlight.position.set(0, 1.04, -0.56);
+      g.add(wFront, wBack, deck, stem, tbar, headlight);
+    } else if (vehId === "rocket_chair") {
+      const seatMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.42, metalness: 0.35 });
+      const glowMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xff5a1f, emissiveIntensity: 1.15, roughness: 0.25 });
+      const baseHub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.38, 10), metalMat);
+      baseHub.position.set(0, 0.24, 0);
+      const baseCross1 = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.08), darkMat);
+      baseCross1.position.set(0, 0.09, 0);
+      const baseCross2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.62), darkMat);
+      baseCross2.position.set(0, 0.09, 0);
+      const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 0.54), seatMat);
+      cushion.position.set(0, 0.46, 0.02);
+      const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.72, 0.1), seatMat);
+      backrest.position.set(0, 0.84, 0.28);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.64, 0.115), accentMat);
+      stripe.position.set(0, 0.84, 0.285);
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.44), darkMat);
+      armL.position.set(-0.31, 0.68, 0.02);
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.44), darkMat);
+      armR.position.set(0.31, 0.68, 0.02);
+      const tankGeo = new THREE.CylinderGeometry(0.1, 0.11, 0.54, 12);
+      const nozzleGeo = new THREE.CylinderGeometry(0.07, 0.11, 0.14, 10);
+      [-0.17, 0.17].forEach((ox) => {
+        const tank = new THREE.Mesh(tankGeo, metalMat);
+        tank.rotation.x = Math.PI * 0.5;
+        tank.position.set(ox, 0.76, 0.54);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.12), accentMat);
+        cap.position.set(ox, 0.76, 0.36);
+        const nozzle = new THREE.Mesh(nozzleGeo, glowMat);
+        nozzle.rotation.x = Math.PI * 0.5;
+        nozzle.position.set(ox, 0.76, 0.84);
+        g.add(tank, cap, nozzle);
+      });
+      g.add(baseHub, baseCross1, baseCross2, cushion, backrest, stripe, armL, armR);
+    }
+    return g;
+  }
+
+  function setRemoteAvatarVehicle(entry, vehId) {
+    if (!entry || !entry.vehicleMount) return;
+    const nextId = (vehId === "bike" || vehId === "scooter" || vehId === "rocket_chair") ? vehId : "";
+    if (entry.vehicleId === nextId) return;
+    while (entry.vehicleMount.children.length > 0) {
+      const child = entry.vehicleMount.children[0];
+      entry.vehicleMount.remove(child);
+      child.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === "function") obj.geometry.dispose();
+        if (obj.material && typeof obj.material.dispose === "function") obj.material.dispose();
+      });
+    }
+    entry.vehicleId = nextId;
+    if (nextId) {
+      entry.vehicleMount.add(buildRemoteVehicleGroup(nextId));
+    }
   }
 
   function removeRemoteAvatar(cid) {
@@ -3901,6 +4010,9 @@
       entry.data = p;
       entry.targetPos.set(p.x, p.y, p.z);
       entry.targetYaw = p.yaw || 0;
+      if (typeof p.vehicle === "string") {
+        setRemoteAvatarVehicle(entry, p.vehicle);
+      }
     }
   }
 
@@ -5389,7 +5501,8 @@
     const dYaw = Math.abs(player.yaw - lastSentYaw);
     const isSitting = Boolean(sittingSeat);
     const isSmoking = Boolean(sittingSeat && sittingSeat.isSmokingSeat);
-    const modeSig = `${gameMode}_${isFlying ? 1 : 0}_${isSitting ? 1 : 0}_${isSmoking ? 1 : 0}`;
+    const curVehicle = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
+    const modeSig = `${gameMode}_${isFlying ? 1 : 0}_${isSitting ? 1 : 0}_${isSmoking ? 1 : 0}_${curVehicle}`;
     if (!force && now - lastMoveSentTs < 100) return;
     if (!force && dist < 0.03 && dYaw < 0.04 && modeSig === lastSentMode && now - lastMoveSentTs < 4000) return;
     lastMoveSentTs = now;
@@ -5408,11 +5521,13 @@
       mode: gameMode,
       flying: isFlying,
       sitting: isSitting,
-      smoking: isSmoking
+      smoking: isSmoking,
+      vehicle: curVehicle
     });
   }
 
   function joinRoom() {
+    const curVehicle = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
     postAction({
       action: "join",
       name: authState.name,
@@ -5427,8 +5542,12 @@
       mode: gameMode,
       flying: isFlying,
       sitting: Boolean(sittingSeat),
-      smoking: Boolean(sittingSeat && sittingSeat.isSmokingSeat)
+      smoking: Boolean(sittingSeat && sittingSeat.isSmokingSeat),
+      vehicle: curVehicle
     });
+    if (curVehicle) {
+      setTimeout(() => { if (typeof broadcastVehicleState === "function") broadcastVehicleState(); }, 450);
+    }
   }
 
   function handleMultiplayerMessage(msg) {
@@ -5482,6 +5601,9 @@
         upsertRemoteAvatar(msg.player);
         if (isNew) {
           appendChatLine("", `${msg.player.name} 님이 입장했습니다.`, "", true);
+          if (typeof econState !== "undefined" && econState && econState.activeVehicle && typeof broadcastVehicleState === "function") {
+            setTimeout(broadcastVehicleState, 350);
+          }
         }
       }
     } else if (msg.type === "player_move") {
@@ -7364,8 +7486,13 @@
       if (keys.has("KeyD") || keys.has("ArrowRight")) strafe += 1;
 
       const sprint = (fwd > 0 && (doubleTapSprinting || touchSprint)) || keys.has("ShiftLeft") || keys.has("ShiftRight");
-      const baseSpd = isFlying ? (sprint ? 11.5 : 8.4) : sprint ? 7.4 : 4.8;
-      const targetFov = sprint && fwd > 0 ? 78 : 72;
+      const moveMult = isFlying ? 1 : (typeof getMoveSpeedMult === "function" ? getMoveSpeedMult() : 1);
+      const baseSpd = (isFlying ? (sprint ? 11.5 : 8.4) : sprint ? 7.4 : 4.8) * moveMult;
+      const actVeh = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
+      let targetFov = sprint && fwd > 0 ? 78 : 72;
+      if (fwd > 0 && actVeh === "rocket_chair") targetFov = 86;
+      else if (fwd > 0 && actVeh === "scooter") targetFov = 81;
+      else if (fwd > 0 && actVeh === "bike") targetFov = 77;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 12);
         camera.updateProjectionMatrix();
@@ -7393,7 +7520,8 @@
         player.vy = flyY;
       } else {
         if (jumpPressed && player.onGround) {
-          player.vy = 7.4;
+          const jumpMult = typeof getJumpBoostMult === "function" ? getJumpBoostMult() : 1;
+          player.vy = 7.4 * jumpMult;
           player.onGround = false;
         }
         player.vy = Math.max(-24, player.vy - 20.5 * dt);
@@ -7504,13 +7632,50 @@
       const moveDist = Math.hypot(entry.grp.position.x - prevX, entry.grp.position.z - prevZ);
       const isSitting = Boolean(entry.data && entry.data.sitting);
       const isSmoking = Boolean(entry.data && entry.data.smoking);
+      const rVeh = entry.vehicleId || "";
 
-      if (isSitting) {
+      if (rVeh === "rocket_chair") {
+        entry.bodyPivot.position.y = 0.22;
+        entry.legL.rotation.x += (-1.25 - entry.legL.rotation.x) * Math.min(1, dt * 14);
+        entry.legR.rotation.x += (-1.25 - entry.legR.rotation.x) * Math.min(1, dt * 14);
+        entry.armL.rotation.x += (-0.55 - entry.armL.rotation.x) * Math.min(1, dt * 14);
+        if (!isSmoking) entry.armR.rotation.x += (-0.55 - entry.armR.rotation.x) * Math.min(1, dt * 14);
+        if (moveDist > 0.002) {
+          entry.vehFlameAccum = (entry.vehFlameAccum || 0) + dt;
+          if (entry.vehFlameAccum >= 0.07) {
+            entry.vehFlameAccum = 0;
+            const bx = entry.grp.position.x + Math.sin(entry.targetYaw) * 0.72;
+            const bz = entry.grp.position.z + Math.cos(entry.targetYaw) * 0.72;
+            spawnSmokePuff(new THREE.Vector3(bx, entry.grp.position.y + 0.65, bz), 0, 0.38, 0, 0.24, 0.45, 0.55);
+          }
+        }
+      } else if (rVeh === "scooter") {
+        entry.bodyPivot.position.y = 0.14;
+        entry.legL.rotation.x *= 0.85;
+        entry.legR.rotation.x *= 0.85;
+        entry.armL.rotation.x += (-0.85 - entry.armL.rotation.x) * Math.min(1, dt * 14);
+        if (!isSmoking) entry.armR.rotation.x += (-0.85 - entry.armR.rotation.x) * Math.min(1, dt * 14);
+      } else if (rVeh === "bike") {
+        entry.bodyPivot.position.y = 0.24;
+        entry.armL.rotation.x += (-0.75 - entry.armL.rotation.x) * Math.min(1, dt * 14);
+        if (!isSmoking) entry.armR.rotation.x += (-0.75 - entry.armR.rotation.x) * Math.min(1, dt * 14);
+        if (moveDist > 0.003) {
+          entry.walkPhase += dt * 14;
+          const sw = Math.sin(entry.walkPhase) * 0.45;
+          entry.legL.rotation.x = -0.85 + sw;
+          entry.legR.rotation.x = -0.85 - sw;
+        } else {
+          entry.legL.rotation.x += (-0.85 - entry.legL.rotation.x) * Math.min(1, dt * 14);
+          entry.legR.rotation.x += (-0.85 - entry.legR.rotation.x) * Math.min(1, dt * 14);
+        }
+      } else if (isSitting) {
+        entry.bodyPivot.position.y = 0;
         entry.legL.rotation.x += (-1.25 - entry.legL.rotation.x) * Math.min(1, dt * 14);
         entry.legR.rotation.x += (-1.25 - entry.legR.rotation.x) * Math.min(1, dt * 14);
         entry.armL.rotation.x *= 0.85;
         if (!isSmoking) entry.armR.rotation.x *= 0.85;
       } else if (moveDist > 0.003) {
+        entry.bodyPivot.position.y = 0;
         entry.walkPhase += dt * 12;
         const sw = Math.sin(entry.walkPhase) * 0.6;
         entry.legL.rotation.x = sw;
@@ -7518,6 +7683,7 @@
         entry.armL.rotation.x = -sw * 0.7;
         if (!isSmoking) entry.armR.rotation.x = sw * 0.7;
       } else {
+        entry.bodyPivot.position.y = 0;
         entry.legL.rotation.x *= 0.85;
         entry.legR.rotation.x *= 0.85;
         entry.armL.rotation.x *= 0.85;
@@ -7674,7 +7840,7 @@
   const VEHICLES = [
     { id: "bike", name: "자전거", price: 1000, speedMult: 1.5, desc: "걷기보다 1.5배 빠른 입문용 탈것" },
     { id: "scooter", name: "전동 킥보드", price: 10000, speedMult: 2.0, desc: "2배 속도 · 캠퍼스 고속 이동" },
-    { id: "rocket_chair", name: "로켓 연구실 바퀴 의자", price: 30000, speedMult: 2.8, desc: "뒤에 로켓엔진 장착 · 최고 속도 + 불꽃" }
+    { id: "rocket_chair", name: "로켓 연구실 바퀴 의자", price: 30000, speedMult: 3.0, desc: "뒤에 로켓엔진 장착 · 3배 초고속 + 불꽃" }
   ];
   const SHOP_BLOCK_PACKS = BLOCKS.filter((b) => !BASIC_BLOCK_IDS.has(b.id) && !b.isOre).map((b) => ({
     id: b.id,
@@ -7853,6 +8019,37 @@
     return mult;
   }
 
+  function getMoveSpeedMult() {
+    let mult = 1.0;
+    if (econState && econState.activeVehicle) {
+      const vObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
+      if (vObj && vObj.speedMult) mult *= vObj.speedMult;
+    }
+    const now = performance.now();
+    if (vitaBuff.tier >= 2 && now < vitaBuff.expiresAt) {
+      if (vitaBuff.tier >= 3) {
+        mult *= vitaBuff.smokeBoost ? 2.0 : 1.5;
+      } else {
+        mult *= vitaBuff.smokeBoost ? 1.6 : 1.3;
+      }
+    }
+    return mult;
+  }
+
+  function getJumpBoostMult() {
+    const now = performance.now();
+    if (vitaBuff.tier >= 3 && now < vitaBuff.expiresAt) {
+      return vitaBuff.smokeBoost ? 1.35 : 1.22;
+    }
+    return 1.0;
+  }
+
+  function broadcastVehicleState() {
+    if (!multiplayerConnected) return;
+    const v = (econState && econState.activeVehicle) || "";
+    postAction({ action: "chat", text: `[VEH:${v}]` });
+  }
+
   function onBlockMinedReward(blockId) {
     const ore = ORE_REWARDS[blockId];
     if (ore) {
@@ -7871,6 +8068,14 @@
 
   function handleCoinTransferChat(msg) {
     if (!msg || typeof msg.text !== "string") return false;
+    if (msg.text.startsWith("[VEH:")) {
+      if (msg.cid && msg.cid !== clientId) {
+        const vehId = msg.text.slice(5, -1);
+        const entry = remotePlayers.get(msg.cid);
+        if (entry) setRemoteAvatarVehicle(entry, vehId);
+      }
+      return true;
+    }
     if (msg.text.startsWith("[PEBBLE:")) {
       if (msg.cid !== clientId) {
         const parts = msg.text.slice(8, -1).split(":").map(Number);
@@ -8196,6 +8401,8 @@
           econState.activeVehicle = v.id;
           saveEconState();
           updateEconomyHud();
+          broadcastVehicleState();
+          sendMove(true);
           playVoxelSfx("chime");
           showToast(`${v.name} 구매 완료! B키로 타고 내릴 수 있습니다.`);
           renderShopBody();
@@ -8240,6 +8447,8 @@
     }
     saveEconState();
     updateEconomyHud();
+    broadcastVehicleState();
+    sendMove(true);
     const activeObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
     showToast(activeObj ? `${activeObj.name} 탑승!` : "탈것에서 내렸습니다.");
   }

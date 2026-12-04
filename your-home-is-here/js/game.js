@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.1.9";
+  const CLIENT_VERSION = "0.2.0";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -4128,6 +4128,13 @@
     } catch (_) {}
   }
 
+  function isMyOwnerKey(ownerKey) {
+    if (!ownerKey) return false;
+    if (ownerKey === normKey(authState.name)) return true;
+    if (authState.ghLogin && ownerKey === normKey(authState.ghLogin)) return true;
+    return false;
+  }
+
   function canEditPropAt(px, py, pz) {
     if (authState.isHuiyeol) return { ok: true };
     const bx = Math.floor(px);
@@ -4148,7 +4155,7 @@
     if (!info.ownerKey) {
       return { ok: false, reason: `ROOM ${insideRoom.id}은(는) 빈 방입니다. C 키로 먼저 방을 배정받으세요.` };
     }
-    if (info.ownerKey !== normKey(authState.name)) {
+    if (!isMyOwnerKey(info.ownerKey)) {
       return { ok: false, reason: `ROOM ${insideRoom.id}은(는) ${info.owner}님의 개인 방입니다.` };
     }
     return { ok: true };
@@ -4575,7 +4582,7 @@
     }
     const target = selectedProp || aimedProp;
     if (!target) return;
-    if (target.ownerKey && target.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
+    if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !authState.isHuiyeol) {
       showToast("다른 사람의 가구는 이동할 수 없습니다.");
       return;
     }
@@ -4604,7 +4611,7 @@
     }
     const target = selectedProp;
     if (target) {
-      if (target.ownerKey && target.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
+      if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !authState.isHuiyeol) {
         showToast("다른 사람의 가구는 회전할 수 없습니다.");
         return;
       }
@@ -4957,7 +4964,7 @@
 
   function startHoldDeleteProp(targetProp) {
     if (!targetProp) return;
-    if (targetProp.ownerKey && targetProp.ownerKey !== normKey(authState.name) && !authState.isHuiyeol) {
+    if (targetProp.ownerKey && !isMyOwnerKey(targetProp.ownerKey) && !authState.isHuiyeol) {
       showToast("다른 사람의 가구는 삭제할 수 없습니다.");
       return;
     }
@@ -5807,7 +5814,7 @@
       if (!info.ownerKey) {
         return { ok: false, reason: `ROOM ${room.id}은(는) 빈 방입니다. 방 안에서 C 키로 먼저 배정받으세요.` };
       }
-      if (info.ownerKey !== normKey(authState.name)) {
+      if (!isMyOwnerKey(info.ownerKey)) {
         return { ok: false, reason: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` };
       }
       return { ok: true };

@@ -7,10 +7,12 @@ const WORLD_MIN_X = -128;
 const WORLD_MAX_X = 127;
 const WORLD_MIN_Z = -128;
 const WORLD_MAX_Z = 127;
+const WORLD_MIN_Y = -14;
 const WORLD_MAX_Y = 31;
 const GUEST_BLOCK_TTL_SEC = 600.0;
 const MAX_CONCURRENT_PLAYERS = 40;
 const MAX_GUEST_BLOCKS_PER_CID = 100;
+
 const RATE_LIMITED_ACTIONS = new Set([
   "claim_room",
   "claim_plot",
@@ -21,7 +23,9 @@ const RATE_LIMITED_ACTIONS = new Set([
   "prop_del",
   "door_toggle",
   "smoke_puff",
-  "player_attack"
+  "player_attack",
+  "coin_send",
+  "unique_buy"
 ]);
 
 const ALLOWED_ORIGINS = [
@@ -38,13 +42,27 @@ const ALLOWED_BLOCKS = new Set([
   "grass", "dirt", "stone", "wood", "planks", "brick", "glass", "lantern",
   "plaster", "wood_panel", "beige", "stairs", "leaves", "dark_oak", "marble",
   "slate_tile", "carpet_teal", "carpet_cream", "bookshelf", "concrete_gray",
-  "terracotta", "gold_block", "copper_block", "moss_stone", "sand"
+  "terracotta", "gold_block", "copper_block", "moss_stone", "sand", "door_block"
+]);
+
+const ALLOWED_VEHICLES = new Set(["", "bike", "scooter", "rocket_chair"]);
+const WORLD_UNIQUE_IDS = new Set([
+  "rgb_desk",
+  "arcade_machine",
+  "glow_aquarium",
+  "espresso_machine",
+  "nature_trophy"
 ]);
 
 const PLAYER_COLORS = [
   "#0284c7", "#0d9488", "#059669", "#9f1239",
   "#4f46e5", "#475569", "#0369a1", "#15803d"
 ];
+
+const MINE_CX = -3;
+const MINE_CZ = -98;
+const MINE_CY = 0;
+const MINE_R = 16;
 
 const ROOM_COLS = [-30, -16, 4];
 const ROOM_Z_WINGS = [-11, 4];
@@ -78,6 +96,11 @@ for (const [floorNum, y0] of FLOOR_YS) {
 
 const ROOM_IDS = new Set(ROOMS_META.map((r) => r.id));
 
+function getKstDateKey() {
+  const kst = new Date(Date.now() + 9 * 3600 * 1000);
+  return kst.toISOString().slice(0, 10);
+}
+
 function findRoomEditAt(bx, by, bz) {
   for (const r of ROOMS_META) {
     if (bx >= r.editX0 && bx <= r.editX1 && bz >= r.editZ0 && bz <= r.editZ1 && by >= r.editY0 && by <= r.editY1) {
@@ -87,8 +110,21 @@ function findRoomEditAt(bx, by, bz) {
   return null;
 }
 
+function findRoomInteriorAt(x, y, z) {
+  for (const r of ROOMS_META) {
+    if (x >= r.x0 && x <= r.x1 + 1 && z >= r.z0 && z <= r.z1 + 1 && y >= r.y0 - 0.5 && y <= r.y1 + 1) {
+      return r;
+    }
+  }
+  return null;
+}
+
+function isRooftopTerrace(bx, by, bz) {
+  return bx >= -32 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 21 && by <= WORLD_MAX_Y;
+}
+
 function isLabBuildingZone(bx, by, bz) {
-  const inMain = bx >= -32 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 0 && by <= 22;
+  const inMain = bx >= -32 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 0 && by <= 20;
   const inStair = bx >= -40 && bx <= -33 && bz >= -5 && bz <= 5 && by >= 0 && by <= 22;
   const inCanopy = bx >= -3 && bx <= 2 && bz >= 14 && bz <= 15 && by >= 2 && by <= 7;
   const inEastEnt = bx === 18 && bz >= -1 && bz <= 1 && by >= 2 && by <= 6;
@@ -98,8 +134,29 @@ function isLabBuildingZone(bx, by, bz) {
   return inMain || inStair || inCanopy || inEastEnt || inWestEnt || inNorthEnt || inPavilion;
 }
 
+function isMineInterior(bx, by, bz) {
+  const dx = bx - MINE_CX;
+  const dy = by - MINE_CY;
+  const dz = bz - MINE_CZ;
+  const sd = Math.sqrt(dx * dx + dy * dy + dz * dz) / MINE_R;
+  if (sd < 0.89 && by >= -13 && by <= 13) return true;
+  if (Math.abs(bx - MINE_CX) <= 2 && bz >= MINE_CZ + 10 && bz <= MINE_CZ + 20 && by >= 3 && by <= 6) return true;
+  return false;
+}
+
 function normKey(val) {
-  return String(val || "").replace(/\s+/g, "").toLowerCase();
+  return String(val || "").replace(/[\s_-]+/g, "").toLowerCase();
+}
+
+function matchesOwner(ownerKey, actorName, actorGh, ownerName) {
+  const ok = normKey(ownerKey);
+  const on = normKey(ownerName || "");
+  if (!ok && !on) return false;
+  const ak = normKey(actorName);
+  const gh = normKey(actorGh);
+  if (ok && ((ak && ok === ak) || (gh && ok === gh))) return true;
+  if (on && ((ak && on === ak) || (gh && on === gh))) return true;
+  return false;
 }
 
 function isHuiyeolIdentity(_name, ghLogin) {
@@ -155,6 +212,8 @@ function publicPlayer(p) {
     flying: Boolean(p.flying),
     sitting: Boolean(p.sitting),
     smoking: Boolean(p.smoking),
+    vehicle: ALLOWED_VEHICLES.has(p.vehicle) ? p.vehicle : "",
+    vitaTier: Number.isInteger(p.vitaTier) ? Math.max(0, Math.min(3, p.vitaTier)) : 0,
     isHuiyeol: Boolean(p.isHuiyeol)
   };
 }
@@ -196,9 +255,68 @@ export class WorldRoom extends DurableObject {
           color TEXT NOT NULL,
           text TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS user_econ (
+          gh_login TEXT PRIMARY KEY,
+          econ_json TEXT NOT NULL,
+          updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS world_uniques (
+          type_id TEXT PRIMARY KEY,
+          owner_key TEXT NOT NULL,
+          owner_name TEXT NOT NULL,
+          bought_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS doors (
+          room_id TEXT PRIMARY KEY,
+          is_open INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS meta (
+          k TEXT PRIMARY KEY,
+          v TEXT NOT NULL
+        );
       `);
     });
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  ensureDailyMineReset() {
+    const today = getKstDateKey();
+    const row = this.sql.exec("SELECT v FROM meta WHERE k = 'mine_reset_date'").toArray()[0];
+    if (row && row.v === today) return false;
+    const delRows = this.sql.exec("SELECT k FROM diff_del").toArray();
+    for (const r of delRows) {
+      const parts = String(r.k).split(",").map(Number);
+      if (parts.length === 3 && parts.every(Number.isFinite)) {
+        if (parts[1] <= -6 || isMineInterior(parts[0], parts[1], parts[2])) {
+          this.sql.exec("DELETE FROM diff_del WHERE k = ?", r.k);
+        }
+      }
+    }
+    const addRows = this.sql.exec("SELECT k FROM diff_add").toArray();
+    for (const r of addRows) {
+      const parts = String(r.k).split(",").map(Number);
+      if (parts.length === 3 && parts.every(Number.isFinite)) {
+        if (parts[1] <= -6 || isMineInterior(parts[0], parts[1], parts[2])) {
+          this.sql.exec("DELETE FROM diff_add WHERE k = ?", r.k);
+        }
+      }
+    }
+    this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('mine_reset_date', ?)", today);
+    return true;
+  }
+
+  hasRooftopAccess(ghLogin, isAdmin) {
+    if (isAdmin) return true;
+    const gh = normKey(ghLogin);
+    if (!gh) return false;
+    const row = this.sql.exec("SELECT econ_json FROM user_econ WHERE gh_login = ?", gh).toArray()[0];
+    if (!row || !row.econ_json) return false;
+    try {
+      const parsed = JSON.parse(row.econ_json);
+      return Boolean(parsed && parsed.rooftopUnlocked);
+    } catch (_) {
+      return false;
+    }
   }
 
   getRoomsSnapshot() {
@@ -226,6 +344,26 @@ export class WorldRoom extends DurableObject {
         rotY: r.rot_y,
         ownerKey: r.owner_key || ""
       }));
+  }
+
+  getUniquesSnapshot() {
+    return this.sql
+      .exec("SELECT type_id, owner_key, owner_name FROM world_uniques")
+      .toArray()
+      .map((r) => ({
+        typeId: r.type_id,
+        ownerKey: r.owner_key,
+        ownerName: r.owner_name
+      }));
+  }
+
+  getDoorsSnapshot() {
+    const out = {};
+    const rows = this.sql.exec("SELECT room_id, is_open FROM doors").toArray();
+    for (const r of rows) {
+      out[r.room_id] = Boolean(r.is_open);
+    }
+    return out;
   }
 
   getActivePlayers(excludeCid) {
@@ -324,7 +462,6 @@ export class WorldRoom extends DurableObject {
         return jsonResponse(request, 400, { error: "Missing cid" });
       }
 
-      // Close any stale duplicate socket with the same cid cleanly without triggering a late leave race
       for (const oldWs of this.ctx.getWebSockets()) {
         let oldAtt = null;
         try {
@@ -341,6 +478,7 @@ export class WorldRoom extends DurableObject {
       }
 
       await this.reapExpiredGuestBlocks();
+      this.ensureDailyMineReset();
 
       const openCount = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length;
       if (openCount >= MAX_CONCURRENT_PLAYERS) {
@@ -363,7 +501,11 @@ export class WorldRoom extends DurableObject {
       const chatRows = this.sql
         .exec("SELECT id, name, color, text FROM chat ORDER BY seq DESC LIMIT 25")
         .toArray()
-        .reverse();
+        .reverse()
+        .filter((r) => {
+          const t = String(r.text || "");
+          return !(t.startsWith("[PEBBLE:") || t.startsWith("[COIN_SEND:") || t.startsWith("[UNIQUE_BOUGHT:") || t.startsWith("[VEH:"));
+        });
 
       const initPayload = {
         type: "init",
@@ -371,14 +513,58 @@ export class WorldRoom extends DurableObject {
         diff: { del: delRows, add: addRows },
         rooms: this.getRoomsSnapshot(),
         props: this.getPropsSnapshot(),
-        chat: chatRows
+        uniques: this.getUniquesSnapshot(),
+        doors: this.getDoorsSnapshot(),
+        chat: chatRows,
+        serverTimeMs: Date.now()
       };
       server.send(JSON.stringify(initPayload));
       return new Response(null, { status: 101, webSocket: client });
     }
 
+    if (url.pathname === "/api/econ" && request.method === "GET") {
+      const gh = normKey(url.searchParams.get("ghLogin") || "");
+      if (!gh) return jsonResponse(request, 400, { error: "Missing ghLogin" });
+      const row = this.sql.exec("SELECT econ_json, updated_at FROM user_econ WHERE gh_login = ?", gh).toArray()[0];
+      let econ = null;
+      if (row && row.econ_json) {
+        try { econ = JSON.parse(row.econ_json); } catch (_) {}
+      }
+      return jsonResponse(request, 200, { ok: true, ghLogin: gh, econ, updatedAt: row ? row.updated_at : 0 });
+    }
+
+    if (url.pathname === "/api/econ" && request.method === "POST") {
+      let data = null;
+      try {
+        const rawText = await request.text();
+        data = JSON.parse(rawText);
+      } catch (_) {
+        return jsonResponse(request, 400, { error: "Invalid JSON" });
+      }
+      const gh = normKey(data && data.ghLogin ? data.ghLogin : "");
+      if (!gh || gh.length > 64) return jsonResponse(request, 400, { error: "Invalid ghLogin" });
+      const econ = data && data.econ && typeof data.econ === "object" ? data.econ : null;
+      if (!econ) return jsonResponse(request, 400, { error: "Invalid econ" });
+      const clientUpdatedAt = Number(data.updatedAt) || Date.now();
+      const existing = this.sql.exec("SELECT updated_at FROM user_econ WHERE gh_login = ?", gh).toArray()[0];
+      if (existing && existing.updated_at && clientUpdatedAt < existing.updated_at && !data.force) {
+        return jsonResponse(request, 200, { ok: true, stale: true, updatedAt: existing.updated_at });
+      }
+      const nowMs = Math.max(Date.now(), clientUpdatedAt);
+      const econCopy = { ...econ, updatedAt: nowMs };
+      const econJson = JSON.stringify(econCopy).slice(0, 16000);
+      this.sql.exec(
+        "INSERT OR REPLACE INTO user_econ (gh_login, econ_json, updated_at) VALUES (?, ?, ?)",
+        gh,
+        econJson,
+        nowMs
+      );
+      return jsonResponse(request, 200, { ok: true, updatedAt: nowMs });
+    }
+
     if (url.pathname === "/api/state" && request.method === "GET") {
       await this.reapExpiredGuestBlocks();
+      this.ensureDailyMineReset();
       const countRow = this.sql
         .exec("SELECT (SELECT COUNT(*) FROM diff_add) + (SELECT COUNT(*) FROM diff_del) AS c")
         .one();
@@ -466,7 +652,6 @@ export class WorldRoom extends DurableObject {
       try {
         ws.serializeAttachment({ cid: att.cid, player: null });
       } catch (_) {}
-      // Only broadcast leave if no newer open socket holds the same cid
       const replacement = this.getActivePlayers().some((p) => p.cid === att.cid);
       if (!replacement) {
         for (const k of this.rateBuckets.keys()) {
@@ -524,6 +709,8 @@ export class WorldRoom extends DurableObject {
       if (![px, py, pz, pyaw, ppitch].every(Number.isFinite)) {
         return { status: 400, body: { error: "Invalid coords" } };
       }
+      const veh = ALLOWED_VEHICLES.has(String(data.vehicle || "")) ? String(data.vehicle || "") : "";
+      const vt = Number.isInteger(data.vitaTier) ? Math.max(0, Math.min(3, data.vitaTier)) : 0;
       const playerObj = {
         cid,
         name: rawName,
@@ -541,7 +728,9 @@ export class WorldRoom extends DurableObject {
         mode: canGm && data.mode === "creative" ? "creative" : "survival",
         flying: Boolean(canGm && data.flying),
         sitting: Boolean(data.sitting),
-        smoking: Boolean(data.sitting && data.smoking)
+        smoking: Boolean(data.sitting && data.smoking),
+        vehicle: veh,
+        vitaTier: vt
       };
       if (targetWs) {
         targetWs.serializeAttachment({ cid, player: playerObj });
@@ -553,7 +742,7 @@ export class WorldRoom extends DurableObject {
 
     if (action === "move") {
       if (!currentPlayer) return { status: 404, body: { error: "Not joined" } };
-      if (!this.checkRateLimit(cid, "move", 14, 1000)) {
+      if (!this.checkRateLimit(cid, "move", 16, 1000)) {
         return { status: 200, body: { ok: true, throttled: true } };
       }
       const mx = Number(data.x ?? currentPlayer.x);
@@ -566,6 +755,12 @@ export class WorldRoom extends DurableObject {
       }
       const canGm = Boolean(currentPlayer.isHuiyeol);
       const mode = canGm && data.mode === "creative" ? "creative" : "survival";
+      const veh = data.vehicle !== undefined
+        ? (ALLOWED_VEHICLES.has(String(data.vehicle || "")) ? String(data.vehicle || "") : "")
+        : (currentPlayer.vehicle || "");
+      const vt = data.vitaTier !== undefined
+        ? Math.max(0, Math.min(3, Number.parseInt(data.vitaTier, 10) || 0))
+        : (currentPlayer.vitaTier || 0);
       const updated = {
         ...currentPlayer,
         x: Math.round(mx * 1000) / 1000,
@@ -576,7 +771,9 @@ export class WorldRoom extends DurableObject {
         mode,
         flying: Boolean(canGm && mode === "creative" && data.flying),
         sitting: data.sitting !== undefined ? Boolean(data.sitting) : Boolean(currentPlayer.sitting),
-        smoking: data.smoking !== undefined ? Boolean(data.smoking) : Boolean(currentPlayer.smoking)
+        smoking: data.smoking !== undefined ? Boolean(data.smoking) : Boolean(currentPlayer.smoking),
+        vehicle: veh,
+        vitaTier: vt
       };
       if (targetWs) {
         targetWs.serializeAttachment({ cid, player: updated });
@@ -585,8 +782,101 @@ export class WorldRoom extends DurableObject {
       return { status: 200, body: { ok: true } };
     }
 
-    if (RATE_LIMITED_ACTIONS.has(action) && !this.checkRateLimit(cid, "act", 25, 5000)) {
+    if (action === "pebble") {
+      if (!this.checkRateLimit(cid, "pebble", 12, 3000)) {
+        return { status: 429, body: { error: "Too fast" } };
+      }
+      const nums = [data.px, data.py, data.pz, data.vx, data.vy, data.vz].map(Number);
+      if (!nums.every(Number.isFinite)) {
+        return { status: 400, body: { error: "Invalid pebble" } };
+      }
+      this.broadcast({
+        type: "pebble",
+        cid,
+        px: Math.round(nums[0] * 100) / 100,
+        py: Math.round(nums[1] * 100) / 100,
+        pz: Math.round(nums[2] * 100) / 100,
+        vx: Math.round(nums[3] * 100) / 100,
+        vy: Math.round(nums[4] * 100) / 100,
+        vz: Math.round(nums[5] * 100) / 100
+      }, cid);
+      return { status: 200, body: { ok: true } };
+    }
+
+    if (action === "gun_shot") {
+      const canGm = Boolean(currentPlayer && currentPlayer.isHuiyeol && currentPlayer.mode === "creative");
+      if (!canGm) return { status: 403, body: { error: "Forbidden" } };
+      const nums = [data.x1, data.y1, data.z1, data.x2, data.y2, data.z2].map(Number);
+      if (!nums.every(Number.isFinite)) return { status: 400, body: { error: "Invalid tracer" } };
+      this.broadcast({
+        type: "gun_shot",
+        cid,
+        x1: Math.round(nums[0] * 100) / 100,
+        y1: Math.round(nums[1] * 100) / 100,
+        z1: Math.round(nums[2] * 100) / 100,
+        x2: Math.round(nums[3] * 100) / 100,
+        y2: Math.round(nums[4] * 100) / 100,
+        z2: Math.round(nums[5] * 100) / 100
+      }, cid);
+      return { status: 200, body: { ok: true } };
+    }
+
+    if (RATE_LIMITED_ACTIONS.has(action) && !this.checkRateLimit(cid, "act", 30, 5000)) {
       return { status: 429, body: { error: "요청이 너무 빠릅니다. 잠시 후 다시 시도해 주세요." } };
+    }
+
+    if (action === "coin_send") {
+      const targetCid = String(data.targetCid || "").trim().slice(0, 64);
+      const amount = Number.parseInt(data.amount, 10);
+      if (!targetCid || targetCid === cid) {
+        return { status: 400, body: { error: "올바른 송금 대상을 선택하세요." } };
+      }
+      if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) {
+        return { status: 400, body: { error: "송금 금액은 1 ~ 1,000,000 C 사이여야 합니다." } };
+      }
+      const found = this.findSocketByCid(targetCid);
+      if (!found || !found.ws || found.ws.readyState !== WebSocket.OPEN || !found.att || !found.att.player) {
+        return { status: 404, body: { error: "상대 플레이어가 오프라인 상태입니다." } };
+      }
+      if (found.att.player.isGuest) {
+        return { status: 400, body: { error: "게스트에게는 코인을 송금할 수 없습니다." } };
+      }
+      const fromName = currentPlayer ? currentPlayer.name : String(data.name || "Guest").slice(0, 24);
+      try {
+        found.ws.send(JSON.stringify({
+          type: "coin_recv",
+          fromCid: cid,
+          fromName,
+          amount
+        }));
+      } catch (_) {
+        return { status: 500, body: { error: "송금 전달에 실패했습니다." } };
+      }
+      return { status: 200, body: { ok: true, targetName: found.att.player.name, amount } };
+    }
+
+    if (action === "unique_buy") {
+      const typeId = String(data.typeId || "").trim();
+      if (!WORLD_UNIQUE_IDS.has(typeId)) {
+        return { status: 400, body: { error: "유니크 아이템이 아닙니다." } };
+      }
+      const actorGh = (currentPlayer ? currentPlayer.ghLogin : String(data.ghLogin || "")).trim();
+      if (!actorGh) return { status: 403, body: { error: "GitHub 로그인 후 구매할 수 있습니다." } };
+      const actorName = (currentPlayer ? currentPlayer.name : String(data.name || "")).trim().slice(0, 24) || actorGh;
+      const actorKey = normKey(actorGh);
+      const existing = this.sql.exec("SELECT owner_key, owner_name FROM world_uniques WHERE type_id = ?", typeId).toArray()[0];
+      if (existing) {
+        return { status: 409, body: { error: `이미 ${existing.owner_name}님이 구매한 월드 유일 가구입니다.` } };
+      }
+      this.sql.exec(
+        "INSERT INTO world_uniques (type_id, owner_key, owner_name, bought_at) VALUES (?, ?, ?, ?)",
+        typeId,
+        actorKey,
+        actorName,
+        Date.now()
+      );
+      this.broadcast({ type: "unique_bought", typeId, ownerKey: actorKey, ownerName: actorName });
+      return { status: 200, body: { ok: true, typeId, ownerKey: actorKey, ownerName: actorName } };
     }
 
     if (action === "claim_room" || action === "claim_plot") {
@@ -594,19 +884,18 @@ export class WorldRoom extends DurableObject {
       if (!ROOM_IDS.has(rid)) return { status: 400, body: { error: "존재하지 않는 방입니다." } };
       const actorGh = (currentPlayer ? currentPlayer.ghLogin : String(data.ghLogin || "")).trim();
       if (!actorGh) return { status: 403, body: { error: "방 배정은 GitHub 로그인 후 이용할 수 있습니다." } };
-      const actorName = (currentPlayer ? currentPlayer.name : String(data.name || "")).trim().slice(0, 24);
-      const actorKey = normKey(actorName);
+      const actorName = (currentPlayer ? currentPlayer.name : String(data.name || "")).trim().slice(0, 24) || actorGh;
+      const actorKey = normKey(actorGh);
       if (!actorKey || actorKey === "guest") {
         return { status: 400, body: { error: "GitHub 계정 정보를 확인해 주세요." } };
       }
 
       const cur = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", rid).toArray()[0];
-      if (cur && cur.owner_key && cur.owner_key !== actorKey) {
+      if (cur && cur.owner_key && !matchesOwner(cur.owner_key, actorName, actorGh, cur.owner)) {
         return { status: 403, body: { error: `ROOM ${rid}은(는) 이미 ${cur.owner}님의 개인 방입니다.` } };
       }
-      const other = this.sql
-        .exec("SELECT id FROM rooms WHERE id != ? AND owner_key = ?", rid, actorKey)
-        .toArray()[0];
+      const allRooms = this.sql.exec("SELECT id, owner, owner_key FROM rooms WHERE id != ?", rid).toArray();
+      const other = allRooms.find((r) => r.owner_key && matchesOwner(r.owner_key, actorName, actorGh, r.owner));
       if (other) {
         return {
           status: 400,
@@ -630,14 +919,13 @@ export class WorldRoom extends DurableObject {
       const actorGh = (currentPlayer ? currentPlayer.ghLogin : String(data.ghLogin || "")).trim();
       if (!actorGh) return { status: 403, body: { error: "방 반납은 GitHub 로그인 후 이용할 수 있습니다." } };
       const actorName = (currentPlayer ? currentPlayer.name : String(data.name || "")).trim().slice(0, 24);
-      const actorKey = normKey(actorName);
       const isAdmin = Boolean(currentPlayer && currentPlayer.isHuiyeol) || isHuiyeolIdentity(actorName, actorGh);
 
       const cur = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", rid).toArray()[0];
       if (!cur || !cur.owner_key) {
         return { status: 200, body: { ok: true, rooms: this.getRoomsSnapshot() } };
       }
-      if (cur.owner_key !== actorKey && !isAdmin) {
+      if (!matchesOwner(cur.owner_key, actorName, actorGh, cur.owner) && !isAdmin) {
         return { status: 403, body: { error: `${cur.owner}님 또는 관리자만 방을 반납할 수 있습니다.` } };
       }
       this.sql.exec("DELETE FROM rooms WHERE id = ?", rid);
@@ -654,44 +942,45 @@ export class WorldRoom extends DurableObject {
       if (!Number.isInteger(bx) || !Number.isInteger(by) || !Number.isInteger(bz)) {
         return { status: 400, body: { error: "Invalid coords" } };
       }
-      if (bx < WORLD_MIN_X || bx > WORLD_MAX_X || bz < WORLD_MIN_Z || bz > WORLD_MAX_Z || by < 1 || by > WORLD_MAX_Y) {
-        return { status: 403, body: { error: "최하층 기반암(y=0) 또는 월드 범위를 벗어난 위치입니다." } };
+      if (bx < WORLD_MIN_X || bx > WORLD_MAX_X || bz < WORLD_MIN_Z || bz > WORLD_MAX_Z || by < WORLD_MIN_Y || by > WORLD_MAX_Y) {
+        return { status: 403, body: { error: "최하층 기반암 또는 월드 범위를 벗어난 위치입니다." } };
       }
 
       const actorName = (currentPlayer ? currentPlayer.name : String(data.name || "Guest")).trim().slice(0, 24) || "Guest";
       const actorGh = (currentPlayer ? currentPlayer.ghLogin : String(data.ghLogin || "")).trim();
       const isGuest = currentPlayer ? Boolean(currentPlayer.isGuest) : !actorGh;
-      const actorKey = normKey(actorName);
       const isAdmin = !isGuest && (Boolean(currentPlayer && currentPlayer.isHuiyeol) || isHuiyeolIdentity(actorName, actorGh));
       const key = `${bx},${by},${bz}`;
+      const inMine = isMineInterior(bx, by, bz);
 
-      if (isGuest) {
-        if (isLabBuildingZone(bx, by, bz)) {
-          return { status: 403, body: { error: "게스트는 연구소 외부(야외)에만 블록을 설치할 수 있습니다." } };
+      if (isRooftopTerrace(bx, by, bz)) {
+        if (isGuest || !this.hasRooftopAccess(actorGh, isAdmin)) {
+          return { status: 403, body: { error: "311동 옥상 테라스 이용권(4,000 C)이 필요합니다." } };
         }
-        if (op === "del") {
-          const rec = this.sql.exec("SELECT guest_cid, expires_at FROM diff_add WHERE k = ?", key).toArray()[0];
-          if (!rec || !rec.guest_cid || rec.guest_cid !== cid || (rec.expires_at && rec.expires_at <= nowSec)) {
-            return { status: 403, body: { error: "게스트는 본인이 설치한 블록만 삭제할 수 있습니다." } };
+      } else if (isGuest) {
+        if (!inMine) {
+          if (isLabBuildingZone(bx, by, bz)) {
+            return { status: 403, body: { error: "게스트는 연구소 외부(야외)에만 블록을 설치할 수 있습니다." } };
+          }
+          if (op === "del") {
+            const rec = this.sql.exec("SELECT guest_cid, expires_at FROM diff_add WHERE k = ?", key).toArray()[0];
+            if (!rec || !rec.guest_cid || rec.guest_cid !== cid || (rec.expires_at && rec.expires_at <= nowSec)) {
+              return { status: 403, body: { error: "게스트는 본인이 설치한 블록만 삭제할 수 있습니다." } };
+            }
           }
         }
       } else if (isLabBuildingZone(bx, by, bz)) {
         const room = findRoomEditAt(bx, by, bz);
         if (!room) {
-          if (op === "del") {
-            const existsInAdd = this.sql.exec("SELECT 1 FROM diff_add WHERE k = ?", key).toArray().length > 0;
-            if (!existsInAdd) {
-              return { status: 403, body: { error: "연구소 골조(외벽·복도·계단·엘리베이터)는 부술 수 없습니다." } };
-            }
-          } else if (!isAdmin) {
-            return { status: 403, body: { error: "연구소 공용 구역에는 블록을 설치할 수 없습니다." } };
+          if (!isAdmin) {
+            return { status: 403, body: { error: op === "del" ? "연구소 공용 구역·골조는 부술 수 없습니다." : "연구소 공용 구역에는 블록을 설치할 수 없습니다." } };
           }
         } else {
           const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
           if (!info || !info.owner_key) {
             return { status: 403, body: { error: `ROOM ${room.id}은(는) 빈 방입니다. 방 안에서 C 키로 먼저 배정받으세요.` } };
           }
-          if (info.owner_key !== actorKey) {
+          if (!matchesOwner(info.owner_key, actorName, actorGh, info.owner) && !isAdmin) {
             return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
           }
         }
@@ -701,7 +990,7 @@ export class WorldRoom extends DurableObject {
       let event = null;
       if (op === "del") {
         this.sql.exec("DELETE FROM diff_add WHERE k = ?", key);
-        if (!isGuest) {
+        if (!isGuest || inMine) {
           this.sql.exec("INSERT OR IGNORE INTO diff_del (k) VALUES (?)", key);
         }
         event = { type: "block_update", cid, op: "del", x: bx, y: by, z: bz };
@@ -764,12 +1053,35 @@ export class WorldRoom extends DurableObject {
       const actorName = (currentPlayer ? currentPlayer.name : String(data.name || "Guest")).trim().slice(0, 24) || "Guest";
       const actorGh = (currentPlayer ? currentPlayer.ghLogin : String(data.ghLogin || "")).trim();
       if (!actorGh) return { status: 403, body: { error: "가구 배치는 GitHub 로그인 후 이용할 수 있습니다." } };
-      const actorKey = normKey(actorName);
+      const actorKey = normKey(actorGh);
       const isAdmin = Boolean(currentPlayer && currentPlayer.isHuiyeol) || isHuiyeolIdentity(actorName, actorGh);
+
+      const bx = Math.floor(px);
+      const by = Math.floor(py);
+      const bz = Math.floor(pz);
+      if (!isAdmin) {
+        if (isRooftopTerrace(bx, by, bz)) {
+          if (!this.hasRooftopAccess(actorGh, false)) {
+            return { status: 403, body: { error: "311동 옥상 테라스 이용권(4,000 C)이 필요합니다." } };
+          }
+        } else {
+          const room = findRoomInteriorAt(px, py, pz);
+          if (!room) {
+            return { status: 403, body: { error: "배정받은 개인 방 또는 옥상 테라스에만 가구를 배치할 수 있습니다." } };
+          }
+          const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
+          if (!info || !info.owner_key) {
+            return { status: 403, body: { error: `ROOM ${room.id}은(는) 빈 방입니다. 먼저 방을 배정받으세요.` } };
+          }
+          if (!matchesOwner(info.owner_key, actorName, actorGh, info.owner)) {
+            return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
+          }
+        }
+      }
 
       const pid = String(prec.id).slice(0, 48);
       const existing = this.sql.exec("SELECT owner_key FROM props WHERE id = ?", pid).toArray()[0];
-      if (existing && existing.owner_key && existing.owner_key !== actorKey && !isAdmin) {
+      if (existing && existing.owner_key && !matchesOwner(existing.owner_key, actorName, actorGh) && !isAdmin) {
         return { status: 403, body: { error: "다른 사람의 가구는 이동할 수 없습니다." } };
       }
       const ownerKey = (existing && existing.owner_key ? existing.owner_key : actorKey).slice(0, 40);
@@ -802,12 +1114,21 @@ export class WorldRoom extends DurableObject {
       const actorName = (currentPlayer ? currentPlayer.name : String(data.name || "Guest")).trim().slice(0, 24) || "Guest";
       const actorGh = (currentPlayer ? currentPlayer.ghLogin : String(data.ghLogin || "")).trim();
       if (!actorGh) return { status: 403, body: { error: "가구 삭제는 GitHub 로그인 후 이용할 수 있습니다." } };
-      const actorKey = normKey(actorName);
       const isAdmin = Boolean(currentPlayer && currentPlayer.isHuiyeol) || isHuiyeolIdentity(actorName, actorGh);
 
-      const existing = this.sql.exec("SELECT owner_key FROM props WHERE id = ?", pid).toArray()[0];
+      const existing = this.sql.exec("SELECT owner_key, x, y, z FROM props WHERE id = ?", pid).toArray()[0];
       if (!existing) return { status: 200, body: { ok: true } };
-      if (existing.owner_key && existing.owner_key !== actorKey && !isAdmin) {
+      let canDelete = isAdmin || (existing.owner_key && matchesOwner(existing.owner_key, actorName, actorGh));
+      if (!canDelete) {
+        const room = findRoomInteriorAt(existing.x, existing.y, existing.z);
+        if (room) {
+          const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
+          if (info && info.owner_key && matchesOwner(info.owner_key, actorName, actorGh, info.owner)) {
+            canDelete = true;
+          }
+        }
+      }
+      if (!canDelete) {
         return { status: 403, body: { error: "다른 사람의 가구는 삭제할 수 없습니다." } };
       }
       this.sql.exec("DELETE FROM props WHERE id = ?", pid);
@@ -819,6 +1140,7 @@ export class WorldRoom extends DurableObject {
       const rid = String(data.roomId || "").slice(0, 16);
       if (!rid) return { status: 400, body: { error: "Missing roomId" } };
       const isOpen = Boolean(data.isOpen);
+      this.sql.exec("INSERT OR REPLACE INTO doors (room_id, is_open) VALUES (?, ?)", rid, isOpen ? 1 : 0);
       this.broadcast({ type: "door_toggle", cid, roomId: rid, isOpen }, cid);
       return { status: 200, body: { ok: true } };
     }
@@ -831,7 +1153,9 @@ export class WorldRoom extends DurableObject {
     if (action === "player_attack") {
       const targetCid = String(data.targetCid || "").trim().slice(0, 64);
       if (!targetCid || targetCid === cid) return { status: 400, body: { error: "Invalid target" } };
-      const damage = Math.max(1, Math.min(2, Number.parseInt(data.damage, 10) || 1));
+      const isCreativeAdmin = Boolean(currentPlayer && currentPlayer.isHuiyeol && currentPlayer.mode === "creative");
+      const maxDmg = isCreativeAdmin ? 10 : (currentPlayer && currentPlayer.vitaTier >= 3 ? 4 : 2);
+      const damage = Math.max(1, Math.min(maxDmg, Number.parseInt(data.damage, 10) || 1));
       const fromName = currentPlayer ? currentPlayer.name : String(data.name || "Guest").slice(0, 24);
       const fromX = currentPlayer ? currentPlayer.x : Number(data.fromX || 0);
       const fromZ = currentPlayer ? currentPlayer.z : Number(data.fromZ || 0);
@@ -848,6 +1172,14 @@ export class WorldRoom extends DurableObject {
       }
       const text = String(data.text || "").trim().slice(0, 160);
       if (!text) return { status: 400, body: { error: "Empty message" } };
+      if (
+        text.startsWith("[COIN_SEND:") ||
+        text.startsWith("[UNIQUE_BOUGHT:") ||
+        text.startsWith("[PEBBLE:") ||
+        text.startsWith("[VEH:")
+      ) {
+        return { status: 400, body: { error: "허용되지 않은 메시지 형식입니다." } };
+      }
       const senderName = currentPlayer ? currentPlayer.name : String(data.name || "Guest").slice(0, 24);
       const senderCol = currentPlayer ? currentPlayer.color : "#0d9488";
       const msg = {
@@ -878,7 +1210,7 @@ export class WorldRoom extends DurableObject {
       if (!canGm) {
         return { status: 403, body: { error: "월드 초기화는 이희열(polar2251)만 가능합니다." } };
       }
-      this.sql.exec("DELETE FROM diff_del; DELETE FROM diff_add; DELETE FROM props; DELETE FROM rooms;");
+      this.sql.exec("DELETE FROM diff_del; DELETE FROM diff_add; DELETE FROM props; DELETE FROM rooms; DELETE FROM world_uniques; DELETE FROM doors;");
       await this.ctx.storage.deleteAlarm();
       const roomsCopy = this.getRoomsSnapshot();
       this.broadcast({
@@ -912,7 +1244,7 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       return jsonResponse(request, 200, { ok: true, service: "yhih-multiplayer" });
     }
-    if (url.pathname === "/ws" || url.pathname === "/api/action" || url.pathname === "/api/state") {
+    if (url.pathname === "/ws" || url.pathname === "/api/action" || url.pathname === "/api/state" || url.pathname === "/api/econ") {
       const stub = env.WORLD_ROOM.getByName("main-311");
       return stub.fetch(request);
     }

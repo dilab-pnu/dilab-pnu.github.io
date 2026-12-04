@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.3.1";
+  const CLIENT_VERSION = "0.4.0";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
   let idleKicked = false;
@@ -19,6 +19,19 @@
   function getKstDateKey() {
     const kst = new Date(Date.now() + 9 * 3600 * 1000);
     return kst.toISOString().slice(0, 10);
+  }
+  function drawRoundRect(ctx, x, y, w, h, r) {
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(x, y, w, h, r);
+      return;
+    }
+    const rad = Math.min(r || 0, w * 0.5, h * 0.5);
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
   }
   const BASIC_BLOCK_IDS = new Set(["grass", "dirt", "stone", "glass"]);
   const BASIC_PROP_IDS = new Set(["office_chair", "lab_desk", "pc_setup"]);
@@ -1164,7 +1177,8 @@
 
   function resetSmokingPose() {
     cigaretteRig.visible = false;
-    heldMesh.visible = true;
+    const curSlot = HOTBAR_BLOCKS[activeSlotIdx];
+    heldMesh.visible = Boolean(curSlot && !curSlot.isHand);
     smokeAnim.puffPhase = -1;
     smokeAnim.exhaledCount = 0;
     emberMat.emissiveIntensity = 0.55;
@@ -1176,7 +1190,7 @@
     if (gameMode !== "creative") {
       const cigs = (typeof econState !== "undefined" && econState.cigarettes) || 0;
       if (cigs <= 0) {
-        showToast("담배가 없습니다! 흡연장 자판기에서 담배 한 갑(300C)을 구매하세요.");
+        showToast("담배가 없습니다! 흡연장 자판기에서 담배 한 갑(100C)을 구매하세요.");
         return;
       }
       econState.cigarettes = cigs - 1;
@@ -1190,7 +1204,7 @@
     }
     smokeAnim.puffPhase = 0;
     smokeAnim.exhaledCount = 0;
-    smokeAnim.puffTimer = 5.2;
+    smokeAnim.puffTimer = 999;
     playVoxelSfx("puff");
     if (multiplayerConnected) {
       postAction({ action: "smoke_puff" });
@@ -1244,13 +1258,7 @@
       );
     }
 
-    // Auto-puff timer
-    if (smokeAnim.puffPhase < 0) {
-      smokeAnim.puffTimer -= dt;
-      if (smokeAnim.puffTimer <= 0) {
-        triggerSmokePuff();
-      }
-    }
+    // Manual puff only (press E / button to smoke; no silent idle cigarette drain)
 
     // Pose interpolation: rest vs inhale at mouth
     let raiseAmt = 0;
@@ -1858,7 +1866,7 @@
     const ctx = cv.getContext("2d");
     ctx.fillStyle = bgHex;
     ctx.beginPath();
-    ctx.roundRect(4, 4, 56, 56, 12);
+    drawRoundRect(ctx, 4, 4, 56, 56, 12);
     ctx.fill();
     ctx.strokeStyle = "#94a3b8";
     ctx.lineWidth = 3;
@@ -2067,8 +2075,12 @@
     });
   }
 
+  function isRooftopTerrace(bx, by, bz) {
+    return bx >= -32 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 21 && by <= WORLD_MAX_Y;
+  }
+
   function isLabBuildingZone(bx, by, bz) {
-    const inMain = bx >= -32 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 0 && by <= 22;
+    const inMain = bx >= -32 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 0 && by <= 20;
     const inStair = bx >= -40 && bx <= -33 && bz >= -5 && bz <= 5 && by >= 0 && by <= 22;
     const inCanopy = bx >= -3 && bx <= 2 && bz >= 14 && bz <= 15 && by >= 2 && by <= 7;
     const inEastEnt = bx === 18 && bz >= -1 && bz <= 1 && by >= 2 && by <= 6;
@@ -2557,7 +2569,8 @@
       showToast(`${existingIdx + 1}번 슬롯 ← ${blk.name}`);
       return;
     }
-    const targetIdx = activeSlotIdx < 2 ? 2 : activeSlotIdx;
+    const minBlockSlot = gameMode === "creative" ? 3 : 2;
+    const targetIdx = activeSlotIdx < minBlockSlot ? minBlockSlot : activeSlotIdx;
     HOTBAR_BLOCKS[targetIdx] = blk;
     renderHotbar();
     selectHotbarSlot(targetIdx);
@@ -2598,6 +2611,10 @@
           e.stopPropagation();
           if (!invMenuOpen || performance.now() - lastConsumableUseAt < 500) return;
           if (!econState.consumables || (econState.consumables[cd.id] || 0) <= 0) return;
+          if (cd.id === "medkit" && playerHp >= MAX_PLAYER_HP) {
+            showToast("이미 체력이 가득합니다!");
+            return;
+          }
           lastConsumableUseAt = performance.now();
           btn.blur();
           setInvMenuOpen(false);
@@ -2632,6 +2649,9 @@
           econState.cigarettes -= 1;
           saveEconState();
           playVoxelSfx("puff");
+          const fx = player.x - Math.sin(player.yaw) * 0.6;
+          const fz = player.z - Math.cos(player.yaw) * 0.6;
+          spawnSmokePuff(new THREE.Vector3(fx, player.y + 1.5, fz), -Math.sin(player.yaw) * 0.5, 0.45, -Math.cos(player.yaw) * 0.5, 0.2, 1.8, 0.52);
           if (multiplayerConnected) postAction({ action: "smoke_puff" });
           if (vitaBuff.tier > 0 && performance.now() < vitaBuff.expiresAt && !vitaBuff.smokeBoost) {
             vitaBuff.smokeBoost = true;
@@ -2715,15 +2735,15 @@
   let sittingSeat = null;
   let propMenuOpen = false;
 
-  // Automatic 10-minute Day / Sunset / Night / Dawn orbit (+ manual T cycle)
+  // Automatic 10-minute Day / Sunset / Night / Dawn orbit (UTC-synced across all players, + local T override)
   const DAY_NIGHT_HALF_SEC = 600; // 10 min day + 10 min night = 1200s full orbit
   const FULL_DAY_CYCLE_SEC = DAY_NIGHT_HALF_SEC * 2;
-  let timeCycleOffsetSec = 168; // start in crisp morning daylight
+  let timeCycleOffsetSec = 0; // 0 = synced with UTC epoch across all clients
   let isNight = false;
   let lastTimePhaseLabel = "";
 
   function getCycleSec() {
-    const raw = (performance.now() / 1000) + timeCycleOffsetSec;
+    const raw = (Date.now() / 1000) + timeCycleOffsetSec;
     return ((raw % FULL_DAY_CYCLE_SEC) + FULL_DAY_CYCLE_SEC) % FULL_DAY_CYCLE_SEC;
   }
 
@@ -2841,7 +2861,7 @@
     else if (curPhase === "SUNSET") targetSec = 900; // -> NIGHT (theta = 3PI/2)
     else if (curPhase === "NIGHT") targetSec = 0;    // -> DAWN (theta = 0)
     else targetSec = 300;                            // -> DAY (theta = PI/2)
-    timeCycleOffsetSec = targetSec - (performance.now() / 1000);
+    timeCycleOffsetSec = targetSec - (Date.now() / 1000);
     updateDayNightCycle(true);
   }
 
@@ -2882,14 +2902,27 @@
       player.vx = 0;
       player.vy = 0;
       player.vz = 0;
+      player.onGround = true;
+      fallPeakY = 3.0;
       player.yaw = 0.0;
       player.pitch = -0.04;
+      cancelGrabbedProp();
+      cancelHoldDelete();
+      if (typeof closeWorkModal === "function") closeWorkModal(false);
+      if (typeof closeShopModal === "function") closeShopModal(false);
+      setInvMenuOpen(false);
+      setPropMenuOpen(false);
+      if (typeof econState !== "undefined" && econState && econState.activeVehicle) {
+        econState.activeVehicle = "";
+        updateEconomyHud();
+      }
       showToast("어둠 속에서 정신을 잃었습니다...");
       sendMove(true);
     }
   }
 
   function updatePlayerHealth(dt) {
+    if (!isPlaying || idleKicked) return;
     if (playerHp < MAX_PLAYER_HP) {
       hpRegenAccum += dt;
       if (hpRegenAccum >= HP_REGEN_SEC) {
@@ -3058,6 +3091,7 @@
 
   function updateNightCreature(dt) {
     if (!isNight) {
+      nightCreature.deadUntilNextNight = false;
       if (nightCreature.active) {
         nightCreature.active = false;
         nightCreature.root.visible = false;
@@ -3065,7 +3099,10 @@
       return;
     }
 
+    if (nightCreature.deadUntilNextNight) return;
+
     if (!nightCreature.active) {
+      nightCreature.hp = 20;
       nightCreature.active = true;
       nightCreature.root.visible = true;
       nightCreature.x = Math.random() < 0.5 ? -28 : 26;
@@ -3432,6 +3469,8 @@
     authState.faceUv = cleanGh ? resolveMemberFaceUv(authState.name, cleanGh) : "";
     if (cleanGh && typeof syncEconFromServer === "function") {
       syncEconFromServer(cleanGh);
+    } else if (!cleanGh && typeof loadEconState === "function") {
+      loadEconState();
     }
     authState.isHuiyeol = isHuiyeolIdentity(authState.name, cleanGh);
     try {
@@ -3521,7 +3560,7 @@
     ctx.strokeStyle = "rgba(15, 23, 42, 0.78)";
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(x0, y0, boxW, boxH, 16);
+    drawRoundRect(ctx, x0, y0, boxW, boxH, 16);
     ctx.fill();
     ctx.stroke();
 
@@ -3589,7 +3628,7 @@
     const x0 = (cv.width - pw) * 0.5;
     ctx.fillStyle = "rgba(15, 29, 36, 0.86)";
     ctx.beginPath();
-    ctx.roundRect(x0, 10, pw, 60, 16);
+    drawRoundRect(ctx, x0, 10, pw, 60, 16);
     ctx.fill();
     ctx.strokeStyle = colorHex || "#2dd4bf";
     ctx.lineWidth = 4;
@@ -4006,6 +4045,9 @@
         entry.head.material = hv.mat;
         entry.headMat = hv.mat;
         entry.headTex = hv.tex;
+        if (entry.hitFlashMats && entry.hitFlashMats.length > 0) {
+          entry.hitFlashMats[entry.hitFlashMats.length - 1] = hv.mat;
+        }
       }
       entry.data = p;
       entry.targetPos.set(p.x, p.y, p.z);
@@ -4345,6 +4387,10 @@
     const bx = Math.floor(px);
     const by = Math.floor(py + 0.1);
     const bz = Math.floor(pz);
+    if (isRooftopTerrace(bx, by, bz)) {
+      if (econState && econState.rooftopUnlocked) return { ok: true };
+      return { ok: false, reason: "311동 옥상 테라스 이용권(4,000 C)이 필요합니다." };
+    }
     let insideRoom = null;
     for (let i = 0; i < ROOMS_META.length; i++) {
       const r = ROOMS_META[i];
@@ -4354,7 +4400,7 @@
       }
     }
     if (!insideRoom) {
-      return { ok: false, reason: "본인이 배정받은 12×8×4 방 내부에 가구를 배치해 주세요!" };
+      return { ok: false, reason: "본인이 배정받은 방 내부 또는 옥상 테라스에 가구를 배치해 주세요!" };
     }
     const info = roomAssignments[insideRoom.id] || { owner: "", ownerKey: "" };
     if (!info.ownerKey) {
@@ -4851,11 +4897,21 @@
       const li = propLights.indexOf(targetProp.light);
       if (li >= 0) propLights.splice(li, 1);
     }
+    if (sittingSeat && sittingSeat.propId === targetProp.id) {
+      toggleSit();
+    }
     scene.remove(targetProp.group);
     disposePropGroup(targetProp.group);
     placedProps.splice(idx, 1);
     if (aimedProp && aimedProp.id === targetProp.id) aimedProp = null;
     if (selectedProp && selectedProp.id === targetProp.id) selectedProp = null;
+    if (!fromRemote && !BASIC_PROP_IDS.has(targetProp.typeId) && (!targetProp.ownerKey || isMyOwnerKey(targetProp.ownerKey))) {
+      if (!econState.propStock) econState.propStock = {};
+      econState.propStock[targetProp.typeId] = (econState.propStock[targetProp.typeId] || 0) + 1;
+      saveEconState();
+      renderPropMenu();
+      showToast("가구를 회수해 Q 메뉴 재고로 돌려놓았습니다.");
+    }
     savePlacedProps();
     if (!fromRemote && !authState.isGuest && authState.ghLogin) {
       postAction({
@@ -4871,16 +4927,7 @@
 
   function deleteActiveProp() {
     if (grabbedProp) {
-      if (grabbedProp.id) {
-        const target = placedProps.find((p) => p.id === grabbedProp.id);
-        if (target) removePlacedPropNow(target);
-      } else {
-        scene.remove(grabbedProp.group);
-        disposePropGroup(grabbedProp.group);
-      }
-      grabbedProp = null;
-      playVoxelSfx("break");
-      renderPropActionBar();
+      cancelGrabbedProp();
       return;
     }
     if (selectedProp) {
@@ -4944,10 +4991,13 @@
     });
     playVoxelSfx("throw");
     postAction({
-      action: "chat",
-      name: authState.name,
-      color: authState.color,
-      text: `[PEBBLE:${px.toFixed(2)}:${py.toFixed(2)}:${pz.toFixed(2)}:${vx.toFixed(2)}:${vy.toFixed(2)}:${vz.toFixed(2)}]`
+      action: "pebble",
+      px: Number(px.toFixed(2)),
+      py: Number(py.toFixed(2)),
+      pz: Number(pz.toFixed(2)),
+      vx: Number(vx.toFixed(2)),
+      vy: Number(vy.toFixed(2)),
+      vz: Number(vz.toFixed(2))
     });
     return true;
   }
@@ -5011,6 +5061,15 @@
     const line = new THREE.Line(lineGeo, lineMat);
     scene.add(line);
     gunTracers.push({ line, geo: lineGeo, mat: lineMat, age: 0, maxAge: 0.14 });
+    postAction({
+      action: "gun_shot",
+      x1: startPt.x,
+      y1: startPt.y,
+      z1: startPt.z,
+      x2: endPt.x,
+      y2: endPt.y,
+      z2: endPt.z
+    });
 
     if (hitCid) {
       const victim = remotePlayers.get(hitCid);
@@ -5163,14 +5222,24 @@
       }
     });
     if (!bestCid) return false;
+    // Verify line-of-sight so punches cannot land through solid walls
+    const eyeX = player.x;
+    const eyeY = player.y + player.eyeHeight;
+    const eyeZ = player.z;
+    for (let step = 0.5; step < bestDist - 0.35; step += 0.4) {
+      if (getBlockAt(Math.floor(eyeX + tempPvpDir.x * step), Math.floor(eyeY + tempPvpDir.y * step), Math.floor(eyeZ + tempPvpDir.z * step)) !== null) {
+        return false;
+      }
+    }
     lastPvpAttackTs = now;
     playVoxelSfx("punch");
     const victimEntry = remotePlayers.get(bestCid);
     if (victimEntry) victimEntry.hitTimer = 0.36;
+    const pvpDmg = (vitaBuff.tier >= 3 && now < vitaBuff.expiresAt) ? (vitaBuff.smokeBoost ? 4 : 2) : 1;
     postAction({
       action: "player_attack",
       targetCid: bestCid,
-      damage: 1,
+      damage: pvpDmg,
       name: authState.name,
       fromX: player.x,
       fromZ: player.z
@@ -5436,11 +5505,16 @@
   }
 
   async function postAction(payload) {
+    if (idleKicked) return null;
     const bodyObj = Object.assign({ cid: clientId }, payload);
     if (USE_WS_MULTIPLAYER) {
       if (mpWs && mpWs.readyState === WebSocket.OPEN) {
         const fireAndForget =
-          bodyObj.action === "move" || bodyObj.action === "door_toggle" || bodyObj.action === "leave";
+          bodyObj.action === "move" ||
+          bodyObj.action === "door_toggle" ||
+          bodyObj.action === "pebble" ||
+          bodyObj.action === "gun_shot" ||
+          bodyObj.action === "leave";
         if (fireAndForget) {
           try {
             mpWs.send(JSON.stringify(bodyObj));
@@ -5495,14 +5569,15 @@
   let lastSentYaw = -999;
   let lastSentMode = "";
   function sendMove(force) {
-    if (!multiplayerConnected) return;
+    if (!multiplayerConnected || idleKicked) return;
     const now = performance.now();
     const dist = Math.hypot(player.x - lastSentX, player.y - lastSentY, player.z - lastSentZ);
     const dYaw = Math.abs(player.yaw - lastSentYaw);
     const isSitting = Boolean(sittingSeat);
     const isSmoking = Boolean(sittingSeat && sittingSeat.isSmokingSeat);
     const curVehicle = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
-    const modeSig = `${gameMode}_${isFlying ? 1 : 0}_${isSitting ? 1 : 0}_${isSmoking ? 1 : 0}_${curVehicle}`;
+    const curVitaTier = (typeof vitaBuff !== "undefined" && vitaBuff.tier > 0 && now < vitaBuff.expiresAt) ? vitaBuff.tier : 0;
+    const modeSig = `${gameMode}_${isFlying ? 1 : 0}_${isSitting ? 1 : 0}_${isSmoking ? 1 : 0}_${curVehicle}_${curVitaTier}`;
     if (!force && now - lastMoveSentTs < 100) return;
     if (!force && dist < 0.03 && dYaw < 0.04 && modeSig === lastSentMode && now - lastMoveSentTs < 4000) return;
     lastMoveSentTs = now;
@@ -5522,12 +5597,15 @@
       flying: isFlying,
       sitting: isSitting,
       smoking: isSmoking,
-      vehicle: curVehicle
+      vehicle: curVehicle,
+      vitaTier: curVitaTier
     });
   }
 
   function joinRoom() {
+    if (idleKicked) return;
     const curVehicle = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
+    const curVitaTier = (typeof vitaBuff !== "undefined" && vitaBuff.tier > 0 && performance.now() < vitaBuff.expiresAt) ? vitaBuff.tier : 0;
     postAction({
       action: "join",
       name: authState.name,
@@ -5543,11 +5621,9 @@
       flying: isFlying,
       sitting: Boolean(sittingSeat),
       smoking: Boolean(sittingSeat && sittingSeat.isSmokingSeat),
-      vehicle: curVehicle
+      vehicle: curVehicle,
+      vitaTier: curVitaTier
     });
-    if (curVehicle) {
-      setTimeout(() => { if (typeof broadcastVehicleState === "function") broadcastVehicleState(); }, 450);
-    }
   }
 
   function handleMultiplayerMessage(msg) {
@@ -5579,6 +5655,19 @@
         msg.props.forEach((rec) => addPropInstanceFromData(rec));
         savePlacedProps();
       }
+      worldClaimedUniques.clear();
+      if (Array.isArray(msg.uniques)) {
+        msg.uniques.forEach((u) => {
+          if (u && u.typeId) worldClaimedUniques.add(u.typeId);
+        });
+      }
+      if (msg.doors && typeof msg.doors === "object") {
+        roomDoors.forEach((d) => {
+          if (Object.prototype.hasOwnProperty.call(msg.doors, String(d.roomId))) {
+            d.isOpen = Boolean(msg.doors[String(d.roomId)]);
+          }
+        });
+      }
 
       Array.from(remotePlayers.keys()).forEach((cid) => removeRemoteAvatar(cid));
       if (Array.isArray(msg.players)) {
@@ -5601,13 +5690,46 @@
         upsertRemoteAvatar(msg.player);
         if (isNew) {
           appendChatLine("", `${msg.player.name} 님이 입장했습니다.`, "", true);
-          if (typeof econState !== "undefined" && econState && econState.activeVehicle && typeof broadcastVehicleState === "function") {
-            setTimeout(broadcastVehicleState, 350);
-          }
         }
       }
     } else if (msg.type === "player_move") {
       upsertRemoteAvatar(msg.player);
+    } else if (msg.type === "pebble") {
+      if (msg.cid !== clientId) {
+        const nums = [msg.px, msg.py, msg.pz, msg.vx, msg.vy, msg.vz].map(Number);
+        if (nums.every(Number.isFinite)) {
+          const [px, py, pz, vx, vy, vz] = nums;
+          const mesh = new THREE.Mesh(pebbleProjGeo, blockMaterials.stone);
+          mesh.position.set(px, py, pz);
+          scene.add(mesh);
+          thrownPebbles.push({ mesh, vx, vy, vz, age: 0, isRemote: true });
+          if (Math.hypot(px - player.x, pz - player.z) < 16) playVoxelSfx("throw");
+        }
+      }
+    } else if (msg.type === "gun_shot") {
+      if (msg.cid !== clientId) {
+        const nums = [msg.x1, msg.y1, msg.z1, msg.x2, msg.y2, msg.z2].map(Number);
+        if (nums.every(Number.isFinite)) {
+          const sPt = new THREE.Vector3(nums[0], nums[1], nums[2]);
+          const ePt = new THREE.Vector3(nums[3], nums[4], nums[5]);
+          const lGeo = new THREE.BufferGeometry().setFromPoints([sPt, ePt]);
+          const lMat = new THREE.LineBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95 });
+          const lMesh = new THREE.Line(lGeo, lMat);
+          scene.add(lMesh);
+          gunTracers.push({ line: lMesh, geo: lGeo, mat: lMat, age: 0, maxAge: 0.14 });
+          if (Math.hypot(nums[0] - player.x, nums[2] - player.z) < 42) playVoxelSfx("gunshot");
+        }
+      }
+    } else if (msg.type === "coin_recv") {
+      const amt = Number.parseInt(msg.amount, 10) || 0;
+      if (amt > 0 && msg.fromCid !== clientId) {
+        playVoxelSfx("chime");
+        addCoins(amt, `${msg.fromName || "플레이어"}님으로부터 송금 수신!`);
+        saveEconState(true);
+      }
+    } else if (msg.type === "unique_bought" && msg.typeId) {
+      worldClaimedUniques.add(msg.typeId);
+      if (typeof isShopModalOpen === "function" && isShopModalOpen()) renderShopBody();
     } else if (msg.type === "player_leave") {
       const old = remotePlayers.get(msg.cid);
       if (old) {
@@ -5676,6 +5798,11 @@
       if (smoker) {
         smoker.smokePuffPhase = 0;
         smoker.smokeExhaledCount = 0;
+        if (!smoker.data || !smoker.data.smoking) {
+          const sx = smoker.grp.position.x - Math.sin(smoker.targetYaw) * 0.4;
+          const sz = smoker.grp.position.z - Math.cos(smoker.targetYaw) * 0.4;
+          spawnSmokePuff(new THREE.Vector3(sx, smoker.grp.position.y + 1.55, sz), -Math.sin(smoker.targetYaw) * 0.35, 0.42, -Math.cos(smoker.targetYaw) * 0.35, 0.22, 1.9, 0.5);
+        }
       }
     } else if (msg.type === "chat" && msg.message) {
       if (typeof handleCoinTransferChat === "function" && handleCoinTransferChat(msg.message)) {
@@ -5686,9 +5813,21 @@
         showRemoteSpeechBubble(msg.message.cid, msg.message.text);
       }
     } else if (msg.type === "world_reset") {
+      placedProps.forEach((p) => {
+        if (p && !BASIC_PROP_IDS.has(p.typeId) && p.ownerKey && isMyOwnerKey(p.ownerKey)) {
+          if (!econState.propStock) econState.propStock = {};
+          econState.propStock[p.typeId] = (econState.propStock[p.typeId] || 0) + 1;
+        }
+      });
+      saveEconState(true);
       diffMap.clear();
       guestPlacedBlocks.clear();
+      editUndoStack.length = 0;
+      worldClaimedUniques.clear();
+      cancelGrabbedProp();
+      if (sittingSeat) toggleSit();
       clearAllPlacedProps();
+      roomDoors.forEach((d) => { d.isOpen = false; });
       try {
         localStorage.removeItem(PROPS_STORAGE_KEY);
       } catch (_) {}
@@ -5702,6 +5841,7 @@
       rebuildAllLoadedChunks();
       refreshRoomSigns();
       updateRoomHud();
+      renderPropMenu();
       applyTimeOfDay();
       showToast(`${msg.by || "관리자"}님이 월드를 초기화했습니다.`);
     }
@@ -5791,6 +5931,7 @@
     }
     if (typeof EventSource === "undefined") return;
     const es = new EventSource(`/api/events?cid=${encodeURIComponent(clientId)}`);
+    mpEventSource = es;
     es.onmessage = (ev) => {
       let msg = null;
       try {
@@ -5815,7 +5956,7 @@
     const borderCol = status === "mine" ? "#2dd4bf" : status === "taken" ? "#f43f5e" : "#94a3b8";
     ctx.fillStyle = "rgba(15, 29, 36, 0.90)";
     ctx.beginPath();
-    ctx.roundRect(12, 8, cv.width - 24, cv.height - 16, 16);
+    drawRoundRect(ctx, 12, 8, cv.width - 24, cv.height - 16, 16);
     ctx.fill();
     ctx.strokeStyle = borderCol;
     ctx.lineWidth = 4;
@@ -5846,12 +5987,11 @@
   }
 
   function refreshRoomSigns() {
-    const myKey = normKey(authState.name);
     ROOMS_META.forEach((r) => {
       const rec = roomSignSprites.get(r.id);
       if (!rec) return;
       const info = roomAssignments[r.id] || { owner: "", ownerKey: "" };
-      const status = !info.ownerKey ? "empty" : info.ownerKey === myKey ? "mine" : "taken";
+      const status = !info.ownerKey ? "empty" : isMyOwnerKey(info.ownerKey, info.owner) ? "mine" : "taken";
       const label = info.owner ? `${r.label} · ${info.owner}` : `${r.label} · 빈 방`;
       drawRoomSignCanvas(rec.cv, label, status);
       rec.tex.needsUpdate = true;
@@ -5862,20 +6002,26 @@
     const under = findRoomForPlayer(player.x, player.y, player.z);
     if (under) return under;
     if (currentHit) {
-      const aimed = findRoomXZFloor(currentHit.bx, currentHit.by, currentHit.bz);
+      const aimed = findRoomEditAt(currentHit.bx, currentHit.by, currentHit.bz);
       if (aimed) return aimed;
     }
     return null;
   }
 
   function getPlayerFloorNum() {
+    if (player.y >= 20.5) return 4;
     if (player.y >= 14.5) return 3;
     if (player.y >= 8.5) return 2;
     return 1;
   }
 
   function isPlayerNearElevator() {
-    return player.x >= -38.0 && player.x <= -32.2 && player.z >= 0.0 && player.z <= 4.6;
+    const inShaftY = player.y >= 2.0 && player.y <= 18.5;
+    if (inShaftY && player.x >= -38.0 && player.x <= -32.2 && player.z >= 0.0 && player.z <= 4.6) {
+      return true;
+    }
+    const onRoofLanding = player.y >= 20.5 && player.x >= -33.0 && player.x <= -25.5 && player.z >= 0.0 && player.z <= 4.6;
+    return onRoofLanding;
   }
 
   let lastElevUiSig = "";
@@ -5888,10 +6034,11 @@
       return;
     }
     const fl = getPlayerFloorNum();
+    const flLabel = fl === 4 ? "RF" : `${fl}F`;
     const sig = `${fl}:${elevatorBusy ? 1 : 0}:${elevatorDoorManual[fl] ? 1 : 0}`;
     if (sig === lastElevUiSig) return;
     lastElevUiSig = sig;
-    if (elevFloorDisplay) elevFloorDisplay.textContent = elevatorBusy ? `${fl}F (이동 중)` : `${fl}F`;
+    if (elevFloorDisplay) elevFloorDisplay.textContent = elevatorBusy ? `${flLabel} (이동 중)` : flLabel;
     elevatorPanel.querySelectorAll("[data-elev-floor]").forEach((btn) => {
       btn.classList.toggle("current", parseInt(btn.getAttribute("data-elev-floor"), 10) === fl);
     });
@@ -5901,29 +6048,35 @@
 
   function triggerElevatorToFloor(targetFloor) {
     if (elevatorBusy) return;
-    const fl = Math.max(1, Math.min(3, targetFloor));
-    const targetY = fl === 3 ? 15.0 : fl === 2 ? 9.0 : 3.0;
+    const fl = Math.max(1, Math.min(4, targetFloor));
+    if (fl === 4 && !authState.isHuiyeol && !(econState && econState.rooftopUnlocked)) {
+      showToast("311동 옥상 테라스 이용권(4,000 C)을 자판기에서 구매하면 올라갈 수 있습니다!");
+      return;
+    }
+    const targetY = fl === 4 ? 21.0 : fl === 3 ? 15.0 : fl === 2 ? 9.0 : 3.0;
+    const flLabel = fl === 4 ? "옥상(RF)" : `${fl}층`;
     if (Math.abs(player.y - targetY) < 1.2) {
-      showToast(`이미 ${fl}층입니다.`);
+      showToast(`이미 ${flLabel}입니다.`);
       return;
     }
     elevatorBusy = true;
     FLOOR_YS.forEach(({ floor }) => {
       const rec = elevatorDoorsByFloor[floor];
       if (rec && rec.displayCv) {
-        drawElevatorPanelDisplay(rec.displayCv, fl, true);
+        drawElevatorPanelDisplay(rec.displayCv, fl === 4 ? 3 : fl, true);
         rec.displayTex.needsUpdate = true;
       }
     });
     updateElevatorUI();
     playVoxelSfx("place");
-    showToast(`엘리베이터 문이 닫힙니다 → ${fl}F`);
+    showToast(`엘리베이터 문이 닫힙니다 → ${fl === 4 ? "RF" : fl + "F"}`);
     setTimeout(() => {
-      player.x = -35.0;
-      player.z = 3.1;
+      player.x = fl === 4 ? -28.0 : -35.0;
+      player.z = fl === 4 ? 2.0 : 3.1;
       player.y = targetY;
       player.vy = 0;
       player.onGround = true;
+      fallPeakY = targetY;
       isFlying = false;
       refreshGameModeUI();
       updateVisibleChunks(true);
@@ -5935,11 +6088,11 @@
         FLOOR_YS.forEach(({ floor }) => {
           const rec = elevatorDoorsByFloor[floor];
           if (rec && rec.displayCv) {
-            drawElevatorPanelDisplay(rec.displayCv, fl, false);
+            drawElevatorPanelDisplay(rec.displayCv, fl === 4 ? 3 : fl, false);
             rec.displayTex.needsUpdate = true;
           }
         });
-        showToast(`${fl}층 도착! 문이 열렸습니다.`);
+        showToast(`${flLabel} 도착! 문이 열렸습니다.`);
         updateRoomHud();
         updateElevatorUI();
       }, 260);
@@ -5950,7 +6103,6 @@
   let lastClaimBtnSig = "";
   function updateRoomHud() {
     const r = findRoomForPlayer(player.x, player.y, player.z);
-    const myKey = normKey(authState.name);
     if (hudRoomLabel) {
       let nextLabel;
       if (!r) {
@@ -5959,7 +6111,9 @@
         const inLobby = player.x >= -2 && player.x <= 1 && player.z >= 2 && player.z <= 12;
         const inStairwell = player.x >= -40 && player.x <= -32 && player.z >= -5 && player.z <= 5;
         const inSmokingPavilion = player.x >= -42 && player.x <= -33 && player.z >= 7 && player.z <= 13;
-        nextLabel = isPlayerNearElevator()
+        nextLabel = fl === 4 && inBuilding
+          ? "311 옥상 테라스 (RF)"
+          : isPlayerNearElevator()
           ? `${fl}F 서쪽 엘리베이터`
           : inStairwell
           ? `${fl}F 서쪽 계단실`
@@ -5985,7 +6139,7 @@
       let btnAct = false;
       if (ctxR) {
         const info = roomAssignments[ctxR.id] || { owner: "", ownerKey: "" };
-        if (info.ownerKey && info.ownerKey === myKey) {
+        if (info.ownerKey && isMyOwnerKey(info.ownerKey, info.owner)) {
           btnText = `${ctxR.id}호 반납 (C)`;
           btnAct = true;
         } else if (info.ownerKey) {
@@ -6013,9 +6167,9 @@
       showToast("12×8×4 방 안으로 들어가거나 문을 조준한 상태에서 C 키를 눌러주세요.");
       return;
     }
-    const myKey = normKey(authState.name);
+    const myKey = normKey(authState.ghLogin || authState.name);
     const info = roomAssignments[ctxR.id] || { owner: "", ownerKey: "" };
-    const isMineOrAdmin = info.ownerKey === myKey || (info.ownerKey && authState.isHuiyeol);
+    const isMineOrAdmin = isMyOwnerKey(info.ownerKey, info.owner) || (info.ownerKey && authState.isHuiyeol);
     const action = !info.ownerKey ? "claim_room" : isMineOrAdmin ? "unclaim_room" : "claim_room";
     const res = await postAction({
       action,
@@ -6060,6 +6214,12 @@
     if (isMineInterior(bx, by, bz)) {
       return { ok: true };
     }
+    if (isRooftopTerrace(bx, by, bz)) {
+      if (authState.isHuiyeol || (!authState.isGuest && econState && econState.rooftopUnlocked)) {
+        return { ok: true };
+      }
+      return { ok: false, reason: "311동 옥상 테라스 이용권(4,000 C)이 필요합니다." };
+    }
     if (authState.isGuest) {
       if (isLabBuildingZone(bx, by, bz)) {
         return { ok: false, reason: "게스트는 연구소 외부(야외)에만 블록을 설치할 수 있습니다." };
@@ -6075,13 +6235,10 @@
     if (isLabBuildingZone(bx, by, bz)) {
       const room = findRoomEditAt(bx, by, bz);
       if (!room) {
-        if (op === "del") {
-          if (getBaseBlockAt(bx, by, bz) === null) {
-            return { ok: true };
-          }
-          return { ok: false, reason: "연구소 골조(외벽·복도·계단·엘리베이터)는 부술 수 없습니다." };
-        }
         if (authState.isHuiyeol) return { ok: true };
+        if (op === "del") {
+          return { ok: false, reason: "연구소 공용 구역·골조는 부술 수 없습니다." };
+        }
         return { ok: false, reason: "연구소 공용 구역에는 블록을 설치할 수 없습니다." };
       }
       const info = roomAssignments[room.id] || { owner: "", ownerKey: "" };
@@ -6109,13 +6266,23 @@
       return;
     }
     const item = editUndoStack.pop();
-    const { bx, by, bz, prevId } = item;
+    const { bx, by, bz, prevId, nextId } = item;
+    if (prevId && BLOCK_BY_ID[prevId] && BLOCK_BY_ID[prevId].isOre) {
+      showToast("광석 채굴은 되돌릴 수 없습니다.");
+      return;
+    }
     const key = kOf(bx, by, bz);
     if (prevId) {
       const perm = canEditAt(bx, by, bz, "set");
       if (!perm.ok) {
         showToast(perm.reason);
         return;
+      }
+      if (gameMode !== "creative" && !BASIC_BLOCK_IDS.has(prevId)) {
+        if (!consumeBlockStock(prevId)) {
+          showToast("재고가 부족해 유료 블록을 되돌릴 수 없습니다.");
+          return;
+        }
       }
       diffMap.set(key, prevId);
       if (authState.isGuest) {
@@ -6131,6 +6298,11 @@
       guestPlacedBlocks.delete(key);
       if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
       else diffMap.set(key, "__DEL__");
+      if (gameMode !== "creative" && nextId && !BASIC_BLOCK_IDS.has(nextId)) {
+        if (!econState.blockPacks) econState.blockPacks = {};
+        econState.blockPacks[nextId] = (econState.blockPacks[nextId] || 0) + 1;
+        saveEconState();
+      }
       postAction({ action: "block", op: "del", x: bx, y: by, z: bz, name: authState.name, ghLogin: authState.ghLogin });
     }
     playVoxelSfx("place");
@@ -6149,7 +6321,10 @@
       return;
     }
     const prevBlock = getBlockAt(bx, by, bz);
-    pushUndoEdit(bx, by, bz, prevBlock, null);
+    const isOreBlock = Boolean(prevBlock && BLOCK_BY_ID[prevBlock] && BLOCK_BY_ID[prevBlock].isOre);
+    if (!isOreBlock && !isMineInterior(bx, by, bz)) {
+      pushUndoEdit(bx, by, bz, prevBlock, null);
+    }
     const key = kOf(bx, by, bz);
     guestPlacedBlocks.delete(key);
     if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
@@ -6169,12 +6344,6 @@
       tryUseHeldTool();
       return;
     }
-    if (gameMode !== "creative" && !BASIC_BLOCK_IDS.has(blk.id)) {
-      if (typeof consumeBlockStock === "function" && !consumeBlockStock(blk.id)) {
-        showToast(`${blk.name} 재고가 없습니다! 흡연장 자판기에서 100개 팩을 구매하세요.`);
-        return;
-      }
-    }
     if (!currentHit) return;
     const { bx, by, bz, nx, ny, nz } = currentHit;
     const px = bx + nx;
@@ -6187,6 +6356,12 @@
     if (!perm.ok) {
       showToast(perm.reason);
       return;
+    }
+    if (gameMode !== "creative" && !BASIC_BLOCK_IDS.has(blk.id)) {
+      if (typeof consumeBlockStock === "function" && !consumeBlockStock(blk.id)) {
+        showToast(`${blk.name} 재고가 없습니다! 흡연장 자판기에서 100개 팩을 구매하세요.`);
+        return;
+      }
     }
     const pk = kOf(px, py, pz);
     pushUndoEdit(px, py, pz, null, blk.id);
@@ -6611,6 +6786,10 @@
       const text = chatInput.value.trim();
       closeChatInput();
       if (text) {
+        if (text.startsWith("[COIN_SEND:") || text.startsWith("[UNIQUE_BOUGHT:") || text.startsWith("[PEBBLE:") || text.startsWith("[VEH:")) {
+          showToast("허용되지 않은 메시지 형식입니다.");
+          return;
+        }
         const res = await postAction({ action: "chat", name: authState.name, text });
         if (res && !res.ok) {
           try {
@@ -6651,7 +6830,10 @@
     if (document.activeElement && typeof document.activeElement.blur === "function" && !isChatTyping()) {
       document.activeElement.blur();
     }
-    if (!isPlaying || isTouchDevice || menuOverlay.classList.contains("open") || propMenuOpen || invMenuOpen || isChatTyping()) {
+    const modalOpen =
+      (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
+      (typeof isShopModalOpen === "function" && isShopModalOpen());
+    if (!isPlaying || idleKicked || clientOutdated || isTouchDevice || menuOverlay.classList.contains("open") || propMenuOpen || invMenuOpen || modalOpen || isChatTyping()) {
       return;
     }
     if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
@@ -6664,7 +6846,9 @@
 
   let hasStartedOnce = false;
   function startOrResumeGame() {
+    if (idleKicked || clientOutdated) return;
     hasStartedOnce = true;
+    lastActivityAt = Date.now();
     setMenuOpen(false);
     joinRoom();
     if (!isTouchDevice && canvas.requestPointerLock) {
@@ -6677,9 +6861,12 @@
 
   document.addEventListener("pointerlockchange", () => {
     const locked = document.pointerLockElement === canvas;
+    const modalOpen =
+      (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
+      (typeof isShopModalOpen === "function" && isShopModalOpen());
     if (locked) {
       setMenuOpen(false);
-    } else if (isPlaying && !isTouchDevice && !propMenuOpen && !invMenuOpen && !isChatTyping()) {
+    } else if (isPlaying && !isTouchDevice && !propMenuOpen && !invMenuOpen && !modalOpen && !isChatTyping()) {
       setMenuOpen(true);
     }
   });
@@ -6985,6 +7172,14 @@
       return;
     }
     if (e.code === "Escape") {
+      if (typeof isWorkModalOpen === "function" && isWorkModalOpen()) {
+        closeWorkModal(true);
+        return;
+      }
+      if (typeof isShopModalOpen === "function" && isShopModalOpen()) {
+        closeShopModal(true);
+        return;
+      }
       if (invMenuOpen) {
         setInvMenuOpen(false);
         relockPointerIfPlaying();
@@ -7005,6 +7200,9 @@
         return;
       }
       if (isPlaying) setMenuOpen(true);
+      return;
+    }
+    if ((typeof isWorkModalOpen === "function" && isWorkModalOpen()) || (typeof isShopModalOpen === "function" && isShopModalOpen())) {
       return;
     }
     if (e.code === "KeyI" && isPlaying && !e.repeat) {
@@ -7210,6 +7408,7 @@
   }
 
   let activeGhPopup = null;
+  let activeGhPollId = null;
 
   async function authenticateGitHubToken(token) {
     if (!token) return false;
@@ -7262,12 +7461,17 @@
     }
     // Poll same-origin localStorage token in case OAuth relay redirects popup to main site
     let polls = 0;
-    const pollId = setInterval(() => {
+    if (activeGhPollId) {
+      clearInterval(activeGhPollId);
+      activeGhPollId = null;
+    }
+    activeGhPollId = setInterval(() => {
       polls++;
       try {
         const tok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token");
         if (tok && authState.isGuest) {
-          clearInterval(pollId);
+          clearInterval(activeGhPollId);
+          activeGhPollId = null;
           authenticateGitHubToken(tok);
           try { if (activeGhPopup && !activeGhPopup.closed) activeGhPopup.close(); } catch (_) {}
           activeGhPopup = null;
@@ -7275,7 +7479,8 @@
         }
       } catch (_) {}
       if (polls >= 75 || (activeGhPopup && activeGhPopup.closed)) {
-        clearInterval(pollId);
+        clearInterval(activeGhPollId);
+        activeGhPollId = null;
       }
     }, 800);
   }
@@ -7690,6 +7895,7 @@
         if (!isSmoking) entry.armR.rotation.x *= 0.85;
       }
 
+      const rVitaTier = Number(entry.data && entry.data.vitaTier) || 0;
       if (entry.hitTimer > 0) {
         entry.hitTimer = Math.max(0, entry.hitTimer - dt);
         const ratio = entry.hitTimer / 0.36;
@@ -7703,8 +7909,30 @@
             }
           }
         }
-      } else if (entry.bodyPivot.rotation.x !== 0) {
-        entry.bodyPivot.rotation.x = 0;
+      } else {
+        if (entry.bodyPivot.rotation.x !== 0) {
+          entry.bodyPivot.rotation.x = 0;
+        }
+        if (rVitaTier >= 3 && entry.hitFlashMats) {
+          const hue = ((nowMs * 0.00045) % 1 + 1) % 1;
+          for (let i = 0; i < entry.hitFlashMats.length; i++) {
+            const m = entry.hitFlashMats[i];
+            if (m && m.emissive) {
+              m.emissive.setHSL(hue, 0.9, 0.5);
+              m.emissiveIntensity = 0.55;
+            }
+          }
+          entry._rainbowOn = true;
+        } else if (entry._rainbowOn && entry.hitFlashMats) {
+          for (let i = 0; i < entry.hitFlashMats.length; i++) {
+            const m = entry.hitFlashMats[i];
+            if (m && m.emissive) {
+              m.emissive.setHex(0x000000);
+              m.emissiveIntensity = 0;
+            }
+          }
+          entry._rainbowOn = false;
+        }
       }
 
       if (entry.punchTimer > 0) {
@@ -7836,7 +8064,7 @@
   const btnPatchClose = document.getElementById("btn-patch-close");
   const btnPatchOk = document.getElementById("btn-patch-ok");
 
-  const SHOP_VENDING_POS = { x: -33.0, y: 3.0, z: 10.0 };
+  const SHOP_VENDING_POS = { x: -37.5, y: 3.0, z: 8.65 };
   const VEHICLES = [
     { id: "bike", name: "자전거", price: 1000, speedMult: 1.5, desc: "걷기보다 1.5배 빠른 입문용 탈것" },
     { id: "scooter", name: "전동 킥보드", price: 10000, speedMult: 2.0, desc: "2배 속도 · 캠퍼스 고속 이동" },
@@ -7865,7 +8093,8 @@
       dailyStipendDate: "",
       trophyDate: "",
       arcadeDate: "",
-      arcadePlaysToday: 0
+      arcadePlaysToday: 0,
+      updatedAt: 0
     };
   }
 
@@ -7877,31 +8106,56 @@
   let workRewardPerSet = 100;
   let lastWorkInputLen = 0;
   let clientOutdated = false;
+  let versionCheckIntervalId = null;
+  let heartbeatIntervalId = null;
+  let idleCheckIntervalId = null;
+  let mpEventSource = null;
 
-  function loadEconState() {
-    try {
-      const raw = localStorage.getItem(ECON_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
-          econState = Object.assign(defaultEconState(), parsed);
-        }
-      }
-    } catch (_) {}
+  function getEconStorageKey(ghLogin) {
+    const clean = normKey(ghLogin || "");
+    return clean ? `${ECON_STORAGE_KEY}_${clean}` : `${ECON_STORAGE_KEY}_guest`;
+  }
+
+  function normalizeEconObject(rawObj) {
+    const base = defaultEconState();
+    const merged = Object.assign(base, rawObj && typeof rawObj === "object" ? rawObj : {});
+    merged.consumables = Object.assign(
+      { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 },
+      merged.consumables && typeof merged.consumables === "object" ? merged.consumables : {}
+    );
+    merged.blockPacks = merged.blockPacks && typeof merged.blockPacks === "object" ? merged.blockPacks : {};
+    merged.propStock = merged.propStock && typeof merged.propStock === "object" ? merged.propStock : {};
+    const validVeh = new Set(VEHICLES.map((v) => v.id));
+    merged.vehicles = Array.from(new Set((Array.isArray(merged.vehicles) ? merged.vehicles : []).filter((v) => validVeh.has(v))));
+    if (merged.activeVehicle && !merged.vehicles.includes(merged.activeVehicle)) {
+      merged.activeVehicle = "";
+    }
+    return merged;
+  }
+
+  function applyDailyStipendAndReset(shouldSave) {
     const today = getKstDateKey();
+    let changed = false;
     if (econState.dailyStipendDate !== today) {
       econState.dailyStipendDate = today;
       if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
       econState.consumables.vita1000 = (econState.consumables.vita1000 || 0) + 1;
+      changed = true;
       setTimeout(() => showToast("교수님의 따뜻한 은총이다 (비타파워 1000 +1)"), 1200);
     }
     if (econState.workDate !== today) {
       econState.workDate = today;
       econState.workSetsToday = 0;
+      changed = true;
+    }
+    if (econState.arcadeDate !== today) {
+      econState.arcadeDate = today;
+      econState.arcadePlaysToday = 0;
+      changed = true;
     }
     if (econState.lastMineDate !== today) {
       econState.lastMineDate = today;
-      // Daily reset of underground stone layer (y <= -6) and mine interior deletions
+      changed = true;
       let resetCount = 0;
       Array.from(diffMap.keys()).forEach((k) => {
         const [bx, by, bz] = parseKey(k);
@@ -7915,51 +8169,144 @@
         rebuildAllLoadedChunks();
       }
     }
-    saveEconState();
+    if (changed && shouldSave) {
+      saveEconState();
+      renderInvMenu();
+    }
+    return changed;
+  }
+
+  function readLocalEconForAccount(ghLogin) {
+    const scopedKey = getEconStorageKey(ghLogin);
+    try {
+      let raw = localStorage.getItem(scopedKey);
+      if (!raw && ghLogin) {
+        const legacy = localStorage.getItem(ECON_STORAGE_KEY);
+        if (legacy) raw = legacy;
+      }
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          return normalizeEconObject(parsed);
+        }
+      }
+    } catch (_) {}
+    return defaultEconState();
+  }
+
+  function loadEconState() {
+    econState = readLocalEconForAccount(authState.isGuest ? "" : authState.ghLogin);
+    // Defer daily stipend for logged-in accounts until syncEconFromServer finishes
+    if (authState.isGuest || !authState.ghLogin) {
+      applyDailyStipendAndReset(true);
+    }
     updateEconomyHud();
+    renderInvMenu();
+    renderPropMenu();
   }
 
   let _econSyncTimer = null;
-  function saveEconState() {
+  let _econPendingPush = false;
+  function flushEconToServer(useBeacon) {
+    if (!_econPendingPush) return;
+    if (authState.isGuest || !authState.ghLogin || !MP_WORKER_ORIGIN) return;
+    _econPendingPush = false;
+    if (_econSyncTimer) {
+      clearTimeout(_econSyncTimer);
+      _econSyncTimer = null;
+    }
+    const payload = JSON.stringify({
+      ghLogin: authState.ghLogin,
+      econ: econState,
+      updatedAt: econState.updatedAt || Date.now()
+    });
+    const url = `${MP_WORKER_ORIGIN}/api/econ`;
+    if (useBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      try {
+        navigator.sendBeacon(url, new Blob([payload], { type: "text/plain;charset=UTF-8" }));
+        return;
+      } catch (_) {}
+    }
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload,
+      keepalive: Boolean(useBeacon)
+    }).catch(() => {});
+  }
+
+  function saveEconState(immediate) {
+    econState.updatedAt = Date.now();
     try {
-      localStorage.setItem(ECON_STORAGE_KEY, JSON.stringify(econState));
+      localStorage.setItem(getEconStorageKey(authState.isGuest ? "" : authState.ghLogin), JSON.stringify(econState));
     } catch (_) {}
     if (!authState.isGuest && authState.ghLogin && MP_WORKER_ORIGIN) {
+      _econPendingPush = true;
+      if (immediate) {
+        flushEconToServer(false);
+        return;
+      }
       if (_econSyncTimer) clearTimeout(_econSyncTimer);
       _econSyncTimer = setTimeout(() => {
-        fetch(`${MP_WORKER_ORIGIN}/api/econ`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ghLogin: authState.ghLogin, econ: econState })
-        }).catch(() => {});
-      }, 600);
+        flushEconToServer(false);
+      }, 450);
     }
   }
 
+  window.addEventListener("pagehide", () => flushEconToServer(true));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushEconToServer(true);
+  });
+  window.addEventListener("storage", (ev) => {
+    const curKey = getEconStorageKey(authState.isGuest ? "" : authState.ghLogin);
+    if (ev.key === curKey && ev.newValue) {
+      try {
+        const parsed = JSON.parse(ev.newValue);
+        if (parsed && typeof parsed === "object" && (parsed.updatedAt || 0) > (econState.updatedAt || 0)) {
+          econState = normalizeEconObject(parsed);
+          updateEconomyHud();
+          renderInvMenu();
+          renderPropMenu();
+          if (isShopModalOpen()) renderShopBody();
+        }
+      } catch (_) {}
+    }
+  });
+
   async function syncEconFromServer(ghLogin) {
     if (!ghLogin || !MP_WORKER_ORIGIN) return;
+    const localState = readLocalEconForAccount(ghLogin);
+    econState = localState;
     try {
       const res = await fetch(`${MP_WORKER_ORIGIN}/api/econ?ghLogin=${encodeURIComponent(ghLogin)}`, { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data && data.econ && typeof data.econ === "object") {
-        const remote = data.econ;
-        econState = Object.assign(defaultEconState(), econState, remote, {
-          coins: Math.max(econState.coins || 0, remote.coins || 0),
-          drill: Boolean(econState.drill || remote.drill),
-          rooftopUnlocked: Boolean(econState.rooftopUnlocked || remote.rooftopUnlocked),
-          vehicles: Array.from(new Set([...(econState.vehicles || []), ...(remote.vehicles || [])]))
-        });
-        try {
-          localStorage.setItem(ECON_STORAGE_KEY, JSON.stringify(econState));
-        } catch (_) {}
-        updateEconomyHud();
-        renderInvMenu();
-        renderPropMenu();
-      } else {
-        saveEconState();
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.econ && typeof data.econ === "object") {
+          const remote = normalizeEconObject(data.econ);
+          const remoteTs = Number(remote.updatedAt || data.updatedAt || 0);
+          const localTs = Number(localState.updatedAt || 0);
+          // Server is authoritative when remote is newer or equal, or when local has no scoped save timestamp
+          if (remoteTs >= localTs || localTs === 0) {
+            econState = remote;
+            econState.updatedAt = remoteTs || Date.now();
+          } else {
+            econState = localState;
+            saveEconState(true);
+          }
+        } else {
+          saveEconState(true);
+        }
       }
     } catch (_) {}
+    applyDailyStipendAndReset(true);
+    try {
+      localStorage.setItem(getEconStorageKey(ghLogin), JSON.stringify(econState));
+    } catch (_) {}
+    updateEconomyHud();
+    renderInvMenu();
+    renderPropMenu();
+    if (isShopModalOpen()) renderShopBody();
+    if (multiplayerConnected) sendMove(true);
   }
 
   function addCoins(amount, reason) {
@@ -7995,15 +8342,25 @@
     }
   }
 
-  function activateVitaBuff(tier, label) {
+  function activateVitaBuff(tier, label, durationMs) {
     const now = performance.now();
-    vitaBuff.tier = Math.max(vitaBuff.tier, tier);
-    vitaBuff.expiresAt = now + 60000;
-    if (sittingSeat && sittingSeat.isSmokingSeat) {
-      vitaBuff.smokeBoost = true;
+    const dur = durationMs || 60000;
+    const isActive = vitaBuff.tier > 0 && now < vitaBuff.expiresAt;
+    if (isActive && tier < vitaBuff.tier) {
+      playVoxelSfx("chime");
+      showToast("더 강력한 비타파워 효과가 유지 중입니다!");
+      return;
+    }
+    if (!isActive || tier > vitaBuff.tier) {
+      vitaBuff.tier = tier;
+      vitaBuff.smokeBoost = false;
+      vitaBuff.expiresAt = Math.max(isActive ? vitaBuff.expiresAt : 0, now + dur);
+    } else {
+      vitaBuff.expiresAt = Math.max(vitaBuff.expiresAt, now + dur);
     }
     playVoxelSfx("chime");
     showToast(label);
+    if (multiplayerConnected) sendMove(true);
   }
 
   function getMiningSpeedMult(blockId) {
@@ -8044,12 +8401,6 @@
     return 1.0;
   }
 
-  function broadcastVehicleState() {
-    if (!multiplayerConnected) return;
-    const v = (econState && econState.activeVehicle) || "";
-    postAction({ action: "chat", text: `[VEH:${v}]` });
-  }
-
   function onBlockMinedReward(blockId) {
     const ore = ORE_REWARDS[blockId];
     if (ore) {
@@ -8068,83 +8419,83 @@
 
   function handleCoinTransferChat(msg) {
     if (!msg || typeof msg.text !== "string") return false;
-    if (msg.text.startsWith("[VEH:")) {
-      if (msg.cid && msg.cid !== clientId) {
-        const vehId = msg.text.slice(5, -1);
-        const entry = remotePlayers.get(msg.cid);
-        if (entry) setRemoteAvatarVehicle(entry, vehId);
-      }
+    // Block all legacy chat-based protocol spoofing (handled via dedicated server actions now)
+    if (
+      msg.text.startsWith("[VEH:") ||
+      msg.text.startsWith("[PEBBLE:") ||
+      msg.text.startsWith("[UNIQUE_BOUGHT:") ||
+      msg.text.startsWith("[COIN_SEND:")
+    ) {
       return true;
     }
-    if (msg.text.startsWith("[PEBBLE:")) {
-      if (msg.cid !== clientId) {
-        const parts = msg.text.slice(8, -1).split(":").map(Number);
-        if (parts.length === 6 && parts.every(Number.isFinite)) {
-          const [px, py, pz, vx, vy, vz] = parts;
-          const mesh = new THREE.Mesh(pebbleProjGeo, blockMaterials.stone);
-          mesh.position.set(px, py, pz);
-          scene.add(mesh);
-          thrownPebbles.push({ mesh, vx, vy, vz, age: 0, isRemote: true });
-          if (Math.hypot(px - player.x, pz - player.z) < 16) playVoxelSfx("throw");
-        }
-      }
-      return true;
-    }
-    if (msg.text.startsWith("[UNIQUE_BOUGHT:")) {
-      const m = msg.text.match(/^\[UNIQUE_BOUGHT:([^:]+):([^\]]+)\]$/);
-      if (m) {
-        worldClaimedUniques.add(m[1]);
-        if (shopModal && !shopModal.classList.contains("hidden")) renderShopBody();
-      }
-      return true;
-    }
-    if (!msg.text.startsWith("[COIN_SEND:")) return false;
-    const m = msg.text.match(/^\[COIN_SEND:([^:]+):(\d+)\]$/);
-    if (!m) return true;
-    const targetName = m[1];
-    const amt = parseInt(m[2], 10) || 0;
-    if (amt > 0 && msg.cid !== clientId && normKey(targetName) === normKey(authState.name)) {
-      playVoxelSfx("chime");
-      addCoins(amt, `${msg.name}님으로부터 송금 수신!`);
-    }
-    return true;
+    return false;
   }
 
-  function sendCoinsToPlayer(targetName, amount) {
+  let _coinSendInFlight = false;
+  async function sendCoinsToPlayer(targetCid, amount) {
+    if (_coinSendInFlight) return;
     const amt = Math.floor(Number(amount) || 0);
-    if (!targetName || amt <= 0) {
+    if (!targetCid || amt <= 0) {
       showToast("받는 사람과 올바른 금액을 입력하세요.");
       return;
     }
-    if (!spendCoins(amt)) return;
-    postAction({
-      action: "chat",
-      name: authState.name,
-      color: authState.color,
-      text: `[COIN_SEND:${targetName}:${amt}]`
-    });
-    showToast(`${targetName}님에게 ${amt} C 송금했습니다!`);
-    renderShopBody();
+    if (!multiplayerConnected) {
+      showToast("서버에 연결되어 있지 않아 송금할 수 없습니다.");
+      return;
+    }
+    if ((econState.coins || 0) < amt) {
+      showToast(`코인이 부족합니다. (필요: ${amt} C)`);
+      return;
+    }
+    const targetEntry = remotePlayers.get(targetCid);
+    if (!targetEntry || !targetEntry.data) {
+      showToast("상대 플레이어가 오프라인 상태입니다.");
+      renderShopBody();
+      return;
+    }
+    _coinSendInFlight = true;
+    try {
+      const res = await postAction({
+        action: "coin_send",
+        targetCid,
+        amount: amt,
+        name: authState.name
+      });
+      if (!res || !res.ok) {
+        let errMsg = "송금에 실패했습니다.";
+        try {
+          const j = res ? await res.json() : null;
+          if (j && j.error) errMsg = j.error;
+        } catch (_) {}
+        showToast(errMsg);
+        return;
+      }
+      if (!spendCoins(amt)) return;
+      saveEconState(true);
+      playVoxelSfx("chime");
+      showToast(`${targetEntry.data.name}님에게 ${amt} C 송금했습니다!`);
+      renderShopBody();
+    } finally {
+      _coinSendInFlight = false;
+    }
+  }
+
+  function isWorkModalOpen() {
+    return Boolean(workModal && !workModal.classList.contains("hidden"));
+  }
+  function isShopModalOpen() {
+    return Boolean(shopModal && !shopModal.classList.contains("hidden"));
   }
 
   // Computer Typing Job Modal ("강준희 만세" x3 = 100C, 10 sets/day, anti-paste)
   function openWorkModal(isRgbDesk) {
     if (!workModal) return;
     workRewardPerSet = isRgbDesk ? 200 : 100;
-    const today = getKstDateKey();
-    if (econState.dailyStipendDate !== today) {
-      econState.dailyStipendDate = today;
-      if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
-      econState.consumables.vita1000 = (econState.consumables.vita1000 || 0) + 1;
-      setTimeout(() => showToast("교수님의 따뜻한 은총이다 (비타파워 1000 +1)"), 1200);
-    }
-    if (econState.workDate !== today) {
-      econState.workDate = today;
-      econState.workSetsToday = 0;
-      saveEconState();
-    }
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    applyDailyStipendAndReset(true);
     workModal.classList.remove("hidden");
+    keys.clear();
+    resetTouchInputs();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
     workSetCount = 0;
     lastWorkInputLen = 0;
     if (workInput) workInput.value = "";
@@ -8153,8 +8504,9 @@
     setTimeout(() => { if (workInput) workInput.focus(); }, 40);
   }
 
-  function closeWorkModal() {
+  function closeWorkModal(relock) {
     if (workModal) workModal.classList.add("hidden");
+    if (relock !== false) relockPointerIfPlaying();
   }
 
   function updateWorkProgressUI() {
@@ -8162,7 +8514,7 @@
     workProgressLabel.textContent = `현재 세트: ${workSetCount} / 3 · 오늘 완료: ${econState.workSetsToday} / 10 세트`;
   }
 
-  if (btnWorkClose) btnWorkClose.addEventListener("click", closeWorkModal);
+  if (btnWorkClose) btnWorkClose.addEventListener("click", () => closeWorkModal(true));
   if (workInput) {
     workInput.addEventListener("paste", (e) => {
       e.preventDefault();
@@ -8185,6 +8537,7 @@
   if (workForm) {
     workForm.addEventListener("submit", (e) => {
       e.preventDefault();
+      applyDailyStipendAndReset(true);
       if (econState.workSetsToday >= 10) {
         if (workFeedback) workFeedback.textContent = "오늘 알바 한도(10세트)를 모두 완료했습니다! 내일 다시 도전하세요.";
         return;
@@ -8214,15 +8567,18 @@
   // Smoking Area Vending Machine Shop Modal
   function openShopModal() {
     if (!shopModal) return;
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
     shopModal.classList.remove("hidden");
+    keys.clear();
+    resetTouchInputs();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
     updateEconomyHud();
     renderShopBody();
   }
-  function closeShopModal() {
+  function closeShopModal(relock) {
     if (shopModal) shopModal.classList.add("hidden");
+    if (relock !== false) relockPointerIfPlaying();
   }
-  if (btnShopClose) btnShopClose.addEventListener("click", closeShopModal);
+  if (btnShopClose) btnShopClose.addEventListener("click", () => closeShopModal(true));
   if (shopTabsEl) {
     shopTabsEl.querySelectorAll(".shop-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -8254,52 +8610,70 @@
       hdr.appendChild(badge);
     }
     const meta = document.createElement("div");
-    meta.innerHTML = `<div class="shop-item-title">${title}</div><div class="shop-item-desc">${desc}</div>`;
+    const titleEl = document.createElement("div");
+    titleEl.className = "shop-item-title";
+    titleEl.textContent = title;
+    const descEl = document.createElement("div");
+    descEl.className = "shop-item-desc";
+    descEl.textContent = desc;
+    meta.appendChild(titleEl);
+    meta.appendChild(descEl);
     hdr.appendChild(meta);
     div.appendChild(hdr);
     const foot = document.createElement("div");
     foot.className = "shop-item-foot";
-    foot.innerHTML = `<span class="shop-price mono">${priceText}</span><button type="button" class="shop-buy-btn"${disabled ? " disabled" : ""}>${btnLabel}</button>`;
+    const priceEl = document.createElement("span");
+    priceEl.className = "shop-price mono";
+    priceEl.textContent = priceText;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "shop-buy-btn";
+    btn.textContent = btnLabel;
+    if (disabled) btn.disabled = true;
+    foot.appendChild(priceEl);
+    foot.appendChild(btn);
     div.appendChild(foot);
-    const btn = foot.querySelector(".shop-buy-btn");
-    if (btn && !disabled) btn.addEventListener("click", onClick);
+    if (!disabled) btn.addEventListener("click", onClick);
     return div;
   }
 
+  let _uniqueBuyInFlight = false;
   function renderShopBody() {
     if (!shopBodyEl) return;
     shopBodyEl.innerHTML = "";
     if (currentShopTab === "consumables") {
-      if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
-      const c = econState.consumables;
-      shopBodyEl.appendChild(makeShopCard(`비타파워 500 (보유 ${c.vita500 || 0})`, "인벤토리(I)에서 사용 · 1분 야간시야 + 채굴속도 업", "50 C", "구매", false, () => {
+      const cons = econState.consumables || {};
+      shopBodyEl.appendChild(makeShopCard(`비타파워 500 (보유 ${cons.vita500 || 0})`, "인벤토리(I)에서 사용 · 1분 야간시야 + 채굴속도 업", "50 C", "구매", false, () => {
         if (!spendCoins(50)) return;
-        c.vita500 = (c.vita500 || 0) + 1;
+        if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
+        econState.consumables.vita500 = (econState.consumables.vita500 || 0) + 1;
         saveEconState();
         renderInvMenu();
         playVoxelSfx("chime");
         showToast("비타파워 500 구매 완료! 인벤토리(I)에서 사용하세요.");
         renderShopBody();
       }, "⚡"));
-      shopBodyEl.appendChild(makeShopCard(`비타파워 1000 (보유 ${c.vita1000 || 0})`, "인벤토리(I)에서 사용 · 1분 야간시야 + 채굴 + 달리기 업", "120 C", "구매", false, () => {
+      shopBodyEl.appendChild(makeShopCard(`비타파워 1000 (보유 ${cons.vita1000 || 0})`, "인벤토리(I)에서 사용 · 1분 야간시야 + 채굴 + 달리기 업", "120 C", "구매", false, () => {
         if (!spendCoins(120)) return;
-        c.vita1000 = (c.vita1000 || 0) + 1;
+        if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
+        econState.consumables.vita1000 = (econState.consumables.vita1000 || 0) + 1;
         saveEconState();
         renderInvMenu();
         playVoxelSfx("chime");
         showToast("비타파워 1000 구매 완료! 인벤토리(I)에서 사용하세요.");
         renderShopBody();
       }, "🔋"));
-      shopBodyEl.appendChild(makeShopCard(`비타파워 맥스 (보유 ${c.vitamax || 0})`, "인벤토리(I)에서 사용 · 1분 올스탯 업 + 무지개 발광", "400 C", "구매", false, () => {
+      shopBodyEl.appendChild(makeShopCard(`비타파워 맥스 (보유 ${cons.vitamax || 0})`, "인벤토리(I)에서 사용 · 1분 올스탯 업 + 무지개 발광", "400 C", "구매", false, () => {
         if (!spendCoins(400)) return;
-        c.vitamax = (c.vitamax || 0) + 1;
+        if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
+        econState.consumables.vitamax = (econState.consumables.vitamax || 0) + 1;
         saveEconState();
         renderInvMenu();
         playVoxelSfx("chime");
         showToast("비타파워 맥스 구매 완료! 인벤토리(I)에서 사용하세요.");
         renderShopBody();
       }, "🌈"));
-      shopBodyEl.appendChild(makeShopCard(`담배 한 갑 (보유 ${econState.cigarettes || 0}개비)`, "20개비 · 인벤토리(I)/흡연장 사용 시 비타파워 2배 증폭!", "100 C", "구매", false, () => {
+      shopBodyEl.appendChild(makeShopCard(`담배 한 갑 (보유 ${econState.cigarettes || 0}개비)`, "20개비 · 인벤토리(I)/흡연장 사용 시 비타파워 효과·지속시간 2배!", "100 C", "구매", false, () => {
         if (!spendCoins(100)) return;
         econState.cigarettes = (econState.cigarettes || 0) + 20;
         saveEconState();
@@ -8308,9 +8682,10 @@
         showToast("담배 한 갑(20개비) 구매 완료!");
         renderShopBody();
       }, "🚬"));
-      shopBodyEl.appendChild(makeShopCard(`구급상자 (보유 ${c.medkit || 0})`, "인벤토리(I)에서 사용 · 체력 100% 즉시 회복", "50 C", "구매", false, () => {
+      shopBodyEl.appendChild(makeShopCard(`구급상자 (보유 ${cons.medkit || 0})`, "인벤토리(I)에서 사용 · 체력 100% 즉시 회복", "50 C", "구매", false, () => {
         if (!spendCoins(50)) return;
-        c.medkit = (c.medkit || 0) + 1;
+        if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
+        econState.consumables.medkit = (econState.consumables.medkit || 0) + 1;
         saveEconState();
         renderInvMenu();
         playVoxelSfx("chime");
@@ -8322,7 +8697,8 @@
         const owned = (econState.blockPacks && econState.blockPacks[bp.id]) || 0;
         shopBodyEl.appendChild(makeShopCard(bp.name, `현재 보유: ${owned}개 (I키 인벤토리에서 선택)`, `${bp.price} C`, "100개 구매", false, () => {
           if (!spendCoins(bp.price)) return;
-          econState.blockPacks[bp.id] = owned + 100;
+          if (!econState.blockPacks) econState.blockPacks = {};
+          econState.blockPacks[bp.id] = (econState.blockPacks[bp.id] || 0) + 100;
           saveEconState();
           renderInvMenu();
           playVoxelSfx("chime");
@@ -8352,20 +8728,55 @@
           `${(p.price || 1000).toLocaleString()} C`,
           isSoldOut ? "품절 (1/1)" : "1개 구매",
           isSoldOut,
-          () => {
-            if (isSoldOut) return;
-            if (!spendCoins(p.price || 1000)) return;
-            econState.propStock[p.id] = owned + 1;
-            if (p.worldUnique) {
-              worldClaimedUniques.add(p.id);
-              postAction({
-                action: "chat",
-                name: authState.name,
-                color: authState.color,
-                text: `[UNIQUE_BOUGHT:${p.id}:${authState.name}]`
-              });
+          async () => {
+            const liveOwned = (econState.propStock && econState.propStock[p.id]) || 0;
+            const liveSoldOut = Boolean(
+              p.worldUnique &&
+              (liveOwned > 0 || worldClaimedUniques.has(p.id) || placedProps.some((pp) => pp && pp.typeId === p.id))
+            );
+            if (liveSoldOut) {
+              renderShopBody();
+              return;
             }
-            saveEconState();
+            const cost = p.price || 1000;
+            if ((econState.coins || 0) < cost) {
+              showToast(`코인이 부족합니다. (필요: ${cost} C)`);
+              return;
+            }
+            if (p.worldUnique) {
+              if (_uniqueBuyInFlight) return;
+              if (authState.isGuest || !authState.ghLogin) {
+                showToast("월드 한정 가구는 GitHub 로그인 후 구매할 수 있습니다.");
+                return;
+              }
+              _uniqueBuyInFlight = true;
+              try {
+                const res = await postAction({
+                  action: "unique_buy",
+                  typeId: p.id,
+                  name: authState.name,
+                  ghLogin: authState.ghLogin
+                });
+                if (!res || !res.ok) {
+                  let errMsg = "이미 다른 플레이어가 구매한 가구입니다.";
+                  try {
+                    const j = res ? await res.json() : null;
+                    if (j && j.error) errMsg = j.error;
+                  } catch (_) {}
+                  worldClaimedUniques.add(p.id);
+                  showToast(errMsg);
+                  renderShopBody();
+                  return;
+                }
+                worldClaimedUniques.add(p.id);
+              } finally {
+                _uniqueBuyInFlight = false;
+              }
+            }
+            if (!spendCoins(cost)) return;
+            if (!econState.propStock) econState.propStock = {};
+            econState.propStock[p.id] = (econState.propStock[p.id] || 0) + 1;
+            saveEconState(true);
             renderPropMenu();
             playVoxelSfx("chime");
             showToast(`${p.name} 구매 완료!${p.worldUnique ? " (월드 단 1개 한정 획득!)" : ""}`);
@@ -8377,86 +8788,145 @@
       });
     } else if (currentShopTab === "vehicles") {
       shopBodyEl.appendChild(makeShopCard("전동 드릴", "돌·광물 채굴 속도 3배 이상 향상 (영구)", "500 C", econState.drill ? "보유 중" : "구매", econState.drill, () => {
+        if (econState.drill) return;
         if (!spendCoins(500)) return;
         econState.drill = true;
-        saveEconState();
+        saveEconState(true);
         playVoxelSfx("chime");
         showToast("전동 드릴 해금! 돌과 광물을 빠르게 캘 수 있습니다.");
         renderShopBody();
       }, "⛏️"));
-      shopBodyEl.appendChild(makeShopCard("옥상 테라스 이용권", "311동 옥상 테라스 건축 권한 해금 (영구)", "4,000 C", econState.rooftopUnlocked ? "해금됨" : "구매", econState.rooftopUnlocked, () => {
+      shopBodyEl.appendChild(makeShopCard("옥상 테라스 이용권", "311동 옥상 테라스 건축·엘리베이터 권한 해금 (영구)", "4,000 C", econState.rooftopUnlocked ? "해금됨" : "구매", econState.rooftopUnlocked, () => {
+        if (econState.rooftopUnlocked) return;
         if (!spendCoins(4000)) return;
         econState.rooftopUnlocked = true;
-        saveEconState();
+        saveEconState(true);
         playVoxelSfx("chime");
         showToast("311동 옥상 테라스 이용권이 해금되었습니다!");
         renderShopBody();
       }, "🏢"));
       const vehIcons = { bike: "🚲", scooter: "🛴", rocket_chair: "🚀" };
       VEHICLES.forEach((v) => {
-        const owned = econState.vehicles.includes(v.id);
+        const owned = Array.isArray(econState.vehicles) && econState.vehicles.includes(v.id);
         shopBodyEl.appendChild(makeShopCard(v.name, v.desc, `${v.price.toLocaleString()} C`, owned ? "보유 중 (B)" : "구매", owned, () => {
+          if (!Array.isArray(econState.vehicles)) econState.vehicles = [];
+          if (econState.vehicles.includes(v.id)) return;
           if (!spendCoins(v.price)) return;
           econState.vehicles.push(v.id);
           econState.activeVehicle = v.id;
-          saveEconState();
+          saveEconState(true);
           updateEconomyHud();
-          broadcastVehicleState();
           sendMove(true);
           playVoxelSfx("chime");
-          showToast(`${v.name} 구매 완료! B키로 타고 내릴 수 있습니다.`);
+          showToast(`${v.name} 구매 완료! B키로 보유 탈것을 순서대로 전환합니다.`);
           renderShopBody();
         }, vehIcons[v.id] || "🚲"));
       });
     } else if (currentShopTab === "transfer") {
       const box = document.createElement("div");
       box.className = "shop-transfer-box";
-      const opts = [];
-      remotePlayers.forEach((entry) => {
-        if (entry.data && entry.data.name) opts.push(entry.data.name);
+      const desc = document.createElement("div");
+      desc.className = "work-desc";
+      desc.textContent = "접속 중인 GitHub 로그인 플레이어에게 보유 코인을 실시간 송금합니다.";
+      const sel = document.createElement("select");
+      sel.id = "transfer-target";
+      const defOpt = document.createElement("option");
+      defOpt.value = "";
+      defOpt.textContent = "받는 사람 선택...";
+      sel.appendChild(defOpt);
+      remotePlayers.forEach((entry, cid) => {
+        if (entry.data && entry.data.name && !entry.data.isGuest) {
+          const opt = document.createElement("option");
+          opt.value = cid;
+          opt.textContent = entry.data.name;
+          sel.appendChild(opt);
+        }
       });
-      box.innerHTML = `
-        <div class="work-desc">접속 중인 다른 플레이어에게 보유 코인을 실시간 송금합니다.</div>
-        <select id="transfer-target">
-          <option value="">받는 사람 선택...</option>
-          ${opts.map((n) => `<option value="${n}">${n}</option>`).join("")}
-        </select>
-        <input type="number" id="transfer-amt" min="1" step="10" placeholder="보낼 코인 금액">
-        <button type="button" class="menu-cta primary" id="btn-transfer-send">송금하기</button>
-      `;
-      const btnSend = box.querySelector("#btn-transfer-send");
-      if (btnSend) {
-        btnSend.addEventListener("click", () => {
-          const tgt = box.querySelector("#transfer-target").value;
-          const amt = box.querySelector("#transfer-amt").value;
-          sendCoinsToPlayer(tgt, amt);
-        });
-      }
+      const amtInput = document.createElement("input");
+      amtInput.type = "number";
+      amtInput.id = "transfer-amt";
+      amtInput.min = "1";
+      amtInput.step = "10";
+      amtInput.placeholder = "보낼 코인 금액";
+      const btnSend = document.createElement("button");
+      btnSend.type = "button";
+      btnSend.className = "menu-cta primary";
+      btnSend.id = "btn-transfer-send";
+      btnSend.textContent = "송금하기";
+      btnSend.addEventListener("click", () => {
+        sendCoinsToPlayer(sel.value, amtInput.value);
+      });
+      box.appendChild(desc);
+      box.appendChild(sel);
+      box.appendChild(amtInput);
+      box.appendChild(btnSend);
       shopBodyEl.appendChild(box);
     }
   }
 
-  // Toggle Vehicle (B key or HUD button)
+  // Toggle Vehicle (B key or HUD button): cycles through ALL owned vehicles 0 -> 1 -> ... -> dismount
   function cycleVehicle() {
-    if (!econState.vehicles || econState.vehicles.length === 0) return;
+    if (!Array.isArray(econState.vehicles) || econState.vehicles.length === 0) return;
+    const validIds = VEHICLES.map((v) => v.id);
+    const owned = validIds.filter((id) => econState.vehicles.includes(id));
+    if (owned.length === 0) return;
+    econState.vehicles = owned;
     if (!econState.activeVehicle) {
-      econState.activeVehicle = econState.vehicles[econState.vehicles.length - 1];
+      econState.activeVehicle = owned[0];
     } else {
-      const idx = econState.vehicles.indexOf(econState.activeVehicle);
-      econState.activeVehicle = idx >= econState.vehicles.length - 1 ? "" : econState.vehicles[idx + 1];
+      const idx = owned.indexOf(econState.activeVehicle);
+      econState.activeVehicle = idx < 0 || idx >= owned.length - 1 ? "" : owned[idx + 1];
     }
     saveEconState();
     updateEconomyHud();
-    broadcastVehicleState();
     sendMove(true);
     const activeObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
-    showToast(activeObj ? `${activeObj.name} 탑승!` : "탈것에서 내렸습니다.");
+    if (activeObj) {
+      const pos = owned.indexOf(activeObj.id) + 1;
+      showToast(`${activeObj.name} 탑승! (${pos}/${owned.length})`);
+    } else {
+      showToast("탈것에서 내렸습니다.");
+    }
   }
   if (btnHudVehicle) {
     btnHudVehicle.addEventListener("click", (e) => {
       e.stopPropagation();
       cycleVehicle();
     });
+  }
+
+  function checkPremiumPropPermission(pr, requireOwnerOnly) {
+    if (authState.isHuiyeol) return { ok: true };
+    if (pr.ownerKey && isMyOwnerKey(pr.ownerKey)) return { ok: true };
+    const r = findRoomEditAt(Math.floor(pr.x), Math.floor(pr.y + 0.5), Math.floor(pr.z));
+    if (r) {
+      const rInfo = roomAssignments[r.id] || { owner: "", ownerKey: "" };
+      if (rInfo.ownerKey && isMyOwnerKey(rInfo.ownerKey, rInfo.owner)) return { ok: true };
+      if (requireOwnerOnly) {
+        return { ok: false, reason: `방 주인(${rInfo.owner || "소유자"}님)만 사용할 수 있는 프리미엄 가구입니다.` };
+      }
+      if (rInfo.ownerKey) {
+        let ownerHere = false;
+        remotePlayers.forEach((entry) => {
+          const ed = entry.data;
+          if (!ed) return;
+          const matchOwner =
+            (ed.name && normKey(ed.name) === normKey(rInfo.ownerKey)) ||
+            (ed.ghLogin && normKey(ed.ghLogin) === normKey(rInfo.ownerKey));
+          if (!matchOwner) return;
+          const ex = entry.grp.position.x;
+          const ey = entry.grp.position.y + 0.5;
+          const ez = entry.grp.position.z;
+          if (ex >= r.x0 && ex <= r.x1 + 1 && ez >= r.z0 && ez <= r.z1 + 1 && ey >= r.y0 && ey <= r.y1 + 1) {
+            ownerHere = true;
+          }
+        });
+        if (!ownerHere) {
+          return { ok: false, reason: `방 주인(${rInfo.owner}님)과 함께 방에 있을 때만 사용할 수 있습니다!` };
+        }
+      }
+    }
+    return { ok: true };
   }
 
   function getNearbySpecialInteract() {
@@ -8471,13 +8941,23 @@
         if (pr.typeId === "pc_setup" || pr.typeId === "rgb_desk") {
           return {
             label: pr.typeId === "rgb_desk" ? "RGB 데스크 알바 · 2배 (F)" : "컴퓨터 알바 · 강준희 만세 (F)",
-            run: () => openWorkModal(pr.typeId === "rgb_desk")
+            run: () => {
+              if (pr.typeId === "rgb_desk") {
+                const perm = checkPremiumPropPermission(pr, false);
+                if (!perm.ok) { showToast(perm.reason); return; }
+              }
+              openWorkModal(pr.typeId === "rgb_desk");
+            }
           };
         }
         if (pr.typeId === "espresso_machine") {
           return {
             label: "에스프레소 추출 (F)",
-            run: () => activateVitaBuff(2, "에스프레소 추출! 눈이 맑아지고 힘이 난다! (1분)")
+            run: () => {
+              const perm = checkPremiumPropPermission(pr, false);
+              if (!perm.ok) { showToast(perm.reason); return; }
+              activateVitaBuff(2, "에스프레소 추출! 눈이 맑아지고 힘이 난다! (1분)");
+            }
           };
         }
         if (pr.typeId === "arcade_machine") {
@@ -8490,9 +8970,15 @@
           return {
             label: "어항 물멍 힐링 (F)",
             run: () => {
+              const perm = checkPremiumPropPermission(pr, false);
+              if (!perm.ok) { showToast(perm.reason); return; }
               playerHp = MAX_PLAYER_HP;
-              vitaBuff.tier = Math.max(vitaBuff.tier, 1);
-              vitaBuff.expiresAt = Math.max(vitaBuff.expiresAt, performance.now() + 120000);
+              const now = performance.now();
+              if (vitaBuff.tier <= 1 || now >= vitaBuff.expiresAt) {
+                vitaBuff.tier = 1;
+                vitaBuff.smokeBoost = false;
+                vitaBuff.expiresAt = Math.max(now >= vitaBuff.expiresAt ? 0 : vitaBuff.expiresAt, now + 120000);
+              }
               playVoxelSfx("chime");
               showToast("🐠 물멍 힐링! 체력 100% 회복 + 2분간 야간시야!");
             }
@@ -8502,6 +8988,8 @@
           return {
             label: "Nature 트로피 인센티브 (F)",
             run: () => {
+              const perm = checkPremiumPropPermission(pr, true);
+              if (!perm.ok) { showToast(perm.reason); return; }
               const today = getKstDateKey();
               if (econState.trophyDate === today) {
                 showToast("🏆 오늘의 Nature 논문 인센티브는 이미 받았습니다! 내일 다시 오세요.");
@@ -8528,34 +9016,14 @@
       showToast("🎰 오늘의 오락기 이용 한도(20회)를 모두 사용했습니다! 내일 다시 도전하세요.");
       return;
     }
-    const arcRoom = findRoomEditAt(Math.floor(pr.x), Math.floor(pr.y + 0.5), Math.floor(pr.z));
-    if (arcRoom) {
-      const rInfo = roomAssignments[arcRoom.id] || { owner: "", ownerKey: "" };
-      if (rInfo.ownerKey && !isMyOwnerKey(rInfo.ownerKey, rInfo.owner)) {
-        let ownerHere = false;
-        remotePlayers.forEach((entry) => {
-          const ed = entry.data;
-          if (!ed) return;
-          const matchOwner =
-            (ed.name && normKey(ed.name) === normKey(rInfo.ownerKey)) ||
-            (ed.ghLogin && normKey(ed.ghLogin) === normKey(rInfo.ownerKey));
-          if (!matchOwner) return;
-          const ex = entry.grp.position.x;
-          const ey = entry.grp.position.y + 0.5;
-          const ez = entry.grp.position.z;
-          if (ex >= arcRoom.x0 && ex <= arcRoom.x1 + 1 && ez >= arcRoom.z0 && ez <= arcRoom.z1 + 1 && ey >= arcRoom.y0 && ey <= arcRoom.y1 + 1) {
-            ownerHere = true;
-          }
-        });
-        if (!ownerHere) {
-          showToast(`🎰 방 주인(${rInfo.owner}님)과 함께 방에 있을 때만 오락기를 돌릴 수 있습니다!`);
-          return;
-        }
-      }
+    const perm = checkPremiumPropPermission(pr, false);
+    if (!perm.ok) {
+      showToast(`🎰 ${perm.reason}`);
+      return;
     }
     if (!spendCoins(100)) return;
     econState.arcadePlaysToday = (econState.arcadePlaysToday || 0) + 1;
-    saveEconState();
+    saveEconState(true);
     const roll = Math.random();
     const remTxt = ` (${econState.arcadePlaysToday}/20)`;
     if (roll < 0.015) {
@@ -8575,10 +9043,10 @@
 
   // B key Vehicle toggle (KeyF is unified in main keydown handler)
   window.addEventListener("keydown", (e) => {
-    if (!isPlaying || isChatTyping()) return;
+    if (e.repeat || !isPlaying || isChatTyping() || propMenuOpen || invMenuOpen || isWorkModalOpen() || isShopModalOpen()) return;
     const ae = document.activeElement;
     const tag = ae && ae.tagName ? ae.tagName.toUpperCase() : "";
-    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (e.code === "KeyB") {
       cycleVehicle();
     }
@@ -8592,6 +9060,7 @@
     if (!buffActive && vitaBuff.tier > 0) {
       vitaBuff.tier = 0;
       vitaBuff.smokeBoost = false;
+      if (multiplayerConnected) sendMove(true);
     }
     if (hudBuffEl) {
       if (buffActive) {
@@ -8629,14 +9098,14 @@
         scene.fog.far = 5.5;
         scene.fog.color.setHex(0x020306);
       }
-    } else if (scene.fog && scene.fog.near < 30) {
+    } else if (scene.fog && (scene.fog.near < 30 || scene.fog.far > 90)) {
       scene.fog.near = 34;
       scene.fog.far = 86;
       applyTimeOfDay();
     }
 
-    // Rocket Lab Chair flame particles when moving
-    if (econState.activeVehicle === "rocket_chair" && isPlaying) {
+    // Rocket Lab Chair flame particles only when moving
+    if (econState.activeVehicle === "rocket_chair" && isPlaying && Math.hypot(player.vx, player.vz) > 0.25) {
       rocketFlameAccum += dt;
       if (rocketFlameAccum >= 0.06) {
         rocketFlameAccum = 0;
@@ -8647,7 +9116,7 @@
     }
   }
 
-  // Version Gate & v0.1.0 Patch Notes
+  // Version Gate & Patch Notes
   async function checkClientVersion() {
     try {
       const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -8655,6 +9124,7 @@
       const data = await res.json();
       if (data && data.version && data.version !== CLIENT_VERSION) {
         clientOutdated = true;
+        setMenuOpen(true);
         if (versionGateOverlay) versionGateOverlay.classList.remove("hidden");
         if (btnPlay) btnPlay.disabled = true;
         if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -8672,12 +9142,18 @@
   function markPlayerActivity() {
     if (!idleKicked) lastActivityAt = Date.now();
   }
-  ["keydown", "mousedown", "mousemove", "pointerdown", "touchstart", "wheel"].forEach((evName) => {
+  ["keydown", "mousedown", "mousemove", "pointerdown", "touchstart", "touchmove", "wheel"].forEach((evName) => {
     window.addEventListener(evName, markPlayerActivity, { passive: true });
   });
-  setInterval(() => {
-    if (idleKicked || Date.now() - lastActivityAt < IDLE_KICK_MS) return;
+  idleCheckIntervalId = setInterval(() => {
+    if (idleKicked || !hasStartedOnce || Date.now() - lastActivityAt < IDLE_KICK_MS) return;
     idleKicked = true;
+    flushEconToServer(true);
+    closeWorkModal(false);
+    closeShopModal(false);
+    setInvMenuOpen(false);
+    setPropMenuOpen(false);
+    setMenuOpen(true);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     if (mpReconnectTimer) {
       clearTimeout(mpReconnectTimer);
@@ -8687,12 +9163,31 @@
       clearInterval(mpHeartbeatTimer);
       mpHeartbeatTimer = null;
     }
+    if (versionCheckIntervalId) {
+      clearInterval(versionCheckIntervalId);
+      versionCheckIntervalId = null;
+    }
+    if (heartbeatIntervalId) {
+      clearInterval(heartbeatIntervalId);
+      heartbeatIntervalId = null;
+    }
+    if (idleCheckIntervalId) {
+      clearInterval(idleCheckIntervalId);
+      idleCheckIntervalId = null;
+    }
     if (mpWs) {
       try {
         mpWs.close();
       } catch (_) {}
       mpWs = null;
     }
+    if (mpEventSource) {
+      try {
+        mpEventSource.close();
+      } catch (_) {}
+      mpEventSource = null;
+    }
+    Array.from(remotePlayers.keys()).forEach((cid) => removeRemoteAvatar(cid));
     multiplayerConnected = false;
     updateOnlineCountUI();
     if (idleKickOverlay) idleKickOverlay.classList.remove("hidden");
@@ -8718,31 +9213,14 @@
 
   function initEconomyAndVersionSystems() {
     loadEconState();
-    // Confiscate any non-basic props spawned before v0.1.1 prop gating
-    try {
-      if (localStorage.getItem("yhih_prop_confiscated_011") !== "1") {
-        localStorage.setItem("yhih_prop_confiscated_011", "1");
-        const toRemove = placedProps.filter((p) => p && !BASIC_PROP_IDS.has(p.typeId));
-        toRemove.forEach((p) => removePlacedPropNow(p, false));
-      }
-    } catch (_) {}
     renderPropMenu();
     renderInvMenu();
     maybeShowPatchNotes();
     checkClientVersion();
-    setInterval(checkClientVersion, 60000);
-    setInterval(() => {
-      if (multiplayerConnected) sendMove(true);
+    versionCheckIntervalId = setInterval(checkClientVersion, 60000);
+    heartbeatIntervalId = setInterval(() => {
+      if (multiplayerConnected && !idleKicked) sendMove(true);
     }, 15000);
-    // Spawn permanent Shop Vending Machine at Smoking Pavilion
-    if (window.YHIHProps && typeof window.YHIHProps.createCatalogProp === "function") {
-      const res = window.YHIHProps.createCatalogProp("vending_machine");
-      if (res && res.group) {
-        res.group.position.set(SHOP_VENDING_POS.x, SHOP_VENDING_POS.y, SHOP_VENDING_POS.z);
-        res.group.rotation.y = -Math.PI * 0.5;
-        scene.add(res.group);
-      }
-    }
   }
 
   function detectSavedIdentity() {

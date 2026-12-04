@@ -77,6 +77,7 @@
         <button type="button" class="elev-btn" data-elev-floor="1">1F</button>
         <button type="button" class="elev-btn" data-elev-floor="2">2F</button>
         <button type="button" class="elev-btn" data-elev-floor="3">3F</button>
+        <button type="button" class="elev-btn" data-elev-floor="4">RF</button>
       </div>
       <div class="elev-door-btns">
         <button type="button" class="elev-btn elev-door-btn" id="btn-elev-open">◀▶ 열림</button>
@@ -163,7 +164,7 @@
     <div id="menu-overlay" class="open" role="dialog" aria-modal="true" aria-labelledby="game-title">
       <div class="menu-panel">
         <div class="menu-eyebrow mono">311 공동연구기기동 · MULTIVERSE LAB</div>
-        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono" style="font-size:13px;opacity:.75;font-weight:600;vertical-align:middle;">v0.1.4</span></h1>
+        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono" style="font-size:13px;opacity:.75;font-weight:600;vertical-align:middle;">v0.4.0</span></h1>
         <p class="menu-sub">공동연구기기동(311) 3층 건물 안 18개 12×8×4 개인 연구실 중 내 방을 배정받아 꾸며보세요. (게스트는 야외 건축 · 10분 후 자동 철거)</p>
 
         <div class="gh-auth-card">
@@ -285,14 +286,14 @@
     <div id="patch-notes-modal" class="modal-backdrop hidden" style="z-index:220;" role="dialog" aria-label="업데이트 공지">
       <div class="modal-card">
         <div class="modal-hdr">
-          <span class="mono" id="patch-notes-title">UPDATE v0.3.1 · 업데이트 공지</span>
+          <span class="mono" id="patch-notes-title">UPDATE v0.4.0 · 업데이트 공지</span>
           <button type="button" class="hud-btn" id="btn-patch-close">확인</button>
         </div>
         <ul class="work-desc" style="padding-left:18px;margin:4px 0 8px;">
-          <li><strong>10분 미활동 자동 퇴장</strong>: 접속 후 10분 이상 조작이 없으면 자동으로 서버에서 퇴장됩니다.</li>
-          <li><strong>소모품 인벤토리(I) 보관·사용</strong>: 비타파워·구급상자·담배를 구매 후 인벤토리에서 원할 때 사용</li>
-          <li><strong>흡연장 자판기·컴퓨터·프리미엄 가구 [F] 버튼 통합</strong>: 벤치 앉기 겹침 해결 및 모바일 터치 지원</li>
-          <li><strong>계정별 코인·장비 동기화 & 내 방 권한·채팅 버그 수정</strong>: 맥/윈도우 기기 간 동기화 지원</li>
+          <li><strong>멀티플레이 동기화 전면 개선</strong>: 탈것(3D)·비타파워 맥스 무지개 발광·지하 광산·문 블록·방 문 열림·낮/밤 시간·월드 한정 가구 실시간 공유</li>
+          <li><strong>탈것 전환 & 옥상 테라스 완성</strong>: 보유한 모든 탈것 B키 순환 탑승, 옥상 테라스 이용권 구매 시 엘리베이터 RF 이동 및 옥상 건축 해금</li>
+          <li><strong>가구·블록 소실 방지 & 경제 안정화</strong>: 배치한 유료/한정 가구 철거 시 Q 메뉴 재고로 회수, 블록 배치 실패 시 재고 미차감, 코인 송금·계정 동기화 안정화</li>
+          <li><strong>조작 및 편의성 수정</strong>: 상점·작업 모달 ESC 닫기/일시정지 겹침 수정, 체력 가득 시 구급상자 보호, 흡연 벤치 자동 담배 소모 중단</li>
         </ul>
         <button type="button" class="menu-cta primary" id="btn-patch-ok">확인하고 닫기</button>
       </div>
@@ -300,7 +301,7 @@
   </div>
 
   <script src="js/three.min.js"></script>
-  <script src="js/props.js?v=20261204y"></script>
-  <script src="js/game.js?v=20261205a"></script>
+  <script src="js/props.js?v=20261205b"></script>
+  <script src="js/game.js?v=20261205b"></script>
 </body>
 </html>

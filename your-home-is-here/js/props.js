@@ -262,7 +262,23 @@
       leafMat: new THREE.MeshStandardMaterial({ color: 0x2d7a47, roughness: 0.88, metalness: 0.0 }),
       shadeMat: new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.55, roughness: 0.75, metalness: 0.0 }),
       pcScreenMat: new THREE.MeshBasicMaterial({ map: pcScreenTex }),
-      blobShadowMat: new THREE.MeshBasicMaterial({ map: blobShadowTex, transparent: true, opacity: 0.72, depthWrite: false })
+      blobShadowMat: new THREE.MeshBasicMaterial({ map: blobShadowTex, transparent: true, opacity: 0.72, depthWrite: false }),
+      rgbDarkMat: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.35 }),
+      rgbGlowMat: new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x06b6d4, emissiveIntensity: 0.9, roughness: 0.2 }),
+      arcadeBodyMat: new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.45, metalness: 0.25 }),
+      arcadeNeonMat: new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.95, roughness: 0.2 }),
+      arcadeScrMat: new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85, roughness: 0.15 }),
+      aquaStandMat: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }),
+      aquaWaterMat: new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.45, transparent: true, opacity: 0.32, depthWrite: false, roughness: 0.12 }),
+      aquaFishMats: [0xfbbf24, 0xf97316, 0x34d399, 0xf472b6, 0x38bdf8].map(
+        (col) => new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.55 })
+      ),
+      trophyPedMat: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.4 }),
+      trophyGoldMat: new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.85 }),
+      espressoSteelMat: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.8 }),
+      espressoDarkMat: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }),
+      espressoGlowMat: new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.9 }),
+      espressoCupMat: new THREE.MeshStandardMaterial({ color: 0xf8fafc })
     };
   }
 
@@ -647,8 +663,8 @@
 
   function createRgbDesk(mats) {
     const grp = new THREE.Group();
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.35 });
-    const rgbMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x06b6d4, emissiveIntensity: 0.9, roughness: 0.2 });
+    const darkMat = mats.rgbDarkMat;
+    const rgbMat = mats.rgbGlowMat;
     const top = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.8), darkMat);
     top.position.y = 0.74;
     const strip = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.03, 0.82), rgbMat);
@@ -673,9 +689,9 @@
 
   function createArcadeMachine(mats) {
     const grp = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.45, metalness: 0.25 });
-    const neonMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.95, roughness: 0.2 });
-    const scrMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85, roughness: 0.15 });
+    const bodyMat = mats.arcadeBodyMat;
+    const neonMat = mats.arcadeNeonMat;
+    const scrMat = mats.arcadeScrMat;
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.72, 0.68), bodyMat);
     base.position.y = 0.86;
     const screen = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.46, 0.05), scrMat);
@@ -691,17 +707,8 @@
 
   function createGlowAquarium(mats) {
     const grp = new THREE.Group();
-    const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x0ea5e9,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.45,
-      transparent: true,
-      opacity: 0.32,
-      depthWrite: false,
-      roughness: 0.12
-    });
-    const fishColors = [0xfbbf24, 0xf97316, 0x34d399, 0xf472b6, 0x38bdf8];
+    const standMat = mats.aquaStandMat;
+    const waterMat = mats.aquaWaterMat;
     const stand = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.65, 0.56), standMat);
     stand.position.y = 0.325;
     const tank = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.78, 0.52), waterMat);
@@ -710,7 +717,7 @@
     const cap = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.56), standMat);
     cap.position.y = 1.46;
     for (let i = 0; i < 5; i++) {
-      const fMat = new THREE.MeshStandardMaterial({ color: fishColors[i], emissive: fishColors[i], emissiveIntensity: 0.55 });
+      const fMat = mats.aquaFishMats[i % mats.aquaFishMats.length];
       const fish = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.06), fMat);
       fish.position.set(-0.48 + i * 0.24, 0.88 + (i % 3) * 0.14, (i % 2 === 0 ? 0.08 : -0.08));
       const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.03), fMat);
@@ -724,8 +731,8 @@
 
   function createNatureTrophy(mats) {
     const grp = new THREE.Group();
-    const pedMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.4 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.85 });
+    const pedMat = mats.trophyPedMat;
+    const goldMat = mats.trophyGoldMat;
     const ped = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.82, 0.54), pedMat);
     ped.position.y = 0.41;
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 0.28, 12), goldMat);
@@ -738,16 +745,16 @@
 
   function createEspressoMachine(mats) {
     const grp = new THREE.Group();
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.8 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
-    const glowMat = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.9 });
+    const steelMat = mats.espressoSteelMat;
+    const darkMat = mats.espressoDarkMat;
+    const glowMat = mats.espressoGlowMat;
     const counter = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.78, 0.56), darkMat);
     counter.position.y = 0.39;
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.48, 0.42), steelMat);
     body.position.set(0, 1.02, -0.02);
     const led = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.04), glowMat);
     led.position.set(0, 1.16, 0.20);
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.09, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.09, 10), mats.espressoCupMat);
     cup.position.set(0, 0.83, 0.12);
     grp.add(counter, body, led, cup);
     return grp;

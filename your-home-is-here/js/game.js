@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.1.4";
+  const CLIENT_VERSION = "0.1.5";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -5869,7 +5869,7 @@
     guestPlacedBlocks.delete(key);
     if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
     else diffMap.set(key, "__DEL__");
-    if (typeof onBlockMinedReward === "function") onBlockMinedReward(prevId);
+    if (typeof onBlockMinedReward === "function") onBlockMinedReward(prevBlock);
     playVoxelSfx("break");
     rebuildChunksAroundBlock(bx, bz);
     saveWorldDiff(false);

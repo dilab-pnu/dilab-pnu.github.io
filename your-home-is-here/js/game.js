@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.1.3";
+  const CLIENT_VERSION = "0.1.4";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -8030,6 +8030,10 @@
     btnVersionReload.addEventListener("click", () => window.location.reload());
   }
   function maybeShowPatchNotes() {
+    const vBadge = document.getElementById("menu-version-badge");
+    if (vBadge) vBadge.textContent = `v${CLIENT_VERSION}`;
+    const pTitle = document.getElementById("patch-notes-title");
+    if (pTitle) pTitle.textContent = `UPDATE v${CLIENT_VERSION} · 업데이트 공지`;
     try {
       if (localStorage.getItem(PATCH_SEEN_KEY) === CLIENT_VERSION) return;
     } catch (_) {}

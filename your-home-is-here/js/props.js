@@ -762,11 +762,11 @@
     { id: "potted_plant", name: "화분", cat: "상점", sittable: false, halfX: 0.24, halfZ: 0.24, height: 1.05, price: 400 },
     { id: "floor_lamp", name: "스탠드 조명", cat: "상점", sittable: false, halfX: 0.22, halfZ: 0.22, height: 1.65, hasLight: true, price: 800 },
     { id: "vending_machine", name: "자판기", cat: "상점", sittable: false, halfX: 0.46, halfZ: 0.36, height: 1.86, price: 1500 },
-    { id: "arcade_machine", name: "네온 아케이드 오락기", cat: "프리미엄", sittable: false, halfX: 0.40, halfZ: 0.38, height: 1.72, price: 2200 },
-    { id: "rgb_desk", name: "RGB 트리플 모니터 데스크", cat: "프리미엄", sittable: false, halfX: 0.86, halfZ: 0.42, height: 1.25, price: 2500 },
-    { id: "glow_aquarium", name: "대형 발광 어항", cat: "프리미엄", sittable: false, halfX: 0.76, halfZ: 0.30, height: 1.50, price: 3000 },
-    { id: "espresso_machine", name: "에스프레소 머신", cat: "프리미엄", sittable: false, halfX: 0.40, halfZ: 0.30, height: 1.28, price: 4500, isEspresso: true },
-    { id: "nature_trophy", name: "황금 Nature 논문 트로피", cat: "프리미엄", sittable: false, halfX: 0.30, halfZ: 0.30, height: 1.42, price: 5000 }
+    { id: "arcade_machine", name: "네온 아케이드 오락기", cat: "한정", sittable: false, halfX: 0.40, halfZ: 0.38, height: 1.72, price: 5000, worldUnique: true },
+    { id: "rgb_desk", name: "RGB 트리플 모니터 데스크", cat: "한정", sittable: false, halfX: 0.86, halfZ: 0.42, height: 1.25, price: 5000, worldUnique: true },
+    { id: "glow_aquarium", name: "대형 발광 어항", cat: "한정", sittable: false, halfX: 0.76, halfZ: 0.30, height: 1.50, price: 5000, worldUnique: true },
+    { id: "espresso_machine", name: "에스프레소 머신", cat: "한정", sittable: false, halfX: 0.40, halfZ: 0.30, height: 1.28, price: 5000, isEspresso: true, worldUnique: true },
+    { id: "nature_trophy", name: "황금 Nature 논문 트로피", cat: "한정", sittable: false, halfX: 0.30, halfZ: 0.30, height: 1.42, price: 5000, worldUnique: true }
   ];
 
   const PROP_DEF_BY_ID = {};

@@ -1451,14 +1451,20 @@
   const MINE_CX = -3;
   const MINE_CZ = -52;
   const MINE_RADIUS = 15;
+  let _cachedDailySeed = 0;
+  let _cachedDailySeedTs = 0;
   function getDailySeedNum() {
+    const now = Date.now();
+    if (_cachedDailySeedTs && now - _cachedDailySeedTs < 60000) return _cachedDailySeed;
+    _cachedDailySeedTs = now;
     const s = getKstDateKey();
     let h = 2166136261;
     for (let i = 0; i < s.length; i++) {
       h ^= s.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    return (h >>> 0) % 10000;
+    _cachedDailySeed = (h >>> 0) % 10000;
+    return _cachedDailySeed;
   }
   function hash3D(x, y, z, seed) {
     const n = Math.sin(x * 127.1 + y * 269.5 + z * 419.2 + seed * 17.3) * 43758.5453;
@@ -5815,7 +5821,7 @@
     if (typeof onBlockMinedReward === "function") onBlockMinedReward(prevId);
     playVoxelSfx("break");
     rebuildChunksAroundBlock(bx, bz);
-    saveWorldDiff(true);
+    saveWorldDiff(false);
     postAction({ action: "block", op: "del", x: bx, y: by, z: bz, name: authState.name, ghLogin: authState.ghLogin });
     updateTargetBlock();
   }
@@ -5856,7 +5862,7 @@
     }
     playVoxelSfx("place");
     rebuildChunksAroundBlock(px, pz);
-    saveWorldDiff(true);
+    saveWorldDiff(false);
     postAction({
       action: "block",
       op: "set",

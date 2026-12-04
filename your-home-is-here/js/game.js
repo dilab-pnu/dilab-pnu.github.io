@@ -33,9 +33,11 @@
     "김보경": "../assets/face_uv_10.jpg",
     "bokyeong": "../assets/face_uv_10.jpg",
     "kimbokyeong": "../assets/face_uv_10.jpg",
+    "bbok": "../assets/face_uv_10.jpg",
     "신현지": "../assets/face_uv_05.jpg",
     "hyeonji": "../assets/face_uv_05.jpg",
     "shinhyunji": "../assets/face_uv_05.jpg",
+    "shinhyeonji": "../assets/face_uv_05.jpg",
     "서혁진": "../assets/face_uv_13.jpg",
     "hyeokjin": "../assets/face_uv_13.jpg",
     "seohyeokjin": "../assets/face_uv_13.jpg",
@@ -92,7 +94,11 @@
   BLOCKS.forEach((b) => {
     BLOCK_BY_ID[b.id] = b;
   });
-  const HOTBAR_BLOCKS = BLOCKS.filter((b) => b.hotbar);
+  const HAND_SLOT = { id: "hand", name: "맨손", label: "Hand", isHand: true };
+  const HOTBAR_BLOCKS = [HAND_SLOT, ...BLOCKS.filter((b) => b.hotbar).slice(0, 10)];
+  const CUSTOM_FACE_UV_KEY = "yhih_custom_face_uv_v1";
+  const faceSelectEl = document.getElementById("face-select");
+  const chatSendBtn = document.getElementById("chat-send-btn");
 
   // DOM refs
   const gameShell = document.getElementById("game-shell");
@@ -505,6 +511,22 @@
   })();
 
   const previewTexById = {
+    hand: (() => {
+      const cv = document.createElement("canvas");
+      cv.width = 16;
+      cv.height = 16;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#f2c9a8";
+      ctx.fillRect(5, 6, 6, 7);
+      ctx.fillRect(4, 3, 2, 5);
+      ctx.fillRect(6, 2, 2, 5);
+      ctx.fillRect(8, 2, 2, 5);
+      ctx.fillRect(10, 3, 2, 5);
+      ctx.fillRect(3, 8, 2, 4);
+      ctx.fillStyle = "#d9a079";
+      ctx.fillRect(5, 11, 6, 2);
+      return cv;
+    })(),
     grass: textures.grassSide.cv,
     dirt: textures.dirt.cv,
     stone: textures.stone.cv,
@@ -574,8 +596,8 @@
     window.matchMedia("(pointer: coarse)").matches &&
     !window.matchMedia("(any-pointer: fine)").matches
   );
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: _preferDesktopAA, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
   if (THREE.ACESFilmicToneMapping) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1765,6 +1787,54 @@
       pipe.position.set(px, 11.9, 14.12);
       scene.add(pipe);
     });
+
+    // Entrance Walkways & Flanking Streetlamps (South, North, East, West)
+    const addStreetLamp = (lx, lz) => {
+      for (let ly = 3; ly <= 6; ly++) {
+        buildingMap.set(kOf(lx, ly, lz), "dark_oak");
+      }
+      buildingMap.set(kOf(lx, 7, lz), "lantern");
+    };
+    // South Main Entrance walkway (z = 16..46)
+    for (let wz = 16; wz <= 46; wz++) {
+      for (let wx = -2; wx <= 1; wx++) {
+        buildingMap.set(kOf(wx, 2, wz), wx === -2 || wx === 1 ? "stone" : "slate_tile");
+      }
+    }
+    [22, 32, 42].forEach((wz) => {
+      addStreetLamp(-3, wz);
+      addStreetLamp(2, wz);
+    });
+    // North Entrance walkway (z = -15..-42)
+    for (let wz = -15; wz >= -42; wz--) {
+      for (let wx = -2; wx <= 1; wx++) {
+        buildingMap.set(kOf(wx, 2, wz), wx === -2 || wx === 1 ? "stone" : "slate_tile");
+      }
+    }
+    [-20, -30, -40].forEach((wz) => {
+      addStreetLamp(-3, wz);
+      addStreetLamp(2, wz);
+    });
+    // East Entrance walkway (x = 19..46)
+    for (let wx = 19; wx <= 46; wx++) {
+      for (let wz = -1; wz <= 1; wz++) {
+        buildingMap.set(kOf(wx, 2, wz), wz === 0 ? "slate_tile" : "stone");
+      }
+    }
+    [24, 34, 44].forEach((wx) => {
+      addStreetLamp(wx, -2);
+      addStreetLamp(wx, 2);
+    });
+    // West Entrance walkway (x = -42..-62)
+    for (let wx = -42; wx >= -62; wx--) {
+      for (let wz = -1; wz <= 1; wz++) {
+        buildingMap.set(kOf(wx, 2, wz), wz === 0 ? "slate_tile" : "stone");
+      }
+    }
+    [-46, -56].forEach((wx) => {
+      addStreetLamp(wx, -2);
+      addStreetLamp(wx, 2);
+    });
   }
 
   function isLabBuildingZone(bx, by, bz) {
@@ -2152,9 +2222,14 @@
   function selectHotbarSlot(idx) {
     activeSlotIdx = ((idx % HOTBAR_BLOCKS.length) + HOTBAR_BLOCKS.length) % HOTBAR_BLOCKS.length;
     const blk = HOTBAR_BLOCKS[activeSlotIdx];
-    heldMesh.geometry = blk.stair ? stairGeo : boxGeo;
-    heldMesh.scale.setScalar(0.28);
-    heldMesh.material = blockMaterials[blk.id];
+    if (blk.isHand) {
+      heldMesh.visible = false;
+    } else {
+      heldMesh.geometry = blk.stair ? stairGeo : boxGeo;
+      heldMesh.scale.setScalar(0.28);
+      heldMesh.material = blockMaterials[blk.id];
+      heldMesh.visible = !(sittingSeat && sittingSeat.isSmokingSeat);
+    }
     hotbarEl.querySelectorAll(".hotbar-slot").forEach((el, i) => {
       el.classList.toggle("active", i === activeSlotIdx);
     });
@@ -2199,18 +2274,20 @@
     const blk = BLOCK_BY_ID[blockId];
     if (!blk) return;
     const existingIdx = HOTBAR_BLOCKS.findIndex((b) => b.id === blockId);
-    if (existingIdx >= 0 && existingIdx !== activeSlotIdx) {
-      const tmp = HOTBAR_BLOCKS[activeSlotIdx];
-      HOTBAR_BLOCKS[activeSlotIdx] = HOTBAR_BLOCKS[existingIdx];
-      HOTBAR_BLOCKS[existingIdx] = tmp;
-    } else {
-      HOTBAR_BLOCKS[activeSlotIdx] = blk;
+    if (existingIdx >= 0) {
+      selectHotbarSlot(existingIdx);
+      setInvMenuOpen(false);
+      relockPointerIfPlaying();
+      showToast(`${HOTBAR_KEY_LABELS[existingIdx] || existingIdx + 1}번 슬롯 ← ${blk.name}`);
+      return;
     }
+    const targetIdx = activeSlotIdx === 0 ? 1 : activeSlotIdx;
+    HOTBAR_BLOCKS[targetIdx] = blk;
     renderHotbar();
-    selectHotbarSlot(activeSlotIdx);
+    selectHotbarSlot(targetIdx);
     setInvMenuOpen(false);
     relockPointerIfPlaying();
-    showToast(`${HOTBAR_KEY_LABELS[activeSlotIdx] || activeSlotIdx + 1}번 슬롯 ← ${blk.name}`);
+    showToast(`${HOTBAR_KEY_LABELS[targetIdx] || targetIdx + 1}번 슬롯 ← ${blk.name}`);
   }
 
   function renderInvMenu() {
@@ -2892,7 +2969,7 @@
   const guestPlacedBlocks = new Map();
 
   function normKey(s) {
-    return String(s || "").replace(/\s+/g, "").toLowerCase();
+    return String(s || "").replace(/[\s_-]+/g, "").toLowerCase();
   }
 
   function isHuiyeolIdentity(name, ghLogin) {
@@ -2901,7 +2978,28 @@
   }
 
   function resolveMemberFaceUv(name, ghLogin) {
+    try {
+      const custom = localStorage.getItem(CUSTOM_FACE_UV_KEY);
+      if (custom) return custom;
+    } catch (_) {}
     return LAB_FACE_UV_BY_KEY[normKey(ghLogin)] || LAB_FACE_UV_BY_KEY[normKey(name)] || "";
+  }
+
+  if (faceSelectEl) {
+    try {
+      const savedFace = localStorage.getItem(CUSTOM_FACE_UV_KEY) || "";
+      faceSelectEl.value = savedFace;
+    } catch (_) {}
+    faceSelectEl.addEventListener("change", () => {
+      const val = faceSelectEl.value || "";
+      try {
+        if (val) localStorage.setItem(CUSTOM_FACE_UV_KEY, val);
+        else localStorage.removeItem(CUSTOM_FACE_UV_KEY);
+      } catch (_) {}
+      authState.faceUv = resolveMemberFaceUv(authState.name, authState.ghLogin);
+      if (multiplayerConnected) joinRoom();
+      showToast(val ? "메타랩 얼굴이 적용되었습니다." : "자동 얼굴 매칭으로 복원되었습니다.");
+    });
   }
 
   function refreshAuthMenuUI() {
@@ -4280,6 +4378,44 @@
     holdDelete = null;
   }
 
+  let mineButtonHeld = false;
+  let nextAutoMineTs = 0;
+  let lastPvpAttackTs = 0;
+  const tempPvpDir = new THREE.Vector3();
+
+  function tryAttackRemotePlayer() {
+    if (!multiplayerConnected || remotePlayers.size === 0) return false;
+    const now = performance.now();
+    if (now - lastPvpAttackTs < 550) return false;
+    camera.getWorldDirection(tempPvpDir);
+    let bestCid = null;
+    let bestDist = 3.6;
+    remotePlayers.forEach((entry, cid) => {
+      const dx = entry.grp.position.x - player.x;
+      const dy = (entry.grp.position.y + 1.15) - (player.y + player.eyeHeight);
+      const dz = entry.grp.position.z - player.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d > bestDist || d < 0.1) return;
+      const dot = (dx * tempPvpDir.x + dy * tempPvpDir.y + dz * tempPvpDir.z) / d;
+      if (dot > 0.86) {
+        bestDist = d;
+        bestCid = cid;
+      }
+    });
+    if (!bestCid) return false;
+    lastPvpAttackTs = now;
+    playVoxelSfx("break");
+    postAction({
+      action: "player_attack",
+      targetCid: bestCid,
+      damage: 1,
+      name: authState.name,
+      fromX: player.x,
+      fromZ: player.z
+    });
+    return true;
+  }
+
   function startHoldDeleteBlock() {
     if (!currentHit) return;
     const { bx, by, bz } = currentHit;
@@ -4295,7 +4431,7 @@
       by,
       bz,
       startTs: performance.now(),
-      duration: HOLD_DELETE_MS
+      duration: gameMode === "creative" ? 130 : HOLD_DELETE_MS
     };
     breakOverlayMesh.position.set(bx + 0.5, by + 0.5, bz + 0.5);
     breakOverlayMesh.material.opacity = 0;
@@ -4345,7 +4481,12 @@
   }
 
   function updateHoldDelete(now) {
-    if (!holdDelete) return;
+    if (!holdDelete) {
+      if (mineButtonHeld && isPlaying && !propMenuOpen && !isChatTyping() && currentHit && now >= nextAutoMineTs) {
+        startHoldDeleteBlock();
+      }
+      return;
+    }
     if (!isPlaying || propMenuOpen || isChatTyping()) {
       cancelHoldDelete();
       return;
@@ -4369,6 +4510,7 @@
       if (p >= 1) {
         mineTargetBlockNow();
         cancelHoldDelete();
+        nextAutoMineTs = now + (gameMode === "creative" ? 65 : 100);
       }
     } else if (holdDelete.kind === "prop") {
       const targetProp = holdDelete.prop;
@@ -4716,6 +4858,10 @@
         door.isOpen = Boolean(msg.isOpen);
         lastPropActionSig = "";
         renderPropActionBar();
+      }
+    } else if (msg.type === "player_hit") {
+      if (msg.targetCid === clientId) {
+        damagePlayer(msg.damage || 1, msg.fromX, msg.fromZ);
       }
     } else if (msg.type === "smoke_puff" && msg.cid) {
       if (msg.cid === clientId) return;
@@ -5199,6 +5345,8 @@
   }
 
   function placeTargetBlock() {
+    const blk = HOTBAR_BLOCKS[activeSlotIdx];
+    if (!blk || blk.isHand) return;
     if (!currentHit) return;
     const { bx, by, bz, nx, ny, nz } = currentHit;
     const px = bx + nx;
@@ -5212,7 +5360,6 @@
       showToast(perm.reason);
       return;
     }
-    const blk = HOTBAR_BLOCKS[activeSlotIdx];
     const pk = kOf(px, py, pz);
     pushUndoEdit(px, py, pz, null, blk.id);
     diffMap.set(pk, blk.id);
@@ -5600,6 +5747,20 @@
   }
 
   if (chatForm && chatInput) {
+    chatForm.addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });
+    chatForm.addEventListener("mousedown", (e) => e.stopPropagation());
+    if (chatSendBtn) {
+      chatSendBtn.addEventListener(
+        "touchend",
+        (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof chatForm.requestSubmit === "function") chatForm.requestSubmit();
+          else chatForm.dispatchEvent(new Event("submit", { cancelable: true }));
+        },
+        { passive: false }
+      );
+    }
     chatForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const text = chatInput.value.trim();
@@ -5714,11 +5875,14 @@
       } else if (aimedProp) {
         selectedProp = aimedProp;
         renderPropActionBar();
+      } else if (tryAttackRemotePlayer()) {
+        return;
       } else {
         if (selectedProp) {
           selectedProp = null;
           renderPropActionBar();
         }
+        mineButtonHeld = true;
         startHoldDeleteBlock();
       }
     } else if (e.button === 1) {
@@ -5871,12 +6035,17 @@
         btnTouchMine.classList.add("active");
         if (grabbedProp) placeGrabbedProp();
         else if (aimedProp) startHoldDeleteProp(aimedProp);
-        else startHoldDeleteBlock();
+        else if (tryAttackRemotePlayer()) return;
+        else {
+          mineButtonHeld = true;
+          startHoldDeleteBlock();
+        }
       },
       { passive: false }
     );
     const stopMine = () => {
       btnTouchMine.classList.remove("active");
+      mineButtonHeld = false;
       cancelHoldDelete();
     };
     btnTouchMine.addEventListener("touchend", stopMine, { passive: true });
@@ -5936,6 +6105,7 @@
 
   window.addEventListener("mouseup", () => {
     dragLook = false;
+    mineButtonHeld = false;
     cancelHoldDelete();
   });
 

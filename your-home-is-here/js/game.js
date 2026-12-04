@@ -126,6 +126,7 @@
     { id: "copper_block", name: "코퍼", label: "Copper", hotbar: false },
     { id: "moss_stone", name: "이끼돌", label: "MossStone", hotbar: false },
     { id: "sand", name: "모래", label: "Sand", hotbar: false },
+    { id: "door_block", name: "문", label: "Door", hotbar: false },
     { id: "ore_iron", name: "철광석", label: "IronOre", hotbar: false, isOre: true },
     { id: "ore_lithium", name: "리튬광석", label: "LithiumOre", hotbar: false, isOre: true },
     { id: "ore_gold", name: "금광석", label: "GoldOre", hotbar: false, isOre: true }
@@ -467,6 +468,17 @@
     ctx.fillRect(9, 8, 5, 4);
   });
   textures.sand = makePixelTex((ctx) => fillNoise(ctx, "#e7d4a5", 223, 10));
+  textures.door_block = makePixelTex((ctx) => {
+    fillNoise(ctx, "#7c4a2d", 84, 10);
+    ctx.strokeStyle = "#4b2a16";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(1, 1, 14, 14);
+    ctx.fillStyle = "#5c341d";
+    ctx.fillRect(3, 3, 10, 4);
+    ctx.fillRect(3, 9, 10, 4);
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(11, 8, 2, 2);
+  });
   textures.ore_iron = makePixelTex((ctx) => {
     fillNoise(ctx, "#64748b", 71, 14);
     ctx.fillStyle = "#e2b594";
@@ -549,6 +561,7 @@
     copper_block: makeMat(textures.copper_block, { roughness: 0.30, metalness: 0.82, envMapIntensity: 1.3 }),
     moss_stone: makeMat(textures.moss_stone, { roughness: 0.90, metalness: 0.02 }),
     sand: makeMat(textures.sand, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 }),
+    door_block: makeMat(textures.door_block, { roughness: 0.72, metalness: 0.06 }),
     ore_iron: makeMat(textures.ore_iron, { roughness: 0.72, metalness: 0.35 }),
     ore_lithium: makeMat(textures.ore_lithium, { emissive: 0x0284c7, emissiveIntensity: 0.38, roughness: 0.55, metalness: 0.25 }),
     ore_gold: makeMat(textures.ore_gold, { emissive: 0xca8a04, emissiveIntensity: 0.38, roughness: 0.42, metalness: 0.65 })
@@ -664,6 +677,7 @@
     copper_block: textures.copper_block.cv,
     moss_stone: textures.moss_stone.cv,
     sand: textures.sand.cv,
+    door_block: textures.door_block.cv,
     ore_iron: textures.ore_iron.cv,
     ore_lithium: textures.ore_lithium.cv,
     ore_gold: textures.ore_gold.cv
@@ -4668,20 +4682,29 @@
     lastPebbleThrowTs = now;
     camera.getWorldDirection(tempPvpDir);
     const mesh = new THREE.Mesh(pebbleProjGeo, blockMaterials.stone);
-    mesh.position.set(
-      camera.position.x + tempPvpDir.x * 0.48,
-      camera.position.y + tempPvpDir.y * 0.48 - 0.06,
-      camera.position.z + tempPvpDir.z * 0.48
-    );
+    const px = camera.position.x + tempPvpDir.x * 0.48;
+    const py = camera.position.y + tempPvpDir.y * 0.48 - 0.06;
+    const pz = camera.position.z + tempPvpDir.z * 0.48;
+    const vx = tempPvpDir.x * 22;
+    const vy = tempPvpDir.y * 22 + 2.2;
+    const vz = tempPvpDir.z * 22;
+    mesh.position.set(px, py, pz);
     scene.add(mesh);
     thrownPebbles.push({
       mesh,
-      vx: tempPvpDir.x * 22,
-      vy: tempPvpDir.y * 22 + 2.2,
-      vz: tempPvpDir.z * 22,
-      age: 0
+      vx,
+      vy,
+      vz,
+      age: 0,
+      isRemote: false
     });
     playVoxelSfx("throw");
+    postAction({
+      action: "chat",
+      name: authState.name,
+      color: authState.color,
+      text: `[PEBBLE:${px.toFixed(2)}:${py.toFixed(2)}:${pz.toFixed(2)}:${vx.toFixed(2)}:${vy.toFixed(2)}:${vz.toFixed(2)}]`
+    });
     return true;
   }
 
@@ -4788,7 +4811,7 @@
           remove = true;
         }
       }
-      if (!remove) {
+      if (!remove && !p.isRemote) {
         for (const [cid, entry] of remotePlayers.entries()) {
           const dx = p.mesh.position.x - entry.grp.position.x;
           const dy = p.mesh.position.y - (entry.grp.position.y + 1.15);
@@ -7579,6 +7602,20 @@
 
   function handleCoinTransferChat(msg) {
     if (!msg || typeof msg.text !== "string") return false;
+    if (msg.text.startsWith("[PEBBLE:")) {
+      if (msg.cid !== clientId) {
+        const parts = msg.text.slice(8, -1).split(":").map(Number);
+        if (parts.length === 6 && parts.every(Number.isFinite)) {
+          const [px, py, pz, vx, vy, vz] = parts;
+          const mesh = new THREE.Mesh(pebbleProjGeo, blockMaterials.stone);
+          mesh.position.set(px, py, pz);
+          scene.add(mesh);
+          thrownPebbles.push({ mesh, vx, vy, vz, age: 0, isRemote: true });
+          if (Math.hypot(px - player.x, pz - player.z) < 16) playVoxelSfx("throw");
+        }
+      }
+      return true;
+    }
     if (!msg.text.startsWith("[COIN_SEND:")) return false;
     const m = msg.text.match(/^\[COIN_SEND:([^:]+):(\d+)\]$/);
     if (!m) return true;

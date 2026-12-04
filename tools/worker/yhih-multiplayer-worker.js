@@ -9,6 +9,18 @@ const WORLD_MIN_Z = -128;
 const WORLD_MAX_Z = 127;
 const WORLD_MAX_Y = 31;
 const GUEST_BLOCK_TTL_SEC = 600.0;
+const MAX_CONCURRENT_PLAYERS = 40;
+const MAX_GUEST_BLOCKS_PER_CID = 100;
+const RATE_LIMITED_ACTIONS = new Set([
+  "claim_room",
+  "claim_plot",
+  "unclaim_room",
+  "unclaim_plot",
+  "block",
+  "prop_upsert",
+  "prop_del",
+  "door_toggle"
+]);
 
 const ALLOWED_ORIGINS = [
   "https://dilab-pnu.github.io",
@@ -147,6 +159,7 @@ export class WorldRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.rateBuckets = new Map();
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec(`
         CREATE TABLE IF NOT EXISTS diff_add (
@@ -325,6 +338,13 @@ export class WorldRoom extends DurableObject {
 
       await this.reapExpiredGuestBlocks();
 
+      const openCount = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length;
+      if (openCount >= MAX_CONCURRENT_PLAYERS) {
+        return jsonResponse(request, 503, {
+          error: "현재 동시 접속 인원이 가득 찼습니다 (최대 40명). 잠시 후 다시 접속해 주세요."
+        });
+      }
+
       const pair = new WebSocketPair();
       const client = pair[0];
       const server = pair[1];
@@ -417,19 +437,40 @@ export class WorldRoom extends DurableObject {
     }
   }
 
+  checkRateLimit(cid, bucketName, maxCount, windowMs) {
+    const key = `${cid}:${bucketName}`;
+    const nowMs = Date.now();
+    const cutoff = nowMs - windowMs;
+    const prev = this.rateBuckets.get(key) || [];
+    const recent = prev.filter((t) => t > cutoff);
+    if (recent.length >= maxCount) {
+      this.rateBuckets.set(key, recent);
+      return false;
+    }
+    recent.push(nowMs);
+    this.rateBuckets.set(key, recent);
+    return true;
+  }
+
   handleDisconnect(ws) {
     let att = null;
     try {
       att = ws.deserializeAttachment();
     } catch (_) {}
-    if (att && att.player && att.cid) {
+    if (att && att.cid) {
+      const hasPlayer = Boolean(att.player);
       try {
         ws.serializeAttachment({ cid: att.cid, player: null });
       } catch (_) {}
       // Only broadcast leave if no newer open socket holds the same cid
       const replacement = this.getActivePlayers().some((p) => p.cid === att.cid);
       if (!replacement) {
-        this.broadcast({ type: "player_leave", cid: att.cid }, att.cid);
+        for (const k of this.rateBuckets.keys()) {
+          if (k.startsWith(`${att.cid}:`)) this.rateBuckets.delete(k);
+        }
+        if (hasPlayer) {
+          this.broadcast({ type: "player_leave", cid: att.cid }, att.cid);
+        }
       }
     }
   }
@@ -506,6 +547,9 @@ export class WorldRoom extends DurableObject {
 
     if (action === "move") {
       if (!currentPlayer) return { status: 404, body: { error: "Not joined" } };
+      if (!this.checkRateLimit(cid, "move", 14, 1000)) {
+        return { status: 200, body: { ok: true, throttled: true } };
+      }
       const mx = Number(data.x ?? currentPlayer.x);
       const my = Number(data.y ?? currentPlayer.y);
       const mz = Number(data.z ?? currentPlayer.z);
@@ -531,6 +575,10 @@ export class WorldRoom extends DurableObject {
       }
       this.broadcast({ type: "player_move", player: publicPlayer(updated) }, cid);
       return { status: 200, body: { ok: true } };
+    }
+
+    if (RATE_LIMITED_ACTIONS.has(action) && !this.checkRateLimit(cid, "act", 25, 5000)) {
+      return { status: 429, body: { error: "요청이 너무 빠릅니다. 잠시 후 다시 시도해 주세요." } };
     }
 
     if (action === "claim_room" || action === "claim_plot") {
@@ -650,8 +698,22 @@ export class WorldRoom extends DurableObject {
         }
         event = { type: "block_update", cid, op: "del", x: bx, y: by, z: bz };
       } else if (op === "set" && ALLOWED_BLOCKS.has(blockId)) {
-        this.sql.exec("DELETE FROM diff_del WHERE k = ?", key);
         if (isGuest) {
+          const guestCount = this.sql
+            .exec(
+              "SELECT COUNT(*) AS c FROM diff_add WHERE guest_cid = ? AND k != ? AND (expires_at IS NULL OR expires_at > ?)",
+              cid,
+              key,
+              nowSec
+            )
+            .one();
+          if (guestCount && guestCount.c >= MAX_GUEST_BLOCKS_PER_CID) {
+            return {
+              status: 403,
+              body: { error: "게스트는 최대 100개까지만 블록을 설치할 수 있습니다. (10분 후 자동 해제)" }
+            };
+          }
+          this.sql.exec("DELETE FROM diff_del WHERE k = ?", key);
           const exp = nowSec + GUEST_BLOCK_TTL_SEC;
           this.sql.exec(
             "INSERT OR REPLACE INTO diff_add (k, block_id, guest_cid, expires_at) VALUES (?, ?, ?, ?)",
@@ -662,6 +724,7 @@ export class WorldRoom extends DurableObject {
           );
           await this.scheduleNextGuestAlarm();
         } else {
+          this.sql.exec("DELETE FROM diff_del WHERE k = ?", key);
           this.sql.exec(
             "INSERT OR REPLACE INTO diff_add (k, block_id, guest_cid, expires_at) VALUES (?, ?, NULL, NULL)",
             key,
@@ -753,6 +816,9 @@ export class WorldRoom extends DurableObject {
     }
 
     if (action === "chat") {
+      if (!this.checkRateLimit(cid, "chat", 5, 10000)) {
+        return { status: 429, body: { error: "채팅을 너무 빠르게 입력하고 있습니다. 잠시 후 다시 시도해 주세요." } };
+      }
       const text = String(data.text || "").trim().slice(0, 160);
       if (!text) return { status: 400, body: { error: "Empty message" } };
       const senderName = currentPlayer ? currentPlayer.name : String(data.name || "Guest").slice(0, 24);

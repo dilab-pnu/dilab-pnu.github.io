@@ -4123,7 +4123,7 @@
     const dist = Math.hypot(player.x - lastSentX, player.y - lastSentY, player.z - lastSentZ);
     const dYaw = Math.abs(player.yaw - lastSentYaw);
     const modeSig = `${gameMode}_${isFlying ? 1 : 0}`;
-    if (!force && now - lastMoveSentTs < 55) return;
+    if (!force && now - lastMoveSentTs < 100) return;
     if (!force && dist < 0.03 && dYaw < 0.04 && modeSig === lastSentMode && now - lastMoveSentTs < 4000) return;
     lastMoveSentTs = now;
     lastSentX = player.x;

@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.2.4";
+  const CLIENT_VERSION = "0.2.5";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -7482,14 +7482,14 @@
 
   const SHOP_VENDING_POS = { x: -33.0, y: 3.0, z: 10.0 };
   const VEHICLES = [
-    { id: "bike", name: "자전거", price: 2500, speedMult: 1.5, desc: "걷기보다 1.5배 빠른 입문용 탈것" },
+    { id: "bike", name: "자전거", price: 1000, speedMult: 1.5, desc: "걷기보다 1.5배 빠른 입문용 탈것" },
     { id: "scooter", name: "전동 킥보드", price: 10000, speedMult: 2.0, desc: "2배 속도 · 캠퍼스 고속 이동" },
     { id: "rocket_chair", name: "로켓 연구실 바퀴 의자", price: 30000, speedMult: 2.8, desc: "뒤에 로켓엔진 장착 · 최고 속도 + 불꽃" }
   ];
   const SHOP_BLOCK_PACKS = BLOCKS.filter((b) => !BASIC_BLOCK_IDS.has(b.id) && !b.isOre).map((b) => ({
     id: b.id,
     name: `${b.name} 100개`,
-    price: b.id === "lantern" || b.id === "gold_block" ? 300 : 150
+    price: b.id === "lantern" || b.id === "gold_block" ? 100 : 50
   }));
 
   function defaultEconState() {
@@ -7830,31 +7830,31 @@
     if (!shopBodyEl) return;
     shopBodyEl.innerHTML = "";
     if (currentShopTab === "consumables") {
-      shopBodyEl.appendChild(makeShopCard("비타파워 500", "1분간 야간시야 + 채굴속도 업", "150 C", "구매", false, () => {
-        if (!spendCoins(150)) return;
+      shopBodyEl.appendChild(makeShopCard("비타파워 500", "1분간 야간시야 + 채굴속도 업", "50 C", "구매", false, () => {
+        if (!spendCoins(50)) return;
         activateVitaBuff(1, "눈이 맑아졌다! (비타파워 500 · 1분)");
         renderShopBody();
       }, "⚡"));
-      shopBodyEl.appendChild(makeShopCard("비타파워 1000", "1분간 야간시야 + 채굴속도 + 달리기 속도 업", "350 C", "구매", false, () => {
-        if (!spendCoins(350)) return;
+      shopBodyEl.appendChild(makeShopCard("비타파워 1000", "1분간 야간시야 + 채굴속도 + 달리기 속도 업", "120 C", "구매", false, () => {
+        if (!spendCoins(120)) return;
         activateVitaBuff(2, "눈이 맑아지고 힘이 난다! (비타파워 1000 · 1분)");
         renderShopBody();
       }, "🔋"));
-      shopBodyEl.appendChild(makeShopCard("비타파워 맥스", "1분간 야간시야·채굴·점프·달리기·공격력 업 + 무지개 발광", "800 C", "구매", false, () => {
-        if (!spendCoins(800)) return;
+      shopBodyEl.appendChild(makeShopCard("비타파워 맥스", "1분간 야간시야·채굴·점프·달리기·공격력 업 + 무지개 발광", "400 C", "구매", false, () => {
+        if (!spendCoins(400)) return;
         activateVitaBuff(3, "뭐든 할 수 있을 것 같다! (비타파워 맥스 · 1분)");
         renderShopBody();
       }, "🌈"));
-      shopBodyEl.appendChild(makeShopCard(`담배 한 갑 (보유 ${econState.cigarettes || 0}개비)`, "20개비 · 흡연 시 비타파워 효과 2배 증폭!", "300 C", "구매", false, () => {
-        if (!spendCoins(300)) return;
+      shopBodyEl.appendChild(makeShopCard(`담배 한 갑 (보유 ${econState.cigarettes || 0}개비)`, "20개비 · 흡연 시 비타파워 효과 2배 증폭!", "100 C", "구매", false, () => {
+        if (!spendCoins(100)) return;
         econState.cigarettes = (econState.cigarettes || 0) + 20;
         saveEconState();
         playVoxelSfx("chime");
         showToast("담배 한 갑(20개비) 구매 완료!");
         renderShopBody();
       }, "🚬"));
-      shopBodyEl.appendChild(makeShopCard("구급상자", "체력을 즉시 100% 회복", "200 C", "사용", false, () => {
-        if (!spendCoins(200)) return;
+      shopBodyEl.appendChild(makeShopCard("구급상자", "체력을 즉시 100% 회복", "50 C", "사용", false, () => {
+        if (!spendCoins(50)) return;
         playerHp = MAX_PLAYER_HP;
         playVoxelSfx("chime");
         showToast("구급상자로 체력을 모두 회복했습니다!");
@@ -7918,8 +7918,8 @@
         ));
       });
     } else if (currentShopTab === "vehicles") {
-      shopBodyEl.appendChild(makeShopCard("전동 드릴", "돌·광물 채굴 속도 3배 이상 향상 (영구)", "1,500 C", econState.drill ? "보유 중" : "구매", econState.drill, () => {
-        if (!spendCoins(1500)) return;
+      shopBodyEl.appendChild(makeShopCard("전동 드릴", "돌·광물 채굴 속도 3배 이상 향상 (영구)", "500 C", econState.drill ? "보유 중" : "구매", econState.drill, () => {
+        if (!spendCoins(500)) return;
         econState.drill = true;
         saveEconState();
         playVoxelSfx("chime");

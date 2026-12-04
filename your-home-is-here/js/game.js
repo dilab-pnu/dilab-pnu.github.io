@@ -1006,6 +1006,9 @@
     smokeAnim.exhaledCount = 0;
     smokeAnim.puffTimer = 5.2;
     playVoxelSfx("puff");
+    if (multiplayerConnected) {
+      postAction({ action: "smoke_puff" });
+    }
   }
 
   function updateSmokingAnimation(dt) {
@@ -2700,13 +2703,106 @@
     }
     line.appendChild(document.createTextNode(String(text || "")));
     chatLogEl.appendChild(line);
-    while (chatLogEl.children.length > 8) {
+    while (chatLogEl.children.length > 24) {
       chatLogEl.removeChild(chatLogEl.firstChild);
     }
+    chatLogEl.scrollTop = chatLogEl.scrollHeight;
   }
 
   // Remote 3D Voxel Avatars
   const remotePlayers = new Map();
+  const tempRemoteEmberPos = new THREE.Vector3();
+
+  function makeSpeechBubbleSprite(text) {
+    const clean = String(text || "").trim().slice(0, 84);
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 148;
+    const ctx = cv.getContext("2d");
+    ctx.font = "600 26px 'Noto Sans KR', 'Inter', sans-serif";
+    const maxLineW = 430;
+    const lines = [];
+    let cur = "";
+    for (const ch of clean) {
+      const test = cur + ch;
+      if (ctx.measureText(test).width > maxLineW && cur.length > 0) {
+        lines.push(cur);
+        cur = ch;
+        if (lines.length === 2) break;
+      } else {
+        cur = test;
+      }
+    }
+    if (lines.length < 2 && cur) lines.push(cur);
+    if (lines.length === 2 && clean.length > lines.join("").length) {
+      lines[1] = `${lines[1].slice(0, -1)}…`;
+    }
+
+    const textW = lines.reduce((mx, ln) => Math.max(mx, ctx.measureText(ln).width), 0);
+    const boxW = Math.max(116, Math.min(480, Math.ceil(textW + 44)));
+    const boxH = lines.length > 1 ? 88 : 56;
+    const x0 = Math.round((cv.width - boxW) * 0.5);
+    const y0 = 10;
+
+    ctx.fillStyle = "rgba(248, 250, 252, 0.96)";
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, boxW, boxH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pointer triangle
+    ctx.beginPath();
+    ctx.moveTo(cv.width * 0.5 - 10, y0 + boxH - 1);
+    ctx.lineTo(cv.width * 0.5, y0 + boxH + 14);
+    ctx.lineTo(cv.width * 0.5 + 10, y0 + boxH - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#0f172a";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (lines.length === 1) {
+      ctx.fillText(lines[0], cv.width * 0.5, y0 + boxH * 0.5 + 1);
+    } else {
+      ctx.fillText(lines[0], cv.width * 0.5, y0 + 27);
+      ctx.fillText(lines[1], cv.width * 0.5, y0 + 60);
+    }
+
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      fog: false
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(2.35, 0.68, 1);
+    sp.renderOrder = 10;
+    return sp;
+  }
+
+  function showRemoteSpeechBubble(cid, text) {
+    const entry = remotePlayers.get(cid);
+    if (!entry || !text) return;
+    if (entry.speechSprite) {
+      entry.grp.remove(entry.speechSprite);
+      if (entry.speechSprite.material) {
+        if (entry.speechSprite.material.map) entry.speechSprite.material.map.dispose();
+        entry.speechSprite.material.dispose();
+      }
+      entry.speechSprite = null;
+    }
+    const sp = makeSpeechBubbleSprite(text);
+    sp.position.set(0, 2.74, 0);
+    entry.grp.add(sp);
+    entry.speechSprite = sp;
+    entry.speechExpiresAt = performance.now() + 5500;
+  }
 
   function makeNameTagSprite(name, colorHex, isAdmin) {
     const cv = document.createElement("canvas");
@@ -2873,6 +2969,40 @@
     const armR = makeArm(0.35);
     bodyPivot.add(armL, armR);
 
+    // 3rd-person cigarette & glowing ember for remote smoking players
+    const cigGroup = new THREE.Group();
+    cigGroup.position.set(0, -0.58, -0.10);
+    cigGroup.rotation.set(0.15, 0, 0);
+    const cigPaper = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, 0.14, 8),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.78 })
+    );
+    cigPaper.rotation.x = Math.PI * 0.5;
+    cigPaper.position.z = -0.04;
+    const cigFilter = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0155, 0.0155, 0.045, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.82 })
+    );
+    cigFilter.rotation.x = Math.PI * 0.5;
+    cigFilter.position.z = 0.045;
+    const cigEmberMat = new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xff5a1f,
+      emissiveIntensity: 0.75,
+      roughness: 0.5
+    });
+    const cigEmber = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0155, 0.0155, 0.018, 8),
+      cigEmberMat
+    );
+    cigEmber.rotation.x = Math.PI * 0.5;
+    cigEmber.position.z = -0.115;
+    const cigEmberTip = new THREE.Object3D();
+    cigEmberTip.position.set(0, 0, -0.13);
+    cigGroup.add(cigPaper, cigFilter, cigEmber, cigEmberTip);
+    cigGroup.visible = Boolean(p.smoking);
+    armR.add(cigGroup);
+
     const headGrp = new THREE.Group();
     headGrp.position.y = 1.66;
     const headVisual = buildAvatarHeadMaterial(p);
@@ -2906,6 +3036,14 @@
       legR,
       armL,
       armR,
+      cigGroup,
+      cigEmberMat,
+      cigEmberTip,
+      smokeWispAccum: 0,
+      smokePuffPhase: -1,
+      smokeExhaledCount: 0,
+      speechSprite: null,
+      speechExpiresAt: 0,
       tag,
       walkPhase: 0,
       targetPos: new THREE.Vector3(p.x || 0, p.y || 3, p.z || 0),
@@ -2922,6 +3060,10 @@
     if (entry.tag && entry.tag.material) {
       if (entry.tag.material.map) entry.tag.material.map.dispose();
       entry.tag.material.dispose();
+    }
+    if (entry.speechSprite && entry.speechSprite.material) {
+      if (entry.speechSprite.material.map) entry.speechSprite.material.map.dispose();
+      entry.speechSprite.material.dispose();
     }
     const disposedMats = new Set();
     entry.grp.traverse((obj) => {
@@ -4122,7 +4264,9 @@
     const now = performance.now();
     const dist = Math.hypot(player.x - lastSentX, player.y - lastSentY, player.z - lastSentZ);
     const dYaw = Math.abs(player.yaw - lastSentYaw);
-    const modeSig = `${gameMode}_${isFlying ? 1 : 0}`;
+    const isSitting = Boolean(sittingSeat);
+    const isSmoking = Boolean(sittingSeat && sittingSeat.isSmokingSeat);
+    const modeSig = `${gameMode}_${isFlying ? 1 : 0}_${isSitting ? 1 : 0}_${isSmoking ? 1 : 0}`;
     if (!force && now - lastMoveSentTs < 100) return;
     if (!force && dist < 0.03 && dYaw < 0.04 && modeSig === lastSentMode && now - lastMoveSentTs < 4000) return;
     lastMoveSentTs = now;
@@ -4139,7 +4283,9 @@
       yaw: player.yaw,
       pitch: player.pitch,
       mode: gameMode,
-      flying: isFlying
+      flying: isFlying,
+      sitting: isSitting,
+      smoking: isSmoking
     });
   }
 
@@ -4156,7 +4302,9 @@
       yaw: player.yaw,
       pitch: player.pitch,
       mode: gameMode,
-      flying: isFlying
+      flying: isFlying,
+      sitting: Boolean(sittingSeat),
+      smoking: Boolean(sittingSeat && sittingSeat.isSmokingSeat)
     });
   }
 
@@ -4260,8 +4408,18 @@
         lastPropActionSig = "";
         renderPropActionBar();
       }
+    } else if (msg.type === "smoke_puff" && msg.cid) {
+      if (msg.cid === clientId) return;
+      const smoker = remotePlayers.get(msg.cid);
+      if (smoker) {
+        smoker.smokePuffPhase = 0;
+        smoker.smokeExhaledCount = 0;
+      }
     } else if (msg.type === "chat" && msg.message) {
       appendChatLine(msg.message.name, msg.message.text, msg.message.color, false);
+      if (msg.message.cid && msg.message.cid !== clientId) {
+        showRemoteSpeechBubble(msg.message.cid, msg.message.text);
+      }
     } else if (msg.type === "world_reset") {
       diffMap.clear();
       guestPlacedBlocks.clear();
@@ -5133,12 +5291,18 @@
   }
 
   if (chatForm && chatInput) {
-    chatForm.addEventListener("submit", (e) => {
+    chatForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const text = chatInput.value.trim();
       closeChatInput();
       if (text) {
-        postAction({ action: "chat", name: authState.name, text });
+        const res = await postAction({ action: "chat", name: authState.name, text });
+        if (res && !res.ok) {
+          try {
+            const err = await res.json();
+            if (err && err.error) showToast(err.error);
+          } catch (_) {}
+        }
       }
     });
   }
@@ -6071,25 +6235,116 @@
 
     updateSmokingAnimation(dt);
 
-    // Interpolate remote 3D players
+    // Interpolate remote 3D players (legs, arms, sitting, smoking wisps/puffs, speech bubbles)
+    const nowMs = performance.now();
     remotePlayers.forEach((entry) => {
       const prevX = entry.grp.position.x;
       const prevZ = entry.grp.position.z;
       entry.grp.position.lerp(entry.targetPos, Math.min(1, dt * 14));
       entry.bodyPivot.rotation.y = entry.targetYaw;
       const moveDist = Math.hypot(entry.grp.position.x - prevX, entry.grp.position.z - prevZ);
-      if (moveDist > 0.003) {
+      const isSitting = Boolean(entry.data && entry.data.sitting);
+      const isSmoking = Boolean(entry.data && entry.data.smoking);
+
+      if (isSitting) {
+        entry.legL.rotation.x += (-1.25 - entry.legL.rotation.x) * Math.min(1, dt * 14);
+        entry.legR.rotation.x += (-1.25 - entry.legR.rotation.x) * Math.min(1, dt * 14);
+        entry.armL.rotation.x *= 0.85;
+        if (!isSmoking) entry.armR.rotation.x *= 0.85;
+      } else if (moveDist > 0.003) {
         entry.walkPhase += dt * 12;
         const sw = Math.sin(entry.walkPhase) * 0.6;
         entry.legL.rotation.x = sw;
         entry.legR.rotation.x = -sw;
         entry.armL.rotation.x = -sw * 0.7;
-        entry.armR.rotation.x = sw * 0.7;
+        if (!isSmoking) entry.armR.rotation.x = sw * 0.7;
       } else {
         entry.legL.rotation.x *= 0.85;
         entry.legR.rotation.x *= 0.85;
         entry.armL.rotation.x *= 0.85;
-        entry.armR.rotation.x *= 0.85;
+        if (!isSmoking) entry.armR.rotation.x *= 0.85;
+      }
+
+      if (entry.cigGroup) {
+        entry.cigGroup.visible = isSmoking;
+      }
+      if (isSmoking) {
+        entry.smokeWispAccum += dt;
+        if (entry.smokeWispAccum >= 0.28 && entry.cigEmberTip) {
+          entry.smokeWispAccum = 0;
+          entry.cigEmberTip.getWorldPosition(tempRemoteEmberPos);
+          spawnSmokePuff(
+            tempRemoteEmberPos,
+            (Math.random() - 0.5) * 0.08,
+            0.34 + Math.random() * 0.14,
+            (Math.random() - 0.5) * 0.08,
+            0.09,
+            1.5,
+            0.32
+          );
+        }
+
+        let raiseAmt = 0;
+        let flare = 0;
+        if (entry.smokePuffPhase >= 0) {
+          entry.smokePuffPhase += dt;
+          const t = entry.smokePuffPhase;
+          if (t < 0.55) {
+            raiseAmt = Math.sin((t / 0.55) * Math.PI * 0.5);
+          } else if (t < 1.10) {
+            raiseAmt = 1;
+            flare = Math.sin(((t - 0.55) / 0.55) * Math.PI);
+          } else if (t < 1.60) {
+            raiseAmt = 1 - Math.sin(((t - 1.10) / 0.50) * Math.PI * 0.5);
+          } else {
+            raiseAmt = 0;
+          }
+
+          if (t >= 1.25 && t <= 2.10) {
+            const expected = Math.floor(((t - 1.25) / 0.85) * 8);
+            while (entry.smokeExhaledCount < expected && entry.smokeExhaledCount < 8) {
+              entry.smokeExhaledCount++;
+              const fx = -Math.sin(entry.targetYaw);
+              const fz = -Math.cos(entry.targetYaw);
+              tempRemoteEmberPos.set(
+                entry.grp.position.x + fx * 0.28,
+                entry.grp.position.y + 1.56,
+                entry.grp.position.z + fz * 0.28
+              );
+              spawnSmokePuff(
+                tempRemoteEmberPos,
+                fx * (0.65 + Math.random() * 0.25) + (Math.random() - 0.5) * 0.12,
+                0.32 + Math.random() * 0.16,
+                fz * (0.65 + Math.random() * 0.25) + (Math.random() - 0.5) * 0.12,
+                0.15 + Math.random() * 0.05,
+                2.25,
+                0.48
+              );
+            }
+          }
+          if (t >= 2.25) {
+            entry.smokePuffPhase = -1;
+            entry.smokeExhaledCount = 0;
+          }
+        }
+        entry.armR.rotation.x = 0.62 + (1.65 - 0.62) * raiseAmt;
+        entry.armR.rotation.z = -0.34 * raiseAmt;
+        if (entry.cigEmberMat) {
+          entry.cigEmberMat.emissiveIntensity = 0.75 + flare * 2.1;
+        }
+      } else {
+        entry.smokePuffPhase = -1;
+        entry.smokeExhaledCount = 0;
+        entry.armR.rotation.z *= 0.85;
+      }
+
+      if (entry.speechSprite && nowMs >= entry.speechExpiresAt) {
+        entry.grp.remove(entry.speechSprite);
+        if (entry.speechSprite.material) {
+          if (entry.speechSprite.material.map) entry.speechSprite.material.map.dispose();
+          entry.speechSprite.material.dispose();
+        }
+        entry.speechSprite = null;
       }
     });
 

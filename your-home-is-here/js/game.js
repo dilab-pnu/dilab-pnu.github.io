@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.2.1";
+  const CLIENT_VERSION = "0.2.2";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -1498,68 +1498,58 @@
     const n = Math.sin(x * 127.1 + y * 269.5 + z * 419.2 + seed * 17.3) * 43758.5453;
     return n - Math.floor(n);
   }
-  function getMineMountainHeight(x, z) {
-    if (x < -36 || x > 30 || z < -127 || z > -69) return 0;
-    const dx = (x - MINE_CX) / 1.15;
-    const dz = z - MINE_CZ;
-    const d = Math.hypot(dx, dz);
-    if (d > MINE_RADIUS) return 0;
-    const t = 1 - d / MINE_RADIUS;
-    const dome = Math.sin(t * Math.PI * 0.5);
-    const ridge = smoothNoise2D(x * 0.09 + 3.1, z * 0.09 - 5.4) * 5.5;
-    const detail = smoothNoise2D(x * 0.22 - 1.7, z * 0.22 + 2.3) * 2.0;
-    return Math.min(22, Math.floor(3 + dome * 14.5 + (ridge + detail) * dome));
+  function getMineSphereDist(x, y, z) {
+    if (x < -34 || x > 28 || z < -127 || z > -69 || y < -15 || y > 22) return 99;
+    const nx = (x - MINE_CX) / 28;
+    const ny = (y - 3) / 17;
+    const nz = (z - MINE_CZ) / 26;
+    const noise = (smoothNoise2D(x * 0.09 + 3.1, z * 0.09 - 5.4) - 0.5) * 0.14;
+    return Math.hypot(nx, ny, nz) + (y >= 3 ? noise : 0);
   }
   function isMineEntrance(x, y, z) {
     return x >= -6 && x <= 0 && y >= 3 && y <= 7 && z >= -82 && z <= -70;
   }
   function isMineShell(x, y, z) {
-    if (y < 3) return false;
-    const maxH = getMineMountainHeight(x, z);
-    if (maxH < 3 || y > maxH) return false;
     if (isMineEntrance(x, y, z)) return false;
-    const d = Math.hypot(x - MINE_CX, z - MINE_CZ);
-    return d >= MINE_RADIUS - 2.8 || y >= maxH - 1;
+    const sd = getMineSphereDist(x, y, z);
+    return sd >= 0.89 && sd <= 1.0;
   }
   function isMineInterior(x, y, z) {
-    if (y < 3) return false;
-    const maxH = getMineMountainHeight(x, z);
-    if (maxH < 3 || y > maxH) return false;
     if (isMineEntrance(x, y, z)) return false;
-    return !isMineShell(x, y, z);
+    return getMineSphereDist(x, y, z) < 0.89;
   }
 
   function getBaseBlockAt(x, y, z) {
     if (!inBounds(x, y, z)) return null;
-    if (y <= -6) return "stone";
-    if (y < 0) return "dirt";
-    // Huge North Mine Mountain (indestructible shell + spacious mine hall & hidden daily-reset ore veins)
-    const mineH = getMineMountainHeight(x, z);
-    if (mineH >= 3 && y >= 3 && y <= mineH) {
+    // Half-buried spherical North Mine (indestructible shell above & below ground + 2x ores)
+    const sd = getMineSphereDist(x, y, z);
+    if (sd <= 1.0) {
       if (isMineEntrance(x, y, z)) {
         if ((x === -6 || x === 0) && y <= 7 && (z === -73 || z === -78)) return "dark_oak";
         if (y === 7 && (z === -73 || z === -78) && x >= -6 && x <= 0) return "dark_oak";
         if ((x === -6 || x === 0) && y === 6 && z === -72) return "lantern";
         return null;
       }
-      if (isMineShell(x, y, z)) {
-        if (y === mineH && mineH >= 15) return "grass";
+      if (sd >= 0.89) {
+        if (y >= 15 && getMineSphereDist(x, y + 1, z) > 1.0) return "grass";
         return "stone";
       }
-      // Large open central mine cavern & side tunnels
+      // Large open central mine cavern & north tunnel
       if (x >= -14 && x <= 8 && z >= -96 && z <= -82 && y >= 3 && y <= 8) return null;
       if (x >= -6 && x <= 0 && z >= -108 && z <= -96 && y >= 3 && y <= 7) return null;
       // Cover exposed 1-block walls around cavern/tunnels with plain stone so ores are hidden inside
       const nearCavern = x >= -15 && x <= 9 && z >= -97 && z <= -81 && y >= 2 && y <= 9;
       const nearTunnel = x >= -7 && x <= 1 && z >= -109 && z <= -95 && y >= 2 && y <= 8;
       if (nearCavern || nearTunnel) return "stone";
-      // 1-month economy pace (5 players): Gold 0.15%, Lithium 0.45%, Iron 1.2%
+      // 2x ore density (both above-ground and underground mine): Gold 0.30%, Lithium 0.90%, Iron 2.40%
       const r = hash3D(x, y, z, getDailySeedNum() + 311);
-      if (r < 0.0015) return "ore_gold";
-      if (r < 0.0060) return "ore_lithium";
-      if (r < 0.0180) return "ore_iron";
+      if (r < 0.0030) return "ore_gold";
+      if (r < 0.0120) return "ore_lithium";
+      if (r < 0.0360) return "ore_iron";
       return "stone";
     }
+    if (y <= -6) return "stone";
+    if (y < 0) return "dirt";
     const b = buildingMap.get(kOf(x, y, z));
     if (b !== undefined) return b === "__AIR__" ? null : b;
     const dist = Math.hypot(x, z);

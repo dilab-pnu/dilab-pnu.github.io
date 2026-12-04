@@ -695,21 +695,27 @@
     const waterMat = new THREE.MeshStandardMaterial({
       color: 0x0ea5e9,
       emissive: 0x0284c7,
-      emissiveIntensity: 0.65,
+      emissiveIntensity: 0.45,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.32,
+      depthWrite: false,
       roughness: 0.12
     });
-    const fishMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.7 });
+    const fishColors = [0xfbbf24, 0xf97316, 0x34d399, 0xf472b6, 0x38bdf8];
     const stand = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.65, 0.56), standMat);
     stand.position.y = 0.325;
     const tank = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.78, 0.52), waterMat);
     tank.position.y = 1.04;
+    tank.renderOrder = 3;
     const cap = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.56), standMat);
     cap.position.y = 1.46;
-    for (let i = 0; i < 4; i++) {
-      const fish = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.05), fishMat);
-      fish.position.set(-0.42 + i * 0.28, 0.92 + (i % 2) * 0.22, (i % 2 === 0 ? 0.06 : -0.06));
+    for (let i = 0; i < 5; i++) {
+      const fMat = new THREE.MeshStandardMaterial({ color: fishColors[i], emissive: fishColors[i], emissiveIntensity: 0.55 });
+      const fish = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.06), fMat);
+      fish.position.set(-0.48 + i * 0.24, 0.88 + (i % 3) * 0.14, (i % 2 === 0 ? 0.08 : -0.08));
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.03), fMat);
+      tail.position.set(-0.12, 0, 0);
+      fish.add(tail);
       grp.add(fish);
     }
     grp.add(stand, tank, cap);

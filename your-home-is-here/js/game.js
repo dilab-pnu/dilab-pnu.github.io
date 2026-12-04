@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.1.0";
+  const CLIENT_VERSION = "0.1.1";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -4147,11 +4147,20 @@
       nm.textContent = item.name;
       const cat = document.createElement("span");
       cat.className = "prop-card-cat mono";
-      cat.textContent = item.cat;
+      const isBasicProp = BASIC_PROP_IDS.has(item.id);
+      const stockCnt = (econState && econState.propStock && econState.propStock[item.id]) || 0;
+      cat.textContent = isBasicProp || gameMode === "creative" ? item.cat : `보유 ${stockCnt}개`;
       btn.appendChild(nm);
       btn.appendChild(cat);
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (gameMode !== "creative" && !isBasicProp) {
+          const cur = (econState && econState.propStock && econState.propStock[item.id]) || 0;
+          if (cur <= 0) {
+            showToast(`${item.name}은(는) 흡연장 자판기에서 구매 후 꺼낼 수 있습니다.`);
+            return;
+          }
+        }
         spawnPropPreview(item.id);
       });
       propMenuGrid.appendChild(btn);
@@ -4261,6 +4270,16 @@
     if (!perm.ok) {
       showToast(perm.reason);
       return false;
+    }
+    if (!grabbedProp.id && gameMode !== "creative" && !BASIC_PROP_IDS.has(grabbedProp.typeId)) {
+      const cur = (econState && econState.propStock && econState.propStock[grabbedProp.typeId]) || 0;
+      if (cur <= 0) {
+        showToast("보유 중인 가구가 없습니다. 흡연장 자판기에서 구매하세요.");
+        return false;
+      }
+      econState.propStock[grabbedProp.typeId] = cur - 1;
+      saveEconState();
+      renderPropMenu();
     }
     let placedEntry = null;
     if (grabbedProp.id) {
@@ -7945,6 +7964,15 @@
 
   function initEconomyAndVersionSystems() {
     loadEconState();
+    // Confiscate any non-basic props spawned before v0.1.1 prop gating
+    try {
+      if (localStorage.getItem("yhih_prop_confiscated_011") !== "1") {
+        localStorage.setItem("yhih_prop_confiscated_011", "1");
+        const toRemove = placedProps.filter((p) => p && !BASIC_PROP_IDS.has(p.typeId));
+        toRemove.forEach((p) => removePlacedPropNow(p, false));
+      }
+    } catch (_) {}
+    renderPropMenu();
     maybeShowPatchNotes();
     checkClientVersion();
     setInterval(checkClientVersion, 60000);

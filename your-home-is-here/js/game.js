@@ -10,6 +10,20 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
+  const CLIENT_VERSION = "0.1.0";
+  const PATCH_SEEN_KEY = "yhih_seen_version_v1";
+  const ECON_STORAGE_KEY = "yhih_econ_v1";
+  function getKstDateKey() {
+    const kst = new Date(Date.now() + 9 * 3600 * 1000);
+    return kst.toISOString().slice(0, 10);
+  }
+  const BASIC_BLOCK_IDS = new Set(["dirt", "stone", "glass"]);
+  const BASIC_PROP_IDS = new Set(["office_chair", "lab_desk", "pc_setup"]);
+  const ORE_REWARDS = {
+    ore_iron: { name: "철 광석", coins: 50 },
+    ore_lithium: { name: "리튬 광석", coins: 150 },
+    ore_gold: { name: "금 광석", coins: 400 }
+  };
   const CHUNK_SIZE = 16;
   const VIEW_CHUNK_RADIUS = 3; // 7x7 chunks (112x112 blocks visible around player)
 
@@ -111,7 +125,10 @@
     { id: "gold_block", name: "골드", label: "Gold", hotbar: false },
     { id: "copper_block", name: "코퍼", label: "Copper", hotbar: false },
     { id: "moss_stone", name: "이끼돌", label: "MossStone", hotbar: false },
-    { id: "sand", name: "모래", label: "Sand", hotbar: false }
+    { id: "sand", name: "모래", label: "Sand", hotbar: false },
+    { id: "ore_iron", name: "철광석", label: "IronOre", hotbar: false, isOre: true },
+    { id: "ore_lithium", name: "리튬광석", label: "LithiumOre", hotbar: false, isOre: true },
+    { id: "ore_gold", name: "금광석", label: "GoldOre", hotbar: false, isOre: true }
   ];
 
   const BLOCK_BY_ID = {};
@@ -119,9 +136,9 @@
     BLOCK_BY_ID[b.id] = b;
   });
   const HAND_SLOT = { id: "hand", name: "맨손", label: "Hand", isHand: true };
-  const PEBBLE_SLOT = { id: "pebble", name: "돌멩이", label: "Pebble", isTool: true };
+  const PEBBLE_SLOT = { id: "pebble", name: "짱돌", label: "Pebble", isTool: true };
   const GUN_SLOT = { id: "gun", name: "총", label: "Gun", isTool: true, creativeOnly: true };
-  const HOTBAR_BLOCKS = [HAND_SLOT, PEBBLE_SLOT, ...BLOCKS.filter((b) => b.hotbar).slice(0, 9)];
+  const HOTBAR_BLOCKS = [HAND_SLOT, PEBBLE_SLOT, BLOCK_BY_ID.dirt, BLOCK_BY_ID.stone, BLOCK_BY_ID.glass];
   const CUSTOM_FACE_UV_KEY = "yhih_custom_face_uv_v1";
   const faceSelectEl = document.getElementById("face-select");
   const chatSendBtn = document.getElementById("chat-send-btn");
@@ -450,6 +467,33 @@
     ctx.fillRect(9, 8, 5, 4);
   });
   textures.sand = makePixelTex((ctx) => fillNoise(ctx, "#e7d4a5", 223, 10));
+  textures.ore_iron = makePixelTex((ctx) => {
+    fillNoise(ctx, "#64748b", 71, 14);
+    ctx.fillStyle = "#e2b594";
+    ctx.fillRect(3, 4, 3, 2);
+    ctx.fillRect(10, 3, 3, 3);
+    ctx.fillRect(5, 10, 4, 2);
+    ctx.fillRect(11, 11, 2, 2);
+  });
+  textures.ore_lithium = makePixelTex((ctx) => {
+    fillNoise(ctx, "#64748b", 72, 14);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(4, 3, 3, 3);
+    ctx.fillRect(10, 6, 3, 2);
+    ctx.fillRect(3, 11, 3, 2);
+    ctx.fillStyle = "#bae6fd";
+    ctx.fillRect(5, 4, 1, 1);
+    ctx.fillRect(11, 6, 1, 1);
+  });
+  textures.ore_gold = makePixelTex((ctx) => {
+    fillNoise(ctx, "#64748b", 73, 14);
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(3, 5, 3, 2);
+    ctx.fillRect(9, 3, 4, 3);
+    ctx.fillRect(6, 10, 3, 3);
+    ctx.fillStyle = "#fef08a";
+    ctx.fillRect(10, 4, 2, 1);
+  });
 
   function makeMat(texObj, opts) {
     const cfg = opts || {};
@@ -504,7 +548,10 @@
     gold_block: makeMat(textures.gold_block, { roughness: 0.22, metalness: 0.88, envMapIntensity: 1.4 }),
     copper_block: makeMat(textures.copper_block, { roughness: 0.30, metalness: 0.82, envMapIntensity: 1.3 }),
     moss_stone: makeMat(textures.moss_stone, { roughness: 0.90, metalness: 0.02 }),
-    sand: makeMat(textures.sand, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 })
+    sand: makeMat(textures.sand, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 }),
+    ore_iron: makeMat(textures.ore_iron, { roughness: 0.72, metalness: 0.35 }),
+    ore_lithium: makeMat(textures.ore_lithium, { emissive: 0x0284c7, emissiveIntensity: 0.38, roughness: 0.55, metalness: 0.25 }),
+    ore_gold: makeMat(textures.ore_gold, { emissive: 0xca8a04, emissiveIntensity: 0.38, roughness: 0.42, metalness: 0.65 })
   };
 
   // Connected-glass 4x4 atlas (masks 0..15 for top/right/bottom/left borders)
@@ -616,7 +663,10 @@
     gold_block: textures.gold_block.cv,
     copper_block: textures.copper_block.cv,
     moss_stone: textures.moss_stone.cv,
-    sand: textures.sand.cv
+    sand: textures.sand.cv,
+    ore_iron: textures.ore_iron.cv,
+    ore_lithium: textures.ore_lithium.cv,
+    ore_gold: textures.ore_gold.cv
   };
 
   // True 2-step L-shaped 3D Stair Geometry ascending toward -X (matching West stairwell)
@@ -1398,10 +1448,79 @@
     return null;
   }
 
+  const MINE_CX = -3;
+  const MINE_CZ = -52;
+  const MINE_RADIUS = 15;
+  function getDailySeedNum() {
+    const s = getKstDateKey();
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) % 10000;
+  }
+  function hash3D(x, y, z, seed) {
+    const n = Math.sin(x * 127.1 + y * 269.5 + z * 419.2 + seed * 17.3) * 43758.5453;
+    return n - Math.floor(n);
+  }
+  function getMineMountainHeight(x, z) {
+    const d = Math.hypot(x - MINE_CX, z - MINE_CZ);
+    if (d > MINE_RADIUS) return 0;
+    const t = 1 - d / MINE_RADIUS;
+    const noise = smoothNoise2D(x * 0.18 + 3.1, z * 0.18 - 5.4) * 3.2;
+    return Math.floor(3 + t * t * 17 + noise * t);
+  }
+  function isMineEntrance(x, y, z) {
+    return x >= -5 && x <= -1 && y >= 3 && y <= 6 && z >= -46 && z <= -35;
+  }
+  function isMineShell(x, y, z) {
+    if (y < 3) return false;
+    const maxH = getMineMountainHeight(x, z);
+    if (maxH < 3 || y > maxH) return false;
+    if (isMineEntrance(x, y, z)) return false;
+    const d = Math.hypot(x - MINE_CX, z - MINE_CZ);
+    return d >= MINE_RADIUS - 2.6 || y >= maxH - 1;
+  }
+  function isMineInterior(x, y, z) {
+    if (y < 3) return false;
+    const maxH = getMineMountainHeight(x, z);
+    if (maxH < 3 || y > maxH) return false;
+    if (isMineEntrance(x, y, z)) return false;
+    return !isMineShell(x, y, z);
+  }
+
   function getBaseBlockAt(x, y, z) {
     if (!inBounds(x, y, z)) return null;
-    if (y <= -6) return "stone";
+    if (y <= -6) {
+      const r = hash3D(x, y, z, getDailySeedNum());
+      if (r < 0.004) return "ore_gold";
+      if (r < 0.016) return "ore_lithium";
+      if (r < 0.046) return "ore_iron";
+      return "stone";
+    }
     if (y < 0) return "dirt";
+    // North Mine Mountain (indestructible shell + daily-reset ore interior)
+    const mineH = getMineMountainHeight(x, z);
+    if (mineH >= 3 && y >= 3 && y <= mineH) {
+      if (isMineEntrance(x, y, z)) {
+        if ((x === -5 || x === -1) && y <= 6 && (z === -38 || z === -42)) return "dark_oak";
+        if (y === 6 && z === -38 && x >= -5 && x <= -1) return "dark_oak";
+        if ((x === -5 || x === -1) && y === 5 && z === -37) return "lantern";
+        return null;
+      }
+      if (isMineShell(x, y, z)) {
+        if (y === mineH && mineH >= 14) return "grass";
+        return "stone";
+      }
+      // Interior mine rock with daily-seeded Iron / Lithium / Gold
+      if (x >= -6 && x <= 0 && z >= -48 && z <= -45 && y >= 3 && y <= 6) return null;
+      const r = hash3D(x, y, z, getDailySeedNum() + 311);
+      if (r < 0.006) return "ore_gold";
+      if (r < 0.020) return "ore_lithium";
+      if (r < 0.055) return "ore_iron";
+      return "stone";
+    }
     const b = buildingMap.get(kOf(x, y, z));
     if (b !== undefined) return b === "__AIR__" ? null : b;
     const dist = Math.hypot(x, z);
@@ -2168,8 +2287,9 @@
 
     // Quick upper Y bound inside chunk
     const hasBuilding = x1 >= -43 && minX <= 20 && z1 >= -16 && minZ <= 18;
+    const hasMine = x1 >= -20 && minX <= 14 && z1 >= -69 && minZ <= -35;
     const nearHills = Math.hypot(Math.max(Math.abs(minX), Math.abs(x1)), Math.max(Math.abs(minZ), Math.abs(z1))) >= 64;
-    const scanMaxY = hasBuilding ? WORLD_MAX_Y : nearHills ? 22 : 8;
+    const scanMaxY = hasBuilding ? WORLD_MAX_Y : (hasMine || nearHills) ? 22 : 8;
     const hasDiffs = diffMap.size > 0;
     const maxScan = hasDiffs ? WORLD_MAX_Y : scanMaxY;
 
@@ -4716,13 +4836,24 @@
       return;
     }
     cancelHoldDelete();
+    const tgtId = currentHit.blockId || getBlockAt(bx, by, bz);
+    let dur = HOLD_DELETE_MS;
+    if (gameMode === "creative") {
+      dur = 130;
+    } else {
+      if (tgtId === "stone") dur = 1850;
+      else if (tgtId && tgtId.startsWith("ore_")) dur = 2500;
+      if (typeof getMiningSpeedMult === "function") {
+        dur = Math.max(160, Math.round(dur / getMiningSpeedMult(tgtId)));
+      }
+    }
     holdDelete = {
       kind: "block",
       bx,
       by,
       bz,
       startTs: performance.now(),
-      duration: gameMode === "creative" ? 130 : HOLD_DELETE_MS
+      duration: dur
     };
     breakOverlayMesh.position.set(bx + 0.5, by + 0.5, bz + 0.5);
     breakOverlayMesh.material.opacity = 0;
@@ -5175,6 +5306,9 @@
         smoker.smokeExhaledCount = 0;
       }
     } else if (msg.type === "chat" && msg.message) {
+      if (typeof handleCoinTransferChat === "function" && handleCoinTransferChat(msg.message)) {
+        return;
+      }
       appendChatLine(msg.message.name, msg.message.text, msg.message.color, false);
       if (msg.message.cid && msg.message.cid !== clientId) {
         showRemoteSpeechBubble(msg.message.cid, msg.message.text);
@@ -5544,8 +5678,14 @@
   }
 
   function canEditAt(bx, by, bz, op) {
-    if (by <= 0) {
-      return { ok: false, reason: "최하층 기반암(y=0)은 부술 수 없습니다." };
+    if (by <= WORLD_MIN_Y) {
+      return { ok: false, reason: "최하층 기반암은 부술 수 없습니다." };
+    }
+    if (isMineShell(bx, by, bz) && gameMode !== "creative") {
+      return { ok: false, reason: "산 껍데기는 파괴할 수 없습니다. 광산 입구로 들어가세요." };
+    }
+    if (isMineInterior(bx, by, bz)) {
+      return { ok: true };
     }
     if (authState.isGuest) {
       if (isLabBuildingZone(bx, by, bz)) {
@@ -5641,6 +5781,7 @@
     guestPlacedBlocks.delete(key);
     if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
     else diffMap.set(key, "__DEL__");
+    if (typeof onBlockMinedReward === "function") onBlockMinedReward(prevId);
     playVoxelSfx("break");
     rebuildChunksAroundBlock(bx, bz);
     saveWorldDiff(true);
@@ -5654,6 +5795,12 @@
     if (blk.isTool) {
       tryUseHeldTool();
       return;
+    }
+    if (gameMode !== "creative" && !BASIC_BLOCK_IDS.has(blk.id)) {
+      if (typeof consumeBlockStock === "function" && !consumeBlockStock(blk.id)) {
+        showToast(`${blk.name} 재고가 없습니다! 흡연장 자판기에서 100개 팩을 구매하세요.`);
+        return;
+      }
     }
     if (!currentHit) return;
     const { bx, by, bz, nx, ny, nz } = currentHit;
@@ -6707,9 +6854,15 @@
     const h = 640;
     const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) * 0.5));
     const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) * 0.5));
-    activeGhPopup = window.open(popupUrl, "dilab_gh_oauth", `width=${w},height=${h},left=${left},top=${top}`);
-    if (!activeGhPopup) {
+    try {
+      activeGhPopup = window.open(popupUrl, "dilab_gh_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+    } catch (_) {
+      activeGhPopup = null;
+    }
+    if (!activeGhPopup || activeGhPopup.closed || typeof activeGhPopup.focus !== "function") {
       window.location.assign(baseAuthUrl);
+    } else {
+      try { activeGhPopup.focus(); } catch (_) {}
     }
   }
 
@@ -7195,8 +7348,597 @@
       renderTabPlayerList();
     }
 
+    if (typeof updateEconomyFrame === "function") updateEconomyFrame(dt);
     renderer.render(scene, camera);
     requestAnimationFrame(stepFrame);
+  }
+
+  // === Economy, Computer Typing Job, Smoking Vending Shop, VitaPower, Vehicles & Version Gate (v0.1.0) ===
+  const hudCoinsEl = document.getElementById("hud-coins");
+  const hudBuffEl = document.getElementById("hud-buff");
+  const btnHudVehicle = document.getElementById("btn-hud-vehicle");
+  const workModal = document.getElementById("work-modal");
+  const btnWorkClose = document.getElementById("btn-work-close");
+  const workForm = document.getElementById("work-form");
+  const workInput = document.getElementById("work-input");
+  const workProgressLabel = document.getElementById("work-progress-label");
+  const workFeedback = document.getElementById("work-feedback");
+  const shopModal = document.getElementById("shop-modal");
+  const btnShopClose = document.getElementById("btn-shop-close");
+  const shopCoinBal = document.getElementById("shop-coin-bal");
+  const shopTabsEl = document.getElementById("shop-tabs");
+  const shopBodyEl = document.getElementById("shop-body");
+  const versionGateOverlay = document.getElementById("version-gate-overlay");
+  const btnVersionReload = document.getElementById("btn-version-reload");
+  const patchNotesModal = document.getElementById("patch-notes-modal");
+  const btnPatchClose = document.getElementById("btn-patch-close");
+  const btnPatchOk = document.getElementById("btn-patch-ok");
+
+  const SHOP_VENDING_POS = { x: -35.8, y: 3.0, z: 10.0 };
+  const VEHICLES = [
+    { id: "bike", name: "자전거", price: 2500, speedMult: 1.5, desc: "걷기보다 1.5배 빠른 입문용 탈것" },
+    { id: "scooter", name: "전동 킥보드", price: 7500, speedMult: 2.0, desc: "2배 속도 · 캠퍼스 고속 이동" },
+    { id: "rocket_chair", name: "로켓 연구실 바퀴 의자", price: 18000, speedMult: 2.8, desc: "뒤에 로켓엔진 장착 · 최고 속도 + 불꽃" }
+  ];
+  const SHOP_BLOCK_PACKS = BLOCKS.filter((b) => !BASIC_BLOCK_IDS.has(b.id) && !b.isOre).map((b) => ({
+    id: b.id,
+    name: `${b.name} 100개`,
+    price: b.id === "lantern" || b.id === "gold_block" ? 300 : 150
+  }));
+
+  function defaultEconState() {
+    return {
+      coins: 0,
+      drill: false,
+      rooftopUnlocked: false,
+      cigarettes: 0,
+      vehicles: [],
+      activeVehicle: "",
+      blockPacks: {},
+      propStock: {},
+      workDate: getKstDateKey(),
+      workSetsToday: 0,
+      lastMineDate: getKstDateKey()
+    };
+  }
+
+  let econState = defaultEconState();
+  let vitaBuff = { tier: 0, expiresAt: 0, smokeBoost: false }; // tier: 1=500, 2=1000, 3=max
+  let currentShopTab = "consumables";
+  let workSetCount = 0;
+  let lastWorkInputLen = 0;
+  let clientOutdated = false;
+
+  function loadEconState() {
+    try {
+      const raw = localStorage.getItem(ECON_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          econState = Object.assign(defaultEconState(), parsed);
+        }
+      }
+    } catch (_) {}
+    const today = getKstDateKey();
+    if (econState.workDate !== today) {
+      econState.workDate = today;
+      econState.workSetsToday = 0;
+    }
+    if (econState.lastMineDate !== today) {
+      econState.lastMineDate = today;
+      // Daily reset of underground stone layer (y <= -6) and mine interior deletions
+      let resetCount = 0;
+      Array.from(diffMap.keys()).forEach((k) => {
+        const [bx, by, bz] = parseKey(k);
+        if (by <= -6 || isMineInterior(bx, by, bz)) {
+          diffMap.delete(k);
+          resetCount++;
+        }
+      });
+      if (resetCount > 0) {
+        saveWorldDiff(true);
+        rebuildAllLoadedChunks();
+      }
+    }
+    saveEconState();
+    updateEconomyHud();
+  }
+
+  function saveEconState() {
+    try {
+      localStorage.setItem(ECON_STORAGE_KEY, JSON.stringify(econState));
+    } catch (_) {}
+  }
+
+  function addCoins(amount, reason) {
+    if (!amount) return;
+    econState.coins = Math.max(0, Math.floor((econState.coins || 0) + amount));
+    saveEconState();
+    updateEconomyHud();
+    if (reason) showToast(`${reason} (+${amount} C)`);
+  }
+
+  function spendCoins(amount) {
+    if ((econState.coins || 0) < amount) {
+      showToast(`코인이 부족합니다. (필요: ${amount} C)`);
+      return false;
+    }
+    econState.coins -= amount;
+    saveEconState();
+    updateEconomyHud();
+    return true;
+  }
+
+  function updateEconomyHud() {
+    if (hudCoinsEl) hudCoinsEl.textContent = `${econState.coins || 0} C`;
+    if (shopCoinBal) shopCoinBal.textContent = `${econState.coins || 0} C`;
+    if (btnHudVehicle) {
+      const hasVeh = Array.isArray(econState.vehicles) && econState.vehicles.length > 0;
+      btnHudVehicle.classList.toggle("hidden", !hasVeh);
+      if (hasVeh) {
+        const activeObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
+        btnHudVehicle.textContent = activeObj ? `${activeObj.name} (B)` : "탈것 탑승 (B)";
+        btnHudVehicle.classList.toggle("active", Boolean(activeObj));
+      }
+    }
+  }
+
+  function activateVitaBuff(tier, label) {
+    const now = performance.now();
+    vitaBuff.tier = Math.max(vitaBuff.tier, tier);
+    vitaBuff.expiresAt = now + 60000;
+    if (sittingSeat && sittingSeat.isSmokingSeat) {
+      vitaBuff.smokeBoost = true;
+    }
+    playVoxelSfx("chime");
+    showToast(label);
+  }
+
+  function getMiningSpeedMult(blockId) {
+    let mult = 1.0;
+    if (econState.drill && (blockId === "stone" || (blockId && blockId.startsWith("ore_")))) {
+      mult *= 3.2;
+    }
+    const now = performance.now();
+    if (vitaBuff.tier >= 1 && now < vitaBuff.expiresAt) {
+      const boost = vitaBuff.smokeBoost ? 2 : 1;
+      mult *= vitaBuff.tier >= 3 ? 2.0 * boost : 1.5 * boost;
+    }
+    return mult;
+  }
+
+  function onBlockMinedReward(blockId) {
+    const ore = ORE_REWARDS[blockId];
+    if (ore) {
+      playVoxelSfx("chime");
+      addCoins(ore.coins, `${ore.name} 채굴!`);
+    }
+  }
+
+  function consumeBlockStock(blockId) {
+    const cur = (econState.blockPacks && econState.blockPacks[blockId]) || 0;
+    if (cur <= 0) return false;
+    econState.blockPacks[blockId] = cur - 1;
+    saveEconState();
+    return true;
+  }
+
+  function handleCoinTransferChat(msg) {
+    if (!msg || typeof msg.text !== "string") return false;
+    if (!msg.text.startsWith("[COIN_SEND:")) return false;
+    const m = msg.text.match(/^\[COIN_SEND:([^:]+):(\d+)\]$/);
+    if (!m) return true;
+    const targetName = m[1];
+    const amt = parseInt(m[2], 10) || 0;
+    if (amt > 0 && msg.cid !== clientId && normKey(targetName) === normKey(authState.name)) {
+      playVoxelSfx("chime");
+      addCoins(amt, `${msg.name}님으로부터 송금 수신!`);
+    }
+    return true;
+  }
+
+  function sendCoinsToPlayer(targetName, amount) {
+    const amt = Math.floor(Number(amount) || 0);
+    if (!targetName || amt <= 0) {
+      showToast("받는 사람과 올바른 금액을 입력하세요.");
+      return;
+    }
+    if (!spendCoins(amt)) return;
+    postAction({
+      action: "chat",
+      name: authState.name,
+      color: authState.color,
+      text: `[COIN_SEND:${targetName}:${amt}]`
+    });
+    showToast(`${targetName}님에게 ${amt} C 송금했습니다!`);
+    renderShopBody();
+  }
+
+  // Computer Typing Job Modal ("강준희 만세" x3 = 100C, 10 sets/day, anti-paste)
+  function openWorkModal() {
+    if (!workModal) return;
+    const today = getKstDateKey();
+    if (econState.workDate !== today) {
+      econState.workDate = today;
+      econState.workSetsToday = 0;
+      saveEconState();
+    }
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    workModal.classList.remove("hidden");
+    workSetCount = 0;
+    lastWorkInputLen = 0;
+    if (workInput) workInput.value = "";
+    if (workFeedback) workFeedback.textContent = "";
+    updateWorkProgressUI();
+    setTimeout(() => { if (workInput) workInput.focus(); }, 40);
+  }
+
+  function closeWorkModal() {
+    if (workModal) workModal.classList.add("hidden");
+  }
+
+  function updateWorkProgressUI() {
+    if (!workProgressLabel) return;
+    workProgressLabel.textContent = `현재 세트: ${workSetCount} / 3 · 오늘 완료: ${econState.workSetsToday} / 10 세트`;
+  }
+
+  if (btnWorkClose) btnWorkClose.addEventListener("click", closeWorkModal);
+  if (workInput) {
+    workInput.addEventListener("paste", (e) => {
+      e.preventDefault();
+      if (workFeedback) workFeedback.textContent = "복사/붙여넣기는 사용할 수 없습니다! 직접 타이핑하세요.";
+    });
+    workInput.addEventListener("drop", (e) => {
+      e.preventDefault();
+    });
+    workInput.addEventListener("input", () => {
+      const len = workInput.value.length;
+      if (len - lastWorkInputLen > 3) {
+        workInput.value = "";
+        lastWorkInputLen = 0;
+        if (workFeedback) workFeedback.textContent = "일괄 입력이 감지되어 초기화되었습니다. 직접 입력하세요.";
+        return;
+      }
+      lastWorkInputLen = len;
+    });
+  }
+  if (workForm) {
+    workForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (econState.workSetsToday >= 10) {
+        if (workFeedback) workFeedback.textContent = "오늘 알바 한도(10세트)를 모두 완료했습니다! 내일 다시 도전하세요.";
+        return;
+      }
+      const val = (workInput ? workInput.value : "").trim();
+      if (val !== "강준희 만세") {
+        if (workFeedback) workFeedback.textContent = "정확히 '강준희 만세'를 입력해 주세요.";
+        return;
+      }
+      workSetCount++;
+      if (workInput) workInput.value = "";
+      lastWorkInputLen = 0;
+      if (workSetCount >= 3) {
+        workSetCount = 0;
+        econState.workSetsToday++;
+        playVoxelSfx("chime");
+        addCoins(100, "연구비 지급 완료!");
+        if (workFeedback) workFeedback.textContent = `세트 완료! +100 C 지급 (오늘 ${econState.workSetsToday}/10)`;
+      } else {
+        playVoxelSfx("place");
+        if (workFeedback) workFeedback.textContent = `좋아요! (${workSetCount}/3)`;
+      }
+      updateWorkProgressUI();
+    });
+  }
+
+  // Smoking Area Vending Machine Shop Modal
+  function openShopModal() {
+    if (!shopModal) return;
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    shopModal.classList.remove("hidden");
+    updateEconomyHud();
+    renderShopBody();
+  }
+  function closeShopModal() {
+    if (shopModal) shopModal.classList.add("hidden");
+  }
+  if (btnShopClose) btnShopClose.addEventListener("click", closeShopModal);
+  if (shopTabsEl) {
+    shopTabsEl.querySelectorAll(".shop-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentShopTab = btn.getAttribute("data-shop-tab") || "consumables";
+        shopTabsEl.querySelectorAll(".shop-tab").forEach((b) => b.classList.toggle("active", b === btn));
+        renderShopBody();
+      });
+    });
+  }
+
+  function makeShopCard(title, desc, priceText, btnLabel, disabled, onClick) {
+    const div = document.createElement("div");
+    div.className = "shop-item";
+    div.innerHTML = `
+      <div>
+        <div class="shop-item-title">${title}</div>
+        <div class="shop-item-desc">${desc}</div>
+      </div>
+      <div class="shop-item-foot">
+        <span class="shop-price mono">${priceText}</span>
+        <button type="button" class="shop-buy-btn"${disabled ? " disabled" : ""}>${btnLabel}</button>
+      </div>
+    `;
+    const btn = div.querySelector(".shop-buy-btn");
+    if (btn && !disabled) btn.addEventListener("click", onClick);
+    return div;
+  }
+
+  function renderShopBody() {
+    if (!shopBodyEl) return;
+    shopBodyEl.innerHTML = "";
+    if (currentShopTab === "consumables") {
+      shopBodyEl.appendChild(makeShopCard("비타파워 500", "1분간 야간시야 + 채굴속도 업", "150 C", "구매", false, () => {
+        if (!spendCoins(150)) return;
+        activateVitaBuff(1, "눈이 맑아졌다! (비타파워 500 · 1분)");
+        renderShopBody();
+      }));
+      shopBodyEl.appendChild(makeShopCard("비타파워 1000", "1분간 야간시야 + 채굴속도 + 달리기 속도 업", "350 C", "구매", false, () => {
+        if (!spendCoins(350)) return;
+        activateVitaBuff(2, "눈이 맑아지고 힘이 난다! (비타파워 1000 · 1분)");
+        renderShopBody();
+      }));
+      shopBodyEl.appendChild(makeShopCard("비타파워 맥스", "1분간 야간시야·채굴·점프·달리기·공격력 업 + 무지개 발광", "800 C", "구매", false, () => {
+        if (!spendCoins(800)) return;
+        activateVitaBuff(3, "뭐든 할 수 있을 것 같다! (비타파워 맥스 · 1분)");
+        renderShopBody();
+      }));
+      shopBodyEl.appendChild(makeShopCard(`담배 한 갑 (보유 ${econState.cigarettes || 0}개비)`, "20개비 · 흡연 시 비타파워 효과 2배 증폭!", "300 C", "구매", false, () => {
+        if (!spendCoins(300)) return;
+        econState.cigarettes = (econState.cigarettes || 0) + 20;
+        saveEconState();
+        playVoxelSfx("chime");
+        showToast("담배 한 갑(20개비) 구매 완료!");
+        renderShopBody();
+      }));
+      shopBodyEl.appendChild(makeShopCard("구급상자", "체력을 즉시 100% 회복", "200 C", "사용", false, () => {
+        if (!spendCoins(200)) return;
+        playerHp = MAX_PLAYER_HP;
+        playVoxelSfx("chime");
+        showToast("구급상자로 체력을 모두 회복했습니다!");
+        renderShopBody();
+      }));
+    } else if (currentShopTab === "blocks") {
+      SHOP_BLOCK_PACKS.forEach((bp) => {
+        const owned = (econState.blockPacks && econState.blockPacks[bp.id]) || 0;
+        shopBodyEl.appendChild(makeShopCard(bp.name, `현재 보유: ${owned}개 (I키 인벤토리에서 선택)`, `${bp.price} C`, "100개 구매", false, () => {
+          if (!spendCoins(bp.price)) return;
+          econState.blockPacks[bp.id] = owned + 100;
+          saveEconState();
+          playVoxelSfx("chime");
+          showToast(`${bp.name} 구매 완료! (보유 ${econState.blockPacks[bp.id]}개)`);
+          renderShopBody();
+        }));
+      });
+    } else if (currentShopTab === "furniture") {
+      const cat = window.YHIHProps ? window.YHIHProps.PROP_CATALOG : [];
+      cat.filter((p) => !BASIC_PROP_IDS.has(p.id)).forEach((p) => {
+        const owned = (econState.propStock && econState.propStock[p.id]) || 0;
+        const desc = p.isEspresso ? `보유 ${owned}개 · 배치 후 F키로 비타파워 1000 커피 추출!` : `보유 ${owned}개 · Q키 가구 메뉴에서 배치`;
+        shopBodyEl.appendChild(makeShopCard(p.name, desc, `${p.price || 1000} C`, "1개 구매", false, () => {
+          if (!spendCoins(p.price || 1000)) return;
+          econState.propStock[p.id] = owned + 1;
+          saveEconState();
+          playVoxelSfx("chime");
+          showToast(`${p.name} 1개 구매 완료!`);
+          renderShopBody();
+        }));
+      });
+    } else if (currentShopTab === "vehicles") {
+      shopBodyEl.appendChild(makeShopCard("전동 드릴", "돌·광물 채굴 속도 3배 이상 향상 (영구)", "1,500 C", econState.drill ? "보유 중" : "구매", econState.drill, () => {
+        if (!spendCoins(1500)) return;
+        econState.drill = true;
+        saveEconState();
+        playVoxelSfx("chime");
+        showToast("전동 드릴 해금! 돌과 광물을 빠르게 캘 수 있습니다.");
+        renderShopBody();
+      }));
+      shopBodyEl.appendChild(makeShopCard("옥상 테라스 이용권", "311동 옥상 테라스 건축 권한 해금 (영구)", "4,000 C", econState.rooftopUnlocked ? "해금됨" : "구매", econState.rooftopUnlocked, () => {
+        if (!spendCoins(4000)) return;
+        econState.rooftopUnlocked = true;
+        saveEconState();
+        playVoxelSfx("chime");
+        showToast("311동 옥상 테라스 이용권이 해금되었습니다!");
+        renderShopBody();
+      }));
+      VEHICLES.forEach((v) => {
+        const owned = econState.vehicles.includes(v.id);
+        shopBodyEl.appendChild(makeShopCard(v.name, v.desc, `${v.price.toLocaleString()} C`, owned ? "보유 중 (B)" : "구매", owned, () => {
+          if (!spendCoins(v.price)) return;
+          econState.vehicles.push(v.id);
+          econState.activeVehicle = v.id;
+          saveEconState();
+          updateEconomyHud();
+          playVoxelSfx("chime");
+          showToast(`${v.name} 구매 완료! B키로 타고 내릴 수 있습니다.`);
+          renderShopBody();
+        }));
+      });
+    } else if (currentShopTab === "transfer") {
+      const box = document.createElement("div");
+      box.className = "shop-transfer-box";
+      const opts = [];
+      remotePlayers.forEach((entry) => {
+        if (entry.data && entry.data.name) opts.push(entry.data.name);
+      });
+      box.innerHTML = `
+        <div class="work-desc">접속 중인 다른 플레이어에게 보유 코인을 실시간 송금합니다.</div>
+        <select id="transfer-target">
+          <option value="">받는 사람 선택...</option>
+          ${opts.map((n) => `<option value="${n}">${n}</option>`).join("")}
+        </select>
+        <input type="number" id="transfer-amt" min="1" step="10" placeholder="보낼 코인 금액">
+        <button type="button" class="menu-cta primary" id="btn-transfer-send">송금하기</button>
+      `;
+      const btnSend = box.querySelector("#btn-transfer-send");
+      if (btnSend) {
+        btnSend.addEventListener("click", () => {
+          const tgt = box.querySelector("#transfer-target").value;
+          const amt = box.querySelector("#transfer-amt").value;
+          sendCoinsToPlayer(tgt, amt);
+        });
+      }
+      shopBodyEl.appendChild(box);
+    }
+  }
+
+  // Toggle Vehicle (B key or HUD button)
+  function cycleVehicle() {
+    if (!econState.vehicles || econState.vehicles.length === 0) return;
+    if (!econState.activeVehicle) {
+      econState.activeVehicle = econState.vehicles[econState.vehicles.length - 1];
+    } else {
+      const idx = econState.vehicles.indexOf(econState.activeVehicle);
+      econState.activeVehicle = idx >= econState.vehicles.length - 1 ? "" : econState.vehicles[idx + 1];
+    }
+    saveEconState();
+    updateEconomyHud();
+    const activeObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
+    showToast(activeObj ? `${activeObj.name} 탑승!` : "탈것에서 내렸습니다.");
+  }
+  if (btnHudVehicle) {
+    btnHudVehicle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      cycleVehicle();
+    });
+  }
+
+  // F key extra interactions (Vending Machine Shop, Computer Typing Job, Espresso Machine) + B key Vehicle
+  window.addEventListener("keydown", (e) => {
+    if (!isPlaying || isChatTyping()) return;
+    const ae = document.activeElement;
+    const tag = ae && ae.tagName ? ae.tagName.toUpperCase() : "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (e.code === "KeyB") {
+      cycleVehicle();
+      return;
+    }
+    if (e.code === "KeyF") {
+      const dVend = Math.hypot(player.x - SHOP_VENDING_POS.x, player.z - SHOP_VENDING_POS.z);
+      if (dVend < 3.6 && Math.abs(player.y - SHOP_VENDING_POS.y) < 2.2) {
+        openShopModal();
+        return;
+      }
+      for (let i = 0; i < placedProps.length; i++) {
+        const pr = placedProps[i];
+        const d = Math.hypot(player.x - pr.x, player.z - pr.z);
+        if (d < 2.6 && Math.abs(player.y - pr.y) < 1.8) {
+          if (pr.typeId === "pc_setup" || pr.typeId === "rgb_desk") {
+            openWorkModal();
+            return;
+          }
+          if (pr.typeId === "espresso_machine") {
+            activateVitaBuff(2, "에스프레소 추출! 눈이 맑아지고 힘이 난다! (1분)");
+            return;
+          }
+        }
+      }
+    }
+  });
+
+  // Per-frame economy/buff/darkness/rocket-chair update
+  let rocketFlameAccum = 0;
+  function updateEconomyFrame(dt) {
+    const now = performance.now();
+    const buffActive = vitaBuff.tier > 0 && now < vitaBuff.expiresAt;
+    if (!buffActive && vitaBuff.tier > 0) {
+      vitaBuff.tier = 0;
+      vitaBuff.smokeBoost = false;
+    }
+    if (hudBuffEl) {
+      if (buffActive) {
+        const rem = Math.ceil((vitaBuff.expiresAt - now) / 1000);
+        const names = ["", "비타500", "비타1000", "비타맥스"];
+        hudBuffEl.textContent = `${names[vitaBuff.tier]}${vitaBuff.smokeBoost ? " x2" : ""} ${rem}s`;
+        hudBuffEl.classList.remove("hidden");
+        if (vitaBuff.tier === 3) {
+          const hue = (now * 0.18) % 360;
+          hudBuffEl.style.background = `hsla(${hue}, 85%, 50%, 0.35)`;
+          hudBuffEl.style.borderColor = `hsl(${hue}, 90%, 65%)`;
+        } else {
+          hudBuffEl.style.background = "";
+          hudBuffEl.style.borderColor = "";
+        }
+      } else {
+        hudBuffEl.classList.add("hidden");
+      }
+    }
+
+    // Darker night & underground/mine lighting unless VitaPower Night Vision is active
+    const inDarkZone = player.y < 1.5 || isMineInterior(Math.floor(player.x), Math.floor(player.y + 1), Math.floor(player.z));
+    if (buffActive) {
+      hemiLight.intensity = Math.max(hemiLight.intensity, 1.35);
+      if (scene.fog) scene.fog.far = Math.max(scene.fog.far, 110);
+    } else if (inDarkZone) {
+      hemiLight.intensity = Math.min(hemiLight.intensity, 0.22);
+      if (scene.fog) scene.fog.far = Math.min(scene.fog.far, 28);
+    }
+
+    // Rocket Lab Chair flame particles when moving
+    if (econState.activeVehicle === "rocket_chair" && isPlaying) {
+      rocketFlameAccum += dt;
+      if (rocketFlameAccum >= 0.06) {
+        rocketFlameAccum = 0;
+        const bx = player.x + Math.sin(player.yaw) * 0.55;
+        const bz = player.z + Math.cos(player.yaw) * 0.55;
+        spawnSmokePuff(new THREE.Vector3(bx, player.y + 0.45, bz), 0, 0.4, 0, 0.22, 0.45, 0.55);
+      }
+    }
+  }
+
+  // Version Gate & v0.1.0 Patch Notes
+  async function checkClientVersion() {
+    try {
+      const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.version && data.version !== CLIENT_VERSION) {
+        clientOutdated = true;
+        if (versionGateOverlay) versionGateOverlay.classList.remove("hidden");
+        if (btnPlay) btnPlay.disabled = true;
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+      }
+    } catch (_) {}
+  }
+  if (btnVersionReload) {
+    btnVersionReload.addEventListener("click", () => window.location.reload());
+  }
+  function maybeShowPatchNotes() {
+    try {
+      if (localStorage.getItem(PATCH_SEEN_KEY) === CLIENT_VERSION) return;
+    } catch (_) {}
+    if (patchNotesModal) patchNotesModal.classList.remove("hidden");
+  }
+  function dismissPatchNotes() {
+    try {
+      localStorage.setItem(PATCH_SEEN_KEY, CLIENT_VERSION);
+    } catch (_) {}
+    if (patchNotesModal) patchNotesModal.classList.add("hidden");
+  }
+  if (btnPatchClose) btnPatchClose.addEventListener("click", dismissPatchNotes);
+  if (btnPatchOk) btnPatchOk.addEventListener("click", dismissPatchNotes);
+
+  function initEconomyAndVersionSystems() {
+    loadEconState();
+    maybeShowPatchNotes();
+    checkClientVersion();
+    setInterval(checkClientVersion, 60000);
+    // Spawn permanent Shop Vending Machine at Smoking Pavilion
+    if (window.YHIHProps && typeof window.YHIHProps.createVendingMachine === "function") {
+      const vm = window.YHIHProps.createVendingMachine();
+      if (vm) {
+        vm.position.set(SHOP_VENDING_POS.x, SHOP_VENDING_POS.y, SHOP_VENDING_POS.z);
+        vm.rotation.y = -Math.PI * 0.5;
+        scene.add(vm);
+      }
+    }
   }
 
   function detectSavedIdentity() {
@@ -7227,6 +7969,7 @@
   refreshRoomSigns();
   updateRoomHud();
   setMenuOpen(true);
+  initEconomyAndVersionSystems();
   connectMultiplayer();
   requestAnimationFrame(stepFrame);
 })();

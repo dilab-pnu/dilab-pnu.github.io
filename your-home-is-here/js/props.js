@@ -645,15 +645,122 @@
     return { group: grp, light };
   }
 
+  function createRgbDesk(mats) {
+    const grp = new THREE.Group();
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.35 });
+    const rgbMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x06b6d4, emissiveIntensity: 0.9, roughness: 0.2 });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.8), darkMat);
+    top.position.y = 0.74;
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.03, 0.82), rgbMat);
+    strip.position.y = 0.71;
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 0.72), darkMat);
+    legL.position.set(-0.78, 0.36, 0);
+    const legR = legL.clone();
+    legR.position.x = 0.78;
+    const monCenter = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.38, 0.04), darkMat);
+    monCenter.position.set(0, 1.06, -0.18);
+    const scrC = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.32), rgbMat);
+    scrC.position.set(0, 1.06, -0.155);
+    const monL = monCenter.clone();
+    monL.position.set(-0.56, 1.06, -0.06);
+    monL.rotation.y = 0.38;
+    const monR = monCenter.clone();
+    monR.position.set(0.56, 1.06, -0.06);
+    monR.rotation.y = -0.38;
+    grp.add(top, strip, legL, legR, monCenter, scrC, monL, monR);
+    return grp;
+  }
+
+  function createArcadeMachine(mats) {
+    const grp = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.45, metalness: 0.25 });
+    const neonMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.95, roughness: 0.2 });
+    const scrMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85, roughness: 0.15 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.72, 0.68), bodyMat);
+    base.position.y = 0.86;
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.46, 0.05), scrMat);
+    screen.position.set(0, 1.24, 0.33);
+    screen.rotation.x = -0.15;
+    const marquee = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.16, 0.08), neonMat);
+    marquee.position.set(0, 1.62, 0.34);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 0.24), bodyMat);
+    deck.position.set(0, 0.92, 0.42);
+    grp.add(base, screen, marquee, deck);
+    return grp;
+  }
+
+  function createGlowAquarium(mats) {
+    const grp = new THREE.Group();
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.65,
+      transparent: true,
+      opacity: 0.68,
+      roughness: 0.12
+    });
+    const fishMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.7 });
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.65, 0.56), standMat);
+    stand.position.y = 0.325;
+    const tank = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.78, 0.52), waterMat);
+    tank.position.y = 1.04;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.56), standMat);
+    cap.position.y = 1.46;
+    for (let i = 0; i < 4; i++) {
+      const fish = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.05), fishMat);
+      fish.position.set(-0.42 + i * 0.28, 0.92 + (i % 2) * 0.22, (i % 2 === 0 ? 0.06 : -0.06));
+      grp.add(fish);
+    }
+    grp.add(stand, tank, cap);
+    return grp;
+  }
+
+  function createNatureTrophy(mats) {
+    const grp = new THREE.Group();
+    const pedMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.4 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.85 });
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.82, 0.54), pedMat);
+    ped.position.y = 0.41;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 0.28, 12), goldMat);
+    stem.position.y = 0.96;
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.09, 0.34, 14), goldMat);
+    cup.position.y = 1.24;
+    grp.add(ped, stem, cup);
+    return grp;
+  }
+
+  function createEspressoMachine(mats) {
+    const grp = new THREE.Group();
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.8 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+    const glowMat = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.9 });
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.78, 0.56), darkMat);
+    counter.position.y = 0.39;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.48, 0.42), steelMat);
+    body.position.set(0, 1.02, -0.02);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.04), glowMat);
+    led.position.set(0, 1.16, 0.20);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.09, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    cup.position.set(0, 0.83, 0.12);
+    grp.add(counter, body, led, cup);
+    return grp;
+  }
+
   const PROP_CATALOG = [
-    { id: "office_chair", name: "사무용 의자", cat: "앉기 가능", sittable: true, seatHeight: 0.48, halfX: 0.30, halfZ: 0.30, height: 1.05 },
-    { id: "park_bench", name: "공원 벤치", cat: "앉기 가능", sittable: true, seatHeight: 0.48, halfX: 0.83, halfZ: 0.24, height: 0.54 },
-    { id: "sofa", name: "2인 소파", cat: "앉기 가능", sittable: true, seatHeight: 0.46, halfX: 0.84, halfZ: 0.40, height: 0.86 },
-    { id: "lab_desk", name: "연구실 책상", cat: "가구", sittable: false, halfX: 0.78, halfZ: 0.40, height: 0.76 },
-    { id: "pc_setup", name: "모니터·PC", cat: "소품", sittable: false, halfX: 0.42, halfZ: 0.26, height: 0.56 },
-    { id: "potted_plant", name: "화분", cat: "소품", sittable: false, halfX: 0.24, halfZ: 0.24, height: 1.05 },
-    { id: "floor_lamp", name: "스탠드 조명", cat: "조명", sittable: false, halfX: 0.22, halfZ: 0.22, height: 1.65, hasLight: true },
-    { id: "vending_machine", name: "자판기", cat: "대형", sittable: false, halfX: 0.46, halfZ: 0.36, height: 1.86 }
+    { id: "office_chair", name: "사무용 의자", cat: "기본", sittable: true, seatHeight: 0.48, halfX: 0.30, halfZ: 0.30, height: 1.05, isBasic: true },
+    { id: "lab_desk", name: "연구실 책상", cat: "기본", sittable: false, halfX: 0.78, halfZ: 0.40, height: 0.76, isBasic: true },
+    { id: "pc_setup", name: "모니터·PC", cat: "기본", sittable: false, halfX: 0.42, halfZ: 0.26, height: 0.56, isBasic: true },
+    { id: "park_bench", name: "공원 벤치", cat: "상점", sittable: true, seatHeight: 0.48, halfX: 0.83, halfZ: 0.24, height: 0.54, price: 600 },
+    { id: "sofa", name: "2인 소파", cat: "상점", sittable: true, seatHeight: 0.46, halfX: 0.84, halfZ: 0.40, height: 0.86, price: 900 },
+    { id: "potted_plant", name: "화분", cat: "상점", sittable: false, halfX: 0.24, halfZ: 0.24, height: 1.05, price: 400 },
+    { id: "floor_lamp", name: "스탠드 조명", cat: "상점", sittable: false, halfX: 0.22, halfZ: 0.22, height: 1.65, hasLight: true, price: 800 },
+    { id: "vending_machine", name: "자판기", cat: "상점", sittable: false, halfX: 0.46, halfZ: 0.36, height: 1.86, price: 1500 },
+    { id: "arcade_machine", name: "네온 아케이드 오락기", cat: "프리미엄", sittable: false, halfX: 0.40, halfZ: 0.38, height: 1.72, price: 2200 },
+    { id: "rgb_desk", name: "RGB 트리플 모니터 데스크", cat: "프리미엄", sittable: false, halfX: 0.86, halfZ: 0.42, height: 1.25, price: 2500 },
+    { id: "glow_aquarium", name: "대형 발광 어항", cat: "프리미엄", sittable: false, halfX: 0.76, halfZ: 0.30, height: 1.50, price: 3000 },
+    { id: "espresso_machine", name: "에스프레소 머신", cat: "프리미엄", sittable: false, halfX: 0.40, halfZ: 0.30, height: 1.28, price: 4500, isEspresso: true },
+    { id: "nature_trophy", name: "황금 Nature 논문 트로피", cat: "프리미엄", sittable: false, halfX: 0.30, halfZ: 0.30, height: 1.42, price: 5000 }
   ];
 
   const PROP_DEF_BY_ID = {};
@@ -679,6 +786,16 @@
       light = res.light;
     } else if (typeId === "vending_machine") {
       group = createVendingMachine(mats);
+    } else if (typeId === "rgb_desk") {
+      group = createRgbDesk(mats);
+    } else if (typeId === "arcade_machine") {
+      group = createArcadeMachine(mats);
+    } else if (typeId === "glow_aquarium") {
+      group = createGlowAquarium(mats);
+    } else if (typeId === "nature_trophy") {
+      group = createNatureTrophy(mats);
+    } else if (typeId === "espresso_machine") {
+      group = createEspressoMachine(mats);
     }
     if (!group) return null;
     group.traverse((obj) => {

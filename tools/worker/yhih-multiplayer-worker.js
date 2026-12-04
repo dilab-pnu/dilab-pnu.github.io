@@ -20,7 +20,8 @@ const RATE_LIMITED_ACTIONS = new Set([
   "prop_upsert",
   "prop_del",
   "door_toggle",
-  "smoke_puff"
+  "smoke_puff",
+  "player_attack"
 ]);
 
 const ALLOWED_ORIGINS = [
@@ -824,6 +825,20 @@ export class WorldRoom extends DurableObject {
 
     if (action === "smoke_puff") {
       this.broadcast({ type: "smoke_puff", cid }, cid);
+      return { status: 200, body: { ok: true } };
+    }
+
+    if (action === "player_attack") {
+      const targetCid = String(data.targetCid || "").trim().slice(0, 64);
+      if (!targetCid || targetCid === cid) return { status: 400, body: { error: "Invalid target" } };
+      const damage = Math.max(1, Math.min(2, Number.parseInt(data.damage, 10) || 1));
+      const fromName = currentPlayer ? currentPlayer.name : String(data.name || "Guest").slice(0, 24);
+      const fromX = currentPlayer ? currentPlayer.x : Number(data.fromX || 0);
+      const fromZ = currentPlayer ? currentPlayer.z : Number(data.fromZ || 0);
+      this.broadcast(
+        { type: "player_hit", fromCid: cid, fromName, targetCid, damage, fromX, fromZ },
+        cid
+      );
       return { status: 200, body: { ok: true } };
     }
 

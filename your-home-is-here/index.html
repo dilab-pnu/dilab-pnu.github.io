@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=20261204">
 </head>
 <body>
   <div id="game-shell">
@@ -61,7 +61,8 @@
     <section id="chat-wrap" aria-label="실시간 채팅">
       <div id="chat-log"></div>
       <form id="chat-form" class="hidden">
-        <input type="text" id="chat-input" maxlength="160" placeholder="메시지 입력 후 Enter (ESC 취소)" autocomplete="off">
+        <input type="text" id="chat-input" maxlength="160" enterkeyhint="send" placeholder="메시지 입력 후 전송 (ESC 취소)" autocomplete="off">
+        <button type="submit" id="chat-send-btn">전송</button>
       </form>
     </section>
 
@@ -174,6 +175,24 @@
             <button type="button" class="menu-cta primary" id="btn-github-login">GitHub 계정으로 로그인</button>
             <button type="button" class="menu-cta danger hidden" id="btn-github-logout">로그아웃</button>
           </div>
+          <div class="face-picker-row">
+            <label for="face-select" class="mono">내 얼굴 (메타랩)</label>
+            <select id="face-select">
+              <option value="">자동 매칭 (기본)</option>
+              <option value="../assets/face_uv_01.jpg">강준희</option>
+              <option value="../assets/face_uv_04.jpg">손무근</option>
+              <option value="../assets/face_uv_05.jpg">신현지</option>
+              <option value="../assets/face_uv_06.jpg">신가흔</option>
+              <option value="../assets/face_uv_07.jpg">이운환</option>
+              <option value="../assets/face_uv_08.jpg">이소윤</option>
+              <option value="../assets/face_uv_09.jpg">이성호</option>
+              <option value="../assets/face_uv_10.jpg">김보경</option>
+              <option value="../assets/face_uv_11.jpg">이희열</option>
+              <option value="../assets/face_uv_12.jpg">석소현</option>
+              <option value="../assets/face_uv_13.jpg">서혁진</option>
+              <option value="../assets/face_uv_14.jpg">진채윤</option>
+            </select>
+          </div>
         </div>
 
         <div class="menu-actions">
@@ -204,7 +223,7 @@
   </div>
 
   <script src="js/three.min.js"></script>
-  <script src="js/props.js"></script>
-  <script src="js/game.js"></script>
+  <script src="js/props.js?v=20261204"></script>
+  <script src="js/game.js?v=20261204"></script>
 </body>
 </html>

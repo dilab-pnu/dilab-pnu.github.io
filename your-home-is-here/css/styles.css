@@ -293,6 +293,9 @@ html, body {
 }
 
 #chat-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   pointer-events: auto;
 }
 
@@ -301,14 +304,50 @@ html, body {
 }
 
 #chat-input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 8px 12px;
   border-radius: 9px;
   border: 1px solid var(--accent-bright);
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
   color: #ffffff;
-  font-size: 13px;
+  font-size: 16px;
   outline: none;
+}
+
+#chat-send-btn {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--accent-bright);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.face-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+#face-select {
+  flex: 1;
+  max-width: 190px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-size: 16px;
 }
 
 .gh-auth-card {

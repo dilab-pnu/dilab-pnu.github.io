@@ -10,14 +10,14 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.1.5";
+  const CLIENT_VERSION = "0.1.6";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
     const kst = new Date(Date.now() + 9 * 3600 * 1000);
     return kst.toISOString().slice(0, 10);
   }
-  const BASIC_BLOCK_IDS = new Set(["dirt", "stone", "glass"]);
+  const BASIC_BLOCK_IDS = new Set(["grass", "dirt", "stone", "glass"]);
   const BASIC_PROP_IDS = new Set(["office_chair", "lab_desk", "pc_setup"]);
   const ORE_REWARDS = {
     ore_iron: { name: "철 광석", coins: 50 },
@@ -139,7 +139,7 @@
   const HAND_SLOT = { id: "hand", name: "맨손", label: "Hand", isHand: true };
   const PEBBLE_SLOT = { id: "pebble", name: "짱돌", label: "Pebble", isTool: true };
   const GUN_SLOT = { id: "gun", name: "총", label: "Gun", isTool: true, creativeOnly: true };
-  const HOTBAR_BLOCKS = [HAND_SLOT, PEBBLE_SLOT, BLOCK_BY_ID.dirt, BLOCK_BY_ID.stone, BLOCK_BY_ID.glass];
+  const HOTBAR_BLOCKS = [HAND_SLOT, PEBBLE_SLOT, BLOCK_BY_ID.grass, BLOCK_BY_ID.dirt, BLOCK_BY_ID.stone, BLOCK_BY_ID.glass];
   const CUSTOM_FACE_UV_KEY = "yhih_custom_face_uv_v1";
   const faceSelectEl = document.getElementById("face-select");
   const chatSendBtn = document.getElementById("chat-send-btn");
@@ -1477,8 +1477,8 @@
   }
 
   const MINE_CX = -3;
-  const MINE_CZ = -52;
-  const MINE_RADIUS = 15;
+  const MINE_CZ = -66;
+  const MINE_RADIUS = 28;
   let _cachedDailySeed = 0;
   let _cachedDailySeedTs = 0;
   function getDailySeedNum() {
@@ -1499,15 +1499,15 @@
     return n - Math.floor(n);
   }
   function getMineMountainHeight(x, z) {
-    if (x < -19 || x > 13 || z < -68 || z > -36) return 0;
+    if (x < -32 || x > 26 || z < -95 || z > -37) return 0;
     const d = Math.hypot(x - MINE_CX, z - MINE_CZ);
     if (d > MINE_RADIUS) return 0;
     const t = 1 - d / MINE_RADIUS;
-    const noise = smoothNoise2D(x * 0.18 + 3.1, z * 0.18 - 5.4) * 3.2;
-    return Math.floor(3 + t * t * 17 + noise * t);
+    const noise = smoothNoise2D(x * 0.14 + 3.1, z * 0.14 - 5.4) * 4.0;
+    return Math.min(28, Math.floor(3 + t * t * 24 + noise * t));
   }
   function isMineEntrance(x, y, z) {
-    return x >= -5 && x <= -1 && y >= 3 && y <= 6 && z >= -46 && z <= -35;
+    return x >= -6 && x <= 0 && y >= 3 && y <= 7 && z >= -48 && z <= -36;
   }
   function isMineShell(x, y, z) {
     if (y < 3) return false;
@@ -1515,7 +1515,7 @@
     if (maxH < 3 || y > maxH) return false;
     if (isMineEntrance(x, y, z)) return false;
     const d = Math.hypot(x - MINE_CX, z - MINE_CZ);
-    return d >= MINE_RADIUS - 2.6 || y >= maxH - 1;
+    return d >= MINE_RADIUS - 2.8 || y >= maxH - 1;
   }
   function isMineInterior(x, y, z) {
     if (y < 3) return false;
@@ -1535,25 +1535,26 @@
       return "stone";
     }
     if (y < 0) return "dirt";
-    // North Mine Mountain (indestructible shell + daily-reset ore interior)
+    // Huge North Mine Mountain (indestructible shell + spacious mine hall & daily-reset ore veins)
     const mineH = getMineMountainHeight(x, z);
     if (mineH >= 3 && y >= 3 && y <= mineH) {
       if (isMineEntrance(x, y, z)) {
-        if ((x === -5 || x === -1) && y <= 6 && (z === -38 || z === -42)) return "dark_oak";
-        if (y === 6 && z === -38 && x >= -5 && x <= -1) return "dark_oak";
-        if ((x === -5 || x === -1) && y === 5 && z === -37) return "lantern";
+        if ((x === -6 || x === 0) && y <= 7 && (z === -39 || z === -44)) return "dark_oak";
+        if (y === 7 && (z === -39 || z === -44) && x >= -6 && x <= 0) return "dark_oak";
+        if ((x === -6 || x === 0) && y === 6 && z === -38) return "lantern";
         return null;
       }
       if (isMineShell(x, y, z)) {
-        if (y === mineH && mineH >= 14) return "grass";
+        if (y === mineH && mineH >= 18) return "grass";
         return "stone";
       }
-      // Interior mine rock with daily-seeded Iron / Lithium / Gold
-      if (x >= -6 && x <= 0 && z >= -48 && z <= -45 && y >= 3 && y <= 6) return null;
+      // Large open central mine cavern & side tunnels
+      if (x >= -14 && x <= 8 && z >= -62 && z <= -48 && y >= 3 && y <= 8) return null;
+      if (x >= -6 && x <= 0 && z >= -74 && z <= -62 && y >= 3 && y <= 7) return null;
       const r = hash3D(x, y, z, getDailySeedNum() + 311);
-      if (r < 0.006) return "ore_gold";
-      if (r < 0.020) return "ore_lithium";
-      if (r < 0.055) return "ore_iron";
+      if (r < 0.007) return "ore_gold";
+      if (r < 0.024) return "ore_lithium";
+      if (r < 0.062) return "ore_iron";
       return "stone";
     }
     const b = buildingMap.get(kOf(x, y, z));
@@ -2322,9 +2323,9 @@
 
     // Quick upper Y bound inside chunk
     const hasBuilding = x1 >= -43 && minX <= 20 && z1 >= -16 && minZ <= 18;
-    const hasMine = x1 >= -20 && minX <= 14 && z1 >= -69 && minZ <= -35;
+    const hasMine = x1 >= -33 && minX <= 27 && z1 >= -96 && minZ <= -36;
     const nearHills = Math.hypot(Math.max(Math.abs(minX), Math.abs(x1)), Math.max(Math.abs(minZ), Math.abs(z1))) >= 64;
-    const scanMaxY = hasBuilding ? WORLD_MAX_Y : (hasMine || nearHills) ? 22 : 8;
+    const scanMaxY = hasBuilding ? WORLD_MAX_Y : hasMine ? 29 : nearHills ? 22 : 8;
     const hasDiffs = diffMap.size > 0;
     const maxScan = hasDiffs ? WORLD_MAX_Y : scanMaxY;
 
@@ -7772,20 +7773,35 @@
     });
   }
 
-  function makeShopCard(title, desc, priceText, btnLabel, disabled, onClick) {
+  function makeShopCard(title, desc, priceText, btnLabel, disabled, onClick, iconCanvasOrEmoji) {
     const div = document.createElement("div");
     div.className = "shop-item";
-    div.innerHTML = `
-      <div>
-        <div class="shop-item-title">${title}</div>
-        <div class="shop-item-desc">${desc}</div>
-      </div>
-      <div class="shop-item-foot">
-        <span class="shop-price mono">${priceText}</span>
-        <button type="button" class="shop-buy-btn"${disabled ? " disabled" : ""}>${btnLabel}</button>
-      </div>
-    `;
-    const btn = div.querySelector(".shop-buy-btn");
+    const hdr = document.createElement("div");
+    hdr.style.cssText = "display:flex;align-items:center;gap:10px;";
+    if (iconCanvasOrEmoji && iconCanvasOrEmoji.tagName === "CANVAS") {
+      const c = document.createElement("canvas");
+      c.width = 36;
+      c.height = 36;
+      c.style.cssText = "width:36px;height:36px;border-radius:8px;image-rendering:pixelated;flex-shrink:0;background:rgba(15,23,42,.6);";
+      const cx = c.getContext("2d");
+      cx.imageSmoothingEnabled = false;
+      cx.drawImage(iconCanvasOrEmoji, 0, 0, 36, 36);
+      hdr.appendChild(c);
+    } else if (iconCanvasOrEmoji) {
+      const badge = document.createElement("div");
+      badge.style.cssText = "width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;background:rgba(15,23,42,.65);border:1px solid rgba(148,163,184,.25);";
+      badge.textContent = String(iconCanvasOrEmoji);
+      hdr.appendChild(badge);
+    }
+    const meta = document.createElement("div");
+    meta.innerHTML = `<div class="shop-item-title">${title}</div><div class="shop-item-desc">${desc}</div>`;
+    hdr.appendChild(meta);
+    div.appendChild(hdr);
+    const foot = document.createElement("div");
+    foot.className = "shop-item-foot";
+    foot.innerHTML = `<span class="shop-price mono">${priceText}</span><button type="button" class="shop-buy-btn"${disabled ? " disabled" : ""}>${btnLabel}</button>`;
+    div.appendChild(foot);
+    const btn = foot.querySelector(".shop-buy-btn");
     if (btn && !disabled) btn.addEventListener("click", onClick);
     return div;
   }
@@ -7798,17 +7814,17 @@
         if (!spendCoins(150)) return;
         activateVitaBuff(1, "눈이 맑아졌다! (비타파워 500 · 1분)");
         renderShopBody();
-      }));
+      }, "⚡"));
       shopBodyEl.appendChild(makeShopCard("비타파워 1000", "1분간 야간시야 + 채굴속도 + 달리기 속도 업", "350 C", "구매", false, () => {
         if (!spendCoins(350)) return;
         activateVitaBuff(2, "눈이 맑아지고 힘이 난다! (비타파워 1000 · 1분)");
         renderShopBody();
-      }));
+      }, "🔋"));
       shopBodyEl.appendChild(makeShopCard("비타파워 맥스", "1분간 야간시야·채굴·점프·달리기·공격력 업 + 무지개 발광", "800 C", "구매", false, () => {
         if (!spendCoins(800)) return;
         activateVitaBuff(3, "뭐든 할 수 있을 것 같다! (비타파워 맥스 · 1분)");
         renderShopBody();
-      }));
+      }, "🌈"));
       shopBodyEl.appendChild(makeShopCard(`담배 한 갑 (보유 ${econState.cigarettes || 0}개비)`, "20개비 · 흡연 시 비타파워 효과 2배 증폭!", "300 C", "구매", false, () => {
         if (!spendCoins(300)) return;
         econState.cigarettes = (econState.cigarettes || 0) + 20;
@@ -7816,14 +7832,14 @@
         playVoxelSfx("chime");
         showToast("담배 한 갑(20개비) 구매 완료!");
         renderShopBody();
-      }));
+      }, "🚬"));
       shopBodyEl.appendChild(makeShopCard("구급상자", "체력을 즉시 100% 회복", "200 C", "사용", false, () => {
         if (!spendCoins(200)) return;
         playerHp = MAX_PLAYER_HP;
         playVoxelSfx("chime");
         showToast("구급상자로 체력을 모두 회복했습니다!");
         renderShopBody();
-      }));
+      }, "🩹"));
     } else if (currentShopTab === "blocks") {
       SHOP_BLOCK_PACKS.forEach((bp) => {
         const owned = (econState.blockPacks && econState.blockPacks[bp.id]) || 0;
@@ -7831,13 +7847,18 @@
           if (!spendCoins(bp.price)) return;
           econState.blockPacks[bp.id] = owned + 100;
           saveEconState();
+          renderInvMenu();
           playVoxelSfx("chime");
           showToast(`${bp.name} 구매 완료! (보유 ${econState.blockPacks[bp.id]}개)`);
           renderShopBody();
-        }));
+        }, previewTexById[bp.id]));
       });
     } else if (currentShopTab === "furniture") {
       const cat = window.YHIHProps ? window.YHIHProps.PROP_CATALOG : [];
+      const furnIcons = {
+        park_bench: "🪑", sofa: "🛋️", potted_plant: "🪴", floor_lamp: "💡", vending_machine: "🏪",
+        arcade_machine: "🕹️", rgb_desk: "🖥️", glow_aquarium: "🐠", espresso_machine: "☕", nature_trophy: "🏆"
+      };
       cat.filter((p) => !BASIC_PROP_IDS.has(p.id)).forEach((p) => {
         const owned = (econState.propStock && econState.propStock[p.id]) || 0;
         const desc = p.isEspresso ? `보유 ${owned}개 · 배치 후 F키로 비타파워 1000 커피 추출!` : `보유 ${owned}개 · Q키 가구 메뉴에서 배치`;
@@ -7845,10 +7866,11 @@
           if (!spendCoins(p.price || 1000)) return;
           econState.propStock[p.id] = owned + 1;
           saveEconState();
+          renderPropMenu();
           playVoxelSfx("chime");
           showToast(`${p.name} 1개 구매 완료!`);
           renderShopBody();
-        }));
+        }, furnIcons[p.id] || "🪑"));
       });
     } else if (currentShopTab === "vehicles") {
       shopBodyEl.appendChild(makeShopCard("전동 드릴", "돌·광물 채굴 속도 3배 이상 향상 (영구)", "1,500 C", econState.drill ? "보유 중" : "구매", econState.drill, () => {
@@ -7858,7 +7880,7 @@
         playVoxelSfx("chime");
         showToast("전동 드릴 해금! 돌과 광물을 빠르게 캘 수 있습니다.");
         renderShopBody();
-      }));
+      }, "⛏️"));
       shopBodyEl.appendChild(makeShopCard("옥상 테라스 이용권", "311동 옥상 테라스 건축 권한 해금 (영구)", "4,000 C", econState.rooftopUnlocked ? "해금됨" : "구매", econState.rooftopUnlocked, () => {
         if (!spendCoins(4000)) return;
         econState.rooftopUnlocked = true;
@@ -7866,7 +7888,8 @@
         playVoxelSfx("chime");
         showToast("311동 옥상 테라스 이용권이 해금되었습니다!");
         renderShopBody();
-      }));
+      }, "🏢"));
+      const vehIcons = { bike: "🚲", scooter: "🛴", rocket_chair: "🚀" };
       VEHICLES.forEach((v) => {
         const owned = econState.vehicles.includes(v.id);
         shopBodyEl.appendChild(makeShopCard(v.name, v.desc, `${v.price.toLocaleString()} C`, owned ? "보유 중 (B)" : "구매", owned, () => {
@@ -7878,7 +7901,7 @@
           playVoxelSfx("chime");
           showToast(`${v.name} 구매 완료! B키로 타고 내릴 수 있습니다.`);
           renderShopBody();
-        }));
+        }, vehIcons[v.id] || "🚲"));
       });
     } else if (currentShopTab === "transfer") {
       const box = document.createElement("div");
@@ -7994,10 +8017,20 @@
     const inDarkZone = player.y < 1.5 || isMineInterior(Math.floor(player.x), Math.floor(player.y + 1), Math.floor(player.z));
     if (buffActive) {
       hemiLight.intensity = Math.max(hemiLight.intensity, 1.35);
-      if (scene.fog) scene.fog.far = Math.max(scene.fog.far, 110);
+      if (scene.fog) {
+        scene.fog.near = 34;
+        scene.fog.far = 110;
+      }
     } else if (inDarkZone) {
-      hemiLight.intensity = Math.min(hemiLight.intensity, 0.22);
-      if (scene.fog) scene.fog.far = Math.min(scene.fog.far, 28);
+      hemiLight.intensity = Math.min(hemiLight.intensity, 0.25);
+      if (scene.fog) {
+        scene.fog.near = 6;
+        scene.fog.far = 28;
+        scene.fog.color.setHex(0x0b1120);
+      }
+    } else if (scene.fog && scene.fog.near < 30) {
+      scene.fog.near = 34;
+      scene.fog.far = 86;
     }
 
     // Rocket Lab Chair flame particles when moving

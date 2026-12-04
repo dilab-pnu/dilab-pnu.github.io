@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.2.2";
+  const CLIENT_VERSION = "0.2.3";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -7510,6 +7510,7 @@
   }
 
   let econState = defaultEconState();
+  const worldClaimedUniques = new Set();
   let vitaBuff = { tier: 0, expiresAt: 0, smokeBoost: false }; // tier: 1=500, 2=1000, 3=max
   let currentShopTab = "consumables";
   let workSetCount = 0;
@@ -7648,6 +7649,14 @@
           thrownPebbles.push({ mesh, vx, vy, vz, age: 0, isRemote: true });
           if (Math.hypot(px - player.x, pz - player.z) < 16) playVoxelSfx("throw");
         }
+      }
+      return true;
+    }
+    if (msg.text.startsWith("[UNIQUE_BOUGHT:")) {
+      const m = msg.text.match(/^\[UNIQUE_BOUGHT:([^:]+):([^\]]+)\]$/);
+      if (m) {
+        worldClaimedUniques.add(m[1]);
+        if (shopModal && !shopModal.classList.contains("hidden")) renderShopBody();
       }
       return true;
     }
@@ -7872,16 +7881,41 @@
       };
       cat.filter((p) => !BASIC_PROP_IDS.has(p.id)).forEach((p) => {
         const owned = (econState.propStock && econState.propStock[p.id]) || 0;
-        const desc = p.isEspresso ? `보유 ${owned}개 · 배치 후 F키로 비타파워 1000 커피 추출!` : `보유 ${owned}개 · Q키 가구 메뉴에서 배치`;
-        shopBodyEl.appendChild(makeShopCard(p.name, desc, `${p.price || 1000} C`, "1개 구매", false, () => {
-          if (!spendCoins(p.price || 1000)) return;
-          econState.propStock[p.id] = owned + 1;
-          saveEconState();
-          renderPropMenu();
-          playVoxelSfx("chime");
-          showToast(`${p.name} 1개 구매 완료!`);
-          renderShopBody();
-        }, furnIcons[p.id] || "🪑"));
+        const isSoldOut = Boolean(
+          p.worldUnique &&
+          (owned > 0 || worldClaimedUniques.has(p.id) || placedProps.some((pp) => pp && pp.typeId === p.id))
+        );
+        const tag = p.worldUnique ? "월드 1개 한정 · " : "";
+        const desc = p.isEspresso
+          ? `${tag}보유 ${owned}개 · 배치 후 F키로 비타파워 1000 커피 추출!`
+          : `${tag}보유 ${owned}개 · Q키 가구 메뉴에서 배치`;
+        shopBodyEl.appendChild(makeShopCard(
+          p.name,
+          desc,
+          `${(p.price || 1000).toLocaleString()} C`,
+          isSoldOut ? "품절 (1/1)" : "1개 구매",
+          isSoldOut,
+          () => {
+            if (isSoldOut) return;
+            if (!spendCoins(p.price || 1000)) return;
+            econState.propStock[p.id] = owned + 1;
+            if (p.worldUnique) {
+              worldClaimedUniques.add(p.id);
+              postAction({
+                action: "chat",
+                name: authState.name,
+                color: authState.color,
+                text: `[UNIQUE_BOUGHT:${p.id}:${authState.name}]`
+              });
+            }
+            saveEconState();
+            renderPropMenu();
+            playVoxelSfx("chime");
+            showToast(`${p.name} 구매 완료!${p.worldUnique ? " (월드 단 1개 한정 획득!)" : ""}`);
+            renderShopBody();
+          },
+          furnIcons[p.id] || "🪑"
+        ));
       });
     } else if (currentShopTab === "vehicles") {
       shopBodyEl.appendChild(makeShopCard("전동 드릴", "돌·광물 채굴 속도 3배 이상 향상 (영구)", "1,500 C", econState.drill ? "보유 중" : "구매", econState.drill, () => {

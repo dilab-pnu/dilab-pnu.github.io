@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.2.6";
+  const CLIENT_VERSION = "0.2.7";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -7506,7 +7506,9 @@
       workSetsToday: 0,
       lastMineDate: getKstDateKey(),
       dailyStipendDate: "",
-      trophyDate: ""
+      trophyDate: "",
+      arcadeDate: "",
+      arcadePlaysToday: 0
     };
   }
 
@@ -8030,20 +8032,57 @@
             return;
           }
           if (pr.typeId === "arcade_machine") {
+            const today = getKstDateKey();
+            if (econState.arcadeDate !== today) {
+              econState.arcadeDate = today;
+              econState.arcadePlaysToday = 0;
+            }
+            if ((econState.arcadePlaysToday || 0) >= 20) {
+              showToast("🎰 오늘의 오락기 이용 한도(20회)를 모두 사용했습니다! 내일 다시 도전하세요.");
+              return;
+            }
+            const arcRoom = findRoomEditAt(Math.floor(pr.x), Math.floor(pr.y + 0.5), Math.floor(pr.z));
+            if (arcRoom) {
+              const rInfo = roomAssignments[arcRoom.id] || { owner: "", ownerKey: "" };
+              if (rInfo.ownerKey && !isMyOwnerKey(rInfo.ownerKey)) {
+                let ownerHere = false;
+                remotePlayers.forEach((entry) => {
+                  const ed = entry.data;
+                  if (!ed) return;
+                  const matchOwner =
+                    (ed.name && normKey(ed.name) === rInfo.ownerKey) ||
+                    (ed.ghLogin && normKey(ed.ghLogin) === rInfo.ownerKey);
+                  if (!matchOwner) return;
+                  const ex = entry.grp.position.x;
+                  const ey = entry.grp.position.y + 0.5;
+                  const ez = entry.grp.position.z;
+                  if (ex >= arcRoom.x0 && ex <= arcRoom.x1 + 1 && ez >= arcRoom.z0 && ez <= arcRoom.z1 + 1 && ey >= arcRoom.y0 && ey <= arcRoom.y1 + 1) {
+                    ownerHere = true;
+                  }
+                });
+                if (!ownerHere) {
+                  showToast(`🎰 방 주인(${rInfo.owner}님)과 함께 방에 있을 때만 오락기를 돌릴 수 있습니다!`);
+                  return;
+                }
+              }
+            }
             if (!spendCoins(100)) return;
+            econState.arcadePlaysToday = (econState.arcadePlaysToday || 0) + 1;
+            saveEconState();
             const roll = Math.random();
+            const remTxt = ` (${econState.arcadePlaysToday}/20)`;
             if (roll < 0.015) {
               playVoxelSfx("chime");
-              addCoins(1500, "🎰 오락기 잭팟!! 대박 당첨!");
+              addCoins(1500, `🎰 오락기 잭팟!! 대박 당첨!${remTxt}`);
             } else if (roll < 0.08) {
               playVoxelSfx("chime");
-              addCoins(500, "🎰 오락기 대박 당첨!");
+              addCoins(500, `🎰 오락기 대박 당첨!${remTxt}`);
             } else if (roll < 0.34) {
               playVoxelSfx("place");
-              addCoins(150, "🎰 오락기 소소한 당첨!");
+              addCoins(150, `🎰 오락기 소소한 당첨!${remTxt}`);
             } else {
               playVoxelSfx("break");
-              showToast("🎰 아쉽네요... 꽝! (-100 C)");
+              showToast(`🎰 아쉽네요... 꽝! (-100 C)${remTxt}`);
             }
             return;
           }

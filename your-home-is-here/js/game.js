@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.2.3";
+  const CLIENT_VERSION = "0.2.4";
   const PATCH_SEEN_KEY = "yhih_seen_version_v1";
   const ECON_STORAGE_KEY = "yhih_econ_v1";
   function getKstDateKey() {
@@ -7483,8 +7483,8 @@
   const SHOP_VENDING_POS = { x: -33.0, y: 3.0, z: 10.0 };
   const VEHICLES = [
     { id: "bike", name: "자전거", price: 2500, speedMult: 1.5, desc: "걷기보다 1.5배 빠른 입문용 탈것" },
-    { id: "scooter", name: "전동 킥보드", price: 7500, speedMult: 2.0, desc: "2배 속도 · 캠퍼스 고속 이동" },
-    { id: "rocket_chair", name: "로켓 연구실 바퀴 의자", price: 18000, speedMult: 2.8, desc: "뒤에 로켓엔진 장착 · 최고 속도 + 불꽃" }
+    { id: "scooter", name: "전동 킥보드", price: 10000, speedMult: 2.0, desc: "2배 속도 · 캠퍼스 고속 이동" },
+    { id: "rocket_chair", name: "로켓 연구실 바퀴 의자", price: 30000, speedMult: 2.8, desc: "뒤에 로켓엔진 장착 · 최고 속도 + 불꽃" }
   ];
   const SHOP_BLOCK_PACKS = BLOCKS.filter((b) => !BASIC_BLOCK_IDS.has(b.id) && !b.isOre).map((b) => ({
     id: b.id,

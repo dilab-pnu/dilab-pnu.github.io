@@ -272,7 +272,7 @@
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true;
-    tex.anisotropy = 8;
+    tex.anisotropy = 4;
     if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
     return { tex, cv };
   }
@@ -580,7 +580,7 @@
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true;
-    tex.anisotropy = 8;
+    tex.anisotropy = 4;
     if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
     return new THREE.MeshStandardMaterial({
       map: tex,
@@ -715,7 +715,7 @@
   let currentAppliedDpr = 0;
   let onlinePlayerCount = 1;
   function updateAdaptiveQuality(forceResize) {
-    const dprCap = onlinePlayerCount <= 10 ? 3 : onlinePlayerCount <= 20 ? 1.5 : 1.25;
+    const dprCap = onlinePlayerCount <= 10 ? 1.75 : onlinePlayerCount <= 20 ? 1.35 : 1.15;
     const targetDpr = Math.min(window.devicePixelRatio || 1, dprCap);
     if (targetDpr !== currentAppliedDpr || forceResize) {
       currentAppliedDpr = targetDpr;
@@ -1465,6 +1465,7 @@
     return n - Math.floor(n);
   }
   function getMineMountainHeight(x, z) {
+    if (x < -19 || x > 13 || z < -68 || z > -36) return 0;
     const d = Math.hypot(x - MINE_CX, z - MINE_CZ);
     if (d > MINE_RADIUS) return 0;
     const t = 1 - d / MINE_RADIUS;
@@ -2298,7 +2299,17 @@
       buckets[b.id] = [];
     });
 
-    const scanMinY = hasDiffs ? WORLD_MIN_Y : 0;
+    let hasUndergroundDiff = false;
+    if (hasDiffs) {
+      for (const dk of diffMap.keys()) {
+        const [dx, dy, dz] = parseKey(dk);
+        if (dy <= 1 && dx >= minX - 1 && dx <= x1 + 1 && dz >= minZ - 1 && dz <= z1 + 1) {
+          hasUndergroundDiff = true;
+          break;
+        }
+      }
+    }
+    const scanMinY = hasUndergroundDiff ? WORLD_MIN_Y : 0;
     for (let x = minX; x <= x1; x++) {
       for (let z = minZ; z <= z1; z++) {
         for (let y = scanMinY; y <= maxScan; y++) {
@@ -7411,7 +7422,7 @@
   const btnPatchClose = document.getElementById("btn-patch-close");
   const btnPatchOk = document.getElementById("btn-patch-ok");
 
-  const SHOP_VENDING_POS = { x: -35.8, y: 3.0, z: 10.0 };
+  const SHOP_VENDING_POS = { x: -33.0, y: 3.0, z: 10.0 };
   const VEHICLES = [
     { id: "bike", name: "자전거", price: 2500, speedMult: 1.5, desc: "걷기보다 1.5배 빠른 입문용 탈것" },
     { id: "scooter", name: "전동 킥보드", price: 7500, speedMult: 2.0, desc: "2배 속도 · 캠퍼스 고속 이동" },

@@ -8,6 +8,7 @@
   const WORLD_MAX_X = 127;
   const WORLD_MIN_Z = -128;
   const WORLD_MAX_Z = 127;
+  const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
   const CHUNK_SIZE = 16;
   const VIEW_CHUNK_RADIUS = 3; // 7x7 chunks (112x112 blocks visible around player)
@@ -245,8 +246,9 @@
     drawFn(ctx, 16, 16);
     const tex = new THREE.CanvasTexture(cv);
     tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.anisotropy = 8;
     if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
     return { tex, cv };
   }
@@ -522,8 +524,9 @@
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.anisotropy = 8;
     if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
     return new THREE.MeshStandardMaterial({
       map: tex,
@@ -623,7 +626,18 @@
     !window.matchMedia("(any-pointer: fine)").matches
   );
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  let currentAppliedDpr = 0;
+  function updateAdaptiveQuality(forceResize) {
+    const totalPlayers = (typeof remotePlayers !== "undefined" ? remotePlayers.size : 0) + 1;
+    const dprCap = totalPlayers <= 10 ? 3 : totalPlayers <= 20 ? 1.5 : 1.25;
+    const targetDpr = Math.min(window.devicePixelRatio || 1, dprCap);
+    if (targetDpr !== currentAppliedDpr || forceResize) {
+      currentAppliedDpr = targetDpr;
+      renderer.setPixelRatio(targetDpr);
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+    }
+  }
+  updateAdaptiveQuality(true);
   if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
   if (THREE.ACESFilmicToneMapping) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1289,7 +1303,7 @@
   }
 
   function inBounds(x, y, z) {
-    return x >= WORLD_MIN_X && x <= WORLD_MAX_X && z >= WORLD_MIN_Z && z <= WORLD_MAX_Z && y >= 0 && y <= WORLD_MAX_Y;
+    return x >= WORLD_MIN_X && x <= WORLD_MAX_X && z >= WORLD_MIN_Z && z <= WORLD_MAX_Z && y >= WORLD_MIN_Y && y <= WORLD_MAX_Y;
   }
 
   function setBuild(x, y, z, id) {
@@ -1350,12 +1364,13 @@
 
   function getBaseBlockAt(x, y, z) {
     if (!inBounds(x, y, z)) return null;
+    if (y <= -6) return "stone";
+    if (y < 0) return "dirt";
     const b = buildingMap.get(kOf(x, y, z));
     if (b !== undefined) return b === "__AIR__" ? null : b;
     const dist = Math.hypot(x, z);
     if (dist < 70) {
-      if (y === 0) return "stone";
-      if (y === 1) return "dirt";
+      if (y === 0 || y === 1) return "dirt";
       if (y === 2) {
         const inPlaza = x >= -43 && x <= 20 && z >= -16 && z <= 18;
         return inPlaza ? "stone" : "grass";
@@ -2127,9 +2142,10 @@
       buckets[b.id] = [];
     });
 
+    const scanMinY = hasDiffs ? WORLD_MIN_Y : 0;
     for (let x = minX; x <= x1; x++) {
       for (let z = minZ; z <= z1; z++) {
-        for (let y = 0; y <= maxScan; y++) {
+        for (let y = scanMinY; y <= maxScan; y++) {
           if (hasDiffs && y > scanMaxY && !diffMap.has(kOf(x, y, z))) continue;
           const id = getBlockAt(x, y, z);
           if (!id || !buckets[id]) continue;
@@ -3552,6 +3568,7 @@
   }
 
   function updateOnlineCountUI() {
+    updateAdaptiveQuality(false);
     if (!hudOnline) return;
     hudOnline.textContent = multiplayerConnected ? `ONLINE: ${remotePlayers.size + 1}명` : "ONLINE: 연결 중...";
   }
@@ -6581,7 +6598,7 @@
   function syncViewportSize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    renderer.setSize(w, h, false);
+    updateAdaptiveQuality(true);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -6745,7 +6762,7 @@
         player.vy = 0;
       }
 
-      if (player.y < -6) {
+      if (player.y < WORLD_MIN_Y - 10) {
         player.x = 0.0;
         player.y = 3.0;
         player.z = 16.5;

@@ -2969,7 +2969,7 @@
 
   function updateOnlineCountUI() {
     if (!hudOnline) return;
-    hudOnline.textContent = `ONLINE: ${remotePlayers.size + 1}명`;
+    hudOnline.textContent = multiplayerConnected ? `ONLINE: ${remotePlayers.size + 1}명` : "ONLINE: 연결 중...";
   }
 
   // Fast 3D Voxel DDA Raymarch Targeting (zero matrix/chunk raycast overhead)
@@ -4025,12 +4025,85 @@
     });
   }
 
+  const MP_WORKER_ORIGIN = "https://yhih-multiplayer.core-deck.workers.dev";
+  const _mpOverride = (() => {
+    try {
+      return new URLSearchParams(location.search).get("mp") || "";
+    } catch (_) {
+      return "";
+    }
+  })();
+  const _isLocalServerHost =
+    location.hostname === "127.0.0.1" ||
+    location.hostname === "localhost" ||
+    /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[0-1])\./.test(location.hostname);
+  const USE_WS_MULTIPLAYER = _mpOverride === "ws" || (!_isLocalServerHost && _mpOverride !== "local");
+
+  let mpWs = null;
+  let mpHeartbeatTimer = null;
+  let mpReconnectTimer = null;
+  let mpReconnectMs = 1500;
+  let mpReqSeq = 0;
+  const mpPendingReqs = new Map();
+
+  function _clearMpPending(reason) {
+    mpPendingReqs.forEach((p) => {
+      clearTimeout(p.timer);
+      p.resolve({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: reason || "연결이 끊겼습니다." })
+      });
+    });
+    mpPendingReqs.clear();
+  }
+
   async function postAction(payload) {
+    const bodyObj = Object.assign({ cid: clientId }, payload);
+    if (USE_WS_MULTIPLAYER) {
+      if (mpWs && mpWs.readyState === WebSocket.OPEN) {
+        const fireAndForget =
+          bodyObj.action === "move" || bodyObj.action === "door_toggle" || bodyObj.action === "leave";
+        if (fireAndForget) {
+          try {
+            mpWs.send(JSON.stringify(bodyObj));
+            return { ok: true, status: 200, json: async () => ({ ok: true }) };
+          } catch (_) {}
+        } else {
+          return new Promise((resolve) => {
+            const reqId = `r_${++mpReqSeq}`;
+            const timer = setTimeout(() => {
+              mpPendingReqs.delete(reqId);
+              resolve({ ok: false, status: 504, json: async () => ({ error: "요청 시간 초과" }) });
+            }, 5000);
+            mpPendingReqs.set(reqId, { resolve, timer });
+            try {
+              mpWs.send(JSON.stringify(Object.assign({ reqId }, bodyObj)));
+            } catch (_) {
+              clearTimeout(timer);
+              mpPendingReqs.delete(reqId);
+              resolve(null);
+            }
+          });
+        }
+      }
+      try {
+        const res = await fetch(`${MP_WORKER_ORIGIN}/api/action`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bodyObj)
+        });
+        return res;
+      } catch (_) {
+        return null;
+      }
+    }
+
     try {
       const res = await fetch("/api/action", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.assign({ cid: clientId }, payload))
+        body: JSON.stringify(bodyObj)
       });
       return res;
     } catch (_) {
@@ -4087,7 +4160,211 @@
     });
   }
 
+  function handleMultiplayerMessage(msg) {
+    if (!msg || !msg.type) return;
+
+    if (msg.type === "init") {
+      multiplayerConnected = true;
+      diffMap.clear();
+      if (msg.diff) {
+        if (Array.isArray(msg.diff.del)) {
+          msg.diff.del.forEach((k) => diffMap.set(k, "__DEL__"));
+        }
+        if (Array.isArray(msg.diff.add)) {
+          msg.diff.add.forEach(([k, id]) => {
+            if (BLOCK_BY_ID[id]) diffMap.set(k, id);
+          });
+        }
+      }
+      healSavedBuildingDiff();
+      rebuildAllLoadedChunks();
+      applyTimeOfDay();
+      if (msg.rooms && typeof msg.rooms === "object") {
+        roomAssignments = msg.rooms;
+        refreshRoomSigns();
+        updateRoomHud();
+      }
+      if (Array.isArray(msg.props)) {
+        clearAllPlacedProps();
+        msg.props.forEach((rec) => addPropInstanceFromData(rec));
+        savePlacedProps();
+      }
+
+      Array.from(remotePlayers.keys()).forEach((cid) => removeRemoteAvatar(cid));
+      if (Array.isArray(msg.players)) {
+        msg.players.forEach((p) => upsertRemoteAvatar(p));
+      }
+      updateOnlineCountUI();
+
+      if (chatLogEl) chatLogEl.innerHTML = "";
+      if (Array.isArray(msg.chat)) {
+        msg.chat.forEach((c) => appendChatLine(c.name, c.text, c.color, false));
+      }
+      joinRoom();
+    } else if (msg.type === "rooms_update" && msg.rooms) {
+      roomAssignments = msg.rooms;
+      refreshRoomSigns();
+      updateRoomHud();
+    } else if (msg.type === "player_join") {
+      if (msg.player && msg.player.cid !== clientId) {
+        const isNew = !remotePlayers.has(msg.player.cid);
+        upsertRemoteAvatar(msg.player);
+        if (isNew) {
+          appendChatLine("", `${msg.player.name} 님이 입장했습니다.`, "", true);
+        }
+      }
+    } else if (msg.type === "player_move") {
+      upsertRemoteAvatar(msg.player);
+    } else if (msg.type === "player_leave") {
+      const old = remotePlayers.get(msg.cid);
+      if (old) {
+        appendChatLine("", `${old.data.name} 님이 퇴장했습니다.`, "", true);
+        removeRemoteAvatar(msg.cid);
+      }
+    } else if (msg.type === "block_update") {
+      if (msg.cid === clientId) return;
+      const k = kOf(msg.x, msg.y, msg.z);
+      if (msg.op === "del") {
+        guestPlacedBlocks.delete(k);
+        if (getBaseBlockAt(msg.x, msg.y, msg.z) === null) diffMap.delete(k);
+        else diffMap.set(k, "__DEL__");
+      } else if (msg.op === "set" && BLOCK_BY_ID[msg.blockId]) {
+        diffMap.set(k, msg.blockId);
+      }
+      rebuildChunksAroundBlock(msg.x, msg.z);
+      updateTargetBlock();
+    } else if (msg.type === "prop_upsert" && msg.prop) {
+      if (msg.cid === clientId) return;
+      const p = msg.prop;
+      const existing = placedProps.find((x) => x.id === p.id);
+      if (existing) {
+        existing.x = p.x;
+        existing.y = p.y;
+        existing.z = p.z;
+        existing.rotY = p.rotY || 0;
+        existing.group.position.set(p.x, p.y, p.z);
+        existing.group.rotation.y = existing.rotY;
+      } else {
+        addPropInstanceFromData(p);
+      }
+      savePlacedProps();
+    } else if (msg.type === "prop_del" && msg.id) {
+      if (msg.cid === clientId) return;
+      const target = placedProps.find((x) => x.id === msg.id);
+      if (target) removePlacedPropNow(target, true);
+    } else if (msg.type === "door_toggle" && msg.roomId) {
+      if (msg.cid === clientId) return;
+      const door = roomDoors.find((d) => String(d.roomId) === String(msg.roomId));
+      if (door) {
+        door.isOpen = Boolean(msg.isOpen);
+        lastPropActionSig = "";
+        renderPropActionBar();
+      }
+    } else if (msg.type === "chat" && msg.message) {
+      appendChatLine(msg.message.name, msg.message.text, msg.message.color, false);
+    } else if (msg.type === "world_reset") {
+      diffMap.clear();
+      guestPlacedBlocks.clear();
+      clearAllPlacedProps();
+      try {
+        localStorage.removeItem(PROPS_STORAGE_KEY);
+      } catch (_) {}
+      if (msg.rooms && typeof msg.rooms === "object") {
+        roomAssignments = msg.rooms;
+      } else {
+        ROOMS_META.forEach((r) => {
+          roomAssignments[r.id] = { owner: "", ownerKey: "" };
+        });
+      }
+      rebuildAllLoadedChunks();
+      refreshRoomSigns();
+      updateRoomHud();
+      applyTimeOfDay();
+      showToast(`${msg.by || "관리자"}님이 월드를 초기화했습니다.`);
+    }
+  }
+
+  function connectWebSocketMultiplayer() {
+    if (typeof WebSocket === "undefined") return;
+    if (mpReconnectTimer) {
+      clearTimeout(mpReconnectTimer);
+      mpReconnectTimer = null;
+    }
+    const wsUrl = `${MP_WORKER_ORIGIN.replace(/^http/, "ws")}/ws?cid=${encodeURIComponent(clientId)}`;
+    const ws = new WebSocket(wsUrl);
+    mpWs = ws;
+
+    ws.onopen = () => {
+      mpReconnectMs = 1500;
+      if (mpHeartbeatTimer) clearInterval(mpHeartbeatTimer);
+      mpHeartbeatTimer = setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send("ping");
+          } catch (_) {}
+        }
+      }, 25000);
+    };
+
+    ws.onmessage = (ev) => {
+      if (ev.data === "pong") return;
+      let msg = null;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch (_) {
+        return;
+      }
+      if (!msg || !msg.type) return;
+      if (msg.type === "ack" && msg.reqId) {
+        const pending = mpPendingReqs.get(msg.reqId);
+        if (pending) {
+          clearTimeout(pending.timer);
+          mpPendingReqs.delete(msg.reqId);
+          pending.resolve({
+            ok: Boolean(msg.ok),
+            status: msg.status || 200,
+            json: async () => msg.data || {}
+          });
+        }
+        return;
+      }
+      handleMultiplayerMessage(msg);
+    };
+
+    const scheduleReconnect = () => {
+      if (mpWs !== ws) return;
+      mpWs = null;
+      if (mpHeartbeatTimer) {
+        clearInterval(mpHeartbeatTimer);
+        mpHeartbeatTimer = null;
+      }
+      multiplayerConnected = false;
+      updateOnlineCountUI();
+      _clearMpPending("연결 재시도 중");
+      if (!mpReconnectTimer) {
+        const delay = mpReconnectMs;
+        mpReconnectMs = Math.min(5000, Math.round(mpReconnectMs * 1.5));
+        mpReconnectTimer = setTimeout(() => {
+          mpReconnectTimer = null;
+          connectWebSocketMultiplayer();
+        }, delay);
+      }
+    };
+
+    ws.onclose = scheduleReconnect;
+    ws.onerror = () => {
+      try {
+        ws.close();
+      } catch (_) {}
+    };
+  }
+
   function connectMultiplayer() {
+    updateOnlineCountUI();
+    if (USE_WS_MULTIPLAYER) {
+      connectWebSocketMultiplayer();
+      return;
+    }
     if (typeof EventSource === "undefined") return;
     const es = new EventSource(`/api/events?cid=${encodeURIComponent(clientId)}`);
     es.onmessage = (ev) => {
@@ -4097,127 +4374,11 @@
       } catch (_) {
         return;
       }
-      if (!msg || !msg.type) return;
-
-      if (msg.type === "init") {
-        multiplayerConnected = true;
-        diffMap.clear();
-        if (msg.diff) {
-          if (Array.isArray(msg.diff.del)) {
-            msg.diff.del.forEach((k) => diffMap.set(k, "__DEL__"));
-          }
-          if (Array.isArray(msg.diff.add)) {
-            msg.diff.add.forEach(([k, id]) => {
-              if (BLOCK_BY_ID[id]) diffMap.set(k, id);
-            });
-          }
-        }
-        healSavedBuildingDiff();
-        rebuildAllLoadedChunks();
-        applyTimeOfDay();
-        if (msg.rooms && typeof msg.rooms === "object") {
-          roomAssignments = msg.rooms;
-          refreshRoomSigns();
-          updateRoomHud();
-        }
-        if (Array.isArray(msg.props)) {
-          clearAllPlacedProps();
-          msg.props.forEach((rec) => addPropInstanceFromData(rec));
-          savePlacedProps();
-        }
-
-        Array.from(remotePlayers.keys()).forEach((cid) => removeRemoteAvatar(cid));
-        if (Array.isArray(msg.players)) {
-          msg.players.forEach((p) => upsertRemoteAvatar(p));
-        }
-        updateOnlineCountUI();
-
-        if (chatLogEl) chatLogEl.innerHTML = "";
-        if (Array.isArray(msg.chat)) {
-          msg.chat.forEach((c) => appendChatLine(c.name, c.text, c.color, false));
-        }
-        joinRoom();
-      } else if (msg.type === "rooms_update" && msg.rooms) {
-        roomAssignments = msg.rooms;
-        refreshRoomSigns();
-        updateRoomHud();
-      } else if (msg.type === "player_join") {
-        if (msg.player && msg.player.cid !== clientId) {
-          upsertRemoteAvatar(msg.player);
-          appendChatLine("", `${msg.player.name} 님이 입장했습니다.`, "", true);
-        }
-      } else if (msg.type === "player_move") {
-        upsertRemoteAvatar(msg.player);
-      } else if (msg.type === "player_leave") {
-        const old = remotePlayers.get(msg.cid);
-        if (old) {
-          appendChatLine("", `${old.data.name} 님이 퇴장했습니다.`, "", true);
-          removeRemoteAvatar(msg.cid);
-        }
-      } else if (msg.type === "block_update") {
-        if (msg.cid === clientId) return;
-        const k = kOf(msg.x, msg.y, msg.z);
-        if (msg.op === "del") {
-          guestPlacedBlocks.delete(k);
-          if (getBaseBlockAt(msg.x, msg.y, msg.z) === null) diffMap.delete(k);
-          else diffMap.set(k, "__DEL__");
-        } else if (msg.op === "set" && BLOCK_BY_ID[msg.blockId]) {
-          diffMap.set(k, msg.blockId);
-        }
-        rebuildChunksAroundBlock(msg.x, msg.z);
-        updateTargetBlock();
-      } else if (msg.type === "prop_upsert" && msg.prop) {
-        if (msg.cid === clientId) return;
-        const p = msg.prop;
-        const existing = placedProps.find((x) => x.id === p.id);
-        if (existing) {
-          existing.x = p.x;
-          existing.y = p.y;
-          existing.z = p.z;
-          existing.rotY = p.rotY || 0;
-          existing.group.position.set(p.x, p.y, p.z);
-          existing.group.rotation.y = existing.rotY;
-        } else {
-          addPropInstanceFromData(p);
-        }
-        savePlacedProps();
-      } else if (msg.type === "prop_del" && msg.id) {
-        if (msg.cid === clientId) return;
-        const target = placedProps.find((x) => x.id === msg.id);
-        if (target) removePlacedPropNow(target, true);
-      } else if (msg.type === "door_toggle" && msg.roomId) {
-        if (msg.cid === clientId) return;
-        const door = roomDoors.find((d) => String(d.roomId) === String(msg.roomId));
-        if (door) {
-          door.isOpen = Boolean(msg.isOpen);
-          lastPropActionSig = "";
-          renderPropActionBar();
-        }
-      } else if (msg.type === "chat" && msg.message) {
-        appendChatLine(msg.message.name, msg.message.text, msg.message.color, false);
-      } else if (msg.type === "world_reset") {
-        diffMap.clear();
-        guestPlacedBlocks.clear();
-        clearAllPlacedProps();
-        try {
-          localStorage.removeItem(PROPS_STORAGE_KEY);
-        } catch (_) {}
-        if (msg.rooms && typeof msg.rooms === "object") {
-          roomAssignments = msg.rooms;
-        } else {
-          ROOMS_META.forEach((r) => {
-            roomAssignments[r.id] = { owner: "", ownerKey: "" };
-          });
-        }
-        rebuildAllLoadedChunks();
-        refreshRoomSigns();
-        updateRoomHud();
-        applyTimeOfDay();
-        showToast(`${msg.by || "관리자"}님이 월드를 초기화했습니다.`);
-      }
+      handleMultiplayerMessage(msg);
     };
     es.onerror = () => {
       multiplayerConnected = false;
+      updateOnlineCountUI();
     };
   }
 
@@ -5742,7 +5903,12 @@
 
   window.addEventListener("beforeunload", () => {
     try {
-      if (navigator.sendBeacon) {
+      if (USE_WS_MULTIPLAYER) {
+        if (mpWs && mpWs.readyState === WebSocket.OPEN) {
+          mpWs.send(JSON.stringify({ cid: clientId, action: "leave" }));
+          mpWs.close();
+        }
+      } else if (navigator.sendBeacon) {
         navigator.sendBeacon(
           "/api/action",
           new Blob([JSON.stringify({ cid: clientId, action: "leave" })], { type: "application/json" })

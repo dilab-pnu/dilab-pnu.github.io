@@ -119,7 +119,9 @@
     BLOCK_BY_ID[b.id] = b;
   });
   const HAND_SLOT = { id: "hand", name: "맨손", label: "Hand", isHand: true };
-  const HOTBAR_BLOCKS = [HAND_SLOT, ...BLOCKS.filter((b) => b.hotbar).slice(0, 10)];
+  const PEBBLE_SLOT = { id: "pebble", name: "돌멩이", label: "Pebble", isTool: true };
+  const GUN_SLOT = { id: "gun", name: "총", label: "Gun", isTool: true, creativeOnly: true };
+  const HOTBAR_BLOCKS = [HAND_SLOT, PEBBLE_SLOT, ...BLOCKS.filter((b) => b.hotbar).slice(0, 9)];
   const CUSTOM_FACE_UV_KEY = "yhih_custom_face_uv_v1";
   const faceSelectEl = document.getElementById("face-select");
   const chatSendBtn = document.getElementById("chat-send-btn");
@@ -219,6 +221,11 @@
       } else if (kind === "punch") {
         playBeep("triangle", 220, 62, 0.11, 0.14, 0);
         playBeep("sawtooth", 140, 48, 0.09, 0.09, 0.015);
+      } else if (kind === "throw") {
+        playBeep("sine", 340, 170, 0.09, 0.07, 0);
+      } else if (kind === "gunshot") {
+        playBeep("sawtooth", 560, 75, 0.14, 0.16, 0);
+        playBeep("square", 240, 48, 0.16, 0.12, 0.01);
       } else if (kind === "creature_attack") {
         playBeep("sawtooth", 420, 120, 0.32, 0.10, 0);
         playBeep("sawtooth", 290, 75, 0.36, 0.09, 0.06);
@@ -554,6 +561,35 @@
       ctx.fillRect(3, 8, 2, 4);
       ctx.fillStyle = "#d9a079";
       ctx.fillRect(5, 11, 6, 2);
+      return cv;
+    })(),
+    pebble: (() => {
+      const cv = document.createElement("canvas");
+      cv.width = 16;
+      cv.height = 16;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(4, 5, 8, 6);
+      ctx.fillRect(5, 4, 6, 8);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(5, 5, 4, 3);
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(7, 9, 4, 2);
+      return cv;
+    })(),
+    gun: (() => {
+      const cv = document.createElement("canvas");
+      cv.width = 16;
+      cv.height = 16;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(2, 5, 11, 3);
+      ctx.fillRect(11, 6, 3, 2);
+      ctx.fillRect(3, 8, 3, 5);
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(3, 5, 9, 1);
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillRect(13, 6, 1, 1);
       return cv;
     })(),
     grass: textures.grassSide.cv,
@@ -2261,11 +2297,39 @@
   const HOTBAR_KEY_LABELS = HOTBAR_BLOCKS.map((b) => b.keyLabel || "");
   let activeSlotIdx = 0;
   let invMenuOpen = false;
+  const pebbleGeo = new THREE.SphereGeometry(0.11, 10, 8);
+  const gunMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.72 });
+  function syncCreativeHotbar() {
+    const gunIdx = HOTBAR_BLOCKS.findIndex((b) => b.id === "gun");
+    if (gameMode === "creative") {
+      if (gunIdx === -1) {
+        HOTBAR_BLOCKS.splice(2, 0, GUN_SLOT);
+        renderHotbar();
+        selectHotbarSlot(activeSlotIdx);
+      }
+    } else if (gunIdx !== -1) {
+      HOTBAR_BLOCKS.splice(gunIdx, 1);
+      if (activeSlotIdx >= HOTBAR_BLOCKS.length) activeSlotIdx = 0;
+      renderHotbar();
+      selectHotbarSlot(activeSlotIdx);
+    }
+  }
+
   function selectHotbarSlot(idx) {
     activeSlotIdx = ((idx % HOTBAR_BLOCKS.length) + HOTBAR_BLOCKS.length) % HOTBAR_BLOCKS.length;
     const blk = HOTBAR_BLOCKS[activeSlotIdx];
     if (blk.isHand) {
       heldMesh.visible = false;
+    } else if (blk.id === "pebble") {
+      heldMesh.geometry = pebbleGeo;
+      heldMesh.scale.set(1, 0.86, 1);
+      heldMesh.material = blockMaterials.stone;
+      heldMesh.visible = !(sittingSeat && sittingSeat.isSmokingSeat);
+    } else if (blk.id === "gun") {
+      heldMesh.geometry = boxGeo;
+      heldMesh.scale.set(0.11, 0.14, 0.38);
+      heldMesh.material = gunMat;
+      heldMesh.visible = !(sittingSeat && sittingSeat.isSmokingSeat);
     } else {
       heldMesh.geometry = blk.stair ? stairGeo : boxGeo;
       heldMesh.scale.setScalar(0.28);
@@ -3101,6 +3165,7 @@
       btnGamemode.classList.toggle("primary", gameMode === "creative");
     }
     raycaster.far = gameMode === "creative" ? CREATIVE_REACH : SURVIVAL_REACH;
+    syncCreativeHotbar();
     refreshAuthMenuUI();
   }
 
@@ -4433,7 +4498,179 @@
   let mineButtonHeld = false;
   let nextAutoMineTs = 0;
   let lastPvpAttackTs = 0;
+  let lastPebbleThrowTs = 0;
+  let lastGunFireTs = 0;
   const tempPvpDir = new THREE.Vector3();
+  const thrownPebbles = [];
+  const gunTracers = [];
+  const pebbleProjGeo = new THREE.SphereGeometry(0.085, 8, 6);
+
+  function throwPebble() {
+    const now = performance.now();
+    if (now - lastPebbleThrowTs < 380) return true;
+    lastPebbleThrowTs = now;
+    camera.getWorldDirection(tempPvpDir);
+    const mesh = new THREE.Mesh(pebbleProjGeo, blockMaterials.stone);
+    mesh.position.set(
+      camera.position.x + tempPvpDir.x * 0.48,
+      camera.position.y + tempPvpDir.y * 0.48 - 0.06,
+      camera.position.z + tempPvpDir.z * 0.48
+    );
+    scene.add(mesh);
+    thrownPebbles.push({
+      mesh,
+      vx: tempPvpDir.x * 22,
+      vy: tempPvpDir.y * 22 + 2.2,
+      vz: tempPvpDir.z * 22,
+      age: 0
+    });
+    playVoxelSfx("throw");
+    return true;
+  }
+
+  function fireCreativeGun() {
+    if (gameMode !== "creative") return false;
+    const now = performance.now();
+    if (now - lastGunFireTs < 260) return true;
+    lastGunFireTs = now;
+    camera.getWorldDirection(tempPvpDir);
+    playVoxelSfx("gunshot");
+
+    const ox = camera.position.x;
+    const oy = camera.position.y;
+    const oz = camera.position.z;
+    const maxDist = 65;
+    let wallDist = maxDist;
+    for (let d = 0.6; d <= maxDist; d += 0.45) {
+      const rx = Math.floor(ox + tempPvpDir.x * d);
+      const ry = Math.floor(oy + tempPvpDir.y * d);
+      const rz = Math.floor(oz + tempPvpDir.z * d);
+      if (getBlockAt(rx, ry, rz) !== null) {
+        wallDist = d;
+        break;
+      }
+    }
+
+    let hitCid = null;
+    let hitDist = wallDist;
+    remotePlayers.forEach((entry, cid) => {
+      const px = entry.grp.position.x;
+      const py = entry.grp.position.y + 1.15;
+      const pz = entry.grp.position.z;
+      const ex = px - ox;
+      const ey = py - oy;
+      const ez = pz - oz;
+      const proj = ex * tempPvpDir.x + ey * tempPvpDir.y + ez * tempPvpDir.z;
+      if (proj < 0.3 || proj >= hitDist) return;
+      const cx = ox + tempPvpDir.x * proj - px;
+      const cy = oy + tempPvpDir.y * proj - py;
+      const cz = oz + tempPvpDir.z * proj - pz;
+      const horizSq = cx * cx + cz * cz;
+      if (horizSq <= 0.42 * 0.42 && Math.abs(cy) <= 0.95) {
+        hitDist = proj;
+        hitCid = cid;
+      }
+    });
+
+    const startPt = new THREE.Vector3(
+      ox + tempPvpDir.x * 0.45,
+      oy + tempPvpDir.y * 0.45 - 0.08,
+      oz + tempPvpDir.z * 0.45
+    );
+    const endPt = new THREE.Vector3(
+      ox + tempPvpDir.x * hitDist,
+      oy + tempPvpDir.y * hitDist,
+      oz + tempPvpDir.z * hitDist
+    );
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([startPt, endPt]);
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95 });
+    const line = new THREE.Line(lineGeo, lineMat);
+    scene.add(line);
+    gunTracers.push({ line, geo: lineGeo, mat: lineMat, age: 0, maxAge: 0.14 });
+
+    if (hitCid) {
+      const victim = remotePlayers.get(hitCid);
+      if (victim) victim.hitTimer = 0.45;
+      playVoxelSfx("punch");
+      postAction({
+        action: "player_attack",
+        targetCid: hitCid,
+        damage: MAX_PLAYER_HP,
+        name: authState.name,
+        fromX: player.x,
+        fromZ: player.z
+      });
+    }
+    return true;
+  }
+
+  function tryUseHeldTool() {
+    const blk = HOTBAR_BLOCKS[activeSlotIdx];
+    if (!blk || !blk.isTool) return false;
+    if (blk.id === "pebble") return throwPebble();
+    if (blk.id === "gun") return fireCreativeGun();
+    return false;
+  }
+
+  function updateCombatProjectiles(dt) {
+    for (let i = thrownPebbles.length - 1; i >= 0; i--) {
+      const p = thrownPebbles[i];
+      p.age += dt;
+      p.vy -= 18 * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+
+      let remove = p.age > 3.5;
+      if (!remove) {
+        const bx = Math.floor(p.mesh.position.x);
+        const by = Math.floor(p.mesh.position.y);
+        const bz = Math.floor(p.mesh.position.z);
+        if (getBlockAt(bx, by, bz) !== null) {
+          playVoxelSfx("break");
+          remove = true;
+        }
+      }
+      if (!remove) {
+        for (const [cid, entry] of remotePlayers.entries()) {
+          const dx = p.mesh.position.x - entry.grp.position.x;
+          const dy = p.mesh.position.y - (entry.grp.position.y + 1.15);
+          const dz = p.mesh.position.z - entry.grp.position.z;
+          if (dx * dx + dz * dz <= 0.55 * 0.55 && Math.abs(dy) <= 0.92) {
+            entry.hitTimer = 0.36;
+            playVoxelSfx("punch");
+            postAction({
+              action: "player_attack",
+              targetCid: cid,
+              damage: 1,
+              name: authState.name,
+              fromX: p.mesh.position.x,
+              fromZ: p.mesh.position.z
+            });
+            remove = true;
+            break;
+          }
+        }
+      }
+      if (remove) {
+        scene.remove(p.mesh);
+        thrownPebbles.splice(i, 1);
+      }
+    }
+
+    for (let i = gunTracers.length - 1; i >= 0; i--) {
+      const tr = gunTracers[i];
+      tr.age += dt;
+      if (tr.age >= tr.maxAge) {
+        scene.remove(tr.line);
+        tr.geo.dispose();
+        tr.mat.dispose();
+        gunTracers.splice(i, 1);
+      } else {
+        tr.mat.opacity = Math.max(0, 1 - tr.age / tr.maxAge);
+      }
+    }
+  }
 
   function tryAttackRemotePlayer() {
     if (!multiplayerConnected || remotePlayers.size === 0) return false;
@@ -5414,6 +5651,10 @@
   function placeTargetBlock() {
     const blk = HOTBAR_BLOCKS[activeSlotIdx];
     if (!blk || blk.isHand) return;
+    if (blk.isTool) {
+      tryUseHeldTool();
+      return;
+    }
     if (!currentHit) return;
     const { bx, by, bz, nx, ny, nz } = currentHit;
     const px = bx + nx;
@@ -5942,6 +6183,8 @@
       } else if (aimedProp) {
         selectedProp = aimedProp;
         renderPropActionBar();
+      } else if (tryUseHeldTool()) {
+        return;
       } else if (tryAttackRemotePlayer()) {
         return;
       } else {
@@ -6102,6 +6345,7 @@
         btnTouchMine.classList.add("active");
         if (grabbedProp) placeGrabbedProp();
         else if (aimedProp) startHoldDeleteProp(aimedProp);
+        else if (tryUseHeldTool()) return;
         else if (tryAttackRemotePlayer()) return;
         else {
           mineButtonHeld = true;
@@ -6799,6 +7043,7 @@
     updateSmokingAnimation(dt);
     updatePlayerHealth(dt);
     updateNightCreature(dt);
+    updateCombatProjectiles(dt);
 
     // Interpolate remote 3D players (legs, arms, sitting, smoking wisps/puffs, speech bubbles)
     const nowMs = performance.now();

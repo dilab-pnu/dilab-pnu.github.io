@@ -1470,8 +1470,8 @@
     });
 
     const pState = {
-      x: 0, y: 0, z: 0, vy: 0, speed: 0, yaw: 0, phase: 0,
-      boostGauge: 100, boostTimer: 0, stunTimer: 0, finished: false, finishSec: 0, fxAccum: 0
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, speed: 0, yaw: 0, phase: 0,
+      boostGauge: 100, boostTimer: 0, stunTimer: 0, bumpCd: 0, finished: false, finishSec: 0, fxAccum: 0
     };
 
     const aiPool = raceState.roster.slice(0, 5);
@@ -1492,9 +1492,9 @@
       const x0 = laneX === 0 ? 3.5 : laneX;
       av.root.position.set(x0, 0, 0);
       return {
-        name: m.nameKo, av, x: x0, y: 0, z: 0, vy: 0,
+        name: m.nameKo, av, x: x0, homeX: x0, y: 0, z: 0, vx: 0, vy: 0,
         speed: 11.8 + (idx % 3) * 1.15, phase: idx * 0.8,
-        boostTimer: 0, stunTimer: 0, finished: false, finishSec: 0
+        boostTimer: 0, stunTimer: 0, bumpCd: 0, finished: false, finishSec: 0
       };
     });
 
@@ -1589,13 +1589,14 @@
     const overlayEl = document.getElementById("arcade-overlay-msg");
 
     function resetArcadeRun(startImmediately) {
-      pState.x = 0; pState.y = 0; pState.z = 0; pState.vy = 0;
+      pState.x = 0; pState.y = 0; pState.z = 0; pState.vx = 0; pState.vy = 0;
       pState.speed = 0; pState.yaw = 0; pState.boostGauge = 100;
-      pState.boostTimer = 0; pState.stunTimer = 0; pState.finished = false; pState.finishSec = 0;
+      pState.boostTimer = 0; pState.stunTimer = 0; pState.bumpCd = 0; pState.finished = false; pState.finishSec = 0;
       aiRacers.forEach((ai, idx) => {
         const lx = (idx - 2) * 2.3;
         ai.x = lx === 0 ? 3.5 : lx;
-        ai.y = 0; ai.z = 0; ai.vy = 0; ai.boostTimer = 0; ai.stunTimer = 0; ai.finished = false; ai.finishSec = 0;
+        ai.homeX = ai.x;
+        ai.y = 0; ai.z = 0; ai.vx = 0; ai.vy = 0; ai.boostTimer = 0; ai.stunTimer = 0; ai.bumpCd = 0; ai.finished = false; ai.finishSec = 0;
       });
       elapsed = 0;
       countdown = startImmediately ? 2.4 : 0;
@@ -1693,6 +1694,7 @@
       } else if (running && !pState.finished) {
         elapsed += dt;
         if (pState.stunTimer > 0) pState.stunTimer = Math.max(0, pState.stunTimer - dt);
+        if (pState.bumpCd > 0) pState.bumpCd = Math.max(0, pState.bumpCd - dt);
         if (pState.boostTimer > 0) pState.boostTimer = Math.max(0, pState.boostTimer - dt);
         else pState.boostGauge = Math.min(100, pState.boostGauge + dt * 16);
 
@@ -1701,9 +1703,32 @@
         const topSpd = pState.stunTimer > 0 ? 3.5 : (pState.boostTimer > 0 ? baseTopSpeed * 1.52 : baseTopSpeed);
         const targetSpd = Math.max(0, accel * topSpd);
         pState.speed += (targetSpd - pState.speed) * Math.min(1, dt * (pState.boostTimer > 0 ? 7.5 : 4.2));
-        pState.x = Math.max(-HALF_W + 0.7, Math.min(HALF_W - 0.7, pState.x + steer * 8.2 * dt));
+        pState.vx *= Math.max(0, 1 - dt * 7.2);
+        const wallLimit = HALF_W - 0.72;
+        const nextX = pState.x + (steer * 8.2 + pState.vx) * dt;
+        if (nextX <= -wallLimit) {
+          pState.x = -wallLimit;
+          if (pState.bumpCd <= 0 && (steer < 0 || pState.vx < -0.5)) {
+            pState.vx = 8.4;
+            pState.speed *= 0.88;
+            pState.bumpCd = 0.20;
+            sfx.tone(190, 115, 0.09, "triangle", 0.055);
+            fx.spawnSmokePuff(new THREE.Vector3(-wallLimit - 0.2, 0.45, pState.z), 1.2, 0.4, 0, 0.32, 0.45, 0.6);
+          }
+        } else if (nextX >= wallLimit) {
+          pState.x = wallLimit;
+          if (pState.bumpCd <= 0 && (steer > 0 || pState.vx > 0.5)) {
+            pState.vx = -8.4;
+            pState.speed *= 0.88;
+            pState.bumpCd = 0.20;
+            sfx.tone(190, 115, 0.09, "triangle", 0.055);
+            fx.spawnSmokePuff(new THREE.Vector3(wallLimit + 0.2, 0.45, pState.z), -1.2, 0.4, 0, 0.32, 0.45, 0.6);
+          }
+        } else {
+          pState.x = nextX;
+        }
         pState.z += pState.speed * dt;
-        pState.yaw = steer * 0.22;
+        pState.yaw = Math.max(-0.48, Math.min(0.48, steer * 0.22 + pState.vx * 0.035));
 
         if (pState.y > 0 || pState.vy > 0) {
           pState.vy -= 22.0 * dt;
@@ -1761,9 +1786,37 @@
       aiRacers.forEach((ai, idx) => {
         if (running && countdown <= 0 && !ai.finished) {
           if (ai.stunTimer > 0) ai.stunTimer = Math.max(0, ai.stunTimer - dt);
+          if (ai.bumpCd > 0) ai.bumpCd = Math.max(0, ai.bumpCd - dt);
           if (ai.boostTimer > 0) ai.boostTimer = Math.max(0, ai.boostTimer - dt);
           const spd = ai.stunTimer > 0 ? 4.0 : (ai.boostTimer > 0 ? ai.speed * 1.45 : ai.speed + Math.sin(nowSec * 1.3 + idx) * 1.4);
           ai.z += spd * dt;
+          ai.vx *= Math.max(0, 1 - dt * 6.5);
+          ai.x += (ai.vx + (ai.homeX - ai.x) * 0.9) * dt;
+          const aiLimit = HALF_W - 0.72;
+          if (ai.x < -aiLimit) { ai.x = -aiLimit; ai.vx = Math.abs(ai.vx) * 0.65 + 2.5; }
+          if (ai.x > aiLimit) { ai.x = aiLimit; ai.vx = -Math.abs(ai.vx) * 0.65 - 2.5; }
+
+          // Side-to-side body-check bounce between Player and AI racer
+          if (!pState.finished) {
+            const dx = pState.x - ai.x;
+            const dz = pState.z - ai.z;
+            const dy = pState.y - ai.y;
+            if (Math.abs(dz) < 1.15 && Math.abs(dy) < 0.85 && Math.abs(dx) < 1.02) {
+              const pushDir = dx === 0 ? (idx % 2 === 0 ? 1 : -1) : Math.sign(dx);
+              const overlap = 1.02 - Math.abs(dx);
+              pState.x = Math.max(-aiLimit, Math.min(aiLimit, pState.x + pushDir * overlap * 0.55));
+              ai.x = Math.max(-aiLimit, Math.min(aiLimit, ai.x - pushDir * overlap * 0.55));
+              if (pState.bumpCd <= 0) {
+                pState.vx = pushDir * 7.6;
+                ai.vx = -pushDir * 7.6;
+                pState.bumpCd = 0.22;
+                ai.bumpCd = 0.22;
+                sfx.tone(240, 130, 0.10, "triangle", 0.06);
+                fx.spawnBoostSpark(new THREE.Vector3((pState.x + ai.x) * 0.5, pState.y + 0.75, (pState.z + ai.z) * 0.5), 0xfbbf24);
+              }
+            }
+          }
+
           for (let h = 0; h < hurdles.length; h++) {
             const hd = hurdles[h];
             if (Math.abs(ai.x - hd.x) < hd.hw && hd.z - ai.z > 0 && hd.z - ai.z < 2.2 && ai.y <= 0.01) {
@@ -1780,9 +1833,28 @@
         }
         ai.phase += dt * 11;
         ai.av.root.position.set(ai.x, ai.y, ai.z);
+        ai.av.bodyPivot.rotation.y = Math.max(-0.45, Math.min(0.45, ai.vx * 0.04));
         const aiMode = !running ? "idle" : countdown > 0 ? "countdown" : ai.finished ? "victory" : ai.boostTimer > 0 ? "boost" : "run";
         avatarApi.updateAvatarPose(ai.av, { mode: aiMode, phase: ai.phase, seed: idx + 1 }, dt, nowSec, fx);
       });
+
+      // Side-to-side bounce against remote WebSocket racers too
+      if (running && countdown <= 0 && !pState.finished) {
+        const rmLimit = HALF_W - 0.72;
+        remoteRacers.forEach((rm) => {
+          const dx = pState.x - rm.x;
+          const dz = pState.z - rm.z;
+          const dy = pState.y - rm.y;
+          if (Math.abs(dz) < 1.15 && Math.abs(dy) < 0.85 && Math.abs(dx) < 1.02 && pState.bumpCd <= 0) {
+            const pushDir = dx === 0 ? 1 : Math.sign(dx);
+            pState.x = Math.max(-rmLimit, Math.min(rmLimit, pState.x + pushDir * (1.02 - Math.abs(dx))));
+            pState.vx = pushDir * 7.8;
+            pState.bumpCd = 0.22;
+            sfx.tone(240, 130, 0.10, "triangle", 0.06);
+            fx.spawnBoostSpark(new THREE.Vector3((pState.x + rm.x) * 0.5, pState.y + 0.75, (pState.z + rm.z) * 0.5), 0xfbbf24);
+          }
+        });
+      }
 
       if (raceWs && raceWs.readyState === WebSocket.OPEN && running) {
         wsSendAccum += dt;

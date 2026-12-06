@@ -32,8 +32,8 @@
   }
   function syncWorldBounds() {
     if (isPersonalWorld()) {
-      WORLD_MIN_X = -32; WORLD_MAX_X = 31;
-      WORLD_MIN_Z = -32; WORLD_MAX_Z = 31;
+      WORLD_MIN_X = -16; WORLD_MAX_X = 15;
+      WORLD_MIN_Z = -16; WORLD_MAX_Z = 15;
     } else {
       WORLD_MIN_X = -64; WORLD_MAX_X = 63;
       WORLD_MIN_Z = -64; WORLD_MAX_Z = 63;
@@ -1630,7 +1630,7 @@
   function build311Building() {
     buildingMap.clear();
     if (isPersonalWorld()) {
-      // Cozy 64x64 Personal World: clean marble/slate Return Portal Plaza at (0, 2, 11)
+      // Cozy 32x32 Personal World: clean marble/slate Return Portal Plaza at (0, 2, 11)
       for (let x = -3; x <= 3; x++) {
         for (let z = 8; z <= 13; z++) {
           const isBorder = Math.abs(x) === 3 || z === 8 || z === 13;
@@ -2420,7 +2420,7 @@
     });
 
     if (hudBlockCount) {
-      const szLabel = isPersonalWorld() ? "64×64" : "128×128";
+      const szLabel = isPersonalWorld() ? "32×32" : "128×128";
       hudBlockCount.textContent = `${szLabel} · ${loadedChunks.size}청크`;
     }
   }
@@ -2944,243 +2944,9 @@
     }
   }
 
-  // Giant Night Stalker Creature (Arched gaunt quadruped with pale glowing-eyed face)
-  const nightCreature = (function createNightCreature() {
-    const root = new THREE.Group();
-    root.visible = false;
-
-    const skinMat = new THREE.MeshStandardMaterial({
-      color: 0x6f6861,
-      roughness: 0.92,
-      metalness: 0.04
-    });
-    const darkJointMat = new THREE.MeshStandardMaterial({
-      color: 0x45403b,
-      roughness: 0.95,
-      metalness: 0.05
-    });
-
-    // Pale eerie humanoid face texture
-    const faceCv = document.createElement("canvas");
-    faceCv.width = 128;
-    faceCv.height = 128;
-    const fctx = faceCv.getContext("2d");
-    fctx.fillStyle = "#9d958c";
-    fctx.fillRect(0, 0, 128, 128);
-    // Sunken cheeks & eye sockets
-    fctx.fillStyle = "#2b2724";
-    fctx.beginPath();
-    fctx.ellipse(42, 54, 15, 11, -0.1, 0, Math.PI * 2);
-    fctx.ellipse(86, 54, 15, 11, 0.1, 0, Math.PI * 2);
-    fctx.fill();
-    // Gaunt grimace
-    fctx.strokeStyle = "#231f1d";
-    fctx.lineWidth = 5;
-    fctx.beginPath();
-    fctx.moveTo(42, 92);
-    fctx.quadraticCurveTo(64, 84, 86, 92);
-    fctx.stroke();
-    const faceTex = new THREE.CanvasTexture(faceCv);
-    if (THREE.sRGBEncoding) faceTex.encoding = THREE.sRGBEncoding;
-
-    const headMat = new THREE.MeshStandardMaterial({
-      map: faceTex,
-      roughness: 0.86,
-      metalness: 0.02
-    });
-    const eyeMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0xf8fafc,
-      emissiveIntensity: 2.0,
-      roughness: 0.1
-    });
-
-    const bodyPivot = new THREE.Group();
-    root.add(bodyPivot);
-
-    // High arched gaunt spine (peaks around y = 4.2m)
-    const spineFront = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 2.2, 8), skinMat);
-    spineFront.position.set(0, 3.65, -0.95);
-    spineFront.rotation.x = 0.95;
-    const spineMid = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 1.8, 8), skinMat);
-    spineMid.position.set(0, 4.25, 0.35);
-    spineMid.rotation.x = 1.48;
-    const spineBack = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.20, 2.0, 8), skinMat);
-    spineBack.position.set(0, 3.65, 1.55);
-    spineBack.rotation.x = 2.15;
-    bodyPivot.add(spineFront, spineMid, spineBack);
-
-    // Hanging pale humanoid head at front shoulder
-    const headPivot = new THREE.Group();
-    headPivot.position.set(0, 2.95, -1.78);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 14), headMat);
-    skull.scale.set(0.84, 1.12, 0.88);
-    skull.rotation.y = Math.PI * 0.5;
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), eyeMat);
-    eyeL.position.set(-0.13, 0.05, -0.34);
-    const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), eyeMat);
-    eyeR.position.set(0.13, 0.05, -0.34);
-    headPivot.add(skull, eyeL, eyeR);
-    bodyPivot.add(headPivot);
-
-    // 4 super-long spindly articulated spider-like limbs
-    function makeLimb(xHip, yHip, zHip, splayX, splayZ, phaseOff) {
-      const hip = new THREE.Group();
-      hip.position.set(xHip, yHip, zHip);
-      const upperLen = 2.85;
-      const lowerLen = 3.25;
-      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.07, upperLen, 7), skinMat);
-      upper.position.y = -upperLen * 0.5;
-      const kneeBall = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 8), darkJointMat);
-      kneeBall.position.y = -upperLen;
-      const knee = new THREE.Group();
-      knee.position.y = -upperLen;
-      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.038, lowerLen, 7), skinMat);
-      lower.position.y = -lowerLen * 0.5;
-      knee.add(lower);
-      hip.add(upper, kneeBall, knee);
-      bodyPivot.add(hip);
-      return { hip, knee, splayX, splayZ, phaseOff };
-    }
-
-    const limbs = [
-      makeLimb(-0.34, 3.25, -1.35, -0.68, -0.32, 0),
-      makeLimb(0.34, 3.25, -1.35, 0.68, -0.32, Math.PI),
-      makeLimb(-0.30, 3.25, 1.95, -0.62, 0.35, Math.PI),
-      makeLimb(0.30, 3.25, 1.95, 0.62, 0.35, 0)
-    ];
-
-    scene.add(root);
-    return {
-      root,
-      bodyPivot,
-      headPivot,
-      limbs,
-      active: false,
-      x: -26,
-      y: 3,
-      z: 28,
-      yaw: 0,
-      targetX: 24,
-      targetZ: 28,
-      walkPhase: 0,
-      attackCooldown: 0,
-      lungeTimer: 0
-    };
-  })();
-
-  function isPointInside311(px, pz) {
-    return px >= -42 && px <= 19 && pz >= -15 && pz <= 15;
-  }
-
-  function pickCreaturePatrolPoint() {
-    const angle = Math.random() * Math.PI * 2;
-    const rad = 26 + Math.random() * 28;
-    let tx = Math.cos(angle) * rad;
-    let tz = Math.sin(angle) * rad;
-    if (isPointInside311(tx, tz)) {
-      tz = tz >= 0 ? 24 : -24;
-    }
-    nightCreature.targetX = Math.max(WORLD_MIN_X + 12, Math.min(WORLD_MAX_X - 12, tx));
-    nightCreature.targetZ = Math.max(WORLD_MIN_Z + 12, Math.min(WORLD_MAX_Z - 12, tz));
-  }
-
-  function updateNightCreature(dt) {
-    if (!isNight) {
-      nightCreature.deadUntilNextNight = false;
-      if (nightCreature.active) {
-        nightCreature.active = false;
-        nightCreature.root.visible = false;
-      }
-      return;
-    }
-
-    if (nightCreature.deadUntilNextNight) return;
-
-    if (!nightCreature.active) {
-      nightCreature.hp = 20;
-      nightCreature.active = true;
-      nightCreature.root.visible = true;
-      nightCreature.x = Math.random() < 0.5 ? -28 : 26;
-      nightCreature.z = 26 + Math.random() * 10;
-      nightCreature.y = terrainHeightAt(Math.round(nightCreature.x), Math.round(nightCreature.z)) + 1;
-      nightCreature.attackCooldown = 1.2;
-      nightCreature.lungeTimer = 0;
-      pickCreaturePatrolPoint();
-    }
-
-    if (nightCreature.attackCooldown > 0) nightCreature.attackCooldown -= dt;
-    if (nightCreature.lungeTimer > 0) nightCreature.lungeTimer = Math.max(0, nightCreature.lungeTimer - dt);
-
-    const playerIndoors = isPointInside311(player.x, player.z);
-    const distToPlayer = Math.hypot(player.x - nightCreature.x, player.z - nightCreature.z);
-    const chasing = isPlaying && !playerIndoors && distToPlayer < 34;
-
-    let goalX = nightCreature.targetX;
-    let goalZ = nightCreature.targetZ;
-    let moveSpeed = 2.7;
-    if (chasing) {
-      goalX = player.x;
-      goalZ = player.z;
-      moveSpeed = 4.65;
-    } else if (Math.hypot(goalX - nightCreature.x, goalZ - nightCreature.z) < 3.5) {
-      pickCreaturePatrolPoint();
-      goalX = nightCreature.targetX;
-      goalZ = nightCreature.targetZ;
-    }
-
-    const dx = goalX - nightCreature.x;
-    const dz = goalZ - nightCreature.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist > 0.25) {
-      const desiredYaw = Math.atan2(-dx, -dz);
-      let dYaw = desiredYaw - nightCreature.yaw;
-      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
-      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-      nightCreature.yaw += dYaw * Math.min(1, dt * 4.5);
-
-      const step = Math.min(dist, moveSpeed * dt);
-      const nx = nightCreature.x + (dx / dist) * step;
-      const nz = nightCreature.z + (dz / dist) * step;
-      if (!isPointInside311(nx, nz)) {
-        nightCreature.x = nx;
-        nightCreature.z = nz;
-      } else {
-        pickCreaturePatrolPoint();
-      }
-      nightCreature.walkPhase += dt * (chasing ? 7.2 : 4.2);
-    }
-
-    const groundY = terrainHeightAt(Math.round(nightCreature.x), Math.round(nightCreature.z)) + 1;
-    nightCreature.y += (groundY - nightCreature.y) * Math.min(1, dt * 8);
-
-    // Attack player if close outdoors
-    if (chasing && distToPlayer < 3.6 && Math.abs(player.y - nightCreature.y) < 4.5 && nightCreature.attackCooldown <= 0) {
-      nightCreature.attackCooldown = 1.65;
-      nightCreature.lungeTimer = 0.45;
-      playVoxelSfx("creature_attack");
-      damagePlayer(2, nightCreature.x, nightCreature.z);
-    }
-
-    // Animate spindly spider-like gait & lunge
-    const lungeBoost = nightCreature.lungeTimer > 0 ? Math.sin((nightCreature.lungeTimer / 0.45) * Math.PI) : 0;
-    nightCreature.root.position.set(nightCreature.x, nightCreature.y, nightCreature.z);
-    nightCreature.bodyPivot.rotation.y = nightCreature.yaw;
-    nightCreature.bodyPivot.position.y = Math.sin(nightCreature.walkPhase * 2) * 0.14 - lungeBoost * 0.35;
-    nightCreature.headPivot.rotation.x = 0.22 + lungeBoost * 0.45 + Math.sin(nightCreature.walkPhase) * 0.08;
-
-    nightCreature.limbs.forEach((lm, idx) => {
-      const ph = nightCreature.walkPhase + lm.phaseOff;
-      const swing = Math.sin(ph) * 0.38;
-      const lift = Math.max(0, Math.cos(ph)) * 0.24;
-      const isFront = idx < 2;
-      lm.hip.rotation.z = lm.splayX + (lm.splayX < 0 ? -lift : lift);
-      lm.hip.rotation.x = lm.splayZ + swing + (isFront ? lungeBoost * 0.65 : 0);
-      lm.knee.rotation.z = lm.splayX < 0 ? 0.85 : -0.85;
-      lm.knee.rotation.x = isFront ? -0.35 - lungeBoost * 0.4 : 0.35;
-    });
-  }
+  // Night creature disabled (removed per request)
+  const nightCreature = { active: false, root: { visible: false } };
+  function updateNightCreature() {}
 
   // Player Physics & State (Spawn right in front of 311 South Main Entrance or Personal World Meadow)
   const player = {
@@ -6338,7 +6104,7 @@
   function updateRoomHud() {
     if (isPersonalWorld()) {
       const ownerLabel = currentWorldMeta.ownerName || currentWorldId.replace(/^home-/, "");
-      const nextLabel = `🏠 ${ownerLabel}의 개인 월드 (64×64)`;
+      const nextLabel = `🏠 ${ownerLabel}의 개인 월드 (32×32)`;
       if (hudRoomLabel && nextLabel !== lastRoomHudText) {
         lastRoomHudText = nextLabel;
         hudRoomLabel.textContent = nextLabel;
@@ -6816,7 +6582,7 @@
     ctx.fillText("E", w - offX * 0.5, h * 0.5);
 
     if (isPersonalWorld()) {
-      // Personal World 64x64 Return Portal Pad on Minimap
+      // Personal World 32x32 Return Portal Pad on Minimap
       ctx.fillStyle = "#38bdf8";
       ctx.fillRect(toMapX(-3), toMapY(8), toMapX(4) - toMapX(-3), toMapY(14) - toMapY(8));
       ctx.fillStyle = "#5eead4";
@@ -9727,7 +9493,7 @@
   function syncPortalModalUI() {
     if (portalCurrentLabel) {
       portalCurrentLabel.textContent = isPersonalWorld()
-        ? `🌀 월드 포탈 · 현재: ${currentWorldMeta.ownerName || currentWorldId.slice(5)}의 개인 월드 (64×64)`
+        ? `🌀 월드 포탈 · 현재: ${currentWorldMeta.ownerName || currentWorldId.slice(5)}의 개인 월드 (32×32)`
         : "🌀 월드 포탈 · 현재: 311 메인 월드 (128×128)";
     }
     if (btnPortalMain) btnPortalMain.classList.toggle("hidden", !isPersonalWorld());
@@ -9787,7 +9553,7 @@
       row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.22);margin-bottom:8px;";
       const isCur = w.worldId === currentWorldId;
       const info = document.createElement("div");
-      info.innerHTML = `<div style="font-weight:700;color:#f8fafc;font-size:13.5px;">🏠 ${String(w.title || w.ownerName || w.worldId).replace(/</g, "&lt;")}</div><div class="mono" style="font-size:11px;color:#94a3b8;">64×64 · ${w.allowVisitors ? "방문자 건축 허용" : "구경 모드"}</div>`;
+      info.innerHTML = `<div style="font-weight:700;color:#f8fafc;font-size:13.5px;">🏠 ${String(w.title || w.ownerName || w.worldId).replace(/</g, "&lt;")}</div><div class="mono" style="font-size:11px;color:#94a3b8;">32×32 · ${w.allowVisitors ? "방문자 건축 허용" : "구경 모드"}</div>`;
       const goBtn = document.createElement("button");
       goBtn.type = "button";
       goBtn.className = "hud-btn";
@@ -9896,7 +9662,7 @@
     showToast(
       targetId === "main"
         ? "🏛️ 311 메인 월드 (128×128)로 이동했습니다!"
-        : `🌀 ${currentWorldMeta.ownerName}의 개인 월드 (64×64)에 도착했습니다!`
+        : `🌀 ${currentWorldMeta.ownerName}의 개인 월드 (32×32)에 도착했습니다!`
     );
     relockPointerIfPlaying();
   }

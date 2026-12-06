@@ -160,7 +160,13 @@
     } catch (_) {}
   }
 
+  const RACE_WS_ORIGIN = "wss://yhih-multiplayer.core-deck.workers.dev";
   const raceState = {
+    gameMode: "arcade", // arcade (카트·테일즈런너 직접 조작) | draw (30초 빠른 시험감독 뽑기)
+    arcadeVehicle: "", // "" (도보) | "bike" | "scooter" | "rocket_chair"
+    arcadeRoomCode: "lab1",
+    arcadeWsConnected: false,
+    arcadeStatus: "",
     phase: "setup", // setup | countdown | running | finished
     roster: [],
     selectedIds: new Set(),
@@ -862,6 +868,7 @@
 
   let keyHandlersBound = false;
   function onRaceKeyDown(e) {
+    if (raceState.gameMode !== "draw") return;
     if (e.code !== "Space" && e.key !== " ") return;
     const ae = document.activeElement;
     const tag = ae && ae.tagName ? ae.tagName.toUpperCase() : "";
@@ -1039,425 +1046,207 @@
     saveRaceResult(raceState.raceTitle, winnerTime, rankings);
   }
 
+  let arcadeCleanup = null;
+
+  function disposeArcade3D() {
+    if (typeof arcadeCleanup === "function") {
+      try { arcadeCleanup(); } catch (_) {}
+      arcadeCleanup = null;
+    }
+    raceState.arcadeWsConnected = false;
+  }
+
   function disposeRace3D() {
+    disposeArcade3D();
     if (!scene3d) return;
     if (scene3d.idleRafId) {
       cancelAnimationFrame(scene3d.idleRafId);
     }
-    if (scene3d.resizeObs) {
-      try {
-        scene3d.resizeObs.disconnect();
-      } catch (_) {}
-    }
-    if (scene3d.onWinResize) {
-      window.removeEventListener("resize", scene3d.onWinResize);
-    }
-    if (Array.isArray(scene3d.disposables)) {
-      scene3d.disposables.forEach((item) => {
-        try {
-          if (item && typeof item.dispose === "function") item.dispose();
-        } catch (_) {}
+    if (scene3d.avatarMap) {
+      scene3d.avatarMap.forEach((entry) => {
+        if (window.YHIHAvatar) window.YHIHAvatar.disposeAvatar(entry.av, scene3d.scene);
       });
     }
-    if (scene3d.renderer) {
-      try {
-        scene3d.renderer.dispose();
-      } catch (_) {}
+    if (Array.isArray(scene3d.updatables)) {
+      scene3d.updatables.forEach((u) => {
+        try { if (u && typeof u.dispose === "function") u.dispose(); } catch (_) {}
+      });
     }
+    if (scene3d.fx) scene3d.fx.dispose();
+    if (scene3d.kit) scene3d.kit.dispose();
     scene3d = null;
   }
 
+  // Unified YHIH Voxel Stadium builder shared by Quick Proctor Draw (30s auto)
   function initRace3DScene() {
     disposeRace3D();
     const canvas = document.getElementById("race-canvas");
-    if (!canvas) return;
-    if (typeof THREE === "undefined" || !window.DILabMetaLabObjects || typeof window.DILabMetaLabObjects.createAvatarFactory !== "function") {
-      return;
-    }
+    const core = window.YHIHCore;
+    const avatarApi = window.YHIHAvatar;
+    const reg = window.YHIHRegistry;
+    if (!canvas || typeof THREE === "undefined" || !core || !avatarApi || !reg) return;
 
-    const { makeCanvasTex, srgbColor, createRoundedBoxGeo, createAvatarFactory } = window.DILabMetaLabObjects;
     const runners = raceState.runners;
     const laneCount = Math.max(2, runners.length);
     const laneW = laneCount > 9 ? 1.85 : 2.15;
     const trackW = laneCount * laneW;
     const halfTrackW = trackW * 0.5;
-    const disposables = [];
-    const trackRes = (obj) => {
-      if (obj) disposables.push(obj);
-      return obj;
-    };
 
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        canvas,
-        antialias: true,
-        alpha: false,
-        powerPreference: "high-performance"
-      });
-    } catch (_) {
-      return;
-    }
+    const kit = core.createSceneKit({
+      canvas,
+      mode: "outdoor",
+      bgHex: 0x8bc4f9,
+      fogNear: 52,
+      fogFar: 175,
+      fov: 46,
+      shadows: false,
+      celestialFaces: true
+    });
+    if (!kit) return;
 
-    const isTouch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.4 : 2));
-    if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
-    if (THREE.ACESFilmicToneMapping) {
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.02;
-    }
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.setClearColor(0xdce8f4, 1);
+    const { renderer, scene, camera, track } = kit;
+    const fx = core.createFxSystem(scene, track);
+    const vb = core.createVoxelBuilder(scene, track);
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xdce8f4);
-    scene.fog = new THREE.Fog(0xdce8f4, 58, 155);
+    // 1) Voxel Grass Stadium Field & Tartan Track
+    vb.addFloorPlane(0, -0.05, TRACK_WORLD_LEN * 0.5, 140, TRACK_WORLD_LEN + 80, "grass", { repU: 60, repV: 90 });
 
-    // Soft sky PMREM for MetaLab physical materials
-    if (THREE.PMREMGenerator && THREE.EquirectangularReflectionMapping) {
-      try {
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        pmrem.compileEquirectangularShader?.();
-        const envCv = document.createElement("canvas");
-        envCv.width = 256;
-        envCv.height = 128;
-        const ectx = envCv.getContext("2d");
-        const grad = ectx.createLinearGradient(0, 0, 0, 128);
-        grad.addColorStop(0.0, "#f8fafc");
-        grad.addColorStop(0.45, "#e0f2fe");
-        grad.addColorStop(0.60, "#d1fae5");
-        grad.addColorStop(1.0, "#475569");
-        ectx.fillStyle = grad;
-        ectx.fillRect(0, 0, 256, 128);
-        const eqTex = new THREE.CanvasTexture(envCv);
-        eqTex.mapping = THREE.EquirectangularReflectionMapping;
-        if (THREE.sRGBEncoding) eqTex.encoding = THREE.sRGBEncoding;
-        const envRT = pmrem.fromEquirectangular(eqTex);
-        scene.environment = envRT.texture;
-        trackRes(envRT);
-        eqTex.dispose();
-        pmrem.dispose();
-      } catch (_) {}
-    }
-
-    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.85);
-    hemiLight.position.set(0, 25, 0);
-    scene.add(hemiLight);
-
-    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.18);
-    sunLight.position.set(22, 34, 24);
-    sunLight.castShadow = true;
-    const shadowRes = isTouch ? 1024 : 2048;
-    sunLight.shadow.mapSize.width = shadowRes;
-    sunLight.shadow.mapSize.height = shadowRes;
-    sunLight.shadow.camera.near = 4;
-    sunLight.shadow.camera.far = 110;
-    const shHalf = Math.max(22, halfTrackW + 18);
-    sunLight.shadow.camera.left = -shHalf;
-    sunLight.shadow.camera.right = shHalf;
-    sunLight.shadow.camera.top = 34;
-    sunLight.shadow.camera.bottom = -34;
-    sunLight.shadow.bias = -0.0005;
-    scene.add(sunLight);
-    scene.add(sunLight.target);
-
-    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.42);
-    fillLight.position.set(-18, 16, -15);
-    scene.add(fillLight);
-
-    const camera = new THREE.PerspectiveCamera(44, 1.6, 0.25, 240);
-
-    function syncSize() {
-      const wrap = canvas.parentElement || canvas;
-      const rect = wrap.getBoundingClientRect();
-      if (rect.width < 20 || rect.height < 20) return;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.4 : 2));
-      renderer.setSize(rect.width, rect.height, false);
-      camera.aspect = rect.width / rect.height;
-      camera.updateProjectionMatrix();
-    }
-    syncSize();
-    const onWinResize = () => syncSize();
-    window.addEventListener("resize", onWinResize);
-    let resizeObs = null;
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObs = new ResizeObserver(() => syncSize());
-      resizeObs.observe(canvas.parentElement || canvas);
-    }
-
-    // 1) Emerald Stadium Field (mowed stripes)
-    const grassTex = trackRes(
-      makeCanvasTex(
+    const trackTex = track(
+      core.makeCanvasTex(
         512,
         512,
-        (gctx, w, h) => {
-          gctx.fillStyle = "#166534";
-          gctx.fillRect(0, 0, w, h);
-          gctx.fillStyle = "#15803d";
-          for (let i = 0; i < 8; i++) {
-            if (i % 2 === 0) gctx.fillRect(0, i * (h / 8), w, h / 8);
+        (tctx, w, h) => {
+          tctx.fillStyle = "#8c3b3b";
+          tctx.fillRect(0, 0, w, h);
+          const colW = w / laneCount;
+          for (let i = 0; i < laneCount; i++) {
+            if (i % 2 === 1) {
+              tctx.fillStyle = "rgba(0,0,0,0.08)";
+              tctx.fillRect(i * colW, 0, colW, h);
+            }
+            if (i > 0) {
+              tctx.fillStyle = "#f8fafc";
+              tctx.fillRect(i * colW - 2, 0, 4, h);
+            }
           }
+          tctx.fillStyle = "#f8fafc";
+          tctx.fillRect(0, 0, 8, h);
+          tctx.fillRect(w - 8, 0, 8, h);
         },
-        4,
-        14
+        1,
+        1,
+        { pixelArt: true }
       )
     );
-    const grassMesh = new THREE.Mesh(
-      trackRes(new THREE.PlaneGeometry(160, TRACK_WORLD_LEN + 90)),
-      trackRes(new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92, metalness: 0.0 }))
-    );
-    grassMesh.rotation.x = -Math.PI / 2;
-    grassMesh.position.set(0, -0.04, TRACK_WORLD_LEN * 0.5);
-    grassMesh.receiveShadow = true;
-    scene.add(grassMesh);
-
-    // 2) Athletic Tartan Track (terracotta-burgundy surface + crisp white lanes)
-    const trackTex = trackRes(
-      makeCanvasTex(1024, 1024, (tctx, w, h) => {
-        tctx.fillStyle = "#8c3b3b";
-        tctx.fillRect(0, 0, w, h);
-        // Subtle tartan grain & alternating lane shade
-        const colW = w / laneCount;
-        for (let i = 0; i < laneCount; i++) {
-          if (i % 2 === 1) {
-            tctx.fillStyle = "rgba(0,0,0,0.06)";
-            tctx.fillRect(i * colW, 0, colW, h);
-          }
-          if (i > 0) {
-            tctx.fillStyle = "#f8fafc";
-            tctx.fillRect(i * colW - 3, 0, 6, h);
-          }
-        }
-        // Outer white track boundary lines
-        tctx.fillStyle = "#f8fafc";
-        tctx.fillRect(0, 0, 10, h);
-        tctx.fillRect(w - 10, 0, 10, h);
-      })
-    );
     const trackSurf = new THREE.Mesh(
-      trackRes(new THREE.PlaneGeometry(trackW, TRACK_WORLD_LEN + 18)),
-      trackRes(new THREE.MeshStandardMaterial({ map: trackTex, roughness: 0.85, metalness: 0.02 }))
+      track(new THREE.PlaneGeometry(trackW, TRACK_WORLD_LEN + 18)),
+      track(new THREE.MeshStandardMaterial({ map: trackTex, roughness: 0.85 }))
     );
-    trackSurf.rotation.x = -Math.PI / 2;
-    trackSurf.position.set(0, 0.002, TRACK_WORLD_LEN * 0.5 + 3);
-    trackSurf.receiveShadow = true;
+    trackSurf.rotation.x = -Math.PI * 0.5;
+    trackSurf.position.set(0, 0.004, TRACK_WORLD_LEN * 0.5 + 3);
     scene.add(trackSurf);
 
-    // Curbs alongside the track
-    const curbGeo = trackRes(new THREE.BoxGeometry(0.38, 0.14, TRACK_WORLD_LEN + 18));
-    const curbMat = trackRes(new THREE.MeshStandardMaterial({ color: srgbColor(0xf1f5f9), roughness: 0.55 }));
     [-1, 1].forEach((side) => {
-      const curb = new THREE.Mesh(curbGeo, curbMat);
-      curb.position.set(side * (halfTrackW + 0.19), 0.05, TRACK_WORLD_LEN * 0.5 + 3);
-      curb.receiveShadow = true;
-      scene.add(curb);
+      vb.addBox(side * (halfTrackW + 0.25), 0.10, TRACK_WORLD_LEN * 0.5 + 3, 0.42, 0.20, TRACK_WORLD_LEN + 18, "marble", { repU: 40, repV: 1 });
     });
 
-    // Start line, distance markers (50m..250m), and Finish line checkered strip
-    const stripeMat = trackRes(new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-    const startLine = new THREE.Mesh(trackRes(new THREE.PlaneGeometry(trackW, 0.42)), stripeMat);
-    startLine.rotation.x = -Math.PI / 2;
-    startLine.position.set(0, 0.008, 0);
+    const stripeMat = track(new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+    const startLine = new THREE.Mesh(track(new THREE.PlaneGeometry(trackW, 0.4)), stripeMat);
+    startLine.rotation.x = -Math.PI * 0.5;
+    startLine.position.set(0, 0.01, 0);
     scene.add(startLine);
-
-    const markerTex = (txt) =>
-      trackRes(
-        makeCanvasTex(256, 96, (mctx, w, h) => {
-          mctx.fillStyle = "#0f2537";
-          mctx.beginPath();
-          mctx.roundRect(12, 12, w - 24, h - 24, 18);
-          mctx.fill();
-          mctx.strokeStyle = "#2dd4bf";
-          mctx.lineWidth = 4;
-          mctx.stroke();
-          mctx.fillStyle = "#f8fafc";
-          mctx.font = "800 38px 'JetBrains Mono', monospace";
-          mctx.textAlign = "center";
-          mctx.textBaseline = "middle";
-          mctx.fillText(txt, w / 2, h / 2 + 2);
-        })
-      );
 
     [1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6].forEach((ratio, idx) => {
       const zPos = ratio * TRACK_WORLD_LEN;
-      const lineM = new THREE.Mesh(trackRes(new THREE.PlaneGeometry(trackW, 0.18)), stripeMat);
-      lineM.rotation.x = -Math.PI / 2;
-      lineM.position.set(0, 0.007, zPos);
+      const lineM = new THREE.Mesh(track(new THREE.PlaneGeometry(trackW, 0.16)), stripeMat);
+      lineM.rotation.x = -Math.PI * 0.5;
+      lineM.position.set(0, 0.009, zPos);
       scene.add(lineM);
-
-      const boardMat = trackRes(new THREE.SpriteMaterial({ map: markerTex(`${(idx + 1) * 50}m`), transparent: true }));
       [-1, 1].forEach((side) => {
-        const sp = new THREE.Sprite(boardMat);
-        sp.position.set(side * (halfTrackW + 1.45), 1.05, zPos);
-        sp.scale.set(2.2, 0.85, 1);
+        const sp = core.makeBillboardSprite(`${(idx + 1) * 50}m`, { border: "#2dd4bf", worldHeight: 0.72 });
+        sp.position.set(side * (halfTrackW + 1.5), 1.05, zPos);
         scene.add(sp);
+        track(sp.material);
+        if (sp.userData.tex) track(sp.userData.tex);
       });
     });
 
-    // Checkered Finish Mat at z = TRACK_WORLD_LEN
-    const finishMatTex = trackRes(
-      makeCanvasTex(512, 64, (fctx, w, h) => {
-        const sq = 32;
-        for (let x = 0; x < w; x += sq) {
-          for (let y = 0; y < h; y += sq) {
-            fctx.fillStyle = ((x / sq + y / sq) % 2 === 0) ? "#f8fafc" : "#0f172a";
-            fctx.fillRect(x, y, sq, sq);
+    const finishTex = track(
+      core.makeCanvasTex(
+        256,
+        32,
+        (fctx, w, h) => {
+          const sq = 16;
+          for (let x = 0; x < w; x += sq) {
+            for (let y = 0; y < h; y += sq) {
+              fctx.fillStyle = ((x / sq + y / sq) % 2 === 0) ? "#f8fafc" : "#0f172a";
+              fctx.fillRect(x, y, sq, sq);
+            }
           }
-        }
-      })
+        },
+        1,
+        1,
+        { pixelArt: true }
+      )
     );
     const finishMatMesh = new THREE.Mesh(
-      trackRes(new THREE.PlaneGeometry(trackW, 1.35)),
-      trackRes(new THREE.MeshBasicMaterial({ map: finishMatTex }))
+      track(new THREE.PlaneGeometry(trackW, 1.35)),
+      track(new THREE.MeshBasicMaterial({ map: finishTex }))
     );
-    finishMatMesh.rotation.x = -Math.PI / 2;
-    finishMatMesh.position.set(0, 0.01, TRACK_WORLD_LEN);
+    finishMatMesh.rotation.x = -Math.PI * 0.5;
+    finishMatMesh.position.set(0, 0.012, TRACK_WORLD_LEN);
     scene.add(finishMatMesh);
 
-    // Finish Line Gantry Arch + Taut Tape
-    const gantryPillarMat = trackRes(
-      new THREE.MeshStandardMaterial({ color: srgbColor(0x0f2942), roughness: 0.35, metalness: 0.55 })
-    );
-    const gantryTealMat = trackRes(
-      new THREE.MeshStandardMaterial({ color: srgbColor(0x0d9488), roughness: 0.35, metalness: 0.35 })
-    );
-    const pillarGeo = trackRes(new THREE.CylinderGeometry(0.24, 0.28, 4.6, 16));
+    const updatables = [];
+    const gantry = reg.createObject("stadium_gantry", { trackWidth: trackW, title: "DI LAB PROCTOR SPRINT · FINISH" });
+    if (gantry) {
+      gantry.group.position.set(0, 0, TRACK_WORLD_LEN);
+      scene.add(gantry.group);
+      updatables.push(gantry);
+    }
     [-1, 1].forEach((side) => {
-      const pil = new THREE.Mesh(pillarGeo, gantryPillarMat);
-      pil.position.set(side * (halfTrackW + 0.9), 2.3, TRACK_WORLD_LEN);
-      pil.castShadow = true;
-      scene.add(pil);
-    });
-    const finishBannerTex = trackRes(
-      makeCanvasTex(1024, 160, (bctx, w, h) => {
-        bctx.fillStyle = "#0f2537";
-        bctx.fillRect(0, 0, w, h);
-        bctx.fillStyle = "#0d9488";
-        bctx.fillRect(0, 0, w, 16);
-        bctx.fillRect(0, h - 16, w, 16);
-        bctx.fillStyle = "#f8fafc";
-        bctx.font = "800 58px 'JetBrains Mono', 'Noto Sans KR', sans-serif";
-        bctx.textAlign = "center";
-        bctx.textBaseline = "middle";
-        bctx.fillText("🏁  DI LAB PROCTOR SPRINT · FINISH  🏁", w / 2, h / 2 + 2);
-      })
-    );
-    const bannerBox = new THREE.Mesh(
-      trackRes(createRoundedBoxGeo(trackW + 2.4, 1.05, 0.45, 0.08)),
-      trackRes(new THREE.MeshStandardMaterial({ map: finishBannerTex, roughness: 0.4 }))
-    );
-    bannerBox.position.set(0, 4.35, TRACK_WORLD_LEN);
-    bannerBox.castShadow = true;
-    scene.add(bannerBox);
-
-    const finishTape = new THREE.Mesh(
-      trackRes(new THREE.BoxGeometry(trackW + 0.8, 0.12, 0.05)),
-      trackRes(new THREE.MeshStandardMaterial({ color: srgbColor(0xf8fafc), emissive: srgbColor(0x38bdf8), emissiveIntensity: 0.25 }))
-    );
-    finishTape.position.set(0, 0.82, TRACK_WORLD_LEN);
-    scene.add(finishTape);
-
-    // 3) Tiered Stadium Bleachers & Light Towers on Left and Right Sides
-    const bleacherBaseMat = trackRes(new THREE.MeshStandardMaterial({ color: srgbColor(0x334155), roughness: 0.78 }));
-    const bleacherSeatMat = trackRes(new THREE.MeshStandardMaterial({ color: srgbColor(0x1e3a52), roughness: 0.65 }));
-    const crowdColors = [0x38bdf8, 0x2dd4bf, 0xfbbf24, 0xf8fafc, 0xf43f5e, 0x94a3b8];
-    const crowdGeo = trackRes(new THREE.SphereGeometry(0.24, 8, 8));
-    const crowdMats = crowdColors.map((hex) =>
-      trackRes(new THREE.MeshStandardMaterial({ color: srgbColor(hex), roughness: 0.7 }))
-    );
-
-    [-1, 1].forEach((side) => {
-      const standX = side * (halfTrackW + 5.2);
-      for (let tier = 0; tier < 3; tier++) {
-        const tierMesh = new THREE.Mesh(
-          trackRes(new THREE.BoxGeometry(2.6, 1.15 + tier * 1.15, TRACK_WORLD_LEN + 12)),
-          tier % 2 === 0 ? bleacherBaseMat : bleacherSeatMat
-        );
-        tierMesh.position.set(standX + side * tier * 2.5, (1.15 + tier * 1.15) * 0.5, TRACK_WORLD_LEN * 0.5 + 2);
-        tierMesh.receiveShadow = true;
-        scene.add(tierMesh);
-
-        for (let zc = 4; zc < TRACK_WORLD_LEN + 4; zc += 5.5) {
-          const dot = new THREE.Mesh(crowdGeo, crowdMats[Math.abs(Math.floor(zc * 3 + tier)) % crowdMats.length]);
-          dot.position.set(
-            standX + side * (tier * 2.5 - 0.3),
-            1.35 + tier * 1.15,
-            zc + ((tier * 1.7) % 2.4)
-          );
-          scene.add(dot);
-        }
+      const bl = reg.createObject("stadium_bleacher", { side, length: TRACK_WORLD_LEN + 10 });
+      if (bl) {
+        bl.group.position.set(side * (halfTrackW + 5.2), 0, TRACK_WORLD_LEN * 0.5 + 2);
+        scene.add(bl.group);
+        updatables.push(bl);
       }
-      // Trackside low advertising rail
-      const rail = new THREE.Mesh(
-        trackRes(new THREE.BoxGeometry(0.28, 0.75, TRACK_WORLD_LEN + 14)),
-        gantryTealMat
-      );
-      rail.position.set(side * (halfTrackW + 2.3), 0.38, TRACK_WORLD_LEN * 0.5 + 2);
-      scene.add(rail);
     });
 
-    // 4) Spawn Real MetaLab 3D Characters for Each Selected Runner
-    const avatarFactory = createAvatarFactory({ scene, track: trackRes });
-    const ringGeo = trackRes(new THREE.RingGeometry(0.62, 0.84, 28));
-    const streakGeo = trackRes(new THREE.BoxGeometry(0.08, 0.08, 1.05));
-    const starGeo = trackRes(new THREE.SphereGeometry(0.11, 10, 8));
-    const starMat = trackRes(new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
-    const boostMat = trackRes(
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
-    );
+    [
+      { id: "vending_machine", x: -(halfTrackW + 2.2), z: 6, rotY: Math.PI * 0.5 },
+      { id: "park_bench", x: halfTrackW + 2.4, z: 18, rotY: -Math.PI * 0.5 },
+      { id: "potted_plant", x: -(halfTrackW + 2.1), z: TRACK_WORLD_LEN - 2, rotY: 0 },
+      { id: "nature_trophy", x: halfTrackW + 2.1, z: TRACK_WORLD_LEN + 1.2, rotY: 0 }
+    ].forEach((spec) => {
+      const p = reg.createProp(spec.id);
+      if (p && p.group) {
+        p.group.position.set(spec.x, 0, spec.z);
+        p.group.rotation.y = spec.rotY;
+        scene.add(p.group);
+      }
+    });
 
     const avatarMap = new Map();
+    const myStoredName = core.normKey(core.getStoredPlayerName());
     runners.forEach((r) => {
-      const av = avatarFactory.createAvatar3D({
+      const isSelfMatch = Boolean(myStoredName && (core.normKey(r.nameKo) === myStoredName || core.normKey(r.nameEn) === myStoredName));
+      const av = avatarApi.createAvatar({
+        scene,
         shirtHex: r.color,
-        hairHex: "#1e293b",
         label: r.nameKo,
+        name: r.nameKo,
         isPI: Boolean(r.isPI),
-        isPlayer: false,
-        scaleX: 1.42,
-        scaleY: 1.42,
-        scaleZ: 1.42,
         faceUrl: r.faceUrl || "",
-        memberPhoto: r.photo || ""
+        memberPhoto: r.photo || "",
+        preferCustomForSelf: isSelfMatch,
+        withBoostFx: true,
+        withTripFx: true,
+        scale: 1.02
       });
-
       const laneX = (r.lane - (laneCount - 1) * 0.5) * laneW;
       av.root.position.set(laneX, 0, 0);
-
-      // Boost FX group (cyan ground aura + speed streaks)
-      const boostFx = new THREE.Group();
-      const aura = new THREE.Mesh(ringGeo, boostMat);
-      aura.rotation.x = -Math.PI / 2;
-      aura.position.y = 0.04;
-      boostFx.add(aura);
-      [-0.36, 0, 0.36].forEach((sx, k) => {
-        const st = new THREE.Mesh(streakGeo, boostMat);
-        st.position.set(sx, 0.45 + (k === 1 ? 0.28 : 0), -0.85);
-        boostFx.add(st);
-      });
-      boostFx.visible = false;
-      av.root.add(boostFx);
-
-      // Trip FX group (orbiting dizzy stars)
-      const tripFx = new THREE.Group();
-      tripFx.position.set(0, 1.35, 0.45);
-      for (let k = 0; k < 3; k++) {
-        const star = new THREE.Mesh(starGeo, starMat);
-        const a = (k / 3) * Math.PI * 2;
-        star.position.set(Math.cos(a) * 0.38, 0, Math.sin(a) * 0.38);
-        tripFx.add(star);
-      }
-      tripFx.visible = false;
-      av.root.add(tripFx);
-
-      avatarMap.set(r.id, {
-        laneX,
-        av,
-        boostFx,
-        tripFx,
-        baseNameText: r.nameKo
-      });
+      avatarMap.set(r.id, { laneX, av, fxAccum: 0, wasTripped: false });
     });
 
     const camTarget = new THREE.Vector3(0, 1.0, 2);
@@ -1465,11 +1254,13 @@
     const camLookDesired = new THREE.Vector3();
 
     scene3d = {
+      kit,
       renderer,
       scene,
       camera,
-      sunLight,
-      finishTape,
+      fx,
+      finishTape: gantry ? gantry.finishTape : null,
+      updatables,
       avatarMap,
       laneW,
       halfTrackW,
@@ -1477,15 +1268,11 @@
       camPosDesired,
       camLookDesired,
       camInitialized: false,
-      disposables,
-      resizeObs,
-      onWinResize,
       idleRafId: null
     };
 
     updateRace3D(0.016);
 
-    // Gentle idle animation loop when in countdown or finished ceremony pose
     function idleRenderLoop() {
       if (!scene3d || !document.body.contains(canvas)) {
         disposeRace3D();
@@ -1501,7 +1288,8 @@
 
   function updateRace3D(dt) {
     if (!scene3d) return;
-    const { renderer, scene, camera, sunLight, finishTape, avatarMap, halfTrackW, camTarget, camPosDesired, camLookDesired } = scene3d;
+    const { renderer, scene, camera, fx, finishTape, updatables, avatarMap, halfTrackW, camTarget, camPosDesired, camLookDesired, kit } = scene3d;
+    const avatarApi = window.YHIHAvatar;
     const runners = raceState.runners;
     if (!runners || runners.length === 0) {
       renderer.render(scene, camera);
@@ -1521,76 +1309,51 @@
       if (worldZ < minZ) minZ = worldZ;
       avgZ += worldZ;
 
-      const { av, boostFx, tripFx, laneX } = entry;
+      const { av, laneX } = entry;
       const zDisplay = r.state === "finished" ? TRACK_WORLD_LEN + 1.8 + (r.rank % 3) * 0.55 : worldZ;
       av.root.position.set(laneX, 0, zDisplay);
 
-      if (raceState.phase === "countdown") {
-        av.bodyPivot.position.y = 0;
-        av.bodyPivot.rotation.x = 0.16;
-        av.bodyPivot.rotation.z = 0;
-        av.legL.rotation.x = 0.25;
-        av.legR.rotation.x = -0.25;
-        av.armL.rotation.x = -0.5;
-        av.armR.rotation.x = 0.35;
-        boostFx.visible = false;
-        tripFx.visible = false;
-      } else if (r.state === "finished") {
-        const hop = Math.abs(Math.sin(nowSec * 6.5 + r.lane)) * 0.22;
-        av.bodyPivot.position.y = hop;
-        av.bodyPivot.rotation.x = 0;
-        av.bodyPivot.rotation.z = Math.sin(nowSec * 4 + r.lane) * 0.06;
-        av.legL.rotation.x = 0;
-        av.legR.rotation.x = 0;
-        av.armL.rotation.x = -2.65;
-        av.armR.rotation.x = -2.65;
-        boostFx.visible = false;
-        tripFx.visible = false;
-      } else if (r.state === "trip") {
-        av.bodyPivot.rotation.x += (1.18 - av.bodyPivot.rotation.x) * Math.min(1, dt * 14);
-        av.bodyPivot.position.y += (0.28 - av.bodyPivot.position.y) * Math.min(1, dt * 14);
-        av.bodyPivot.rotation.z = Math.sin(nowSec * 16) * 0.14;
-        av.legL.rotation.x = -0.55;
-        av.legR.rotation.x = -0.25;
-        av.armL.rotation.x = -1.25;
-        av.armR.rotation.x = -1.25;
-        boostFx.visible = false;
-        tripFx.visible = true;
-        tripFx.rotation.y += dt * 9;
-      } else {
-        const isBoost = r.state === "boost";
-        const amp = isBoost ? 0.92 : 0.68;
-        const sw = Math.sin(r.stridePhase) * amp;
-        av.legL.rotation.x = sw;
-        av.legR.rotation.x = -sw;
-        av.armL.rotation.x = -sw * 0.85;
-        av.armR.rotation.x = sw * 0.85;
-        av.bodyPivot.position.y = Math.abs(Math.cos(r.stridePhase)) * (isBoost ? 0.14 : 0.08);
-        av.bodyPivot.rotation.x += ((isBoost ? 0.28 : 0.14) - av.bodyPivot.rotation.x) * Math.min(1, dt * 12);
-        av.bodyPivot.rotation.z = 0;
-        boostFx.visible = isBoost;
-        if (isBoost) boostFx.rotation.y += dt * 6;
-        tripFx.visible = false;
+      let poseMode = "run";
+      if (raceState.phase === "countdown") poseMode = "countdown";
+      else if (r.state === "finished") poseMode = "victory";
+      else if (r.state === "trip") poseMode = "trip";
+      else if (r.state === "boost") poseMode = "boost";
+
+      if (avatarApi) {
+        avatarApi.updateAvatarPose(av, { mode: poseMode, phase: r.stridePhase, seed: r.lane }, dt, nowSec, fx);
       }
+
+      if (poseMode === "boost") {
+        entry.fxAccum += dt;
+        if (entry.fxAccum >= 0.09) {
+          entry.fxAccum = 0;
+          fx.spawnBoostSpark(new THREE.Vector3(laneX, 0.55, zDisplay - 0.35), 0x38bdf8);
+        }
+      }
+      if (poseMode === "trip" && !entry.wasTripped) {
+        fx.spawnSmokePuff(new THREE.Vector3(laneX, 0.3, zDisplay), 0, 0.5, 0, 0.38, 0.7, 0.6);
+      }
+      entry.wasTripped = poseMode === "trip";
     });
 
     avgZ /= Math.max(1, runners.length);
-    if (finishTape) {
-      finishTape.visible = raceState.finishOrder.length === 0;
-    }
+    if (finishTape) finishTape.visible = raceState.finishOrder.length === 0;
+    updatables.forEach((u) => {
+      if (u && typeof u.update === "function") u.update(dt, nowSec);
+    });
+    fx.update(dt);
+    if (kit && kit.cloudMesh) kit.cloudMesh.material.map.offset.x = (nowSec * 0.005) % 1;
 
-    // Dynamic Camera Modes (broadcast shows characters' real MetaLab front faces!)
     const packFocusZ = raceState.phase === "finished" ? TRACK_WORLD_LEN + 0.5 : leadZ * 0.68 + avgZ * 0.32;
     if (raceState.camMode === "chase") {
-      camPosDesired.set(0, 6.2 + Math.min(4, runners.length * 0.25), packFocusZ - 12.5);
+      camPosDesired.set(0, 6.0 + Math.min(3.5, runners.length * 0.2), packFocusZ - 12.2);
       camLookDesired.set(0, 1.1, Math.min(TRACK_WORLD_LEN + 6, packFocusZ + 9.5));
     } else if (raceState.camMode === "overview") {
       const spanMid = Math.max(12, Math.min(TRACK_WORLD_LEN - 8, (leadZ + minZ) * 0.5));
-      camPosDesired.set(halfTrackW + 18.5, 14.5 + Math.min(6, runners.length * 0.4), spanMid - 8);
+      camPosDesired.set(halfTrackW + 18.0, 14.0 + Math.min(5, runners.length * 0.35), spanMid - 8);
       camLookDesired.set(0, 0.8, spanMid + 6);
     } else {
-      // Broadcast front-quarter view: clearly displays MetaLab 3D faces + full lanes
-      camPosDesired.set(halfTrackW + 7.2, 5.4 + Math.min(2.6, runners.length * 0.18), packFocusZ + 11.2);
+      camPosDesired.set(halfTrackW + 7.0, 5.2 + Math.min(2.4, runners.length * 0.16), packFocusZ + 11.0);
       camLookDesired.set(0, 1.0, packFocusZ - 1.8);
     }
 
@@ -1604,13 +1367,491 @@
       camTarget.lerp(camLookDesired, camLerp);
     }
     camera.lookAt(camTarget);
-
-    // Move directional shadow frustum along the pack
-    sunLight.position.set(22, 34, packFocusZ + 16);
-    sunLight.target.position.set(0, 0, packFocusZ);
-    sunLight.target.updateMatrixWorld();
-
     renderer.render(scene, camera);
+  }
+
+  // Mode 1: Playable KartRider / TalesRunner Voxel Racing Skeleton
+  function initArcadeRace3D() {
+    disposeArcade3D();
+    const canvas = document.getElementById("arcade-race-canvas");
+    const core = window.YHIHCore;
+    const avatarApi = window.YHIHAvatar;
+    const reg = window.YHIHRegistry;
+    if (!canvas || typeof THREE === "undefined" || !core || !avatarApi || !reg) return;
+
+    const COURSE_LEN = 180;
+    const COURSE_W = 14.0;
+    const HALF_W = COURSE_W * 0.5;
+
+    const kit = core.createSceneKit({
+      canvas,
+      mode: "outdoor",
+      bgHex: 0x7cb9f8,
+      fogNear: 50,
+      fogFar: 195,
+      fov: 62,
+      shadows: false,
+      celestialFaces: true
+    });
+    if (!kit) return;
+
+    const { renderer, scene, camera, track } = kit;
+    const fx = core.createFxSystem(scene, track);
+    const sfx = core.createSfxEngine(() => Boolean(raceState.muted));
+    const vb = core.createVoxelBuilder(scene, track);
+
+    vb.addFloorPlane(0, -0.05, COURSE_LEN * 0.5, 130, COURSE_LEN + 80, "grass", { repU: 55, repV: 95 });
+    vb.addFloorPlane(0, 0.004, COURSE_LEN * 0.5, COURSE_W, COURSE_LEN + 14, "slate_tile", { repU: 7, repV: 90 });
+    [-1, 1].forEach((side) => {
+      vb.addBox(side * (HALF_W + 0.35), 0.25, COURSE_LEN * 0.5, 0.7, 0.5, COURSE_LEN + 14, "terracotta", { repU: 45, repV: 1 });
+    });
+
+    const updatables = [];
+    const gantry = reg.createObject("stadium_gantry", { trackWidth: COURSE_W, title: "RUN FOR FREE · VOXEL GRAND PRIX" });
+    if (gantry) {
+      gantry.group.position.set(0, 0, COURSE_LEN);
+      scene.add(gantry.group);
+      updatables.push(gantry);
+    }
+    [-1, 1].forEach((side) => {
+      const bl = reg.createObject("stadium_bleacher", { side, length: COURSE_LEN + 8 });
+      if (bl) {
+        bl.group.position.set(side * (HALF_W + 5.2), 0, COURSE_LEN * 0.5);
+        scene.add(bl.group);
+        updatables.push(bl);
+      }
+    });
+    [
+      { id: "vending_machine", x: -(HALF_W + 2.0), z: 12, rotY: Math.PI * 0.5 },
+      { id: "nature_trophy", x: HALF_W + 2.0, z: COURSE_LEN, rotY: 0 }
+    ].forEach((s) => {
+      const p = reg.createProp(s.id);
+      if (p && p.group) {
+        p.group.position.set(s.x, 0, s.z);
+        p.group.rotation.y = s.rotY;
+        scene.add(p.group);
+      }
+    });
+
+    const boostPads = [];
+    const hurdles = [];
+    const padMat = track(new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x22d3ee, emissiveIntensity: 0.75 }));
+    const hurdleMat = track(new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.55 }));
+
+    for (let z = 18; z < COURSE_LEN - 14; z += 18) {
+      const bx = (((z / 18) % 3) - 1) * 3.8;
+      const pad = new THREE.Mesh(track(new THREE.BoxGeometry(2.4, 0.08, 3.2)), padMat);
+      pad.position.set(bx, 0.04, z);
+      scene.add(pad);
+      boostPads.push({ x: bx, z, hw: 1.35, hl: 1.75 });
+
+      const hx = ((((z / 18) + 1) % 3) - 1) * 3.4;
+      const hz = z + 9;
+      const hMesh = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 0.78, 0.45)), hurdleMat);
+      hMesh.position.set(hx, 0.39, hz);
+      scene.add(hMesh);
+      hurdles.push({ x: hx, z: hz, hw: 1.65, h: 0.78 });
+    }
+
+    const vehDef = raceState.arcadeVehicle ? reg.getVehicle(raceState.arcadeVehicle) : null;
+    const baseTopSpeed = vehDef ? (12.5 + (vehDef.speedMult || 1.5) * 3.2) : 14.8;
+
+    const playerName = core.getStoredPlayerName() || "ME";
+    const playerAv = avatarApi.createAvatar({
+      scene,
+      shirtHex: "#0284c7",
+      label: playerName,
+      name: playerName,
+      preferCustomForSelf: true,
+      vehicle: raceState.arcadeVehicle,
+      withBoostFx: true,
+      withTripFx: true,
+      scale: 1.0
+    });
+
+    const pState = {
+      x: 0, y: 0, z: 0, vy: 0, speed: 0, yaw: 0, phase: 0,
+      boostGauge: 100, boostTimer: 0, stunTimer: 0, finished: false, finishSec: 0, fxAccum: 0
+    };
+
+    const aiPool = raceState.roster.slice(0, 5);
+    const aiRacers = aiPool.map((m, idx) => {
+      const laneX = (idx - 2) * 2.3;
+      const av = avatarApi.createAvatar({
+        scene,
+        shirtHex: m.color,
+        label: m.nameKo,
+        name: m.nameKo,
+        isPI: Boolean(m.isPI),
+        faceUrl: m.faceUrl || "",
+        memberPhoto: m.photo || "",
+        withBoostFx: true,
+        withTripFx: true,
+        scale: 1.0
+      });
+      const x0 = laneX === 0 ? 3.5 : laneX;
+      av.root.position.set(x0, 0, 0);
+      return {
+        name: m.nameKo, av, x: x0, y: 0, z: 0, vy: 0,
+        speed: 11.8 + (idx % 3) * 1.15, phase: idx * 0.8,
+        boostTimer: 0, stunTimer: 0, finished: false, finishSec: 0
+      };
+    });
+
+    const remoteRacers = new Map();
+    let raceWs = null;
+    const localCid = `rc_${Math.random().toString(36).slice(2, 10)}`;
+    let wsSendAccum = 0;
+
+    function upsertRemoteRacer(p) {
+      if (!p || !p.cid || p.cid === localCid) return;
+      let entry = remoteRacers.get(p.cid);
+      if (!entry) {
+        const av = avatarApi.createAvatar({
+          scene,
+          shirtHex: p.color || "#0d9488",
+          label: p.name || "Racer",
+          name: p.name || "Racer",
+          faceUrl: p.faceUv || "",
+          vehicle: p.vehicle || "",
+          withBoostFx: true,
+          withTripFx: true,
+          scale: 1.0
+        });
+        entry = { av, x: p.x || 0, y: p.y || 0, z: p.z || 0, yaw: p.yaw || 0, state: p.state || "ready", phase: 0, name: p.name || "Racer", finishMs: p.finishMs || 0 };
+        remoteRacers.set(p.cid, entry);
+      } else {
+        entry.x = Number(p.x) || 0;
+        entry.y = Number(p.y) || 0;
+        entry.z = Number(p.z) || 0;
+        entry.yaw = Number(p.yaw) || 0;
+        entry.state = p.state || "racing";
+        if (p.vehicle !== undefined) entry.av.setVehicle(p.vehicle);
+        if (p.finishMs) entry.finishMs = p.finishMs;
+      }
+    }
+
+    function connectRaceRoom(roomCode) {
+      if (raceWs) {
+        try { raceWs.close(); } catch (_) {}
+        raceWs = null;
+      }
+      const cleanRoom = String(roomCode || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
+      const wsStatusEl = document.getElementById("arcade-ws-status");
+      if (wsStatusEl) wsStatusEl.textContent = `방 '${cleanRoom}' 연결 중...`;
+      try {
+        const ws = new WebSocket(`${RACE_WS_ORIGIN}/ws-race?room=${encodeURIComponent(cleanRoom)}&cid=${encodeURIComponent(localCid)}`);
+        raceWs = ws;
+        ws.onopen = () => {
+          raceState.arcadeWsConnected = true;
+          if (wsStatusEl) wsStatusEl.textContent = `실시간 방 '${cleanRoom}' 접속됨 (WebSocket)`;
+          ws.send(JSON.stringify({
+            action: "race_join",
+            name: playerName,
+            faceUv: core.getCustomFaceUv() || core.lookupFaceUvByName(playerName) || "",
+            vehicle: raceState.arcadeVehicle
+          }));
+        };
+        ws.onmessage = (ev) => {
+          let msg = null;
+          try { msg = JSON.parse(ev.data); } catch (_) { return; }
+          if (!msg) return;
+          if (msg.type === "race_init" && Array.isArray(msg.players)) {
+            msg.players.forEach(upsertRemoteRacer);
+          } else if (msg.type === "race_join" || msg.type === "race_state") {
+            upsertRemoteRacer(msg.player);
+          } else if (msg.type === "race_leave" && msg.cid) {
+            const old = remoteRacers.get(msg.cid);
+            if (old) {
+              avatarApi.disposeAvatar(old.av, scene);
+              remoteRacers.delete(msg.cid);
+            }
+          } else if (msg.type === "race_start") {
+            resetArcadeRun(true);
+          }
+        };
+        ws.onclose = () => {
+          raceState.arcadeWsConnected = false;
+          if (wsStatusEl) wsStatusEl.textContent = "오프라인 (AI 대전)";
+        };
+      } catch (_) {
+        if (wsStatusEl) wsStatusEl.textContent = "연결 실패 — AI 대전으로 진행";
+      }
+    }
+
+    let running = false;
+    let countdown = 0;
+    let elapsed = 0;
+    const hudSpeedEl = document.getElementById("arcade-hud-speed");
+    const hudBoostEl = document.getElementById("arcade-hud-boost");
+    const hudRankEl = document.getElementById("arcade-hud-rank");
+    const hudTimerEl = document.getElementById("arcade-hud-timer");
+    const overlayEl = document.getElementById("arcade-overlay-msg");
+
+    function resetArcadeRun(startImmediately) {
+      pState.x = 0; pState.y = 0; pState.z = 0; pState.vy = 0;
+      pState.speed = 0; pState.yaw = 0; pState.boostGauge = 100;
+      pState.boostTimer = 0; pState.stunTimer = 0; pState.finished = false; pState.finishSec = 0;
+      aiRacers.forEach((ai, idx) => {
+        const lx = (idx - 2) * 2.3;
+        ai.x = lx === 0 ? 3.5 : lx;
+        ai.y = 0; ai.z = 0; ai.vy = 0; ai.boostTimer = 0; ai.stunTimer = 0; ai.finished = false; ai.finishSec = 0;
+      });
+      elapsed = 0;
+      countdown = startImmediately ? 2.4 : 0;
+      running = Boolean(startImmediately);
+      if (overlayEl) {
+        overlayEl.style.display = startImmediately ? "flex" : "none";
+        overlayEl.textContent = "READY...";
+      }
+    }
+
+    const keys = Object.create(null);
+    const onKeyDown = (e) => {
+      const ae = document.activeElement;
+      if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) return;
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+      keys[e.code] = true;
+      if (e.code === "Space" && running && countdown <= 0 && pState.y <= 0.01 && pState.stunTimer <= 0) {
+        pState.vy = 8.4;
+        sfx.pickUp();
+      }
+      if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && running && countdown <= 0 && pState.boostGauge >= 35 && pState.boostTimer <= 0) {
+        pState.boostGauge = Math.max(0, pState.boostGauge - 45);
+        pState.boostTimer = 1.65;
+        sfx.boost();
+        if (raceWs && raceWs.readyState === WebSocket.OPEN) {
+          raceWs.send(JSON.stringify({ action: "race_item", kind: "vitapower_boost" }));
+        }
+      }
+    };
+    const onKeyUp = (e) => { keys[e.code] = false; };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+
+    const startBtn = document.getElementById("arcade-start-btn");
+    const wsBtn = document.getElementById("arcade-ws-join-btn");
+    const roomInp = document.getElementById("arcade-room-input");
+    const onStartClick = () => {
+      if (raceWs && raceWs.readyState === WebSocket.OPEN) {
+        raceWs.send(JSON.stringify({ action: "race_start" }));
+      }
+      resetArcadeRun(true);
+    };
+    const onWsJoin = () => {
+      raceState.arcadeRoomCode = roomInp ? roomInp.value : "lab1";
+      connectRaceRoom(raceState.arcadeRoomCode);
+    };
+    if (startBtn) startBtn.addEventListener("click", onStartClick);
+    if (wsBtn) wsBtn.addEventListener("click", onWsJoin);
+
+    const touchBtns = Array.from(document.querySelectorAll("[data-arcade-key]"));
+    const touchHandlers = [];
+    touchBtns.forEach((btn) => {
+      const code = btn.getAttribute("data-arcade-key");
+      const down = (ev) => {
+        ev.preventDefault();
+        keys[code] = true;
+        if (code === "Space" && running && countdown <= 0 && pState.y <= 0.01) pState.vy = 8.4;
+        if (code === "ShiftLeft" && running && countdown <= 0 && pState.boostGauge >= 35 && pState.boostTimer <= 0) {
+          pState.boostGauge -= 45;
+          pState.boostTimer = 1.65;
+          sfx.boost();
+        }
+      };
+      const up = () => { keys[code] = false; };
+      btn.addEventListener("pointerdown", down);
+      btn.addEventListener("pointerup", up);
+      btn.addEventListener("pointerleave", up);
+      touchHandlers.push({ btn, down, up });
+    });
+
+    let disposed = false;
+    let rafId = null;
+    let lastTs = performance.now();
+
+    function stepArcade(now) {
+      if (disposed || !document.body.contains(canvas)) {
+        disposeArcade3D();
+        return;
+      }
+      rafId = requestAnimationFrame(stepArcade);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001));
+      lastTs = now;
+      const nowSec = now * 0.001;
+
+      if (running && countdown > 0) {
+        countdown -= dt;
+        if (overlayEl) {
+          overlayEl.style.display = "flex";
+          overlayEl.textContent = countdown > 0.3 ? String(Math.ceil(countdown)) : "GO!";
+        }
+        if (countdown <= 0 && overlayEl) {
+          overlayEl.style.display = "none";
+          sfx.finish();
+        }
+      } else if (running && !pState.finished) {
+        elapsed += dt;
+        if (pState.stunTimer > 0) pState.stunTimer = Math.max(0, pState.stunTimer - dt);
+        if (pState.boostTimer > 0) pState.boostTimer = Math.max(0, pState.boostTimer - dt);
+        else pState.boostGauge = Math.min(100, pState.boostGauge + dt * 16);
+
+        const accel = (keys.KeyW || keys.ArrowUp) ? 1 : (keys.KeyS || keys.ArrowDown ? -0.6 : 0.28);
+        const steer = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0);
+        const topSpd = pState.stunTimer > 0 ? 3.5 : (pState.boostTimer > 0 ? baseTopSpeed * 1.52 : baseTopSpeed);
+        const targetSpd = Math.max(0, accel * topSpd);
+        pState.speed += (targetSpd - pState.speed) * Math.min(1, dt * (pState.boostTimer > 0 ? 7.5 : 4.2));
+        pState.x = Math.max(-HALF_W + 0.7, Math.min(HALF_W - 0.7, pState.x + steer * 8.2 * dt));
+        pState.z += pState.speed * dt;
+        pState.yaw = steer * 0.22;
+
+        if (pState.y > 0 || pState.vy > 0) {
+          pState.vy -= 22.0 * dt;
+          pState.y += pState.vy * dt;
+          if (pState.y <= 0) { pState.y = 0; pState.vy = 0; }
+        }
+
+        for (let i = 0; i < boostPads.length; i++) {
+          const bp = boostPads[i];
+          if (Math.abs(pState.x - bp.x) < bp.hw && Math.abs(pState.z - bp.z) < bp.hl && pState.y < 0.4) {
+            if (pState.boostTimer < 0.6) sfx.boost();
+            pState.boostTimer = Math.max(pState.boostTimer, 1.35);
+            pState.boostGauge = Math.min(100, pState.boostGauge + 20 * dt);
+          }
+        }
+        if (pState.stunTimer <= 0) {
+          for (let i = 0; i < hurdles.length; i++) {
+            const hd = hurdles[i];
+            if (Math.abs(pState.x - hd.x) < hd.hw && Math.abs(pState.z - hd.z) < 0.45 && pState.y < hd.h - 0.1) {
+              pState.stunTimer = 0.85;
+              pState.speed *= 0.25;
+              sfx.trip();
+              fx.spawnSmokePuff(new THREE.Vector3(pState.x, 0.35, pState.z), 0, 0.5, 0, 0.4, 0.65, 0.6);
+            }
+          }
+        }
+
+        if (pState.z >= COURSE_LEN) {
+          pState.finished = true;
+          pState.finishSec = elapsed;
+          sfx.finish();
+          if (raceWs && raceWs.readyState === WebSocket.OPEN) {
+            raceWs.send(JSON.stringify({ action: "race_finish", finishMs: Math.round(elapsed * 1000) }));
+          }
+          if (overlayEl) {
+            overlayEl.style.display = "flex";
+            overlayEl.textContent = `FINISH! ${elapsed.toFixed(2)}s`;
+          }
+        }
+      }
+
+      pState.phase += dt * Math.max(4, pState.speed * 0.9);
+      playerAv.root.position.set(pState.x, pState.y, pState.z);
+      playerAv.bodyPivot.rotation.y = pState.yaw;
+      const pMode = !running ? "idle" : countdown > 0 ? "countdown" : pState.finished ? "victory" : pState.stunTimer > 0 ? "trip" : pState.boostTimer > 0 ? "boost" : "run";
+      avatarApi.updateAvatarPose(playerAv, { mode: pMode, phase: pState.phase, seed: 0 }, dt, nowSec, fx);
+      if (pMode === "boost") {
+        pState.fxAccum += dt;
+        if (pState.fxAccum >= 0.06) {
+          pState.fxAccum = 0;
+          fx.spawnBoostSpark(new THREE.Vector3(pState.x, pState.y + 0.5, pState.z - 0.5), 0x38bdf8);
+        }
+      }
+
+      aiRacers.forEach((ai, idx) => {
+        if (running && countdown <= 0 && !ai.finished) {
+          if (ai.stunTimer > 0) ai.stunTimer = Math.max(0, ai.stunTimer - dt);
+          if (ai.boostTimer > 0) ai.boostTimer = Math.max(0, ai.boostTimer - dt);
+          const spd = ai.stunTimer > 0 ? 4.0 : (ai.boostTimer > 0 ? ai.speed * 1.45 : ai.speed + Math.sin(nowSec * 1.3 + idx) * 1.4);
+          ai.z += spd * dt;
+          for (let h = 0; h < hurdles.length; h++) {
+            const hd = hurdles[h];
+            if (Math.abs(ai.x - hd.x) < hd.hw && hd.z - ai.z > 0 && hd.z - ai.z < 2.2 && ai.y <= 0.01) {
+              ai.vy = 8.0;
+            }
+          }
+          if (ai.y > 0 || ai.vy > 0) {
+            ai.vy -= 22 * dt;
+            ai.y += ai.vy * dt;
+            if (ai.y <= 0) { ai.y = 0; ai.vy = 0; }
+          }
+          if (Math.random() < dt * 0.22 && ai.boostTimer <= 0) ai.boostTimer = 1.1;
+          if (ai.z >= COURSE_LEN) { ai.finished = true; ai.finishSec = elapsed; }
+        }
+        ai.phase += dt * 11;
+        ai.av.root.position.set(ai.x, ai.y, ai.z);
+        const aiMode = !running ? "idle" : countdown > 0 ? "countdown" : ai.finished ? "victory" : ai.boostTimer > 0 ? "boost" : "run";
+        avatarApi.updateAvatarPose(ai.av, { mode: aiMode, phase: ai.phase, seed: idx + 1 }, dt, nowSec, fx);
+      });
+
+      if (raceWs && raceWs.readyState === WebSocket.OPEN && running) {
+        wsSendAccum += dt;
+        if (wsSendAccum >= 0.066) {
+          wsSendAccum = 0;
+          raceWs.send(JSON.stringify({
+            action: "race_state",
+            x: Number(pState.x.toFixed(2)),
+            y: Number(pState.y.toFixed(2)),
+            z: Number(pState.z.toFixed(2)),
+            yaw: Number(pState.yaw.toFixed(2)),
+            speed: Number(pState.speed.toFixed(1)),
+            state: pMode,
+            vehicle: raceState.arcadeVehicle
+          }));
+        }
+      }
+      remoteRacers.forEach((rm) => {
+        rm.av.root.position.lerp(new THREE.Vector3(rm.x, rm.y, rm.z), Math.min(1, dt * 12));
+        rm.av.bodyPivot.rotation.y = rm.yaw;
+        rm.phase += dt * 11;
+        avatarApi.updateAvatarPose(rm.av, { mode: rm.state === "boost" ? "boost" : rm.state === "trip" ? "trip" : "run", phase: rm.phase }, dt, nowSec, fx);
+      });
+
+      let rank = 1;
+      aiRacers.forEach((ai) => { if (ai.z > pState.z) rank++; });
+      remoteRacers.forEach((rm) => { if (rm.z > pState.z) rank++; });
+      const totalRacers = 1 + aiRacers.length + remoteRacers.size;
+      if (hudSpeedEl) hudSpeedEl.textContent = `${Math.round(pState.speed * 3.6)} km/h`;
+      if (hudBoostEl) hudBoostEl.textContent = `BOOST ${Math.round(pState.boostGauge)}%`;
+      if (hudRankEl) hudRankEl.textContent = `${rank} / ${totalRacers}위`;
+      if (hudTimerEl) hudTimerEl.textContent = `${elapsed.toFixed(2)}s`;
+
+      camera.position.set(pState.x * 0.72, 3.6 + pState.y * 0.35, pState.z - 6.8);
+      camera.lookAt(pState.x * 0.5, 1.3 + pState.y * 0.25, pState.z + 14.0);
+
+      updatables.forEach((u) => { if (u && typeof u.update === "function") u.update(dt, nowSec); });
+      fx.update(dt);
+      if (kit.cloudMesh) kit.cloudMesh.material.map.offset.x = (nowSec * 0.006) % 1;
+
+      renderer.render(scene, camera);
+    }
+
+    rafId = requestAnimationFrame(stepArcade);
+
+    arcadeCleanup = () => {
+      disposed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      if (startBtn) startBtn.removeEventListener("click", onStartClick);
+      if (wsBtn) wsBtn.removeEventListener("click", onWsJoin);
+      touchHandlers.forEach(({ btn, down, up }) => {
+        btn.removeEventListener("pointerdown", down);
+        btn.removeEventListener("pointerup", up);
+        btn.removeEventListener("pointerleave", up);
+      });
+      if (raceWs) {
+        try { raceWs.close(); } catch (_) {}
+        raceWs = null;
+      }
+      avatarApi.disposeAvatar(playerAv, scene);
+      aiRacers.forEach((ai) => avatarApi.disposeAvatar(ai.av, scene));
+      remoteRacers.forEach((rm) => avatarApi.disposeAvatar(rm.av, scene));
+      updatables.forEach((u) => { if (u && typeof u.dispose === "function") u.dispose(); });
+      fx.dispose();
+      sfx.dispose();
+      kit.dispose();
+    };
   }
 
   function updateSaveBanner() {
@@ -1792,20 +2033,83 @@
       raceState.lastFinishedRecord &&
       isPhotoFinishRecord(raceState.lastFinishedRecord.rankings);
 
+    const isArcade = raceState.gameMode === "arcade";
+    const vehiclesList = window.YHIHRegistry ? window.YHIHRegistry.listVehicles() : [];
+
     activeRoot.innerHTML = `
       <div class="race-top-bar">
         <div>
-          <div class="page-eyebrow">DI Lab Playground · Mini-Game #02 · MetaLab 3D Stadium</div>
+          <div class="page-eyebrow">DI Lab Playground · Mini-Game #02 · YHIH Voxel Racing</div>
           <h1 class="page-title" style="margin-bottom:4px;">Run for Free!</h1>
-          <p class="page-desc" style="margin-bottom:0;">시험감독 달리기 대결 · 메타랩 3D 캐릭터들이 3D 경기장을 달립니다. 참가자와 당첨 기준을 고르고 START를 누르면 3, 2, 1 카운트다운 후 약 30초 자동 레이스로 순위를 정합니다.</p>
+          <p class="page-desc" style="margin-bottom:0;">${
+            isArcade
+              ? "카트라이더·테일즈런너 스타일 복셀 장애물 레이싱 · WASD/화살표 주행, Space 점프, Shift 비타파워 부스트! 실시간 멀티 방 접속도 지원합니다."
+              : "빠른 시험감독 뽑기 미니게임 · 참가자와 당첨 기준을 고르고 START를 누르면 30초 자동 복셀 레이스로 순위를 정합니다."
+          }</p>
         </div>
         <div class="race-top-actions">
+          <button type="button" class="filter-btn ${isArcade ? "active" : ""}" data-race-mode="arcade">복셀 레이싱</button>
+          <button type="button" class="filter-btn ${!isArcade ? "active" : ""}" data-race-mode="draw">빠른 뽑기 (30초)</button>
           <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
           <button type="button" class="filter-btn" id="pg-back-to-hub">&larr; 플레이그라운드 허브</button>
         </div>
       </div>
 
-      <div class="admin-card race-setup-card">
+      ${
+        isArcade
+          ? `<div class="admin-card race-arena-card">
+              <div class="race-setup-row" style="margin-bottom:10px;align-items:flex-end;">
+                <div class="admin-field" style="min-width:170px;">
+                  <label for="arcade-vehicle-sel">탈것 / 주행 방식 (YHIH 공유)</label>
+                  <select id="arcade-vehicle-sel">
+                    <option value="" ${!raceState.arcadeVehicle ? "selected" : ""}>도보 달리기 (테일즈런너)</option>
+                    ${vehiclesList
+                      .map(
+                        (v) =>
+                          `<option value="${esc(v.id)}" ${raceState.arcadeVehicle === v.id ? "selected" : ""}>${esc(v.name)} (${v.speedMult || 1.5}x)</option>`
+                      )
+                      .join("")}
+                  </select>
+                </div>
+                <div class="admin-field" style="min-width:140px;">
+                  <label for="arcade-room-input">실시간 멀티 방 코드 (선택)</label>
+                  <input type="text" id="arcade-room-input" maxlength="24" value="${esc(raceState.arcadeRoomCode)}" placeholder="lab1">
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <button type="button" class="filter-btn" id="arcade-ws-join-btn">실시간 방 접속</button>
+                  <button type="button" class="sim-btn" id="arcade-start-btn">▶ 레이스 출발 (START)</button>
+                  <span class="mono" id="arcade-ws-status" style="font-size:12px;color:var(--ink-secondary);">오프라인 (AI 대전)</span>
+                </div>
+              </div>
+
+              <div class="race-arena-hud">
+                <div class="race-hud-left">
+                  <span class="race-timer-badge mono" id="arcade-hud-timer">0.00s</span>
+                  <span class="race-spurt-pill" id="arcade-hud-rank" style="display:inline-flex;">1 / 6위</span>
+                  <span class="mono" id="arcade-hud-speed" style="font-weight:700;">0 km/h</span>
+                  <span class="mono" id="arcade-hud-boost" style="color:#0284c7;font-weight:700;">BOOST 100%</span>
+                </div>
+                <div class="race-hud-legend">
+                  <span>WASD/화살표: 주행</span>
+                  <span>Space: 점프</span>
+                  <span>Shift: 비타파워 부스트</span>
+                </div>
+              </div>
+
+              <div class="race-canvas-wrap" style="position:relative;">
+                <canvas id="arcade-race-canvas"></canvas>
+                <div id="arcade-overlay-msg" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,0.65);pointer-events:none;"></div>
+              </div>
+
+              <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap;">
+                <button type="button" class="filter-btn" data-arcade-key="ArrowLeft">◀ 좌</button>
+                <button type="button" class="filter-btn" data-arcade-key="ArrowUp">▲ 가속</button>
+                <button type="button" class="filter-btn" data-arcade-key="ArrowRight">우 ▶</button>
+                <button type="button" class="filter-btn" data-arcade-key="Space">점프 (Space)</button>
+                <button type="button" class="sim-btn" data-arcade-key="ShiftLeft">⚡ 부스트 (Shift)</button>
+              </div>
+            </div>`
+          : `<div class="admin-card race-setup-card">
         <div class="race-setup-row">
           <div class="admin-field" style="flex:1; min-width:200px;">
             <label for="race-title-input">경기 이름 (저장·시상식 사진용)</label>
@@ -1871,10 +2175,11 @@
             })
             .join("")}
         </div>
-      </div>
+      </div>`
+      }
 
       ${
-        raceState.phase !== "setup"
+        !isArcade && raceState.phase !== "setup"
           ? `<div class="admin-card race-arena-card">
               <div class="race-arena-hud">
                 <div class="race-hud-left">
@@ -1923,7 +2228,7 @@
       }
 
       ${
-        raceState.phase === "finished"
+        !isArcade && raceState.phase === "finished"
           ? `<div class="admin-card race-results-card">
               <div class="race-results-head">
                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
@@ -1980,13 +2285,36 @@
     bindEvents();
     renderStatsSection();
     renderHistorySection();
-    if (raceState.phase !== "setup") {
+    if (isArcade) {
+      initArcadeRace3D();
+    } else if (raceState.phase !== "setup") {
       initRace3DScene();
     }
   }
 
   function bindEvents() {
     if (!activeRoot) return;
+
+    activeRoot.querySelectorAll("[data-race-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextMode = btn.getAttribute("data-race-mode");
+        if (!nextMode || nextMode === raceState.gameMode) return;
+        stopTimers();
+        setFastForward(false);
+        disposeRace3D();
+        raceState.gameMode = nextMode;
+        raceState.phase = "setup";
+        renderAll();
+      });
+    });
+
+    const vehSel = document.getElementById("arcade-vehicle-sel");
+    if (vehSel) {
+      vehSel.addEventListener("change", () => {
+        raceState.arcadeVehicle = vehSel.value || "";
+        initArcadeRace3D();
+      });
+    }
 
     const backBtn = document.getElementById("pg-back-to-hub");
     if (backBtn) {

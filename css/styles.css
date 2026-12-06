@@ -9566,7 +9566,7 @@ body {
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-  padding: 24px calc(50% - 145px) 26px;
+  padding: 24px 16px 26px;
   width: 100%;
   cursor: grab;
   user-select: none;
@@ -9581,6 +9581,15 @@ body {
   cursor: grabbing;
   scroll-snap-type: none;
   scroll-behavior: auto;
+}
+
+.cover-carousel-track.is-teleporting {
+  scroll-snap-type: none !important;
+  scroll-behavior: auto !important;
+}
+
+.cover-carousel-track.is-teleporting .cover-slide {
+  transition: none !important;
 }
 
 .cover-slide {
@@ -9864,7 +9873,7 @@ body {
 @media (max-width: 640px) {
   .cover-carousel-track {
     gap: 10px;
-    padding: 20px calc(50% - 37vw) 22px;
+    padding: 20px 12px 22px;
   }
   .cover-slide {
     flex: 0 0 74vw;

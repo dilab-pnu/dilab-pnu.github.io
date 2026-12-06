@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed10";
+  const ASSET_VER = "ed11";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -1510,25 +1510,31 @@
     const ko = state.lang === "ko";
     const total = D.covers.length;
     const totalStr = String(total).padStart(2, "0");
+    const tripled = [];
+    for (let copy = 0; copy < 3; copy++) {
+      for (let i = 0; i < total; i++) {
+        tripled.push({ cover: D.covers[i], realIdx: i, domIdx: copy * total + i, isMiddle: copy === 1 });
+      }
+    }
     return `
-      <div class="cover-carousel ${isDark ? "cover-carousel-dark" : "cover-carousel-light"}" tabindex="0" aria-label="${
-        ko ? "선정 저널 표지 가로 카드 캐러셀" : "Selected Journal Covers Carousel"
+      <div class="cover-carousel ${isDark ? "cover-carousel-dark" : "cover-carousel-light"}" data-cover-count="${total}" tabindex="0" aria-label="${
+        ko ? "선정 저널 표지 무한 가로 카드 캐러셀" : "Selected Journal Covers Infinite Carousel"
       }">
         <div class="cover-carousel-viewport">
           <button type="button" class="cover-edge-btn prev" data-cover-nav="-1" aria-label="${ko ? "이전 표지" : "Previous cover"}">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
           </button>
           <div class="cover-carousel-track">
-            ${D.covers
+            ${tripled
               .map(
-                (c, i) => `
-              <article class="cover-slide ${i === 0 ? "is-active" : ""}" data-slide-idx="${i}" data-cover-img="${escapeHtml(resolveAsset(c.image))}" data-cover-title="${escapeHtml(c.journal)} (${escapeHtml(c.year)})" role="button" tabindex="0">
+                ({ cover: c, realIdx, domIdx, isMiddle }) => `
+              <article class="cover-slide ${isMiddle && realIdx === 0 ? "is-active" : ""}" data-dom-idx="${domIdx}" data-real-idx="${realIdx}" role="button" tabindex="${isMiddle ? "0" : "-1"}">
                 <div class="cover-slide-top">
-                  <span class="cover-slide-idx">${String(i + 1).padStart(2, "0")}</span>
+                  <span class="cover-slide-idx">${String(realIdx + 1).padStart(2, "0")}</span>
                   <span class="cover-slide-year">${escapeHtml(c.year)}</span>
                 </div>
                 <div class="cover-slide-media">
-                  <img src="${escapeHtml(resolveAsset(c.image))}" alt="${escapeHtml(c.journal)}" referrerpolicy="no-referrer" draggable="false" loading="${i < 4 ? "eager" : "lazy"}" decoding="async">
+                  <img src="${escapeHtml(resolveAsset(c.image))}" alt="${escapeHtml(c.journal)}" referrerpolicy="no-referrer" draggable="false" loading="eager" decoding="async">
                 </div>
                 <div class="cover-slide-meta">
                   <div class="cover-slide-journal">${escapeHtml(c.journal)}</div>
@@ -5035,68 +5041,148 @@
       });
     });
 
-    // Journal cover horizontal card carousels (swipe, drag, arrow buttons, dots, keyboard)
+    // Journal cover infinite horizontal card carousels (3x seamless loop, center focus, swipe/drag/arrows)
+    const journalCoverLightboxList = D.covers.map((c) => ({
+      src: resolveAsset(c.image),
+      video: "",
+      title: `${c.journal} (${c.year})`,
+      date: ""
+    }));
     document.querySelectorAll(".cover-carousel").forEach((carousel) => {
       const track = carousel.querySelector(".cover-carousel-track");
       const slides = Array.from(carousel.querySelectorAll(".cover-slide"));
       const dots = Array.from(carousel.querySelectorAll("[data-cover-dot]"));
       const counterEl = carousel.querySelector("[data-cover-counter]");
-      if (!track || !slides.length) return;
+      const N = Number(carousel.getAttribute("data-cover-count")) || D.covers.length;
+      if (!track || !slides.length || !N) return;
 
-      let activeIdx = 0;
-      const totalStr = String(slides.length).padStart(2, "0");
+      let activeDomIdx = N;
+      const totalStr = String(N).padStart(2, "0");
+      let isTeleporting = false;
+      let settleTimer = 0;
 
-      const setActiveUI = (idx) => {
-        activeIdx = Math.max(0, Math.min(slides.length - 1, idx));
-        slides.forEach((s, i) => s.classList.toggle("is-active", i === activeIdx));
+      const getLoopPitch = () => {
+        if (slides.length > N) {
+          const pitch = slides[N].offsetLeft - slides[0].offsetLeft;
+          if (pitch > 0) return pitch;
+        }
+        return 0;
+      };
+
+      const setActiveUI = (domIdx) => {
+        activeDomIdx = Math.max(0, Math.min(slides.length - 1, domIdx));
+        const realIdx = ((activeDomIdx % N) + N) % N;
+        slides.forEach((s, i) => s.classList.toggle("is-active", i === activeDomIdx));
         dots.forEach((d, i) => {
-          d.classList.toggle("active", i === activeIdx);
-          d.setAttribute("aria-selected", String(i === activeIdx));
+          d.classList.toggle("active", i === realIdx);
+          d.setAttribute("aria-selected", String(i === realIdx));
         });
         if (counterEl) {
-          counterEl.textContent = `${String(activeIdx + 1).padStart(2, "0")} / ${totalStr}`;
+          counterEl.textContent = `${String(realIdx + 1).padStart(2, "0")} / ${totalStr}`;
         }
       };
 
-      const scrollToSlide = (idx, instant) => {
-        const wrapped = ((idx % slides.length) + slides.length) % slides.length;
-        const target = slides[wrapped];
+      const scrollToDomSlide = (domIdx, instant) => {
+        const clamped = Math.max(0, Math.min(slides.length - 1, domIdx));
+        const target = slides[clamped];
         if (!target) return;
         const left = target.offsetLeft - (track.clientWidth - target.offsetWidth) / 2;
-        track.scrollTo({ left: Math.max(0, left), behavior: instant ? "instant" : "smooth" });
-        setActiveUI(wrapped);
+        if (instant) {
+          isTeleporting = true;
+          track.classList.add("is-teleporting");
+          track.scrollLeft = Math.max(0, left);
+          setActiveUI(clamped);
+          // Force style commit before re-enabling transitions & snap
+          void track.offsetWidth;
+          track.classList.remove("is-teleporting");
+          isTeleporting = false;
+        } else {
+          track.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+          setActiveUI(clamped);
+        }
       };
-      carousel._focusSlide = (idx) => scrollToSlide(idx, false);
+
+      const recenterIntoMiddleCopy = () => {
+        if (activeDomIdx >= N && activeDomIdx < 2 * N) return;
+        const pitch = getLoopPitch();
+        if (!pitch) return;
+        const realIdx = ((activeDomIdx % N) + N) % N;
+        const deltaSets = activeDomIdx < N ? 1 : -1;
+        isTeleporting = true;
+        track.classList.add("is-teleporting");
+        track.scrollLeft += deltaSets * pitch;
+        setActiveUI(N + realIdx);
+        void track.offsetWidth;
+        track.classList.remove("is-teleporting");
+        isTeleporting = false;
+      };
+
+      // Slide clicks: side slide centers smoothly; active centered slide opens Lightbox (1..N)
+      slides.forEach((slide) => {
+        const handleSelect = () => {
+          if (carousel.dataset.justDragged === "1") return;
+          const domIdx = Number(slide.getAttribute("data-dom-idx")) || 0;
+          const realIdx = Number(slide.getAttribute("data-real-idx")) || 0;
+          if (!slide.classList.contains("is-active")) {
+            scrollToDomSlide(domIdx, false);
+          } else {
+            const item = journalCoverLightboxList[realIdx];
+            if (item) openLightbox(item.src, item.title, "", journalCoverLightboxList, realIdx);
+          }
+        };
+        slide.addEventListener("click", handleSelect);
+        slide.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleSelect();
+          }
+        });
+      });
 
       carousel.querySelectorAll("[data-cover-nav]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          recenterIntoMiddleCopy();
           const delta = Number(btn.getAttribute("data-cover-nav")) || 0;
-          scrollToSlide(activeIdx + delta);
+          scrollToDomSlide(activeDomIdx + delta, false);
         });
       });
 
       dots.forEach((dot) => {
         dot.addEventListener("click", () => {
-          const idx = Number(dot.getAttribute("data-cover-dot")) || 0;
-          scrollToSlide(idx);
+          recenterIntoMiddleCopy();
+          const targetReal = Number(dot.getAttribute("data-cover-dot")) || 0;
+          const candidates = [targetReal, N + targetReal, 2 * N + targetReal];
+          let bestDom = N + targetReal;
+          let bestDist = Infinity;
+          candidates.forEach((cIdx) => {
+            const d = Math.abs(cIdx - activeDomIdx);
+            if (d < bestDist) {
+              bestDist = d;
+              bestDom = cIdx;
+            }
+          });
+          scrollToDomSlide(bestDom, false);
         });
       });
 
       carousel.addEventListener("keydown", (e) => {
         if (e.key === "ArrowRight") {
           e.preventDefault();
-          scrollToSlide(activeIdx + 1);
+          recenterIntoMiddleCopy();
+          scrollToDomSlide(activeDomIdx + 1, false);
         } else if (e.key === "ArrowLeft") {
           e.preventDefault();
-          scrollToSlide(activeIdx - 1);
+          recenterIntoMiddleCopy();
+          scrollToDomSlide(activeDomIdx - 1, false);
         }
       });
 
       let rafTick = 0;
       const syncFromScroll = () => {
         rafTick = 0;
+        if (isTeleporting) return;
         const refX = track.scrollLeft + track.clientWidth * 0.5;
-        let bestIdx = 0;
+        let bestIdx = activeDomIdx;
         let bestDist = Infinity;
         for (let i = 0; i < slides.length; i++) {
           const s = slides[i];
@@ -5108,7 +5194,18 @@
           }
         }
         setActiveUI(bestIdx);
+
+        // Immediately wrap if approaching far edges during fast swipe
+        if (bestIdx <= 1 || bestIdx >= slides.length - 2) {
+          recenterIntoMiddleCopy();
+          return;
+        }
+        if (settleTimer) clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => {
+          if (!dragging) recenterIntoMiddleCopy();
+        }, 140);
       };
+
       track.addEventListener(
         "scroll",
         () => {
@@ -5116,7 +5213,6 @@
         },
         { passive: true }
       );
-      window.requestAnimationFrame(() => scrollToSlide(0, true));
 
       // Desktop mouse drag-to-flip scoped to track (zero global listener leaks)
       let dragging = false;
@@ -5165,6 +5261,7 @@
           dragClearTimer = setTimeout(() => {
             delete carousel.dataset.justDragged;
           }, 220);
+          recenterIntoMiddleCopy();
         }
       };
       track.addEventListener("pointerup", endDrag);
@@ -5172,6 +5269,8 @@
       track.addEventListener("pointerleave", (e) => {
         if (dragging && capturedId === null) endDrag();
       });
+
+      window.requestAnimationFrame(() => scrollToDomSlide(N, true));
     });
 
     initScrollReveals();

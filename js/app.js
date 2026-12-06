@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed20";
+  const ASSET_VER = "ed21";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3318,7 +3318,7 @@
     },
     {
       id: "proctor_race",
-      thumb: "assets/pg_game_race.webp?v=gp311v3",
+      thumb: "assets/pg_game_race.webp?v=gp311v4",
       badgeEn: "Multiplayer Kart Racing · Proctor Draw",
       badgeKo: "실시간 카트 레이싱 · 시험감독 결정전",
       tagsEn: ["Kart Racing", "Multiplayer", "Proctor Draw"],
@@ -3331,7 +3331,7 @@
     },
     {
       id: "your_home_is_here",
-      thumb: "assets/pg_game_yhih.webp?v=yhih2",
+      thumb: "assets/pg_game_yhih.webp?v=yhih3",
       badgeEn: "Open Multiplayer · 311 Research Lab Voxel",
       badgeKo: "실시간 멀티플레이 · 311 공동연구기기동 복셀",
       tagsEn: ["Voxel Sandbox", "Housing", "Multiplayer"],

@@ -35,7 +35,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=ed27">
+  <link rel="stylesheet" href="css/styles.css?v=ed28">
 </head>
 <body>
   <header class="site-header">
@@ -43,8 +43,8 @@
       <a href="#home" class="brand" data-route="home">
         <span class="brand-mark-slot" id="header-brand-mark" aria-hidden="true"></span>
         <span class="brand-text">
-          <span class="brand-name">Data Intelligence Lab</span>
-          <span class="brand-sub">Kang Group · Pusan National University</span>
+          <span class="brand-name" id="header-brand-name">Data Intelligence Lab</span>
+          <span class="brand-sub" id="header-brand-sub">Kang Group · Pusan National University</span>
         </span>
       </a>
 
@@ -91,13 +91,13 @@
           <div class="footer-brand-head">
             <span class="footer-brand-mark" id="footer-brand-mark" aria-hidden="true"></span>
             <div>
-              <div class="footer-title">Data Intelligence Lab</div>
-              <div class="footer-sub">Kang Research Group · Pusan National University</div>
+              <div class="footer-title" id="footer-brand-title">Data Intelligence Lab</div>
+              <div class="footer-sub" id="footer-brand-sub">Kang Research Group · Pusan National University</div>
             </div>
           </div>
-          <div class="footer-meta">Department of Nanoenergy Engineering, Pusan National University</div>
-          <div class="footer-meta">Lab: Rm 410B, Joint Research Bldg. (311) &middot; PI Office: Rm 101, Samsung Coop. Bldg. (508)</div>
-          <div class="footer-meta">2 Busandaehak-ro 63beon-gil, Geumjeong-gu, Busan 46241, Korea</div>
+          <div class="footer-meta" id="footer-meta-dept">Department of Nanoenergy Engineering, Pusan National University</div>
+          <div class="footer-meta" id="footer-meta-rooms">Lab: Rm 410B, Joint Research Bldg. (311) &middot; PI Office: Rm 101, Samsung Coop. Bldg. (508)</div>
+          <div class="footer-meta" id="footer-meta-addr">2 Busandaehak-ro 63beon-gil, Geumjeong-gu, Busan 46241, Korea</div>
         </div>
 
         <div class="footer-nav-col">
@@ -113,10 +113,10 @@
 
         <div class="footer-right">
           <div class="footer-col-label">Contact & Links</div>
-          <div><a href="mailto:j.kang@pusan.ac.kr" class="mono">j.kang@pusan.ac.kr</a></div>
+          <div><a href="mailto:j.kang@pusan.ac.kr" class="mono" id="footer-contact-email">j.kang@pusan.ac.kr</a></div>
           <div><a href="https://openalex.org/authors/A5019907897" target="_blank" rel="noopener noreferrer">OpenAlex Profile &nearr;</a></div>
           <div class="footer-copy">
-            &copy; 2026 Kang Group @ PNU.
+            <span id="footer-copy-text">&copy; 2026 Kang Group @ PNU.</span>
             &middot; <a href="#calendar" class="footer-admin-link" title="DI Lab Members Hub (Calendar & Suggestion Board)">Members</a>
             &middot; <a href="#admin" class="footer-admin-link" title="Authorized Lab Editor Sign-In">Admin</a>
           </div>
@@ -150,7 +150,7 @@
 
   <!-- On initial load, only load lightweight content + UI router (~190 KB);
        Three.js + 3D engines, Calendar, and Admin Studio load cleanly on demand. -->
-  <script src="js/data.js?v=ed27"></script>
-  <script src="js/app.js?v=ed27"></script>
+  <script src="js/data.js?v=ed28"></script>
+  <script src="js/app.js?v=ed28"></script>
 </body>
 </html>

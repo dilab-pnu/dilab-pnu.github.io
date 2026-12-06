@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed27";
+  const ASSET_VER = "ed28";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -1006,21 +1006,67 @@
     }
   ];
 
-  const activeQuote = (() => {
+  let activeQuoteIdx = -1;
+  function getActiveQuote() {
+    const list = Array.isArray(D.quotes) && D.quotes.length ? D.quotes : SCIENTIST_QUOTES;
+    if (activeQuoteIdx >= 0 && activeQuoteIdx < list.length) {
+      return list[activeQuoteIdx];
+    }
     let prev = -1;
     try {
       const saved = window.sessionStorage.getItem("dilab_quote_idx");
       if (saved !== null) prev = Number(saved);
     } catch (_) {}
-    let idx = Math.floor(Math.random() * SCIENTIST_QUOTES.length);
-    if (SCIENTIST_QUOTES.length > 1 && idx === prev) {
-      idx = (idx + 1 + Math.floor(Math.random() * (SCIENTIST_QUOTES.length - 1))) % SCIENTIST_QUOTES.length;
+    let idx = Math.floor(Math.random() * list.length);
+    if (list.length > 1 && idx === prev) {
+      idx = (idx + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
     }
+    activeQuoteIdx = idx;
     try {
       window.sessionStorage.setItem("dilab_quote_idx", String(idx));
     } catch (_) {}
-    return SCIENTIST_QUOTES[idx];
-  })();
+    return list[idx] || SCIENTIST_QUOTES[0];
+  }
+
+  function getSiteCopy() {
+    return (D && D.siteCopy) || {};
+  }
+
+  function getPageDesc(pageKey, ko, fallbackKo, fallbackEn, replacements) {
+    const sc = getSiteCopy();
+    const entry = sc.pages && sc.pages[pageKey];
+    let txt = entry ? (ko ? entry.ko : entry.en) : "";
+    if (!txt) txt = ko ? fallbackKo : fallbackEn;
+    if (replacements && typeof replacements === "object") {
+      Object.keys(replacements).forEach((k) => {
+        txt = String(txt).split(`{${k}}`).join(String(replacements[k]));
+      });
+    }
+    return txt;
+  }
+
+  function syncSiteChromeFromData() {
+    const sc = getSiteCopy();
+    const setText = (id, val) => {
+      if (!val) return;
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setText("header-brand-name", sc.brandName);
+    setText("header-brand-sub", sc.brandSubHeader);
+    setText("footer-brand-title", sc.brandName);
+    setText("footer-brand-sub", sc.brandSubFooter);
+    setText("footer-meta-dept", sc.footerDept);
+    setText("footer-meta-rooms", sc.footerRooms);
+    setText("footer-meta-addr", sc.footerAddress);
+    setText("footer-copy-text", sc.footerCopyright);
+    const email = (D.location && D.location.email) || (D.pi && D.pi.email);
+    const emailEl = document.getElementById("footer-contact-email");
+    if (email && emailEl) {
+      emailEl.textContent = email;
+      emailEl.setAttribute("href", `mailto:${email}`);
+    }
+  }
 
   const ORBITAL_SHELLS = [
     {
@@ -1658,6 +1704,19 @@
       }
     ];
     const activeSpec = heroSpecimens[state.heroSpecimen] || heroSpecimens[0];
+    const sc = getSiteCopy();
+    const heroEyebrow = ko
+      ? (D.home && D.home.eyebrowKo) || "부산대학교 나노에너지공학과 · DATA INTELLIGENCE LAB"
+      : (D.home && D.home.eyebrowEn) || "PUSAN NATIONAL UNIVERSITY · NANOENERGY ENGINEERING";
+    const heroTitleRaw = ko
+      ? sc.heroTitleKo || "양자역학적 정밀도와\n데이터 지능의 결합"
+      : sc.heroTitleEn || "Atomistic Physics Meets\nData Intelligence.";
+    const heroTitleHtml = escapeHtml(heroTitleRaw).replace(/\r?\n/g, "<br>");
+    const heroSubline = sc.heroSubline || "Data Intelligence Lab · Prof. Joonhee Kang";
+    const awardVal = sc.awardVal || "Grand Prize";
+    const awardLabel = sc.awardLabel || "2026 AI Co-Scientist Korea";
+    const awardSub = ko ? sc.awardSubKo || "과기정통부 장관상 · 1위" : sc.awardSubEn || "MSIT Minister's Award · 1st";
+    const curQuote = getActiveQuote();
 
     return `
       <!-- Band 1: Swiss Editorial Matte-Light Hero + Graphite Interactive Lattice -->
@@ -1665,13 +1724,9 @@
         <canvas id="hero-lattice-canvas" class="hero-lattice-canvas" aria-hidden="true"></canvas>
         <div class="container hero-obsidian-inner">
           <div class="hero-obsidian-copy">
-            <div class="hero-eyebrow hero-eyebrow-dark">${
-              ko ? "부산대학교 나노에너지공학과 · DATA INTELLIGENCE LAB" : "PUSAN NATIONAL UNIVERSITY · NANOENERGY ENGINEERING"
-            }</div>
-            <h1 class="hero-display-title hero-display-dark">${
-              ko ? "양자역학적 정밀도와<br>데이터 지능의 결합" : "Atomistic Physics Meets<br>Data Intelligence."
-            }</h1>
-            <div class="hero-subline hero-subline-dark">Data Intelligence Lab · Prof. Joonhee Kang</div>
+            <div class="hero-eyebrow hero-eyebrow-dark">${escapeHtml(heroEyebrow)}</div>
+            <h1 class="hero-display-title hero-display-dark">${heroTitleHtml}</h1>
+            <div class="hero-subline hero-subline-dark">${escapeHtml(heroSubline)}</div>
             <p class="hero-lead hero-lead-dark">${escapeHtml(
               ko
                 ? (D.home && D.home.introKo) ||
@@ -1749,9 +1804,9 @@
                 <div class="metric-sub">OpenAlex Scholarly Impact</div>
               </div>
               <div class="metric-cell metric-cell-award">
-                <div class="metric-val">Grand Prize</div>
-                <div class="metric-label">2026 AI Co-Scientist Korea</div>
-                <div class="metric-sub">${ko ? "과기정통부 장관상 · 1위" : "MSIT Minister's Award · 1st"}</div>
+                <div class="metric-val">${escapeHtml(awardVal)}</div>
+                <div class="metric-label">${escapeHtml(awardLabel)}</div>
+                <div class="metric-sub">${escapeHtml(awardSub)}</div>
               </div>
             </div>
           </div>
@@ -1773,7 +1828,7 @@
               .map(
                 (r) => {
                   const pTitle = ko ? r.titleKo || r.title : r.title;
-                  const pThumb = resolveAsset(pillarThumbs[r.num] || r.image || `assets/research_p1.webp?v=${ASSET_VER}`);
+                  const pThumb = resolveAsset(r.image || pillarThumbs[r.num] || `assets/research_p1.webp?v=${ASSET_VER}`);
                   const pVideo = r.video ? resolveAsset(r.video) : pillarVideos[r.num] ? resolveAsset(pillarVideos[r.num]) : "";
                   return `
               <a href="#research" class="pillar-card">
@@ -1884,8 +1939,8 @@
 
       <div class="quote-strip">
         <div class="container quote-strip-inner">
-          <span class="quote-text">&ldquo;${escapeHtml(ko ? activeQuote.ko : activeQuote.en)}&rdquo;</span>
-          <span class="quote-author">&mdash; ${escapeHtml(activeQuote.author)}</span>
+          <span class="quote-text">&ldquo;${escapeHtml(ko ? curQuote.ko : curQuote.en)}&rdquo;</span>
+          <span class="quote-author">&mdash; ${escapeHtml(curQuote.author)}</span>
         </div>
       </div>
 
@@ -1939,11 +1994,14 @@
         <div class="page-header">
           <div class="page-eyebrow">${ko ? "연구진 소개 · 클릭 시 상세 이력·논문·수상 보기" : "PEOPLE · CLICK ANY PROFILE FOR PUBLICATIONS & HONORS"}</div>
           <h1 class="page-title">${ko ? "멤버" : "Members"}</h1>
-          <p class="page-desc">${
-            ko
-              ? "부산대학교 나노에너지공학과 Data Intelligence Lab 연구진입니다. 각 연구원의 사진이나 카드를 클릭하면 학력·이력, 참여 논문, 수상 실적을 확인하실 수 있습니다."
-              : "Principal Investigator, graduate and undergraduate researchers, and alumni of Data Intelligence Lab. Select any profile to view full career, publications, and awards."
-          }</p>
+          <p class="page-desc">${escapeHtml(
+            getPageDesc(
+              "members",
+              ko,
+              "부산대학교 나노에너지공학과 Data Intelligence Lab 연구진입니다. 각 연구원의 사진이나 카드를 클릭하면 학력·이력, 참여 논문, 수상 실적을 확인하실 수 있습니다.",
+              "Principal Investigator, graduate and undergraduate researchers, and alumni of Data Intelligence Lab. Select any profile to view full career, publications, and awards."
+            )
+          )}</p>
         </div>
 
         <section class="pi-section" data-member-id="pi" role="button" tabindex="0">
@@ -2059,11 +2117,14 @@
         <div class="page-header">
           <div class="page-eyebrow">${ko ? "연구 분야" : "Research Overview"}</div>
           <h1 class="page-title">Research Areas</h1>
-          <p class="page-desc">${
-            ko
-              ? "문헌 데이터 구조화, 로봇 자동화·디지털 트윈 기반 가상 자율실험실, 범용 머신러닝 포텐셜(MLIP) 다중스케일 시뮬레이션, 제1원리 DFT 메커니즘 규명을 통합 수행합니다."
-              : "Integrating LLM-enabled data structuring, virtual self-driving laboratory automation, machine learning interatomic potentials, and first-principles DFT analysis."
-          }</p>
+          <p class="page-desc">${escapeHtml(
+            getPageDesc(
+              "research",
+              ko,
+              "문헌 데이터 구조화, 로봇 자동화·디지털 트윈 기반 가상 자율실험실, 범용 머신러닝 포텐셜(MLIP) 다중스케일 시뮬레이션, 제1원리 DFT 메커니즘 규명을 통합 수행합니다.",
+              "Integrating LLM-enabled data structuring, virtual self-driving laboratory automation, machine learning interatomic potentials, and first-principles DFT analysis."
+            )
+          )}</p>
         </div>
       </div>
 
@@ -2200,11 +2261,15 @@
         <div class="page-header">
           <div class="page-eyebrow">${ko ? "연구 성과" : "Academic Output"}</div>
           <h1 class="page-title">Publications</h1>
-          <p class="page-desc">${
-            ko
-              ? `2014년부터 현재까지 발표된 전체 ${totalWorks}편의 SCI 학술 논문(#1–#${totalWorks}) 및 선정 저널 표지 목록입니다. 연도 필터와 검색으로 빠르게 찾아보실 수 있습니다.`
-              : `Complete list of all ${totalWorks} peer-reviewed journal articles (#1–#${totalWorks}, 2014–2026) and selected journal cover artworks.`
-          }</p>
+          <p class="page-desc">${escapeHtml(
+            getPageDesc(
+              "publications",
+              ko,
+              "2014년부터 현재까지 발표된 전체 {count}편의 SCI 학술 논문(#1–#{count}) 및 선정 저널 표지 목록입니다. 연도 필터와 검색으로 빠르게 찾아보실 수 있습니다.",
+              "Complete list of all {count} peer-reviewed journal articles (#1–#{count}, 2014–2026) and selected journal cover artworks.",
+              { count: totalWorks }
+            )
+          )}</p>
         </div>
 
         <div class="pub-metrics-bar">
@@ -2254,14 +2319,19 @@
   function renderSoftware() {
     const ko = state.lang === "ko";
     const activeTool = state.swTool === "kangd3" ? "kangd3" : "atmos";
+    const swAtmos = (D.software && D.software.atmos) || {};
+    const swKd = (D.software && D.software.kangd3) || {};
 
-    // --- ATMOS data (synced with atmos-studio v0.1.0 + 5-tab right-inspector studio UI) ---
-    const orgRepoUrl = "https://github.com/dilab-pnu/atmos";
-    const authorRepoUrl = "https://github.com/polar2251/atmos-studio";
-    const pipCmd = `pip install git+${orgRepoUrl}.git`;
+    // --- ATMOS data (editable via #admin -> D.software.atmos) ---
+    const orgRepoUrl = swAtmos.repoUrl || "https://github.com/dilab-pnu/atmos";
+    const authorRepoUrl = swAtmos.secondaryUrl || "https://github.com/polar2251/atmos-studio";
+    const pipCmd = swAtmos.pipCmd || `pip install git+${orgRepoUrl}.git`;
     const citeSentence =
+      swAtmos.citeSentence ||
       "H. Lee and J. Kang, ATMOS: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization, Data Intelligence Lab, Pusan National University (2026), https://github.com/polar2251/atmos-studio";
-    const citeBibtex = `@software{lee2026atmos,
+    const citeBibtex =
+      swAtmos.citeBibtex ||
+      `@software{lee2026atmos,
   author       = {Lee, Huiyeol and Kang, Joonhee},
   title        = {{ATMOS}: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization},
   year         = {2026},
@@ -2310,44 +2380,47 @@
     };
     const activeTab = tabData[state.swTab] || tabData.gui;
 
-    const features = [
-      {
-        kicker: "DRAG & DROP 3D STUDIO",
-        titleKo: "파일 드래그 앤 드롭 · 실시간 3D 편집 & 자동 프리뷰",
-        titleEn: "Drag-and-Drop 3D Editing & Auto Preview",
-        descKo:
-          "VASP(POSCAR/CONTCAR), CIF, XYZ/extxyz, LAMMPS 파일을 창에 끌어다 놓으면 바로 회전·확대·거리/각도 측정을 할 수 있고, 화면을 멈추면 논문용 고화질 프리뷰가 자동으로 업데이트됩니다.",
-        descEn:
-          "Drop VASP (POSCAR/CONTCAR), CIF, XYZ/extxyz, or LAMMPS files to orbit, zoom, and measure bond lengths/angles interactively, with automatic publication-grade preview updates."
-      },
-      {
-        kicker: "STYLING, POLYHEDRA & LIGHTING",
-        titleKo: "원자별 재질 · 배위 다면체 · 조명 & 심도(Bokeh)",
-        titleEn: "Per-Atom Finishes, Polyhedra & Lighting",
-        descKo:
-          "VdW / Ball & Stick / Licorice 전환, 선택한 원자만 색상·광택(Studio/Chalk/Flat/Metallic/Glossy) 강조, 배위 다면체 자동 표시, 원자 발광 효과와 피사계 심도(Bokeh)를 클릭 몇 번으로 설정합니다.",
-        descEn:
-          "Switch between VdW, Ball & Stick, and Licorice, highlight selected atoms with custom colors or finishes (Studio, Chalk, Flat, Metallic, Glossy), toggle coordination polyhedra, and dial in lighting and Bokeh."
-      },
-      {
-        kicker: "REPRODUCIBLE EXPORT & BATCH",
-        titleKo: "동일 시점·스타일 재현 & 논문 규격 출력",
-        titleEn: "Reproducible Views & Journal-Ready Export",
-        descKo:
-          "현재 스타일(.style.json)과 카메라 시점(.view.json)을 저장해 다른 구조에도 똑같이 적용할 수 있으며, 투명 배경 고해상도 PNG(300–600 DPI), Top+Side 2면 그림, 일괄 렌더링, .blend 저장을 지원합니다.",
-        descEn:
-          "Save .style.json and .view.json to reproduce the exact look across structures, and export transparent 300–600 DPI PNGs, Top+Side stitched panels, multi-file batches, or editable .blend files."
-      },
-      {
-        kicker: "NATURAL-LANGUAGE AI AGENT",
-        titleKo: "자연어 AI 제어 (내장 Agent + 외부 도구 연동)",
-        titleEn: "Natural-Language AI Control",
-        descKo:
-          "앱 안의 Agent 탭(Gemini · Codex · Claude)이나 외부 AI 코딩 에이전트에서 자연어 지시만으로 스타일 변경·특정 원자 강조·렌더링을 자동화하고, 마음에 들지 않으면 Ctrl+Z로 바로 되돌립니다.",
-        descEn:
-          "Adjust styles, highlight active sites, tweak lighting, and export figures using natural language via the built-in Agent tab (Gemini, Codex, Claude) or external AI tools—with one-step Ctrl+Z undo."
-      }
-    ];
+    const features =
+      Array.isArray(swAtmos.features) && swAtmos.features.length
+        ? swAtmos.features
+        : [
+            {
+              kicker: "DRAG & DROP 3D STUDIO",
+              titleKo: "파일 드래그 앤 드롭 · 실시간 3D 편집 & 자동 프리뷰",
+              titleEn: "Drag-and-Drop 3D Editing & Auto Preview",
+              descKo:
+                "VASP(POSCAR/CONTCAR), CIF, XYZ/extxyz, LAMMPS 파일을 창에 끌어다 놓으면 바로 회전·확대·거리/각도 측정을 할 수 있고, 화면을 멈추면 논문용 고화질 프리뷰가 자동으로 업데이트됩니다.",
+              descEn:
+                "Drop VASP (POSCAR/CONTCAR), CIF, XYZ/extxyz, or LAMMPS files to orbit, zoom, and measure bond lengths/angles interactively, with automatic publication-grade preview updates."
+            },
+            {
+              kicker: "STYLING, POLYHEDRA & LIGHTING",
+              titleKo: "원자별 재질 · 배위 다면체 · 조명 & 심도(Bokeh)",
+              titleEn: "Per-Atom Finishes, Polyhedra & Lighting",
+              descKo:
+                "VdW / Ball & Stick / Licorice 전환, 선택한 원자만 색상·광택(Studio/Chalk/Flat/Metallic/Glossy) 강조, 배위 다면체 자동 표시, 원자 발광 효과와 피사계 심도(Bokeh)를 클릭 몇 번으로 설정합니다.",
+              descEn:
+                "Switch between VdW, Ball & Stick, and Licorice, highlight selected atoms with custom colors or finishes (Studio, Chalk, Flat, Metallic, Glossy), toggle coordination polyhedra, and dial in lighting and Bokeh."
+            },
+            {
+              kicker: "REPRODUCIBLE EXPORT & BATCH",
+              titleKo: "동일 시점·스타일 재현 & 논문 규격 출력",
+              titleEn: "Reproducible Views & Journal-Ready Export",
+              descKo:
+                "현재 스타일(.style.json)과 카메라 시점(.view.json)을 저장해 다른 구조에도 똑같이 적용할 수 있으며, 투명 배경 고해상도 PNG(300–600 DPI), Top+Side 2면 그림, 일괄 렌더링, .blend 저장을 지원합니다.",
+              descEn:
+                "Save .style.json and .view.json to reproduce the exact look across structures, and export transparent 300–600 DPI PNGs, Top+Side stitched panels, multi-file batches, or editable .blend files."
+            },
+            {
+              kicker: "NATURAL-LANGUAGE AI AGENT",
+              titleKo: "자연어 AI 제어 (내장 Agent + 외부 도구 연동)",
+              titleEn: "Natural-Language AI Control",
+              descKo:
+                "앱 안의 Agent 탭(Gemini · Codex · Claude)이나 외부 AI 코딩 에이전트에서 자연어 지시만으로 스타일 변경·특정 원자 강조·렌더링을 자동화하고, 마음에 들지 않으면 Ctrl+Z로 바로 되돌립니다.",
+              descEn:
+                "Adjust styles, highlight active sites, tweak lighting, and export figures using natural language via the built-in Agent tab (Gemini, Codex, Claude) or external AI tools—with one-step Ctrl+Z undo."
+            }
+          ];
 
     const gallery = [
       {
@@ -2431,13 +2504,16 @@
       }
     ];
 
-    // --- KANG-D3 data (synced with dilab-pnu/KANG-D3 v0.1.0 & CITATION.cff) ---
-    const kdRepoUrl = "https://github.com/dilab-pnu/KANG-D3";
-    const kdZenodoUrl = "https://doi.org/10.5281/zenodo.24855089";
-    const kdPipCmd = `pip install "git+${kdRepoUrl}.git"`;
+    // --- KANG-D3 data (editable via #admin -> D.software.kangd3) ---
+    const kdRepoUrl = swKd.repoUrl || "https://github.com/dilab-pnu/KANG-D3";
+    const kdZenodoUrl = swKd.secondaryUrl || "https://doi.org/10.5281/zenodo.24855089";
+    const kdPipCmd = swKd.pipCmd || `pip install "git+${kdRepoUrl}.git"`;
     const kdCiteSentence =
+      swKd.citeSentence ||
       "H. Lee, U. H. Lee, and J. Kang, KANG-D3: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python (v0.1.0), Zenodo (2026), https://doi.org/10.5281/zenodo.24855089";
-    const kdCiteBibtex = `@software{lee2026kangd3,
+    const kdCiteBibtex =
+      swKd.citeBibtex ||
+      `@software{lee2026kangd3,
   author       = {Lee, Huiyeol and Lee, Un Hwan and Kang, Joonhee},
   title        = {{KANG-D3}: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python},
   version      = {0.1.0},
@@ -2487,44 +2563,47 @@
     };
     const activeKdTab = kdTabData[state.kdTab] || kdTabData.python;
 
-    const kdFeatures = [
-      {
-        kicker: "MILLION-ATOM SCALE",
-        titleKo: "100만 원자 이상도 가볍게 도는 저메모리 GPU 계산",
-        titleEn: "Million-Atom Scale Under 700 MiB VRAM",
-        descKo:
-          "기존 GPU D3 코드들이 메모리 부족(OOM)으로 멈추는 수십만~100만 원자 이상 대형 시스템도 단일 GPU 메모리 700 MiB 미만으로 빠르고 안정적으로 계산합니다.",
-        descEn:
-          "Run systems beyond one million atoms on a single GPU in under 700 MiB of VRAM—avoiding the out-of-memory ceiling of conventional GPU D3 implementations."
-      },
-      {
-        kicker: "PLUG-AND-PLAY WITH MLIP",
-        titleKo: "MACE · SevenNet 등 MLIP와 간편한 결합",
-        titleEn: "Drop-In Dispersion for MLIP Simulations",
-        descKo:
-          "LAMMPS hybrid/overlay 한 줄로 MACE·Symmetrix·SevenNet 같은 범용 머신러닝 포텐셜에 분산 보정을 추가할 수 있으며, 10만 원자급 MD에서도 시간·메모리 부담이 작습니다.",
-        descEn:
-          "Pair seamlessly with MACE, Symmetrix, or SevenNet via LAMMPS hybrid/overlay, adding dispersion corrections with low runtime and memory overhead."
-      },
-      {
-        kicker: "STANDARD D3 ACCURACY & OPTIONS",
-        titleKo: "표준 DFT-D3 정확도 · 전체 댐핑 & 삼체(ATM) 지원",
-        titleEn: "Reference D3 Accuracy, All Dampings & 3-Body ATM",
-        descKo:
-          "표준 simple-dftd3와 동일한 수준의 에너지·힘 정확도를 유지하며, BJ · Zero · BJM · ZeroM 댐핑, 주요 DFT 범함수, 선택적 삼체(ATM) 분산, 주기/비주기 경계 조건을 모두 지원합니다.",
-        descEn:
-          "Matches reference simple-dftd3 energies and forces while supporting BJ, Zero, BJM, and ZeroM dampings, major DFT functionals, optional 3-body ATM, and general periodic/non-periodic boxes."
-      },
-      {
-        kicker: "ZERO-TUNING SETUP",
-        titleKo: "별도 설정 없는 자동 실행 & 다양한 인터페이스",
-        titleEn: "Zero-Tuning Setup Across Interfaces",
-        descKo:
-          "사용 중인 NVIDIA GPU(RTX · A6000 · H100 · Blackwell 등)에 맞춰 실행 설정을 자동으로 잡아 주며, LAMMPS · Python · ASE · C 라이브러리 중 원하는 환경에서 바로 쓸 수 있습니다.",
-        descEn:
-          "Automatically adapts to your NVIDIA GPU without manual parameter tuning, and works across LAMMPS, Python, ASE, and C."
-      }
-    ];
+    const kdFeatures =
+      Array.isArray(swKd.features) && swKd.features.length
+        ? swKd.features
+        : [
+            {
+              kicker: "MILLION-ATOM SCALE",
+              titleKo: "100만 원자 이상도 가볍게 도는 저메모리 GPU 계산",
+              titleEn: "Million-Atom Scale Under 700 MiB VRAM",
+              descKo:
+                "기존 GPU D3 코드들이 메모리 부족(OOM)으로 멈추는 수십만~100만 원자 이상 대형 시스템도 단일 GPU 메모리 700 MiB 미만으로 빠르고 안정적으로 계산합니다.",
+              descEn:
+                "Run systems beyond one million atoms on a single GPU in under 700 MiB of VRAM—avoiding the out-of-memory ceiling of conventional GPU D3 implementations."
+            },
+            {
+              kicker: "PLUG-AND-PLAY WITH MLIP",
+              titleKo: "MACE · SevenNet 등 MLIP와 간편한 결합",
+              titleEn: "Drop-In Dispersion for MLIP Simulations",
+              descKo:
+                "LAMMPS hybrid/overlay 한 줄로 MACE·Symmetrix·SevenNet 같은 범용 머신러닝 포텐셜에 분산 보정을 추가할 수 있으며, 10만 원자급 MD에서도 시간·메모리 부담이 작습니다.",
+              descEn:
+                "Pair seamlessly with MACE, Symmetrix, or SevenNet via LAMMPS hybrid/overlay, adding dispersion corrections with low runtime and memory overhead."
+            },
+            {
+              kicker: "STANDARD D3 ACCURACY & OPTIONS",
+              titleKo: "표준 DFT-D3 정확도 · 전체 댐핑 & 삼체(ATM) 지원",
+              titleEn: "Reference D3 Accuracy, All Dampings & 3-Body ATM",
+              descKo:
+                "표준 simple-dftd3와 동일한 수준의 에너지·힘 정확도를 유지하며, BJ · Zero · BJM · ZeroM 댐핑, 주요 DFT 범함수, 선택적 삼체(ATM) 분산, 주기/비주기 경계 조건을 모두 지원합니다.",
+              descEn:
+                "Matches reference simple-dftd3 energies and forces while supporting BJ, Zero, BJM, and ZeroM dampings, major DFT functionals, optional 3-body ATM, and general periodic/non-periodic boxes."
+            },
+            {
+              kicker: "ZERO-TUNING SETUP",
+              titleKo: "별도 설정 없는 자동 실행 & 다양한 인터페이스",
+              titleEn: "Zero-Tuning Setup Across Interfaces",
+              descKo:
+                "사용 중인 NVIDIA GPU(RTX · A6000 · H100 · Blackwell 등)에 맞춰 실행 설정을 자동으로 잡아 주며, LAMMPS · Python · ASE · C 라이브러리 중 원하는 환경에서 바로 쓸 수 있습니다.",
+              descEn:
+                "Automatically adapts to your NVIDIA GPU without manual parameter tuning, and works across LAMMPS, Python, ASE, and C."
+            }
+          ];
 
     const kdBenchmarks = [
       {
@@ -2561,21 +2640,23 @@
             <div class="sw-title-row">
               <img src="assets/atmos_logo.webp?v=${ASSET_VER}" alt="ATMOS Icon" class="sw-app-icon">
               <div>
-                <h2 class="sw-app-name">ATMOS <span style="font-weight:500;font-size:0.62em;color:#94a3b8;">· Atomic Modeling Studio</span></h2>
+                <h2 class="sw-app-name">${escapeHtml(swAtmos.name || "ATMOS")} <span style="font-weight:500;font-size:0.62em;color:#94a3b8;">· ${escapeHtml(swAtmos.subtitle || "Atomic Modeling Studio")}</span></h2>
                 <div class="sw-badge-row">
-                  <span class="sw-badge">v0.1.0</span>
-                  <span class="sw-badge">MIT License</span>
-                  <span class="sw-badge muted">Desktop GUI · CLI · Blender</span>
-                  <span class="sw-badge muted">Built-in AI Agent</span>
+                  <span class="sw-badge">${escapeHtml(swAtmos.version || "v0.1.0")}</span>
+                  <span class="sw-badge">${escapeHtml(swAtmos.license || "MIT License")}</span>
+                  <span class="sw-badge muted">${escapeHtml(swAtmos.badge3 || "Desktop GUI · CLI · Blender")}</span>
+                  <span class="sw-badge muted">${escapeHtml(swAtmos.badge4 || "Built-in AI Agent")}</span>
                 </div>
               </div>
             </div>
 
-            <p class="sw-hero-desc">${
+            <p class="sw-hero-desc">${escapeHtml(
               ko
-                ? "VASP(POSCAR), CIF, XYZ, LAMMPS 파일을 끌어다 놓으면 3D 화면에서 바로 돌려보고, 재질·다면체·조명·심도(Bokeh)를 조절해 투명 배경 논문용 고해상도 PNG로 저장하는 원자구조 시각화 스튜디오입니다. 자연어 AI 제어와 CLI 일괄 렌더링도 지원합니다."
-                : "Drop VASP (POSCAR), CIF, XYZ, or LAMMPS files to inspect in 3D, tune materials, polyhedra, lighting, and depth of field, and export publication-grade transparent PNGs—via desktop GUI, natural-language AI, or batch CLI."
-            }</p>
+                ? swAtmos.heroDescKo ||
+                    "VASP(POSCAR), CIF, XYZ, LAMMPS 파일을 끌어다 놓으면 3D 화면에서 바로 돌려보고, 재질·다면체·조명·심도(Bokeh)를 조절해 투명 배경 논문용 고해상도 PNG로 저장하는 원자구조 시각화 스튜디오입니다. 자연어 AI 제어와 CLI 일괄 렌더링도 지원합니다."
+                : swAtmos.heroDescEn ||
+                    "Drop VASP (POSCAR), CIF, XYZ, or LAMMPS files to inspect in 3D, tune materials, polyhedra, lighting, and depth of field, and export publication-grade transparent PNGs—via desktop GUI, natural-language AI, or batch CLI."
+            )}</p>
 
             <div class="sw-cmd-bar">
               <code>${escapeHtml(pipCmd)}</code>
@@ -2583,8 +2664,8 @@
             </div>
 
             <div class="sw-cta-row">
-              <a href="${orgRepoUrl}" target="_blank" rel="noopener noreferrer" class="btn-primary">DI Lab GitHub (dilab-pnu/atmos) &nearr;</a>
-              <a href="${authorRepoUrl}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">Author Repo (polar2251/atmos-studio) &nearr;</a>
+              <a href="${escapeHtml(safeUrl(orgRepoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-primary">DI Lab GitHub &nearr;</a>
+              <a href="${escapeHtml(safeUrl(authorRepoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">${escapeHtml(swAtmos.secondaryLabel || "Author Repo (polar2251/atmos-studio)")} &nearr;</a>
             </div>
           </div>
 
@@ -2729,21 +2810,23 @@
             <div class="sw-title-row">
               ${kdLogoMark}
               <div>
-                <h2 class="sw-app-name">KANG-D3 <span style="font-weight:500;font-size:0.60em;color:#94a3b8;">· GPU DFT-D3 Engine</span></h2>
+                <h2 class="sw-app-name">${escapeHtml(swKd.name || "KANG-D3")} <span style="font-weight:500;font-size:0.60em;color:#94a3b8;">· ${escapeHtml(swKd.subtitle || "GPU DFT-D3 Engine")}</span></h2>
                 <div class="sw-badge-row">
-                  <span class="sw-badge">v0.1.0</span>
-                  <span class="sw-badge">GPL-2.0</span>
-                  <span class="sw-badge muted">LAMMPS · Python / ASE · C</span>
-                  <span class="sw-badge muted">Zenodo DOI</span>
+                  <span class="sw-badge">${escapeHtml(swKd.version || "v0.1.0")}</span>
+                  <span class="sw-badge">${escapeHtml(swKd.license || "GPL-2.0")}</span>
+                  <span class="sw-badge muted">${escapeHtml(swKd.badge3 || "LAMMPS · Python / ASE · C")}</span>
+                  <span class="sw-badge muted">${escapeHtml(swKd.badge4 || "Zenodo DOI")}</span>
                 </div>
               </div>
             </div>
 
-            <p class="sw-hero-desc">${
+            <p class="sw-hero-desc">${escapeHtml(
               ko
-                ? "LAMMPS와 Python/ASE에서 수십만~100만 원자 이상 규모의 분자동역학에 DFT-D3 반데르발스 분산 보정을 바로 적용할 수 있는 GPU 엔진입니다. 메모리 사용량이 매우 적어(100만 원자 기준 700 MiB 미만) MACE·SevenNet 같은 머신러닝 포텐셜(MLIP)과 함께 쓰기 좋습니다."
-                : "A GPU-accelerated DFT-D3 dispersion correction engine for LAMMPS and Python/ASE. Designed for large-scale MD and machine-learning potentials (MACE, SevenNet, Symmetrix), it scales past one million atoms in under 700 MiB of GPU memory with reference-level accuracy."
-            }</p>
+                ? swKd.heroDescKo ||
+                    "LAMMPS와 Python/ASE에서 수십만~100만 원자 이상 규모의 분자동역학에 DFT-D3 반데르발스 분산 보정을 바로 적용할 수 있는 GPU 엔진입니다. 메모리 사용량이 매우 적어(100만 원자 기준 700 MiB 미만) MACE·SevenNet 같은 머신러닝 포텐셜(MLIP)과 함께 쓰기 좋습니다."
+                : swKd.heroDescEn ||
+                    "A GPU-accelerated DFT-D3 dispersion correction engine for LAMMPS and Python/ASE. Designed for large-scale MD and machine-learning potentials (MACE, SevenNet, Symmetrix), it scales past one million atoms in under 700 MiB of GPU memory with reference-level accuracy."
+            )}</p>
 
             <div class="sw-cmd-bar">
               <code>${escapeHtml(kdPipCmd)}</code>
@@ -2751,8 +2834,8 @@
             </div>
 
             <div class="sw-cta-row">
-              <a href="${kdRepoUrl}" target="_blank" rel="noopener noreferrer" class="btn-primary">GitHub (dilab-pnu/KANG-D3) &nearr;</a>
-              <a href="${kdZenodoUrl}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">Zenodo Archive (v0.1.0 DOI) &nearr;</a>
+              <a href="${escapeHtml(safeUrl(kdRepoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-primary">GitHub (dilab-pnu/KANG-D3) &nearr;</a>
+              <a href="${escapeHtml(safeUrl(kdZenodoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">${escapeHtml(swKd.secondaryLabel || "Zenodo Archive (v0.1.0 DOI)")} &nearr;</a>
             </div>
           </div>
 
@@ -2846,38 +2929,41 @@
         <div class="page-header">
           <div class="page-eyebrow">${ko ? "오픈소스 연구 소프트웨어 · TOOLS" : "OPEN-SOURCE RESEARCH TOOLS"}</div>
           <h1 class="page-title">Software</h1>
-          <p class="page-desc">${
-            ko
-              ? "Data Intelligence Lab에서 개발·공개하는 원자구조 시각화 스튜디오(ATMOS)와 초고속 GPU DFT-D3 엔진(KANG-D3)입니다."
-              : "Open-source computational materials software developed at DI Lab @ PNU — atomistic visualization (ATMOS) and GPU-accelerated dispersion corrections (KANG-D3)."
-          }</p>
+          <p class="page-desc">${escapeHtml(
+            getPageDesc(
+              "software",
+              ko,
+              "Data Intelligence Lab에서 개발·공개하는 원자구조 시각화 스튜디오(ATMOS)와 초고속 GPU DFT-D3 엔진(KANG-D3)입니다.",
+              "Open-source computational materials software developed at DI Lab @ PNU — atomistic visualization (ATMOS) and GPU-accelerated dispersion corrections (KANG-D3)."
+            )
+          )}</p>
         </div>
 
         <div class="sw-tool-switcher" role="tablist" aria-label="DI Lab Open-Source Software">
           <button type="button" role="tab" aria-selected="${activeTool === "atmos"}" class="sw-tool-card ${activeTool === "atmos" ? "active" : ""}" data-sw-tool="atmos">
             <div class="sw-tool-card-head">
               <span class="sw-tool-idx">01 · VISUALIZATION STUDIO</span>
-              <span class="sw-tool-ver">v0.1.0 · MIT</span>
+              <span class="sw-tool-ver">${escapeHtml(swAtmos.version || "v0.1.0")} · ${escapeHtml((swAtmos.license || "MIT").replace(/\s+License$/i, ""))}</span>
             </div>
-            <div class="sw-tool-title">ATMOS <span class="sw-tool-sub">Atomic Modeling Studio</span></div>
-            <p class="sw-tool-desc">${
+            <div class="sw-tool-title">${escapeHtml(swAtmos.name || "ATMOS")} <span class="sw-tool-sub">${escapeHtml(swAtmos.subtitle || "Atomic Modeling Studio")}</span></div>
+            <p class="sw-tool-desc">${escapeHtml(
               ko
-                ? "CIF · POSCAR · XYZ 파일을 끌어다 놓으면 논문용 3D 원자구조 그림을 바로 렌더링하는 시각화 스튜디오"
-                : "Drag-and-drop 3D atomic & crystal visualization studio for publication-ready figures, with AI and CLI support."
-            }</p>
+                ? swAtmos.switcherDescKo || "CIF · POSCAR · XYZ 파일을 끌어다 놓으면 논문용 3D 원자구조 그림을 바로 렌더링하는 시각화 스튜디오"
+                : swAtmos.switcherDescEn || "Drag-and-drop 3D atomic & crystal visualization studio for publication-ready figures, with AI and CLI support."
+            )}</p>
           </button>
 
           <button type="button" role="tab" aria-selected="${activeTool === "kangd3"}" class="sw-tool-card ${activeTool === "kangd3" ? "active" : ""}" data-sw-tool="kangd3">
             <div class="sw-tool-card-head">
               <span class="sw-tool-idx">02 · GPU DISPERSION ENGINE</span>
-              <span class="sw-tool-ver">v0.1.0 · GPL-2.0</span>
+              <span class="sw-tool-ver">${escapeHtml(swKd.version || "v0.1.0")} · ${escapeHtml(swKd.license || "GPL-2.0")}</span>
             </div>
-            <div class="sw-tool-title">KANG-D3 <span class="sw-tool-sub">Kernel-Accelerated GPU DFT-D3</span></div>
-            <p class="sw-tool-desc">${
+            <div class="sw-tool-title">${escapeHtml(swKd.name || "KANG-D3")} <span class="sw-tool-sub">${escapeHtml(swKd.subtitle || "GPU DFT-D3 Engine")}</span></div>
+            <p class="sw-tool-desc">${escapeHtml(
               ko
-                ? "대규모 분자동역학·MLIP 계산에 바로 붙이는 초고속 GPU DFT-D3 분산 보정 엔진 (LAMMPS · Python/ASE)"
-                : "Fast, low-memory GPU DFT-D3 dispersion correction for large-scale MD and MLIP simulations (LAMMPS & Python/ASE)."
-            }</p>
+                ? swKd.switcherDescKo || "대규모 분자동역학·MLIP 계산에 바로 붙이는 초고속 GPU DFT-D3 분산 보정 엔진 (LAMMPS · Python/ASE)"
+                : swKd.switcherDescEn || "Fast, low-memory GPU DFT-D3 dispersion correction for large-scale MD and MLIP simulations (LAMMPS & Python/ASE)."
+            )}</p>
           </button>
         </div>
 
@@ -2903,11 +2989,14 @@
         <div class="page-header">
           <div class="page-eyebrow">${ko ? "연구실 소식 · 수상 및 과제" : "LAB UPDATES · AWARDS & PROJECTS"}</div>
           <h1 class="page-title">${ko ? "뉴스 & 연구과제" : "News & Grants"}</h1>
-          <p class="page-desc">${
-            ko
-              ? "수상 실적, 국책 및 산학 연구과제 수주, 주요 언론 보도 소식을 전합니다."
-              : "Recent awards, national and industry R&D grants, and media coverage (2022–2026)."
-          }</p>
+          <p class="page-desc">${escapeHtml(
+            getPageDesc(
+              "news",
+              ko,
+              "수상 실적, 국책 및 산학 연구과제 수주, 주요 언론 보도 소식을 전합니다.",
+              "Recent awards, national and industry R&D grants, and media coverage (2022–2026)."
+            )
+          )}</p>
         </div>
 
         <div class="filter-bar">
@@ -2997,11 +3086,14 @@
         <div class="page-header">
           <div class="page-eyebrow">${ko ? `연구실 활동 · ${filtered.length}개 행사 · 총 ${totalSlidesCount}장` : `Gallery · ${filtered.length} Events · ${totalSlidesCount} Photos`}</div>
           <h1 class="page-title">Photo</h1>
-          <p class="page-desc">${
-            ko
-              ? "국내외 학술대회, 워크숍, 학위수여식 및 연구실 행사 전체 사진입니다. 카드 내 화살표(‹ ›) 또는 사진을 클릭해 행사별 모든 사진을 크게 볼 수 있습니다."
-              : "Complete archive of conferences, workshops, graduation ceremonies, and lab events. Use card arrows or click any event to browse all slides in high resolution."
-          }</p>
+          <p class="page-desc">${escapeHtml(
+            getPageDesc(
+              "photo",
+              ko,
+              "국내외 학술대회, 워크숍, 학위수여식 및 연구실 행사 전체 사진입니다. 카드 내 화살표(‹ ›) 또는 사진을 클릭해 행사별 모든 사진을 크게 볼 수 있습니다.",
+              "Complete archive of conferences, workshops, graduation ceremonies, and lab events. Use card arrows or click any event to browse all slides in high resolution."
+            )
+          )}</p>
         </div>
 
         <div class="filter-bar">
@@ -3249,11 +3341,14 @@
         <div class="page-header">
           <div class="page-eyebrow">${ko ? "오시는 길 및 지원" : "Contact"}</div>
           <h1 class="page-title">Location</h1>
-          <p class="page-desc">${
-            ko
-              ? "부산대학교 나노에너지공학과 Data Intelligence Lab(공동연구기기동 410B호) 및 교수님 사무실(삼성산학협력관 101호) 위치 안내입니다."
-              : "Visit Data Intelligence Lab (Joint Research Bldg. 410B) or the PI Office (Samsung Coop. Bldg. 101) at Pusan National University."
-          }</p>
+          <p class="page-desc">${escapeHtml(
+            getPageDesc(
+              "location",
+              ko,
+              "부산대학교 나노에너지공학과 Data Intelligence Lab(공동연구기기동 410B호) 및 교수님 사무실(삼성산학협력관 101호) 위치 안내입니다.",
+              "Visit Data Intelligence Lab (Joint Research Bldg. 410B) or the PI Office (Samsung Coop. Bldg. 101) at Pusan National University."
+            )
+          )}</p>
         </div>
 
         <div class="location-grid">
@@ -4101,11 +4196,14 @@
           <div class="page-header" style="margin-bottom:28px;">
             <div class="page-eyebrow">${ko ? "인터랙티브 플레이그라운드 · 아케이드" : "Interactive Playground · Lab Arcade"}</div>
             <h1 class="page-title">DI Lab Playground</h1>
-            <p class="page-desc">${
-              ko
-                ? "Data Intelligence Lab의 연구 세계를 직접 체험해 볼 수 있는 인터랙티브 게임 허브입니다. 플레이할 게임을 클릭해 입장하세요."
-                : "Select an interactive experience below to launch into Data Intelligence Lab's virtual worlds and mini-games."
-            }</p>
+            <p class="page-desc">${escapeHtml(
+              getPageDesc(
+                "playground",
+                ko,
+                "Data Intelligence Lab의 연구 세계를 직접 체험해 볼 수 있는 인터랙티브 게임 허브입니다. 플레이할 게임을 클릭해 입장하세요.",
+                "Select an interactive experience below to launch into Data Intelligence Lab's virtual worlds and mini-games."
+              )
+            )}</p>
           </div>
 
           <div class="pg-hub-grid">
@@ -5525,6 +5623,7 @@
   function render() {
     asyncMountToken++;
     document.documentElement.lang = state.lang;
+    syncSiteChromeFromData();
     const isImmersivePg =
       state.route === "playground" &&
       (state.pgActiveGame === "superliminal" || state.pgActiveGame === "proctor_race" || state.pgActiveGame === "your_home_is_here");

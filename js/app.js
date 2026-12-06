@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "yhih8";
+  const ASSET_VER = "ed1";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -28,12 +28,12 @@
   const OPENALEX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
   const headerCalLink = document.getElementById("header-cal-link");
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-    <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
-    <rect x="86" y="24" width="14" height="72" rx="7" fill="#005bac"/>
+    <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#11161c"/>
+    <rect x="86" y="24" width="14" height="72" rx="7" fill="#2e5678"/>
   </svg>`;
   const OFFICIAL_LOGO_DARK_BG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-    <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#f8fafc"/>
-    <rect x="86" y="24" width="14" height="72" rx="7" fill="#38bdf8"/>
+    <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#eaecef"/>
+    <rect x="86" y="24" width="14" height="72" rx="7" fill="#7fa6c4"/>
   </svg>`;
 
   const scriptPromiseCache = {};
@@ -933,48 +933,7 @@
   });
 
   const SCIENTIST_QUOTES = [
-    // I. Ontology, Epistemology & Philosophy of Science
-    {
-      en: "For it is the same thing that can be thought and that can be.",
-      ko: "사유될 수 있는 것과 존재할 수 있는 것은 동일하다.",
-      author: "Parmenides"
-    },
-    {
-      en: "True opinions become knowledge when they are bound fast by causal reasoning.",
-      ko: "참된 의견은 인과적 추론이라는 사슬로 단단히 묶일 때 비로소 참된 지식(에피스테메)이 된다.",
-      author: "Plato"
-    },
-    {
-      en: "Divide things by classes where the natural joints are, and try not to splinter any part.",
-      ko: "자연의 마디가 놓인 결을 따라 사물을 부류별로 나누어야 하며, 어떤 부분도 억지로 쪼개지 말아야 한다.",
-      author: "Plato"
-    },
-    {
-      en: "There is a science which investigates being as being and the attributes which belong to this in virtue of its own nature.",
-      ko: "존재로서의 존재와, 그것에 본성상 속하는 속성들을 탐구하는 하나의 학문이 있다.",
-      author: "Aristotle"
-    },
-    {
-      en: "We do not have knowledge of a thing until we have grasped its why, that is to say, its cause.",
-      ko: "사물의 ‘왜 그런가’, 곧 그 근본 원인을 파악하기 전까지 우리는 그것을 진정으로 안다고 할 수 없다.",
-      author: "Aristotle"
-    },
-    {
-      en: "Thoughts without content are empty, intuitions without concepts are blind.",
-      ko: "내용 없는 사유는 공허하고, 개념 없는 직관은 맹목적이다.",
-      author: "Immanuel Kant"
-    },
-    {
-      en: "The world is the totality of facts, not of things.",
-      ko: "세계는 사물들의 총체가 아니라 사실들의 총체이다.",
-      author: "Ludwig Wittgenstein"
-    },
-    {
-      en: "Theories are nets cast to catch what we call ‘the world’: to rationalize, to explain, and to master it.",
-      ko: "이론이란 우리가 ‘세계’라 부르는 것을 포착하고, 설명하며, 이해하기 위해 던지는 그물이다.",
-      author: "Karl Popper"
-    },
-    // II. Quantum Mechanics Pioneers
+    // Richard P. Feynman
     {
       en: "Nature isn’t classical, dammit, and if you want to make a simulation of nature, you’d better make it quantum mechanical.",
       ko: "자연은 고전역학적이지 않다. 자연을 시뮬레이션하고 싶다면, 양자역학적으로 만들어야 한다.",
@@ -990,30 +949,26 @@
       ko: "바닥(원자의 세계)에는 아직도 무궁무진한 공간이 남아 있다.",
       author: "Richard P. Feynman"
     },
+    // Arthur C. Clarke
     {
-      en: "The underlying physical laws necessary for the mathematical theory of a large part of physics and the whole of chemistry are thus completely known.",
-      ko: "물리학의 대부분과 화학 전체의 수학적 이론에 필요한 근본 물리 법칙은 이미 완전히 알려져 있다.",
-      author: "Paul A. M. Dirac"
+      en: "Any sufficiently advanced technology is indistinguishable from magic.",
+      ko: "충분히 발달한 기술은 마법과 구별할 수 없다.",
+      author: "Arthur C. Clarke"
     },
     {
-      en: "What we observe is not nature itself, but nature exposed to our method of questioning.",
-      ko: "우리가 관찰하는 것은 자연 그 자체가 아니라, 우리의 질문 방식에 드러난 자연이다.",
-      author: "Werner Heisenberg"
+      en: "The only way of discovering the limits of the possible is to venture a little way past them into the impossible.",
+      ko: "가능성의 한계를 발견하는 유일한 방법은, 그것을 살짝 넘어 불가능의 영역으로 발을 디뎌보는 것이다.",
+      author: "Arthur C. Clarke"
     },
     {
-      en: "In our description of nature the purpose is not to disclose the real essence of the phenomena but only to track down relations between the manifold aspects of our experience.",
-      ko: "자연 기술의 목적은 현상의 숨은 본질을 폭로하는 것이 아니라, 우리의 다채로운 경험들 사이의 관계를 끝까지 추적하는 데 있다.",
-      author: "Niels Bohr"
+      en: "When a distinguished but elderly scientist states that something is possible, he is almost certainly right. When he states that something is impossible, he is very probably wrong.",
+      ko: "저명하지만 연륜 있는 과학자가 어떤 일이 가능하다고 말한다면 거의 틀림없이 옳다. 반대로 불가능하다고 말한다면 십중팔구 틀렸을 것이다.",
+      author: "Arthur C. Clarke"
     },
     {
-      en: "An experiment is a question which science poses to Nature, and a measurement is the recording of Nature’s answer.",
-      ko: "실험이란 과학이 자연에게 던지는 질문이며, 측정은 자연의 응답을 기록하는 것이다.",
-      author: "Max Planck"
-    },
-    {
-      en: "We have inherited from our forefathers the keen longing for unified, all-embracing knowledge.",
-      ko: "우리는 선조들로부터 모든 것을 아우르는 통합된 지식에 대한 강렬한 갈망을 물려받았다.",
-      author: "Erwin Schrödinger"
+      en: "I don’t pretend we have all the answers. But the questions are certainly worth thinking about.",
+      ko: "우리가 모든 해답을 가지고 있다고는 생각하지 않는다. 하지만 그 질문들은 분명히 깊이 사유할 가치가 있다.",
+      author: "Arthur C. Clarke"
     }
   ];
 
@@ -1569,7 +1524,8 @@
     const heroSpecimens = [
       {
         idx: "01",
-        code: "Li2MnO3 · C2/m",
+        tabLabel: "Li₂MnO₃",
+        code: "Li₂MnO₃ · C2/m",
         title: ko ? "단사정계 Li₂MnO₃ 층상 양극재" : "Monoclinic Li₂MnO₃ Layered Cathode",
         journal: "Chem. Mater. 2024",
         tag: "First-Principles DFT",
@@ -1580,6 +1536,7 @@
       },
       {
         idx: "02",
+        tabLabel: "Li₆PS₅Cl",
         code: "Li₆PS₅Cl · Argyrodite",
         title: ko ? "아지로다이트 고체전해질 MLIP 동역학" : "Argyrodite Solid Electrolyte MLIP MD",
         journal: "Chem. Eng. J. 2026",
@@ -1591,6 +1548,7 @@
       },
       {
         idx: "03",
+        tabLabel: "Co–N₄",
         code: "Co–N₄ · Graphene",
         title: ko ? "평면형 Co–N₄ 단일원자 촉매" : "Planar Co–N₄ Single-Atom Catalyst",
         journal: "Nanoscale 2026 · Adv. Sci. 2025",
@@ -1604,10 +1562,9 @@
     const activeSpec = heroSpecimens[state.heroSpecimen] || heroSpecimens[0];
 
     return `
-      <!-- Band 1: Obsidian Interactive Quantum-Crystal Showcase Hero -->
-      <section class="hero-obsidian">
+      <!-- Band 1: Swiss Editorial Matte-Light Hero + Graphite Interactive Lattice -->
+      <section class="hero-obsidian hero-editorial">
         <canvas id="hero-lattice-canvas" class="hero-lattice-canvas" aria-hidden="true"></canvas>
-        <div class="hero-obsidian-glow" aria-hidden="true"></div>
         <div class="container hero-obsidian-inner">
           <div class="hero-obsidian-copy">
             <div class="hero-eyebrow hero-eyebrow-dark">${
@@ -1625,30 +1582,26 @@
                   "Integrating first-principles DFT, universal machine-learning potentials (MLIP), and ontology-driven virtual self-driving laboratory workflows to discover next-generation batteries and catalysts."
             )}</p>
             <div class="hero-actions hero-actions-dark">
-              <a href="#research" class="btn-primary hero-btn-glow">${ko ? "연구 분야 탐색" : "Explore Research"} &rarr;</a>
-              <a href="#publications" class="btn-obsidian-secondary">${ko ? "대표 논문" : "Publications"}</a>
-              <button type="button" id="hero-launch-vlab" class="btn-obsidian-vlab">
-                <span class="vlab-pulse-dot" aria-hidden="true"></span>
-                ${ko ? "3D 가상 연구실 입장" : "Launch 3D Virtual Lab"}
-              </button>
+              <a href="#research" class="btn-primary">${ko ? "연구 분야 탐색" : "Explore Research"} &rarr;</a>
+              <a href="#publications" class="btn-secondary">${ko ? "대표 논문" : "Publications"}</a>
             </div>
           </div>
 
           <div class="hero-showcase-deck" id="hero-showcase-deck">
             <div class="hero-deck-header">
               <div class="hero-deck-brand">
-                <span class="hero-deck-logo" aria-hidden="true">${OFFICIAL_LOGO_DARK_BG_SVG}</span>
-                <span>DI LAB SPECIMEN ENGINE</span>
+                <span id="hero-spec-idx">SPECIMEN ${escapeHtml(activeSpec.idx)} / 03</span>
               </div>
               <span class="hero-deck-tag" id="hero-spec-tag">${escapeHtml(activeSpec.tag)}</span>
             </div>
 
             <div class="hero-specimen-stage" id="hero-specimen-stage" data-cover-img="${escapeHtml(activeSpec.img)}" data-cover-title="${escapeHtml(activeSpec.coverTitle)}" tabindex="0" role="button" title="${ko ? "클릭해 고해상도 보기" : "Click to enlarge figure"}">
               <img id="hero-spec-img" src="${escapeHtml(activeSpec.img)}" alt="${escapeHtml(activeSpec.alt)}" decoding="async">
-              <div class="hero-spec-hud">
-                <span class="hero-spec-formula" id="hero-spec-code">${escapeHtml(activeSpec.code)}</span>
-                <span class="hero-spec-journal" id="hero-spec-journal">${escapeHtml(activeSpec.journal)}</span>
-              </div>
+            </div>
+
+            <div class="hero-spec-hud">
+              <span class="hero-spec-formula" id="hero-spec-code">${escapeHtml(activeSpec.code)}</span>
+              <span class="hero-spec-journal" id="hero-spec-journal">${escapeHtml(activeSpec.journal)}</span>
             </div>
 
             <div class="hero-spec-meta">
@@ -1662,7 +1615,7 @@
                   (sp, idx) => `
                 <button type="button" class="hero-spec-tab ${idx === (state.heroSpecimen || 0) ? "active" : ""}" data-hero-tab="${idx}" role="tab" aria-selected="${idx === (state.heroSpecimen || 0)}">
                   <span class="hero-tab-idx">${sp.idx}</span>
-                  <span class="hero-tab-name">${escapeHtml(sp.code)}</span>
+                  <span class="hero-tab-name">${escapeHtml(sp.tabLabel || sp.code)}</span>
                 </button>`
                 )
                 .join("")}
@@ -1671,14 +1624,14 @@
             <a href="#software" class="hero-software-link">
               <span class="hero-sw-left">
                 <img src="assets/atmos_logo.webp?v=${ASSET_VER}" alt="ATMOS" class="hero-sw-mini-icon">
-                <span>${ko ? "ATMOS로 렌더링 · 오픈소스 원자구조 스튜디오" : "Rendered with ATMOS · Atomic Modeling Studio"}</span>
+                <span>${ko ? "ATMOS 렌더링 · 오픈소스 원자구조 스튜디오" : "Rendered with ATMOS · Atomic Modeling Studio"}</span>
               </span>
-              <span class="hero-sw-cta">${ko ? "설치 · 재현 예제 받기" : "Get Tool &amp; Examples"} &rarr;</span>
+              <span class="hero-sw-cta">${ko ? "소프트웨어 보기" : "Open ATMOS"} &rarr;</span>
             </a>
           </div>
         </div>
 
-        <!-- Integrated 4-Column Obsidian Scholarly Metrics Dock -->
+        <!-- Integrated 4-Column Hairline Scholarly Metrics Dock -->
         <div class="hero-metrics-dock">
           <div class="container">
             <div class="metrics-grid metrics-grid-dark">
@@ -1727,7 +1680,7 @@
                   return `
               <a href="#research" class="pillar-card">
                 <div>
-                  <div class="pillar-idx">PILLAR ${r.num}</div>
+                  <div class="pillar-idx">0${Number(r.num)}</div>
                   <div class="pillar-title">${escapeHtml(pTitle)}</div>
                   <p class="pillar-desc">${escapeHtml(ko ? r.shortDescKo || r.shortDesc : r.shortDesc)}</p>
                 </div>
@@ -1745,13 +1698,13 @@
         </div>
       </section>
 
-      <!-- Band 4: Full-Bleed Obsidian Journal Covers + Flagship Publications -->
-      <section class="obsidian-band reveal-on-scroll">
+      <!-- Band 4: Single Matte Deep-Charcoal Anchor — Journal Covers Gallery -->
+      <section class="obsidian-band covers-gallery-band reveal-on-scroll">
         <div class="container">
           <div class="band-header">
             <div>
               <div class="obsidian-eyebrow">SELECTED JOURNAL COVERS · ${D.covers.length} ISSUES</div>
-              <h2 class="obsidian-title">${ko ? "선정 저널 표지 및 대표 성과" : "Journal Covers & Flagship Papers"}</h2>
+              <h2 class="obsidian-title">${ko ? "선정 저널 표지" : "Selected Journal Covers"}</h2>
             </div>
             <a href="#publications" class="obsidian-more">${ko ? `전체 ${state.scholarMetrics.works}편 논문 보기` : "All Publications"} &rarr;</a>
           </div>
@@ -1771,40 +1724,43 @@
               )
               .join("")}
           </div>
+        </div>
+      </section>
 
-          <div class="flagship-pubs-block">
-            <div class="band-header" style="margin-bottom:20px;">
-              <div>
-                <div class="obsidian-eyebrow">RECENT HIGHLIGHTS · 2026</div>
-                <h3 class="obsidian-title" style="font-size:24px;">${ko ? "주요 최신 논문" : "Recent Highlighted Works"}</h3>
-              </div>
-              <a href="#publications" class="obsidian-more">${ko ? "전체 목록" : "View All"} &rarr;</a>
+      <!-- Band 4b: Recent Highlighted Works (Matte-Light Swiss Editorial Index) -->
+      <section class="flagship-pubs-section reveal-on-scroll">
+        <div class="container">
+          <div class="band-header">
+            <div>
+              <div class="band-eyebrow">RECENT HIGHLIGHTS · 2026</div>
+              <h2 class="band-title">${ko ? "주요 최신 논문" : "Recent Highlighted Works"}</h2>
             </div>
-            <div class="flagship-pubs-list">
-              ${flagshipPubs
-                .map(
-                  (p) => `
-                <div class="flagship-pub-row">
-                  <div class="flagship-pub-num">#${p.num}</div>
-                  <div>
-                    <div class="flagship-pub-title">${escapeHtml(p.title)}</div>
-                    <div class="flagship-pub-authors">${formatAuthorsHtml(p.authors)}</div>
-                    <div class="flagship-pub-journal">
-                      <em>${escapeHtml(p.journal)}</em> (${p.year})
-                      ${getJournalImpactBadge(p.journal)}
-                      ${p.status ? `<span class="flagship-pub-badge">${escapeHtml(p.status)}</span>` : ""}
-                    </div>
+            <a href="#publications" class="band-link">${ko ? "전체 목록" : "View All"} &rarr;</a>
+          </div>
+          <div class="flagship-pubs-list">
+            ${flagshipPubs
+              .map(
+                (p) => `
+              <div class="flagship-pub-row">
+                <div class="flagship-pub-num">#${p.num}</div>
+                <div>
+                  <div class="flagship-pub-title">${escapeHtml(p.title)}</div>
+                  <div class="flagship-pub-authors">${formatAuthorsHtml(p.authors)}</div>
+                  <div class="flagship-pub-journal">
+                    <em>${escapeHtml(p.journal)}</em> (${p.year})
+                    ${getJournalImpactBadge(p.journal)}
+                    ${p.status && p.link && safeUrl(p.link) !== "#" ? `<span class="flagship-pub-badge">${escapeHtml(p.status)}</span>` : ""}
                   </div>
-                  ${
-                    p.link && safeUrl(p.link) !== "#"
-                      ? `<a class="flagship-pub-link" href="${escapeHtml(safeUrl(p.link))}" target="_blank" rel="noopener noreferrer">DOI &nearr;</a>`
-                      : `<span class="flagship-pub-link" style="opacity:0.55;cursor:default;">Accepted</span>`
-                  }
                 </div>
-              `
-                )
-                .join("")}
-            </div>
+                ${
+                  p.link && safeUrl(p.link) !== "#"
+                    ? `<a class="flagship-pub-link" href="${escapeHtml(safeUrl(p.link))}" target="_blank" rel="noopener noreferrer">DOI &nearr;</a>`
+                    : `<span class="flagship-pub-link" style="opacity:0.65;cursor:default;">${escapeHtml(p.status || "Accepted")}</span>`
+                }
+              </div>
+            `
+              )
+              .join("")}
           </div>
         </div>
       </section>
@@ -4308,7 +4264,7 @@
       const ko = state.lang === "ko";
       const specs = [
         {
-          code: "Li2MnO3 · C2/m",
+          code: "Li₂MnO₃ · C2/m",
           title: ko ? "단사정계 Li₂MnO₃ 층상 양극재" : "Monoclinic Li₂MnO₃ Layered Cathode",
           journal: "Chem. Mater. 2024",
           tag: "First-Principles DFT",
@@ -4353,6 +4309,8 @@
           const tEl = document.getElementById("hero-spec-title");
           const mEl = document.getElementById("hero-spec-metric");
           const tagEl = document.getElementById("hero-spec-tag");
+          const idxEl = document.getElementById("hero-spec-idx");
+          if (idxEl) idxEl.textContent = `SPECIMEN 0${idx + 1} / 03`;
           if (imgEl) {
             imgEl.src = sp.img;
             imgEl.alt = sp.alt;
@@ -4403,10 +4361,10 @@
         nodes.push({
           x: Math.random() * width,
           y: Math.random() * height,
-          vx: (Math.random() - 0.5) * 0.34,
-          vy: (Math.random() - 0.5) * 0.34,
-          r: 1.5 + Math.random() * 2.2,
-          tone: i % 5 === 0 ? "#38bdf8" : i % 3 === 0 ? "#818cf8" : "#005bac"
+          vx: (Math.random() - 0.5) * 0.22,
+          vy: (Math.random() - 0.5) * 0.22,
+          r: 1.2 + Math.random() * 1.4,
+          tone: i % 5 === 0 ? "#2e5678" : i % 3 === 0 ? "#47525e" : "#8b95a1"
         });
       }
     };
@@ -4425,7 +4383,7 @@
         }
       }
 
-      const maxDist = 148;
+      const maxDist = 152;
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
         for (let j = i + 1; j < nodes.length; j++) {
@@ -4434,9 +4392,9 @@
           const dy = a.y - b.y;
           const d2 = dx * dx + dy * dy;
           if (d2 < maxDist * maxDist) {
-            const alpha = (1 - Math.sqrt(d2) / maxDist) * 0.22;
-            ctx.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 1;
+            const alpha = (1 - Math.sqrt(d2) / maxDist) * 0.105;
+            ctx.strokeStyle = `rgba(17, 22, 28, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 0.75;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(b.x, b.y);
@@ -4447,10 +4405,11 @@
           const dx = a.x - pointer.x;
           const dy = a.y - pointer.y;
           const dist = Math.hypot(dx, dy);
-          if (dist < 180) {
-            const alpha = (1 - dist / 180) * 0.42;
-            ctx.strokeStyle = `rgba(129, 140, 248, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 1.25;
+          if (dist < 190) {
+            const ratio = 1 - dist / 190;
+            const alpha = ratio * 0.30;
+            ctx.strokeStyle = `rgba(46, 86, 120, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(pointer.x, pointer.y);
@@ -4461,10 +4420,11 @@
 
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
-        ctx.fillStyle = n.tone;
-        ctx.globalAlpha = 0.72;
+        const nearCursor = pointer.active && Math.hypot(n.x - pointer.x, n.y - pointer.y) < 190;
+        ctx.fillStyle = nearCursor ? "#2e5678" : n.tone;
+        ctx.globalAlpha = nearCursor ? 0.68 : 0.36;
         ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.arc(n.x, n.y, nearCursor ? n.r + 0.55 : n.r, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;

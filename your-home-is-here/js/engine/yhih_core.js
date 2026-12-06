@@ -12,6 +12,82 @@
   const CUSTOM_FACE_UV_KEY = "yhih_custom_face_uv_v1";
   const PLAYER_NAME_KEY = "yhih_player_name_v1";
   const GH_TOKEN_KEY = "dilab_gh_token";
+  const GFX_QUALITY_KEY = "yhih_gfx_quality_v1";
+
+  function getGraphicsQuality() {
+    try {
+      return window.localStorage.getItem(GFX_QUALITY_KEY) === "low" ? "low" : "high";
+    } catch (_) {
+      return "high";
+    }
+  }
+
+  function setGraphicsQuality(level) {
+    const next = level === "low" ? "low" : "high";
+    try {
+      window.localStorage.setItem(GFX_QUALITY_KEY, next);
+    } catch (_) {}
+    return next;
+  }
+
+  function applyQualityToMaterial(mat, level) {
+    if (!mat || !mat.userData || !mat.userData.__pbrBackup) return;
+    const bk = mat.userData.__pbrBackup;
+    const isLow = level === "low";
+    const wantNormal = isLow ? null : bk.normalMap;
+    const wantRoughMap = isLow ? null : bk.roughnessMap;
+    const wantRough = isLow ? bk.fallbackRoughness : bk.highRoughness;
+    const wantEnv = isLow ? 0.0 : bk.envMapIntensity;
+    if (
+      mat.normalMap !== wantNormal ||
+      mat.roughnessMap !== wantRoughMap ||
+      mat.roughness !== wantRough ||
+      mat.envMapIntensity !== wantEnv
+    ) {
+      mat.normalMap = wantNormal;
+      mat.roughnessMap = wantRoughMap;
+      mat.roughness = wantRough;
+      mat.envMapIntensity = wantEnv;
+      mat.needsUpdate = true;
+    }
+  }
+
+  function applyGraphicsQualityToScene(scene, renderer, opts) {
+    const o = opts || {};
+    const level = o.level || getGraphicsQuality();
+    const isLow = level === "low";
+    if (scene) {
+      if (isLow) {
+        if (scene.environment && !scene.userData.__pbrEnvBackup) {
+          scene.userData.__pbrEnvBackup = scene.environment;
+        }
+        scene.environment = null;
+      } else {
+        const restoreEnv = o.envTexture || (scene.userData && scene.userData.__pbrEnvBackup) || null;
+        if (restoreEnv) scene.environment = restoreEnv;
+      }
+      const seen = new Set();
+      scene.traverse((obj) => {
+        if (!obj || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (m && !seen.has(m)) {
+            seen.add(m);
+            applyQualityToMaterial(m, level);
+          }
+        });
+      });
+    }
+    if (cachedVoxelPalette && cachedVoxelPalette._rawMaterials) {
+      Object.keys(cachedVoxelPalette._rawMaterials).forEach((k) => {
+        applyQualityToMaterial(cachedVoxelPalette._rawMaterials[k], level);
+      });
+    }
+    if (renderer && typeof o.syncSize === "function") {
+      o.syncSize();
+    }
+    return level;
+  }
 
   function normKey(s) {
     return String(s || "")
@@ -981,17 +1057,29 @@
       roughnessMap = set.roughnessMap.clone(); roughnessMap.repeat.set(repU, repV); roughnessMap.needsUpdate = true; tr(roughnessMap);
     }
 
+    const highRoughness = o.roughness != null ? o.roughness : 1.0;
+    const fallbackRoughness =
+      presetId === "glass" ? 0.12
+      : presetId === "marble" ? 0.24
+      : presetId === "brushed_steel" || presetId === "gold_block" ? 0.28
+      : presetId === "dark_steel" || presetId === "server_rack" || presetId === "guardrail" || presetId === "copper_block" ? 0.36
+      : presetId === "slate_tile" ? 0.44
+      : presetId === "planks" || presetId === "wood_panel" || presetId === "dark_oak" ? 0.60
+      : 0.85;
+    const envInt = o.envMapIntensity != null ? o.envMapIntensity : set.envMapIntensity;
+    const isLow = getGraphicsQuality() === "low";
+
     const mat = new THREE.MeshStandardMaterial({
       map,
-      normalMap,
+      normalMap: isLow ? null : normalMap,
       normalScale: new THREE.Vector2(
         o.normalScale != null ? o.normalScale : set.normalScale,
         o.normalScale != null ? o.normalScale : set.normalScale
       ),
-      roughnessMap,
-      roughness: o.roughness != null ? o.roughness : 1.0,
+      roughnessMap: isLow ? null : roughnessMap,
+      roughness: isLow ? fallbackRoughness : highRoughness,
       metalness: o.metalness != null ? o.metalness : set.metalness,
-      envMapIntensity: o.envMapIntensity != null ? o.envMapIntensity : set.envMapIntensity,
+      envMapIntensity: isLow ? 0.0 : envInt,
       transparent: o.transparent != null ? Boolean(o.transparent) : set.transparent,
       opacity: o.opacity != null ? o.opacity : set.opacity,
       emissive: o.emissive != null ? o.emissive : set.emissive,
@@ -1001,6 +1089,13 @@
     if (o.color != null) mat.color.set(o.color);
     if (mat.transparent) mat.depthWrite = false;
     mat.userData.sharedMat = !needClone && !o.unique;
+    mat.userData.__pbrBackup = {
+      normalMap,
+      roughnessMap,
+      highRoughness,
+      fallbackRoughness,
+      envMapIntensity: envInt
+    };
     return tr(mat);
   }
 
@@ -1044,7 +1139,8 @@
       envScene.add(sunDisc);
 
       const rt = pmrem.fromScene(envScene, 0.04);
-      scene.environment = rt.texture;
+      scene.userData.__pbrEnvBackup = rt.texture;
+      scene.environment = getGraphicsQuality() === "low" ? null : rt.texture;
       if (typeof track === "function") track(rt);
 
       domeGeo.dispose();
@@ -1093,20 +1189,37 @@
     const materials = {};
     const textures = {};
     const pbrSets = {};
-    specs.forEach((s) => {
-      const set = getPbrTextureSet(s.id);
-      pbrSets[s.id] = set;
-      textures[s.id] = set.map;
-      const mat = createPbrMaterial(s.id);
-      mat.userData.sharedMat = true;
-      materials[s.id] = mat;
 
+    function ensureMat(id) {
+      if (!materials[id]) {
+        const set = getPbrTextureSet(id);
+        pbrSets[id] = set;
+        textures[id] = set.map;
+        const mat = createPbrMaterial(id);
+        mat.userData.sharedMat = true;
+        materials[id] = mat;
+      }
+      return materials[id];
+    }
+
+    // Lazy property getters: each game only generates the exact PBR presets it actually uses!
+    const matProxy = {};
+    const texProxy = {};
+    specs.forEach((s) => {
+      Object.defineProperty(matProxy, s.id, {
+        enumerable: true,
+        get() { return ensureMat(s.id); }
+      });
+      Object.defineProperty(texProxy, s.id, {
+        enumerable: true,
+        get() { ensureMat(s.id); return textures[s.id]; }
+      });
       if (window.YHIHRegistry) {
         window.YHIHRegistry.registerBlock({ id: s.id, name: s.name, tags: ["pbr", "architecture"] });
       }
     });
 
-    cachedVoxelPalette = { materials, textures, pbrSets };
+    cachedVoxelPalette = { materials: matProxy, textures: texProxy, pbrSets, _rawMaterials: materials };
     return cachedVoxelPalette;
   }
 
@@ -1386,12 +1499,18 @@
       const targetEl = o.sizeElement || canvas.parentElement || canvas;
       const rect = targetEl.getBoundingClientRect();
       if (rect.width < 16 || rect.height < 16) return;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+      const effMaxDpr = getGraphicsQuality() === "low" ? 1.0 : maxDpr;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, effMaxDpr));
       renderer.setSize(rect.width, rect.height, false);
       camera.aspect = rect.width / rect.height;
       camera.updateProjectionMatrix();
     }
     syncSize();
+
+    function applyQuality(nextLevel) {
+      const lv = nextLevel ? setGraphicsQuality(nextLevel) : getGraphicsQuality();
+      return applyGraphicsQualityToScene(scene, renderer, { level: lv, syncSize });
+    }
 
     const onWinResize = () => syncSize();
     window.addEventListener("resize", onWinResize);
@@ -1432,6 +1551,7 @@
       isTouch,
       track,
       syncSize,
+      applyQuality,
       dispose
     };
   }
@@ -1685,6 +1805,10 @@
     drawRoundRect,
     makeCanvasTex,
     makeBillboardSprite,
+    GFX_QUALITY_KEY,
+    getGraphicsQuality,
+    setGraphicsQuality,
+    applyGraphicsQualityToScene,
     getPbrTextureSet,
     createPbrMaterial,
     attachPbrEnvironment,

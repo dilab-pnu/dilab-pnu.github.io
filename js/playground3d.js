@@ -63,6 +63,22 @@
     const fx = core.createFxSystem(scene, track);
     const vb = core.createVoxelBuilder(scene, track);
 
+    const gfxBtn = document.getElementById("pg-gfx-toggle");
+    const syncMetaGfxBtn = () => {
+      if (!gfxBtn || !core.getGraphicsQuality) return;
+      const isLow = core.getGraphicsQuality() === "low";
+      const ko = getState().lang === "ko";
+      gfxBtn.textContent = isLow ? (ko ? "그래픽: 가벼움" : "GFX: Light") : (ko ? "그래픽: PBR" : "GFX: PBR");
+    };
+    const onGfxToggle = () => {
+      if (!kit.applyQuality || !core.getGraphicsQuality) return;
+      const next = core.getGraphicsQuality() === "low" ? "high" : "low";
+      kit.applyQuality(next);
+      syncMetaGfxBtn();
+    };
+    syncMetaGfxBtn();
+    if (gfxBtn) gfxBtn.addEventListener("click", onGfxToggle);
+
     // Room 101 Voxel Architecture (Bright windowed 2-room corridor: 14.4m x 46m)
     const ROOM_W = 14.4;
     const HALF_W = ROOM_W * 0.5;
@@ -1308,6 +1324,7 @@
       if (dreamYesBtn) dreamYesBtn.removeEventListener("click", onDreamYes);
       if (dreamNoBtn) dreamNoBtn.removeEventListener("click", onDreamNo);
       if (fpToggleBtn) fpToggleBtn.removeEventListener("click", onFpReenter);
+      if (gfxBtn) gfxBtn.removeEventListener("click", onGfxToggle);
       if (whistleBtn) whistleBtn.removeEventListener("click", whistleGather);
       if (throwBtn) throwBtn.removeEventListener("click", throwSquadMember);
       if (dropBtn) dropBtn.removeEventListener("click", releaseAllSquad);

@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed26";
+  const ASSET_VER = "ed27";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3080,7 +3080,7 @@
         detailEn: "Samsung Coop. Bldg. (508) · Rm 101",
         lat: 35.2328327,
         lng: 129.078178,
-        accent: "#f59e0b",
+        accent: "#10b981",
         naverMapUrl: "https://map.naver.com/v5/search/%EB%B6%80%EC%82%B0%EB%8C%80%ED%95%99%EA%B5%90%20%EC%82%BC%EC%84%B1%EC%82%B0%ED%95%99%ED%98%91%EB%8F%99%EA%B4%80",
         googleMapUrl: "https://www.google.com/maps/search/?api=1&query=35.2328327,129.078178"
       }
@@ -3157,7 +3157,7 @@
 
     places.forEach((p) => {
       const isOffice = p.id === "office";
-      const accent = p.accent || (isOffice ? "#f59e0b" : "#38bdf8");
+      const accent = p.accent || (isOffice ? "#10b981" : "#38bdf8");
       const pinIcon = L.divIcon({
         className: `loc-pin-wrapper ${isOffice ? "loc-pin-office" : "loc-pin-lab"}`,
         iconSize: [40, 40],

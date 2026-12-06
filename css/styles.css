@@ -6324,7 +6324,7 @@ body.pg-immersive-active .main-content {
 }
 
 .loc-pin-pulse-office {
-  background: rgba(245, 158, 11, 0.36);
+  background: rgba(16, 185, 129, 0.34);
 }
 
 .loc-pin-tooltip.leaflet-tooltip-bottom::before {
@@ -6345,7 +6345,7 @@ body.pg-immersive-active .main-content {
 }
 
 .loc-role-office {
-  color: #fbbf24;
+  color: #34d399;
 }
 
 .loc-map-switcher {
@@ -6401,7 +6401,7 @@ body.pg-immersive-active .main-content {
 }
 
 .loc-dot-office {
-  background: #f59e0b;
+  background: #10b981;
 }
 
 .loc-place-list {
@@ -6455,8 +6455,8 @@ body.pg-immersive-active .main-content {
 }
 
 .loc-badge-office {
-  background: rgba(245, 158, 11, 0.14);
-  color: #b45309;
+  background: rgba(16, 185, 129, 0.13);
+  color: #047857;
 }
 
 .loc-place-name {

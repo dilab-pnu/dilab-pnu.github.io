@@ -766,7 +766,248 @@
     return grp;
   }
 
+  function wrapCanvasLines(ctx, text, maxW, maxLines) {
+    const out = [];
+    const paras = String(text || "").split(/\r?\n/);
+    for (let p = 0; p < paras.length; p++) {
+      let line = "";
+      for (const ch of paras[p]) {
+        const test = line + ch;
+        if (ctx.measureText(test).width > maxW && line.length > 0) {
+          out.push(line);
+          line = ch;
+          if (out.length >= maxLines) return out;
+        } else {
+          line = test;
+        }
+      }
+      if (line.length > 0 || paras[p].length === 0) {
+        out.push(line);
+        if (out.length >= maxLines) return out;
+      }
+    }
+    return out;
+  }
+
+  function renderSamtanbymeCanvas(cv, tex, meta) {
+    const ctx = cv.getContext("2d");
+    const w = cv.width;
+    const h = cv.height;
+    const m = meta && typeof meta === "object" ? meta : {};
+    const title = String(m.screenTitle || "").trim();
+    const body = String(m.screenText || "").trim();
+    const imgSrc = String(m.screenImage || "").trim();
+
+    function drawTextOverlay(hasImage) {
+      if (!hasImage) {
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, "#0f172a");
+        grad.addColorStop(1, "#1e293b");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#14b8a6";
+        ctx.fillRect(0, 0, w, 10);
+
+        if (!title && !body) {
+          ctx.fillStyle = "#5eead4";
+          ctx.font = "700 22px 'JetBrains Mono', monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("DI LAB · SAMTANBYME", w * 0.5, h * 0.38);
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "600 26px 'Noto Sans KR', sans-serif";
+          ctx.fillText("삼탠바이미 디스플레이", w * 0.5, h * 0.53);
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "500 17px 'Noto Sans KR', sans-serif";
+          ctx.fillText("글 작성 또는 사진 업로드 가능", w * 0.5, h * 0.69);
+        } else {
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          let y = 30;
+          if (title) {
+            ctx.fillStyle = "#5eead4";
+            ctx.font = "700 28px 'Noto Sans KR', sans-serif";
+            const tLines = wrapCanvasLines(ctx, title, w - 56, 2);
+            tLines.forEach((ln) => {
+              ctx.fillText(ln, 28, y);
+              y += 36;
+            });
+            ctx.fillStyle = "rgba(94, 234, 212, 0.35)";
+            ctx.fillRect(28, y + 2, w - 56, 2);
+            y += 16;
+          }
+          if (body) {
+            ctx.fillStyle = "#f1f5f9";
+            ctx.font = "500 21px 'Noto Sans KR', sans-serif";
+            const bLines = wrapCanvasLines(ctx, body, w - 56, 7);
+            bLines.forEach((ln) => {
+              if (y > h - 30) return;
+              ctx.fillText(ln, 28, y);
+              y += 30;
+            });
+          }
+        }
+      } else if (title || body) {
+        const barH = body ? 86 : 50;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.80)";
+        ctx.fillRect(0, h - barH, w, barH);
+        ctx.fillStyle = "#14b8a6";
+        ctx.fillRect(0, h - barH, w, 3);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        let y = h - barH + 10;
+        if (title) {
+          ctx.fillStyle = "#5eead4";
+          ctx.font = "700 22px 'Noto Sans KR', sans-serif";
+          ctx.fillText(wrapCanvasLines(ctx, title, w - 36, 1)[0] || "", 18, y);
+          y += 28;
+        }
+        if (body) {
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = "500 17px 'Noto Sans KR', sans-serif";
+          const cap = wrapCanvasLines(ctx, body, w - 36, 2);
+          cap.forEach((ln) => {
+            ctx.fillText(ln, 18, y);
+            y += 22;
+          });
+        }
+      }
+      tex.needsUpdate = true;
+    }
+
+    if (imgSrc && (imgSrc.startsWith("data:image/") || imgSrc.startsWith("https://") || imgSrc.startsWith("http://"))) {
+      drawTextOverlay(false);
+      const im = new Image();
+      if (!imgSrc.startsWith("data:")) im.crossOrigin = "anonymous";
+      im.onload = () => {
+        ctx.fillStyle = "#0b1120";
+        ctx.fillRect(0, 0, w, h);
+        const iw = im.naturalWidth || im.width || 1;
+        const ih = im.naturalHeight || im.height || 1;
+        const scale = Math.min(w / iw, h / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        ctx.drawImage(im, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+        drawTextOverlay(true);
+      };
+      im.onerror = () => {
+        drawTextOverlay(false);
+      };
+      im.src = imgSrc;
+    } else {
+      drawTextOverlay(false);
+    }
+  }
+
+  function createSamtanbyme(mats, meta) {
+    const grp = new THREE.Group();
+    const whiteStandMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.34, metalness: 0.14 });
+    const bezelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.38, metalness: 0.35 });
+    const silverMat = mats.metal || new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.82 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.2 });
+
+    // Weighted rolling circular base + 5 hidden casters
+    const baseDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.32, 0.055, 24), whiteStandMat);
+    baseDisc.position.y = 0.055;
+    grp.add(baseDisc);
+    const wheelGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.022, 10);
+    wheelGeo.rotateZ(Math.PI * 0.5);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const wh = new THREE.Mesh(wheelGeo, wheelMat);
+      wh.position.set(Math.cos(a) * 0.24, 0.026, Math.sin(a) * 0.24);
+      grp.add(wh);
+    }
+
+    // Tall sleek white stand pole + brushed steel pivot neck
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 1.24, 16), whiteStandMat);
+    pole.position.set(0, 0.70, -0.04);
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.07), silverMat);
+    neck.position.set(0, 1.32, -0.025);
+    grp.add(pole, neck);
+
+    // Slim 16:9 smart display housing (white rear, dark thin bezel)
+    const backShell = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.68, 0.036), whiteStandMat);
+    backShell.position.set(0, 1.34, 0.012);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.66, 0.016), bezelMat);
+    bezel.position.set(0, 1.34, 0.032);
+    const powerLed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.008, 0.006),
+      new THREE.MeshBasicMaterial({ color: 0x2dd4bf })
+    );
+    powerLed.position.set(0, 1.018, 0.041);
+    grp.add(backShell, bezel, powerLed);
+
+    // Dynamic 512x288 interactive canvas screen facing +Z
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 288;
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    const screenMat = new THREE.MeshBasicMaterial({ map: tex });
+    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.09, 0.61), screenMat);
+    screenMesh.position.set(0, 1.34, 0.043);
+    grp.add(screenMesh);
+
+    const updateScreen = (nextMeta) => {
+      grp.userData.screenMeta = nextMeta && typeof nextMeta === "object" ? Object.assign({}, nextMeta) : {};
+      renderSamtanbymeCanvas(cv, tex, grp.userData.screenMeta);
+    };
+    grp.userData.updateScreen = updateScreen;
+    grp.userData.screenCanvas = cv;
+    grp.userData.screenTex = tex;
+    updateScreen(meta);
+    return grp;
+  }
+
+  function updateSamtanbymeScreen(group, meta) {
+    if (group && group.userData && typeof group.userData.updateScreen === "function") {
+      group.userData.updateScreen(meta);
+    }
+  }
+
+  function compressScreenImageFile(file, maxW, maxH, quality) {
+    return new Promise((resolve, reject) => {
+      if (!file) {
+        reject(new Error("파일이 선택되지 않았습니다."));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("이미지 파일을 읽지 못했습니다."));
+      reader.onload = () => {
+        const im = new Image();
+        im.onerror = () => reject(new Error("지원하지 않는 이미지 형식입니다."));
+        im.onload = () => {
+          const mw = maxW || 480;
+          const mh = maxH || 270;
+          const iw = im.naturalWidth || im.width || 1;
+          const ih = im.naturalHeight || im.height || 1;
+          const scale = Math.min(1, mw / iw, mh / ih);
+          const cw = Math.max(1, Math.round(iw * scale));
+          const ch = Math.max(1, Math.round(ih * scale));
+          const cv = document.createElement("canvas");
+          cv.width = cw;
+          cv.height = ch;
+          const ctx = cv.getContext("2d");
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(im, 0, 0, cw, ch);
+          let q = quality || 0.78;
+          let out = cv.toDataURL("image/jpeg", q);
+          while (out.length > 95000 && q > 0.35) {
+            q -= 0.12;
+            out = cv.toDataURL("image/jpeg", q);
+          }
+          resolve(out);
+        };
+        im.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   const PROP_CATALOG = [
+    { id: "samtanbyme", name: "삼탠바이미 (글·사진 디스플레이)", cat: "기본", sittable: false, isDisplay: true, halfX: 0.60, halfZ: 0.34, height: 1.72, isBasic: true },
     { id: "office_chair", name: "사무용 의자", cat: "기본", sittable: true, seatHeight: 0.48, halfX: 0.30, halfZ: 0.30, height: 1.05, isBasic: true },
     { id: "lab_desk", name: "연구실 책상", cat: "기본", sittable: false, halfX: 0.78, halfZ: 0.40, height: 0.76, isBasic: true },
     { id: "pc_setup", name: "모니터·PC", cat: "기본", sittable: false, halfX: 0.42, halfZ: 0.26, height: 0.56, isBasic: true },
@@ -787,13 +1028,14 @@
     PROP_DEF_BY_ID[p.id] = p;
   });
 
-  function createCatalogProp(typeId) {
+  function createCatalogProp(typeId, meta) {
     const def = PROP_DEF_BY_ID[typeId];
     if (!def) return null;
     const mats = getSharedMats();
     let group = null;
     let light = null;
-    if (typeId === "office_chair") group = createOfficeChair(mats);
+    if (typeId === "samtanbyme") group = createSamtanbyme(mats, meta);
+    else if (typeId === "office_chair") group = createOfficeChair(mats);
     else if (typeId === "park_bench") group = createParkBench(mats);
     else if (typeId === "sofa") group = createSofa(mats);
     else if (typeId === "lab_desk") group = createLabDesk(mats);
@@ -834,6 +1076,8 @@
     PROP_CATALOG,
     PROP_DEF_BY_ID,
     createCatalogProp,
+    updateSamtanbymeScreen,
+    compressScreenImageFile,
     createParkBench,
     createVendingMachine,
     createAshtrayBin,
@@ -849,9 +1093,10 @@
       if (def.isBasic) tags.push("basic", "lab");
       if (def.worldUnique) tags.push("unique", "premium");
       if (def.sittable) tags.push("sittable");
+      if (def.isDisplay) tags.push("display");
       window.YHIHRegistry.registerProp(
         Object.assign({ tags, games: ["all"] }, def),
-        () => createCatalogProp(def.id)
+        (ctx) => createCatalogProp(def.id, ctx)
       );
     });
     const extraOutdoor = [

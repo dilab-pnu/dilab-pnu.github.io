@@ -17,19 +17,13 @@
   };
 
   const DEFAULT_BOOTH_ITEMS = {
-    kg:    [{ kind: "object", id: "zone_kg", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "lab_desk", x: 1.5, y: 0, z: -1.6, rotY: 0 }, { kind: "prop", id: "pc_setup", x: 1.5, y: 0.76, z: -1.6, rotY: 0 }],
-    robot: [{ kind: "object", id: "zone_robot", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "office_chair", x: -1.4, y: 0, z: 1.4, rotY: 0.5 }],
-    aibat: [{ kind: "object", id: "zone_aibat", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "hpc_rack", x: 1.8, y: 0, z: -1.4, rotY: -Math.PI * 0.5 }],
-    lime:  [{ kind: "object", id: "zone_lime", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "potted_plant", x: -1.8, y: 0, z: -1.5, rotY: 0 }],
-    lmo:   [{ kind: "object", id: "zone_lmo", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "lab_desk", x: 1.5, y: 0, z: 1.5, rotY: Math.PI }],
-    sac:   [{ kind: "object", id: "zone_sac", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "potted_plant", x: -1.8, y: 0, z: 1.5, rotY: 0 }],
-    pi:    [
-      { kind: "prop", id: "lab_desk", x: 0, y: 0, z: -0.6, rotY: 0 },
-      { kind: "prop", id: "pc_setup", x: 0, y: 0.76, z: -0.6, rotY: 0 },
-      { kind: "prop", id: "office_chair", x: 0, y: 0, z: -1.55, rotY: 0 },
-      { kind: "prop", id: "nature_trophy", x: 1.65, y: 0, z: -0.6, rotY: 0 },
-      { kind: "prop", id: "potted_plant", x: -1.85, y: 0, z: -0.6, rotY: 0 }
-    ]
+    kg: [],
+    robot: [],
+    aibat: [],
+    lime: [],
+    lmo: [],
+    sac: [],
+    pi: []
   };
 
   function getBoothCenter(id) {
@@ -109,9 +103,11 @@
       }
     });
 
-    // North & South End Walls
+    // North & South End Walls (Cleanroom architectural concrete + brushed steel trim, zero wood)
     vb.addBox(0, WALL_H * 0.5, Z_SOUTH + 0.25, ROOM_W + 1.0, WALL_H, 0.5, "plaster", { repU: 14, repV: 4 });
-    vb.addBox(0, WALL_H * 0.5, Z_NORTH - 0.25, ROOM_W + 1.0, WALL_H, 0.5, "wood_panel", { repU: 14, repV: 4 });
+    vb.addBox(0, WALL_H * 0.5, Z_NORTH - 0.25, ROOM_W + 1.0, WALL_H, 0.5, "concrete_gray", { repU: 14, repV: 4 });
+    vb.addBox(0, 1.05, Z_NORTH + 0.04, ROOM_W, 0.08, 0.08, "brushed_steel", { repU: 14, repV: 1 });
+    vb.addBox(0, 3.65, Z_NORTH + 0.04, ROOM_W, 0.08, 0.08, "brushed_steel", { repU: 14, repV: 1 });
 
     // Ceiling beams + voxel ceiling lanterns (kept lightweight & hidden in overview wake mode)
     const ceilingGroup = new THREE.Group();
@@ -132,24 +128,10 @@
       scene.add(hangarDoor.group);
     }
 
-    // Static Foyer Lounge Props pulled from shared YHIHRegistry
-    const staticProps = [];
-    function spawnStaticProp(id, x, y, z, rotY) {
-      const p = reg.createProp(id);
-      if (!p || !p.group) return;
-      p.group.position.set(x, y, z);
-      p.group.rotation.y = rotY || 0;
-      scene.add(p.group);
-      staticProps.push(p);
-    }
-    spawnStaticProp("sofa", -5.2, 0, 18.2, Math.PI * 0.5);
-    spawnStaticProp("vending_machine", 5.8, 0, 18.5, -Math.PI * 0.5);
-    spawnStaticProp("potted_plant", -5.6, 0, 15.2, 0);
-    spawnStaticProp("potted_plant", 5.6, 0, 15.2, 0);
-
-    // Modular Booth Frames (6 Research Zones + PI Office)
+    // Clean Modular Laboratory Booth Frames (6 Research Zones + PI Office — zero wood, cleanroom glass + steel)
     const boothDataMap = new Map(); // boothId -> { items: [], note, owners, updatedBy }
-    const boothRuntimeGroups = new Map(); // boothId -> { group, updatables[], disposables[] }
+    const boothRuntimeGroups = new Map(); // boothId -> { group, entries[] }
+    const staticBoothHitMeshes = [];
     const stationHitMeshes = [];
     const updatables = [];
     if (hangarDoor) updatables.push(hangarDoor);
@@ -163,18 +145,64 @@
       const accent = (st && st.accent) || bc.accent;
 
       if (bid !== "pi") {
-        // Modular booth bay floor pad + subtle low dividers
-        vb.addFloorPlane(bc.x, 0.018, bc.z, 5.2, 3.6, "marble", { repU: 3, repV: 2 });
-        vb.addBox(bc.x, 0.55, bc.z - 1.85, 5.2, 1.1, 0.14, "wood_panel", { repU: 5, repV: 1 });
-        vb.addBox(bc.x, 0.55, bc.z + 1.85, 5.2, 1.1, 0.14, "wood_panel", { repU: 5, repV: 1 });
+        // Clean anti-static laboratory floor pad + brushed steel border
+        const pad = vb.addFloorPlane(bc.x, 0.018, bc.z, 5.2, 3.6, "marble", { repU: 4, repV: 3 });
+        if (pad) {
+          pad.userData.boothId = bid;
+          staticBoothHitMeshes.push(pad);
+        }
+        // Subtle zone-accent LED floor strip on corridor side
+        const ledMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(accent),
+          emissive: new THREE.Color(accent),
+          emissiveIntensity: 0.72,
+          roughness: 0.25,
+          metalness: 0.1
+        });
+        const ledGeo = new THREE.BoxGeometry(0.08, 0.03, 3.64);
+        const ledStrip = new THREE.Mesh(ledGeo, ledMat);
+        ledStrip.position.set(bc.x - bc.side * 2.58, 0.024, bc.z);
+        scene.add(ledStrip);
+        track(ledGeo);
+        track(ledMat);
+
+        // Cleanroom glass + white lab panel + brushed aluminum dividers (North & South sides)
+        [-1.84, 1.84].forEach((dz) => {
+          const pz = bc.z + dz;
+          const lower = vb.addBox(bc.x, 0.45, pz, 5.18, 0.90, 0.10, "plaster", { repU: 5, repV: 1 });
+          if (lower) {
+            lower.userData.boothId = bid;
+            staticBoothHitMeshes.push(lower);
+          }
+          vb.addBox(bc.x, 0.93, pz, 5.20, 0.06, 0.13, "brushed_steel", { repU: 5, repV: 1 });
+          vb.addBox(bc.x, 1.48, pz, 5.14, 1.04, 0.05, "glass", { repU: 4, repV: 1 });
+          vb.addBox(bc.x, 2.02, pz, 5.22, 0.06, 0.12, "brushed_steel", { repU: 5, repV: 1 });
+          // Stainless corner stanchions
+          [-2.58, 0, 2.58].forEach((dx) => {
+            vb.addBox(bc.x + dx, 1.02, pz, 0.09, 2.04, 0.11, "brushed_steel", { repU: 1, repV: 2 });
+          });
+        });
+
+        // Overhead lab linear LED fixture
+        vb.addBox(bc.x, 3.62, bc.z, 2.6, 0.07, 0.28, "brushed_steel", { parent: ceilingGroup, repU: 2, repV: 1 });
+        vb.addBox(bc.x, 3.56, bc.z, 2.4, 0.05, 0.18, "lantern", { parent: ceilingGroup, repU: 2, repV: 1 });
+
         const baySign = core.makeBillboardSprite(
           st ? (getState().lang === "ko" ? st.shortKo : st.shortEn) : bid.toUpperCase(),
           { border: accent, worldHeight: 0.34 }
         );
-        baySign.position.set(bc.x, 3.1, bc.z);
+        baySign.position.set(bc.x, 2.85, bc.z);
         scene.add(baySign);
         track(baySign.material);
         if (baySign.userData.tex) track(baySign.userData.tex);
+      } else {
+        // PI Office sleek lab floor border + glass side wings
+        const piPad = vb.addFloorPlane(bc.x, 0.02, bc.z, 7.6, 5.2, "marble", { repU: 5, repV: 4 });
+        if (piPad) {
+          piPad.userData.boothId = "pi";
+          staticBoothHitMeshes.push(piPad);
+        }
+        vb.addBox(bc.x, 0.03, bc.z + 2.62, 7.64, 0.04, 0.10, "brushed_steel", { repU: 7, repV: 1 });
       }
 
       boothDataMap.set(bid, {
@@ -215,15 +243,8 @@
       const ko = getState().lang === "ko";
 
       bdata.items.forEach((item, idx) => {
-        let built = null;
-        if (item.kind === "object") {
-          built = reg.createObject(item.id, {
-            accent: (st && st.accent) || getBoothCenter(bid).accent,
-            label: st ? (ko ? st.shortKo : st.shortEn) : item.id
-          });
-        } else {
-          built = reg.createProp(item.id);
-        }
+        if (item.kind === "object") return;
+        const built = reg.createProp(item.id, item.meta || item);
         if (!built || !built.group) return;
         built.group.position.set(item.x || 0, item.y || 0, item.z || 0);
         built.group.rotation.y = item.rotY || 0;
@@ -231,6 +252,7 @@
           if (m.isMesh) {
             m.userData.boothId = bid;
             m.userData.boothItemIndex = idx;
+            if (item.id === "samtanbyme") m.userData.samtanbymeItem = item;
             stationHitMeshes.push(m);
           }
         });
@@ -255,9 +277,9 @@
           Object.keys(json.booths).forEach((bid) => {
             if (!boothDataMap.has(bid)) return;
             const sb = json.booths[bid];
-            if (Array.isArray(sb.items) && sb.items.length > 0) {
+            if (Array.isArray(sb.items)) {
               boothDataMap.set(bid, {
-                items: sb.items,
+                items: sb.items.filter((it) => it && it.kind !== "object"),
                 note: sb.note || "",
                 owners: Array.isArray(sb.owners) ? sb.owners : [],
                 updatedBy: sb.updatedBy || ""
@@ -681,14 +703,15 @@
     // Lightweight Modular Booth Editor Overlay (injected inside viewport; cleaned up on exit)
     let activeBoothId = "kg";
     let editorOpen = false;
-    let selectedPaletteEntry = { kind: "prop", id: "lab_desk" };
+    let selectedPaletteEntry = { kind: "prop", id: "samtanbyme" };
     let placeRotY = 0;
+    let pendingScreenImage = "";
 
     const viewportEl = canvas.parentElement;
     const editorEl = document.createElement("div");
     editorEl.id = "pg-booth-editor";
     editorEl.style.cssText =
-      "position:absolute;left:14px;bottom:84px;z-index:24;background:rgba(15,23,42,0.92);color:#f8fafc;border:1px solid rgba(45,212,191,0.45);border-radius:12px;padding:10px 12px;width:290px;max-width:calc(100vw - 28px);font-size:12px;backdrop-filter:blur(8px);display:none;";
+      "position:absolute;left:14px;bottom:84px;z-index:24;background:rgba(15,23,42,0.94);color:#f8fafc;border:1px solid rgba(45,212,191,0.45);border-radius:12px;padding:10px 12px;width:305px;max-width:calc(100vw - 28px);max-height:72vh;overflow-y:auto;font-size:12px;backdrop-filter:blur(8px);display:none;";
     editorEl.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
         <strong id="pg-be-title" style="color:#2dd4bf;">부스 꾸미기</strong>
@@ -704,6 +727,20 @@
       </div>
       <div id="pg-be-controls" style="display:none;">
         <select id="pg-be-select" style="width:100%;padding:6px 8px;border-radius:6px;background:#1e293b;color:#f8fafc;border:1px solid #334155;margin-bottom:6px;"></select>
+        <div id="pg-be-screen-box" style="margin-bottom:8px;padding:8px;border-radius:8px;background:rgba(30,41,59,0.75);border:1px solid rgba(45,212,191,0.3);">
+          <div style="font-size:11px;color:#5eead4;font-weight:700;margin-bottom:5px;">삼탠바이미 화면 (글 · 사진)</div>
+          <input type="text" id="pg-be-stitle" maxlength="80" placeholder="제목 (예: 연구 소개 / 포스터)" style="width:100%;box-sizing:border-box;padding:5px 7px;border-radius:6px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:11.5px;margin-bottom:5px;">
+          <textarea id="pg-be-stext" rows="2" maxlength="500" placeholder="화면에 표시할 글 입력..." style="width:100%;box-sizing:border-box;padding:5px 7px;border-radius:6px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:11.5px;resize:vertical;margin-bottom:5px;"></textarea>
+          <div style="display:flex;gap:5px;align-items:center;margin-bottom:5px;">
+            <label class="pg-hud-btn" style="flex:1;text-align:center;cursor:pointer;font-size:11px;">
+              사진 올리기
+              <input type="file" id="pg-be-sfile" accept="image/*" style="display:none;">
+            </label>
+            <button type="button" id="pg-be-sclearimg" class="pg-hud-btn" style="font-size:11px;">사진 지우기</button>
+          </div>
+          <div id="pg-be-simg-status" style="font-size:10.5px;color:#94a3b8;margin-bottom:5px;">첨부 사진 없음 (텍스트 모드)</div>
+          <button type="button" id="pg-be-sapply" class="pg-hud-btn" style="width:100%;font-size:11px;border-color:#2dd4bf;color:#5eead4;">배치된 삼탠바이미 화면에 반영</button>
+        </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
           <button type="button" id="pg-be-add" class="pg-hud-btn" style="flex:1;">+ 현재 위치 배치</button>
           <button type="button" id="pg-be-rot" class="pg-hud-btn">회전 90°</button>
@@ -713,6 +750,49 @@
       </div>
     `;
     if (viewportEl) viewportEl.appendChild(editorEl);
+
+    // Full-size Samtanbyme Screen Viewer Modal (opens when any visitor clicks a Samtanbyme)
+    const viewerEl = document.createElement("div");
+    viewerEl.id = "pg-samtan-viewer";
+    viewerEl.style.cssText =
+      "position:absolute;inset:0;z-index:35;background:rgba(2,6,23,0.82);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px;";
+    viewerEl.innerHTML = `
+      <div style="width:min(640px,100%);max-height:86vh;overflow-y:auto;background:#0f172a;color:#f8fafc;border:1px solid rgba(45,212,191,0.45);border-radius:14px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong id="pg-sv-title" style="color:#5eead4;font-size:15px;">삼탠바이미 디스플레이</strong>
+          <button type="button" id="pg-sv-close" class="pg-hud-btn">닫기</button>
+        </div>
+        <img id="pg-sv-img" style="display:none;width:100%;max-height:52vh;object-fit:contain;border-radius:8px;background:#020617;margin-bottom:10px;" alt="삼탠바이미 화면 이미지">
+        <div id="pg-sv-text" style="white-space:pre-wrap;line-height:1.6;font-size:13.5px;color:#e2e8f0;"></div>
+      </div>
+    `;
+    if (viewportEl) viewportEl.appendChild(viewerEl);
+    const svTitle = viewerEl.querySelector("#pg-sv-title");
+    const svImg = viewerEl.querySelector("#pg-sv-img");
+    const svText = viewerEl.querySelector("#pg-sv-text");
+    const svClose = viewerEl.querySelector("#pg-sv-close");
+    function openSamtanViewer(meta) {
+      const m = (meta && meta.meta) || meta || {};
+      unlockPointer();
+      if (svTitle) svTitle.textContent = m.screenTitle || "삼탠바이미 디스플레이";
+      if (svImg) {
+        if (m.screenImage) {
+          svImg.src = m.screenImage;
+          svImg.style.display = "block";
+        } else {
+          svImg.removeAttribute("src");
+          svImg.style.display = "none";
+        }
+      }
+      if (svText) {
+        svText.textContent = m.screenText || (m.screenImage ? "" : "아직 등록된 글이나 사진이 없습니다. 담당자는 B키(부스 꾸미기)에서 화면을 편집할 수 있습니다.");
+      }
+      viewerEl.style.display = "flex";
+    }
+    if (svClose) svClose.addEventListener("click", () => { viewerEl.style.display = "none"; });
+    viewerEl.addEventListener("click", (ev) => {
+      if (ev.target === viewerEl) viewerEl.style.display = "none";
+    });
 
     // Add quick "부스 꾸미기 (B)" button to top-left HUD
     const hudTopLeft = viewportEl ? viewportEl.querySelector(".pg-hud-topleft") : null;
@@ -730,24 +810,62 @@
     const beLinkBtn = editorEl.querySelector("#pg-be-link-btn");
     const beControls = editorEl.querySelector("#pg-be-controls");
     const beSelect = editorEl.querySelector("#pg-be-select");
+    const beScreenBox = editorEl.querySelector("#pg-be-screen-box");
+    const beSTitle = editorEl.querySelector("#pg-be-stitle");
+    const beSText = editorEl.querySelector("#pg-be-stext");
+    const beSFile = editorEl.querySelector("#pg-be-sfile");
+    const beSClearImg = editorEl.querySelector("#pg-be-sclearimg");
+    const beSImgStatus = editorEl.querySelector("#pg-be-simg-status");
+    const beSApply = editorEl.querySelector("#pg-be-sapply");
     const beAddBtn = editorEl.querySelector("#pg-be-add");
     const beRotBtn = editorEl.querySelector("#pg-be-rot");
     const beUndoBtn = editorEl.querySelector("#pg-be-undo");
     const beSaveBtn = editorEl.querySelector("#pg-be-save");
     const beCloseBtn = editorEl.querySelector("#pg-be-close");
 
-    // Populate palette dynamically from shared YHIHRegistry!
+    function syncScreenEditorVisibility() {
+      if (!beScreenBox) return;
+      const bdata = boothDataMap.get(activeBoothId);
+      const hasSamtan = Boolean(bdata && bdata.items.some((it) => it.id === "samtanbyme"));
+      beScreenBox.style.display = selectedPaletteEntry.id === "samtanbyme" || hasSamtan ? "block" : "none";
+    }
+
+    function readEditorScreenMeta() {
+      const screenTitle = String((beSTitle && beSTitle.value) || "").trim().slice(0, 80);
+      const screenText = String((beSText && beSText.value) || "").trim().slice(0, 500);
+      const screenImage = pendingScreenImage || "";
+      if (!screenTitle && !screenText && !screenImage) return undefined;
+      return { screenTitle, screenText, screenImage };
+    }
+
+    function loadLatestSamtanToEditor() {
+      const bdata = boothDataMap.get(activeBoothId);
+      if (!bdata) return;
+      const samtan = [...bdata.items].reverse().find((it) => it.id === "samtanbyme");
+      const m = (samtan && (samtan.meta || samtan)) || {};
+      if (beSTitle) beSTitle.value = m.screenTitle || "";
+      if (beSText) beSText.value = m.screenText || "";
+      pendingScreenImage = m.screenImage || "";
+      if (beSImgStatus) {
+        beSImgStatus.textContent = pendingScreenImage ? "사진 첨부됨 (적용/저장 시 반영)" : "첨부 사진 없음 (텍스트 모드)";
+      }
+      syncScreenEditorVisibility();
+    }
+
+    // Populate palette dynamically from shared YHIHRegistry (clean furniture only, Samtanbyme first!)
     function populateEditorPalette() {
       if (!beSelect) return;
       const props = reg.listProps({ tag: "prop" });
-      const objs = reg.listObjects({ tag: "lab" }).filter((o) => o.id !== "hangar_door");
       beSelect.innerHTML =
-        `<optgroup label="공유 YHIH 가구 (${props.length})">` +
-        props.map((p) => `<option value="prop:${p.id}">${p.name} (${p.id})</option>`).join("") +
-        `</optgroup><optgroup label="연구실 특수 오브젝트 (${objs.length})">` +
-        objs.map((o) => `<option value="object:${o.id}">${o.name} (${o.id})</option>`).join("") +
+        `<optgroup label="연구실 가구 · 삼탠바이미 (${props.length})">` +
+        props.map((p) => `<option value="prop:${p.id}">${p.name}</option>`).join("") +
         `</optgroup>`;
       beSelect.value = `${selectedPaletteEntry.kind}:${selectedPaletteEntry.id}`;
+      if (!beSelect.value && props.length > 0) {
+        selectedPaletteEntry = { kind: "prop", id: props[0].id };
+        beSelect.value = `prop:${props[0].id}`;
+      }
+      syncScreenEditorVisibility();
     }
     populateEditorPalette();
 
@@ -869,6 +987,7 @@
         unlockPointer();
         activeBoothId = detectNearestBoothId();
         populateEditorPalette();
+        loadLatestSamtanToEditor();
         editorEl.style.display = "block";
         updateBoothEditorAccessUI();
       } else {
@@ -880,8 +999,45 @@
     if (beCloseBtn) beCloseBtn.addEventListener("click", () => setEditorOpen(false));
     if (beSelect) {
       beSelect.addEventListener("change", () => {
-        const [kind, id] = String(beSelect.value || "prop:lab_desk").split(":");
-        selectedPaletteEntry = { kind: kind === "object" ? "object" : "prop", id: id || "lab_desk" };
+        const [kind, id] = String(beSelect.value || "prop:samtanbyme").split(":");
+        selectedPaletteEntry = { kind: kind === "object" ? "object" : "prop", id: id || "samtanbyme" };
+        syncScreenEditorVisibility();
+      });
+    }
+    if (beSFile) {
+      beSFile.addEventListener("change", async () => {
+        const f = beSFile.files && beSFile.files[0];
+        if (!f || !window.YHIHProps || !window.YHIHProps.compressScreenImageFile) return;
+        if (beSImgStatus) beSImgStatus.textContent = "사진 최적화 중...";
+        try {
+          pendingScreenImage = await window.YHIHProps.compressScreenImageFile(f, 480, 270, 0.78);
+          if (beSImgStatus) beSImgStatus.textContent = `사진 첨부됨 (${Math.round(pendingScreenImage.length / 1024)}KB)`;
+        } catch (err) {
+          if (beSImgStatus) beSImgStatus.textContent = (err && err.message) || "사진 처리 실패";
+        }
+        beSFile.value = "";
+      });
+    }
+    if (beSClearImg) {
+      beSClearImg.addEventListener("click", () => {
+        pendingScreenImage = "";
+        if (beSImgStatus) beSImgStatus.textContent = "첨부 사진 제거됨 (텍스트 모드)";
+      });
+    }
+    if (beSApply) {
+      beSApply.addEventListener("click", () => {
+        if (!canCurrentUserEditBooth(activeBoothId)) return;
+        const bdata = boothDataMap.get(activeBoothId);
+        if (!bdata) return;
+        const samtan = [...bdata.items].reverse().find((it) => it.id === "samtanbyme");
+        if (!samtan) {
+          beStatus.textContent = "먼저 '+ 현재 위치 배치'로 삼탠바이미를 부스에 배치해 주세요.";
+          return;
+        }
+        samtan.meta = readEditorScreenMeta();
+        rebuildBoothVisuals(activeBoothId);
+        sfx.discover();
+        beStatus.textContent = "삼탠바이미 화면을 반영했습니다. '서버에 영구 저장'을 눌러 저장하세요.";
       });
     }
     if (beRotBtn) {
@@ -898,15 +1054,21 @@
         const bc = getBoothCenter(activeBoothId);
         const relX = Math.max(-2.3, Math.min(2.3, Number((player.x - bc.x).toFixed(2))));
         const relZ = Math.max(-1.5, Math.min(1.5, Number((player.z - bc.z).toFixed(2))));
-        bdata.items.push({
+        const newItem = {
           kind: selectedPaletteEntry.kind,
           id: selectedPaletteEntry.id,
           x: relX,
           y: 0,
           z: relZ,
           rotY: Number(placeRotY.toFixed(3))
-        });
+        };
+        if (newItem.id === "samtanbyme") {
+          const m = readEditorScreenMeta();
+          if (m) newItem.meta = m;
+        }
+        bdata.items.push(newItem);
         rebuildBoothVisuals(activeBoothId);
+        syncScreenEditorVisibility();
         sfx.pickUp();
         updateBoothEditorAccessUI();
       });
@@ -993,10 +1155,16 @@
         }
       }
 
-      // 3) Research Zone Booth click -> open HUD drawer for that zone
-      const sHits = raycaster.intersectObjects(stationHitMeshes, false);
+      // 3) Samtanbyme screen click -> full-size viewer; otherwise Research Zone Booth -> HUD drawer
+      const sHits = raycaster.intersectObjects(stationHitMeshes.concat(staticBoothHitMeshes), false);
       if (sHits.length > 0 && sHits[0].distance <= 7.5) {
-        const bid = sHits[0].object.userData.boothId;
+        const hitObj = sHits[0].object;
+        if (hitObj && hitObj.userData && hitObj.userData.samtanbymeItem) {
+          openSamtanViewer(hitObj.userData.samtanbymeItem);
+          sfx.discover();
+          return;
+        }
+        const bid = hitObj && hitObj.userData ? hitObj.userData.boothId : "";
         if (bid) {
           if (bid === "pi") {
             openDreamModal();
@@ -1432,6 +1600,7 @@
       });
 
       if (editorEl.parentNode) editorEl.parentNode.removeChild(editorEl);
+      if (viewerEl.parentNode) viewerEl.parentNode.removeChild(viewerEl);
       if (editorToggleBtn.parentNode) editorToggleBtn.parentNode.removeChild(editorToggleBtn);
 
       allBoothIds.forEach(clearBoothRuntime);

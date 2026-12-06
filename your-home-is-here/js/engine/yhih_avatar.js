@@ -348,13 +348,7 @@
     head.rotation.y = faceForwardZ ? -Math.PI * 0.5 : Math.PI * 0.5;
     head.scale.set(0.86, 0.94, 0.86);
     head.userData.sharedGeo = true;
-
-    const hair = new THREE.Mesh(geos.hair, hairMat);
-    hair.position.set(0, 0.015, faceForwardZ ? -0.018 : 0.015);
-    hair.rotation.x = faceForwardZ ? -0.26 : 0.26;
-    hair.scale.set(0.88, 0.94, 0.88);
-    hair.userData.sharedGeo = true;
-    headGroup.add(head, hair);
+    headGroup.add(head);
 
     // Optional Pikmin sprout (for Superliminal companion squad)
     let sproutGroup = null;

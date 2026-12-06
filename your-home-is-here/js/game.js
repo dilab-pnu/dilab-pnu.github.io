@@ -4006,14 +4006,7 @@
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.285, 24, 18), headVisual.mat);
     head.rotation.y = Math.PI * 0.5;
     head.scale.set(0.86, 0.94, 0.86);
-    const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.295, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
-      hairMat
-    );
-    hair.position.set(0, 0.015, 0.015);
-    hair.rotation.x = 0.26;
-    hair.scale.set(0.88, 0.94, 0.88);
-    headGrp.add(head, hair);
+    headGrp.add(head);
     bodyPivot.add(headGrp);
 
     const tag = makeNameTagSprite(p.name || "Guest", p.color, Boolean(p.isHuiyeol));
@@ -4378,7 +4371,8 @@
         y: p.y,
         z: p.z,
         rotY: p.rotY,
-        ownerKey: p.ownerKey || ""
+        ownerKey: p.ownerKey || "",
+        meta: p.meta || undefined
       }));
       localStorage.setItem(`${PROPS_STORAGE_KEY}_${currentWorldId}`, JSON.stringify(data));
     } catch (_) {}
@@ -4386,7 +4380,7 @@
 
   function addPropInstanceFromData(rec) {
     if (!window.YHIHProps || !window.YHIHProps.createCatalogProp) return null;
-    const built = window.YHIHProps.createCatalogProp(rec.typeId);
+    const built = window.YHIHProps.createCatalogProp(rec.typeId, rec.meta);
     if (!built) return null;
     const entry = {
       id: rec.id || `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -4396,6 +4390,7 @@
       z: rec.z,
       rotY: rec.rotY || 0,
       ownerKey: rec.ownerKey || "",
+      meta: rec.meta || undefined,
       group: built.group,
       def: built.def,
       light: built.light || null
@@ -4834,7 +4829,8 @@
           y: placedEntry.y,
           z: placedEntry.z,
           rotY: placedEntry.rotY,
-          ownerKey: placedEntry.ownerKey
+          ownerKey: placedEntry.ownerKey,
+          meta: placedEntry.meta || undefined
         }
       });
     }
@@ -4973,6 +4969,10 @@
       sendMove(true);
       return;
     }
+    if (!sittingSeat && selectedProp && selectedProp.def && selectedProp.def.isDisplay) {
+      openSamtanModal(selectedProp);
+      return;
+    }
     const seat = findPropSeat(selectedProp) || aimedSeat || findNearestSeat();
     if (!seat) return;
     if (grabbedProp) cancelGrabbedProp();
@@ -5063,7 +5063,8 @@
             y: target.y,
             z: target.z,
             rotY: target.rotY,
-            ownerKey: target.ownerKey
+            ownerKey: target.ownerKey,
+            meta: target.meta || undefined
           }
         });
       }
@@ -5598,6 +5599,9 @@
       }
       if (selectedProp) {
         btns.push(`<span class="prop-action-lbl">${selectedProp.def.name}</span>`);
+        if (selectedProp.def.isDisplay) {
+          btns.push(`<button type="button" class="prop-act-btn primary" data-pact="screen">화면 보기·편집 (F)</button>`);
+        }
         if (selectedProp.def.sittable) {
           btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">앉기 (F)</button>`);
         }
@@ -5639,7 +5643,9 @@
         b.addEventListener("click", (e) => {
           e.stopPropagation();
           if (act === "sit") toggleSit();
-          else if (act === "puff") triggerSmokePuff();
+          else if (act === "screen") {
+            if (selectedProp) openSamtanModal(selectedProp);
+          } else if (act === "puff") triggerSmokePuff();
           else if (act === "door") toggleRoomDoor(aimedDoor);
           else if (act === "place" || act === "grab") grabOrPlaceProp();
           else if (act === "rotate") rotateActiveProp();
@@ -5948,8 +5954,12 @@
         existing.y = p.y;
         existing.z = p.z;
         existing.rotY = p.rotY || 0;
+        existing.meta = p.meta || undefined;
         existing.group.position.set(p.x, p.y, p.z);
         existing.group.rotation.y = existing.rotY;
+        if (window.YHIHProps && window.YHIHProps.updateSamtanbymeScreen) {
+          window.YHIHProps.updateSamtanbymeScreen(existing.group, existing.meta);
+        }
       } else {
         addPropInstanceFromData(p);
       }
@@ -7053,7 +7063,8 @@
     }
     const modalOpen =
       (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
-      (typeof isShopModalOpen === "function" && isShopModalOpen());
+      (typeof isShopModalOpen === "function" && isShopModalOpen()) ||
+      (typeof isSamtanModalOpen === "function" && isSamtanModalOpen());
     if (!isPlaying || idleKicked || clientOutdated || isTouchDevice || menuOverlay.classList.contains("open") || propMenuOpen || invMenuOpen || modalOpen || isChatTyping()) {
       return;
     }
@@ -7090,7 +7101,8 @@
     const locked = document.pointerLockElement === canvas;
     const modalOpen =
       (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
-      (typeof isShopModalOpen === "function" && isShopModalOpen());
+      (typeof isShopModalOpen === "function" && isShopModalOpen()) ||
+      (typeof isSamtanModalOpen === "function" && isSamtanModalOpen());
     if (locked) {
       setMenuOpen(false);
     } else if (isPlaying && !isTouchDevice && !propMenuOpen && !invMenuOpen && !modalOpen && !isChatTyping()) {
@@ -7926,6 +7938,144 @@
     btnVisitorLogsClose.addEventListener("click", (e) => {
       e.stopPropagation();
       visitorLogsModal.classList.add("hidden");
+    });
+  }
+
+  // Samtanbyme Interactive Display Viewer & Editor Modal
+  const samtanModal = document.getElementById("samtan-modal");
+  const samtanModalTitle = document.getElementById("samtan-modal-title");
+  const samtanPreviewImg = document.getElementById("samtan-preview-img");
+  const samtanPreviewText = document.getElementById("samtan-preview-text");
+  const samtanEditSection = document.getElementById("samtan-edit-section");
+  const samtanInputTitle = document.getElementById("samtan-input-title");
+  const samtanInputText = document.getElementById("samtan-input-text");
+  const samtanInputFile = document.getElementById("samtan-input-file");
+  const btnSamtanClearImg = document.getElementById("btn-samtan-clear-img");
+  const samtanImgStatus = document.getElementById("samtan-img-status");
+  const btnSamtanSave = document.getElementById("btn-samtan-save");
+  const btnSamtanClose = document.getElementById("btn-samtan-close");
+  let activeSamtanProp = null;
+  let activeSamtanImgData = "";
+
+  function isSamtanModalOpen() {
+    return Boolean(samtanModal && !samtanModal.classList.contains("hidden"));
+  }
+
+  function closeSamtanModal() {
+    if (samtanModal) samtanModal.classList.add("hidden");
+    activeSamtanProp = null;
+  }
+
+  function openSamtanModal(propEntry) {
+    if (!samtanModal || !propEntry) return;
+    if (document.pointerLockElement === canvas && document.exitPointerLock) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+    activeSamtanProp = propEntry;
+    const m = (propEntry.meta && typeof propEntry.meta === "object") ? propEntry.meta : {};
+    activeSamtanImgData = m.screenImage || "";
+    if (samtanModalTitle) samtanModalTitle.textContent = m.screenTitle || "삼탠바이미 디스플레이";
+    if (samtanPreviewImg) {
+      if (activeSamtanImgData) {
+        samtanPreviewImg.src = activeSamtanImgData;
+        samtanPreviewImg.classList.remove("hidden");
+      } else {
+        samtanPreviewImg.removeAttribute("src");
+        samtanPreviewImg.classList.add("hidden");
+      }
+    }
+    if (samtanPreviewText) {
+      samtanPreviewText.textContent =
+        m.screenText || (activeSamtanImgData ? "" : "아직 등록된 글이나 사진이 없습니다. 아래에서 바로 작성하거나 사진을 올려보세요.");
+    }
+    if (samtanInputTitle) samtanInputTitle.value = m.screenTitle || "";
+    if (samtanInputText) samtanInputText.value = m.screenText || "";
+    if (samtanImgStatus) {
+      samtanImgStatus.textContent = activeSamtanImgData ? "사진 첨부됨" : "첨부 사진 없음 (텍스트 모드)";
+    }
+    const canEdit =
+      authState.isHuiyeol ||
+      (!authState.isGuest && (!propEntry.ownerKey || isMyOwnerKey(propEntry.ownerKey)));
+    if (samtanEditSection) samtanEditSection.classList.toggle("hidden", !canEdit);
+    samtanModal.classList.remove("hidden");
+  }
+
+  if (samtanInputFile) {
+    samtanInputFile.addEventListener("change", async () => {
+      const f = samtanInputFile.files && samtanInputFile.files[0];
+      if (!f || !window.YHIHProps || !window.YHIHProps.compressScreenImageFile) return;
+      if (samtanImgStatus) samtanImgStatus.textContent = "사진 최적화 중...";
+      try {
+        activeSamtanImgData = await window.YHIHProps.compressScreenImageFile(f, 480, 270, 0.78);
+        if (samtanPreviewImg) {
+          samtanPreviewImg.src = activeSamtanImgData;
+          samtanPreviewImg.classList.remove("hidden");
+        }
+        if (samtanImgStatus) samtanImgStatus.textContent = `사진 첨부됨 (${Math.round(activeSamtanImgData.length / 1024)}KB)`;
+      } catch (err) {
+        if (samtanImgStatus) samtanImgStatus.textContent = (err && err.message) || "사진 처리 실패";
+      }
+      samtanInputFile.value = "";
+    });
+  }
+
+  if (btnSamtanClearImg) {
+    btnSamtanClearImg.addEventListener("click", (e) => {
+      e.stopPropagation();
+      activeSamtanImgData = "";
+      if (samtanPreviewImg) {
+        samtanPreviewImg.removeAttribute("src");
+        samtanPreviewImg.classList.add("hidden");
+      }
+      if (samtanImgStatus) samtanImgStatus.textContent = "사진 제거됨 (텍스트 모드)";
+    });
+  }
+
+  if (btnSamtanSave) {
+    btnSamtanSave.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!activeSamtanProp) return;
+      const nextMeta = {
+        screenTitle: String((samtanInputTitle && samtanInputTitle.value) || "").trim().slice(0, 80),
+        screenText: String((samtanInputText && samtanInputText.value) || "").trim().slice(0, 500),
+        screenImage: activeSamtanImgData || ""
+      };
+      activeSamtanProp.meta = (nextMeta.screenTitle || nextMeta.screenText || nextMeta.screenImage) ? nextMeta : undefined;
+      if (window.YHIHProps && window.YHIHProps.updateSamtanbymeScreen) {
+        window.YHIHProps.updateSamtanbymeScreen(activeSamtanProp.group, activeSamtanProp.meta);
+      }
+      savePlacedProps();
+      if (!authState.isGuest && authState.ghLogin) {
+        postAction({
+          action: "prop_upsert",
+          name: authState.name,
+          ghLogin: authState.ghLogin,
+          prop: {
+            id: activeSamtanProp.id,
+            typeId: activeSamtanProp.typeId,
+            x: activeSamtanProp.x,
+            y: activeSamtanProp.y,
+            z: activeSamtanProp.z,
+            rotY: activeSamtanProp.rotY,
+            ownerKey: activeSamtanProp.ownerKey,
+            meta: activeSamtanProp.meta || undefined
+          }
+        });
+      }
+      showToast("삼탠바이미 화면이 저장되었습니다!");
+      closeSamtanModal();
+    });
+  }
+
+  if (btnSamtanClose) {
+    btnSamtanClose.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeSamtanModal();
+    });
+  }
+  if (samtanModal) {
+    samtanModal.addEventListener("click", (e) => {
+      if (e.target === samtanModal) closeSamtanModal();
     });
   }
 

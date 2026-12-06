@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "yhih2";
+  const ASSET_VER = "yhih3";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -4898,8 +4898,12 @@
     document.querySelectorAll("[data-launch-game]").forEach((card) => {
       const launch = (e) => {
         if (e && e.target && e.target.closest("[data-like-game]")) return;
-        state.pgActiveGame = card.getAttribute("data-launch-game");
+        const nextGame = card.getAttribute("data-launch-game");
+        state.pgActiveGame = nextGame;
         state.pgStation = "kg";
+        if (nextGame === "proctor_race" && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
         render();
         window.scrollTo({ top: 0, behavior: "instant" });
       };

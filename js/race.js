@@ -2038,6 +2038,8 @@
     const fsLabel = document.fullscreenElement ? "창모드" : "전체화면";
 
     if (isArcade) {
+      activeRoot.className = "race-immersive-root";
+      document.body.classList.add("pg-immersive-active");
       activeRoot.innerHTML = `
         <div class="race-arcade-fullscreen">
           <canvas id="arcade-race-canvas"></canvas>
@@ -2112,25 +2114,28 @@
       return;
     }
 
-    activeRoot.innerHTML = `
-      <div class="race-draw-fullscreen">
-        <div class="race-draw-inner">
-          <div class="race-top-bar">
-            <div>
-              <div class="page-eyebrow">DI Lab Playground · Mini-Game #02 · YHIH Voxel Racing</div>
-              <h1 class="page-title" style="margin-bottom:4px;">Run for Free!</h1>
-              <p class="page-desc" style="margin-bottom:0;">빠른 시험감독 뽑기 미니게임 · 참가자와 당첨 기준을 고르고 START를 누르면 30초 자동 복셀 레이스로 순위를 정합니다.</p>
-            </div>
-            <div class="race-top-actions">
-              <button type="button" class="filter-btn" data-race-mode="arcade">복셀 레이싱</button>
-              <button type="button" class="filter-btn active" data-race-mode="draw">빠른 뽑기 (30초)</button>
-              <button type="button" class="filter-btn" id="race-fs-btn">${fsLabel}</button>
-              <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
-              <button type="button" class="filter-btn" id="pg-back-to-hub">&larr; 나가기</button>
-            </div>
-          </div>
+    activeRoot.className = "container race-shell";
+    document.body.classList.remove("pg-immersive-active");
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
 
-          <div class="admin-card race-setup-card">
+    activeRoot.innerHTML = `
+      <div class="race-top-bar">
+        <div>
+          <div class="page-eyebrow">DI Lab Playground · Mini-Game #02 · YHIH Voxel Racing</div>
+          <h1 class="page-title" style="margin-bottom:4px;">Run for Free!</h1>
+          <p class="page-desc" style="margin-bottom:0;">빠른 시험감독 뽑기 미니게임 · 참가자와 당첨 기준을 고르고 START를 누르면 30초 자동 복셀 레이스로 순위를 정합니다.</p>
+        </div>
+        <div class="race-top-actions">
+          <button type="button" class="filter-btn" data-race-mode="arcade">복셀 레이싱 (전체화면)</button>
+          <button type="button" class="filter-btn active" data-race-mode="draw">빠른 뽑기 (30초)</button>
+          <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
+          <button type="button" class="filter-btn" id="pg-back-to-hub">&larr; 나가기</button>
+        </div>
+      </div>
+
+      <div class="admin-card race-setup-card">
         <div class="race-setup-row">
           <div class="admin-field" style="flex:1; min-width:200px;">
             <label for="race-title-input">경기 이름 (저장·시상식 사진용)</label>
@@ -2300,8 +2305,6 @@
         <h2 class="admin-sec-title">저장된 경기 기록 (최근 30건 · 삭제는 구성원 로그인 필요)</h2>
         <div id="race-history-list"></div>
       </div>
-        </div>
-      </div>
     `;
 
     bindEvents();
@@ -2324,6 +2327,9 @@
         disposeRace3D();
         raceState.gameMode = nextMode;
         raceState.phase = "setup";
+        if (nextMode === "arcade" && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
         renderAll();
       });
     });
@@ -2490,6 +2496,7 @@
     const kept = new Set(Array.from(raceState.selectedIds).filter((id) => validIds.has(id)));
     raceState.selectedIds =
       kept.size > 0 ? kept : new Set(raceState.roster.filter((m) => m.isGrad).map((m) => m.id));
+    raceState.gameMode = "arcade";
     raceState.phase = "setup";
     renderAll();
     loadHistoryFromRemote();

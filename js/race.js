@@ -1962,6 +1962,24 @@
       lobbyPlayers = [];
       localReady = false;
       manualOffline = false;
+      const chatLogEl = document.getElementById("arcade-lobby-chat-log");
+      if (chatLogEl) chatLogEl.innerHTML = "";
+      function appendLobbyChat(senderName, text, color, isSys) {
+        const logEl = document.getElementById("arcade-lobby-chat-log");
+        if (!logEl) return;
+        const row = document.createElement("div");
+        row.style.cssText = isSys ? "color:#94a3b8;font-size:11px;margin-bottom:3px;" : "margin-bottom:3px;word-break:break-word;";
+        if (!isSys) {
+          const sp = document.createElement("span");
+          sp.style.cssText = `font-weight:700;margin-right:6px;color:${color || "#5eead4"};`;
+          sp.textContent = senderName || "Racer";
+          row.appendChild(sp);
+        }
+        row.appendChild(document.createTextNode(String(text || "")));
+        logEl.appendChild(row);
+        while (logEl.children.length > 40) logEl.removeChild(logEl.firstChild);
+        logEl.scrollTop = logEl.scrollHeight;
+      }
       const cleanRoom = String(roomCode || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
       currentRoomCode = cleanRoom;
       raceState.arcadeRoomCode = cleanRoom;
@@ -1994,7 +2012,14 @@
             lobbyPlayers = msg.players;
             const me = lobbyPlayers.find((p) => p.cid === localCid);
             if (me) localReady = Boolean(me.ready);
+            if (Array.isArray(msg.chat) && msg.chat.length > 0) {
+              msg.chat.forEach((c) => appendLobbyChat(c.name, c.text, c.color, false));
+            } else {
+              appendLobbyChat("", `방 '${cleanRoom}' 대기방 채팅에 연결되었습니다.`, "", true);
+            }
             renderLobbyUI();
+          } else if (msg.type === "race_chat" && msg.msg) {
+            appendLobbyChat(msg.msg.name, msg.msg.text, msg.msg.color, false);
           } else if (msg.type === "race_lobby" && Array.isArray(msg.players)) {
             lobbyPlayers = msg.players;
             lobbyPlayers.forEach(upsertRemoteRacer);
@@ -2213,6 +2238,20 @@
       raceState.arcadeRoomCode = roomInp ? roomInp.value : "lab1";
       connectRaceRoom(raceState.arcadeRoomCode);
     };
+    const lobbyChatForm = document.getElementById("arcade-lobby-chat-form");
+    const lobbyChatInput = document.getElementById("arcade-lobby-chat-input");
+    const onLobbyChatSubmit = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!lobbyChatInput) return;
+      const txt = String(lobbyChatInput.value || "").trim().slice(0, 140);
+      if (!txt) return;
+      if (!isRoomOnline()) return;
+      raceWs.send(JSON.stringify({ action: "race_chat", text: txt }));
+      lobbyChatInput.value = "";
+    };
+    if (lobbyChatForm) lobbyChatForm.addEventListener("submit", onLobbyChatSubmit);
+
     if (startBtn) startBtn.addEventListener("click", toggleLocalReady);
     if (lobbyReadyBtn) lobbyReadyBtn.addEventListener("click", toggleLocalReady);
     if (lobbyOfflineBtn) lobbyOfflineBtn.addEventListener("click", onOfflinePractice);
@@ -3012,6 +3051,13 @@
               <button type="button" class="pg-hud-btn" id="arcade-lobby-offline-btn" style="padding:5px 10px;font-size:11.5px;">혼자 연습(AI)</button>
             </div>
             <div class="race-lobby-list" id="arcade-lobby-list"></div>
+            <div id="arcade-lobby-chat-wrap" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.22);">
+              <div id="arcade-lobby-chat-log" style="height:112px;overflow-y:auto;padding:6px 8px;border-radius:8px;background:rgba(2,6,23,0.65);border:1px solid rgba(148,163,184,0.2);font-size:12px;line-height:1.45;color:#e2e8f0;margin-bottom:6px;text-align:left;user-select:text;-webkit-user-select:text;"></div>
+              <form id="arcade-lobby-chat-form" style="display:flex;gap:6px;align-items:center;" autocomplete="off">
+                <input type="text" id="arcade-lobby-chat-input" maxlength="140" placeholder="대기방 채팅 입력..." autocomplete="off" style="flex:1;min-width:0;padding:7px 10px;border-radius:8px;background:rgba(15,23,42,0.92);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);font-size:12.5px;">
+                <button type="submit" class="pg-hud-btn" id="arcade-lobby-chat-send" style="padding:7px 12px;font-size:12px;background:#0f766e;border-color:#2dd4bf;color:#fff;white-space:nowrap;">전송</button>
+              </form>
+            </div>
             <div class="race-lobby-actions">
               <button type="button" class="pg-hud-btn race-lobby-ready-btn" id="arcade-ready-btn">✅ 준비 완료 (READY)</button>
             </div>

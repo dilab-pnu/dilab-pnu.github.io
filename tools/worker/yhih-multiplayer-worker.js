@@ -347,6 +347,7 @@ export class WorldRoom extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.rateBuckets = new Map();
+    this.raceChatHistory = [];
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec(`
         CREATE TABLE IF NOT EXISTS diff_add (
@@ -1199,7 +1200,13 @@ export class WorldRoom extends DurableObject {
         finishMs: 0
       });
       const peers = this.getRaceLobbySnapshot();
-      server.send(JSON.stringify({ type: "race_init", cid, players: peers, serverTimeMs: Date.now() }));
+      server.send(JSON.stringify({
+        type: "race_init",
+        cid,
+        players: peers,
+        chat: (this.raceChatHistory || []).slice(-25),
+        serverTimeMs: Date.now()
+      }));
       this.broadcastRace({ type: "race_lobby", players: peers }, server);
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -1418,6 +1425,22 @@ export class WorldRoom extends DurableObject {
         ws.serializeAttachment(att);
         this.broadcastRace({ type: "race_join", player: att }, ws);
         this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
+      } else if (act === "race_chat") {
+        if (!this.checkRateLimit(att.cid, "race_chat", 12, 10000)) return;
+        const text = sanitizeVisitorText(data.text, 140);
+        if (!text) return;
+        const msg = {
+          id: `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          cid: att.cid,
+          name: att.name || "Racer",
+          color: att.color || "#38bdf8",
+          text,
+          ts: Date.now()
+        };
+        if (!Array.isArray(this.raceChatHistory)) this.raceChatHistory = [];
+        this.raceChatHistory.push(msg);
+        if (this.raceChatHistory.length > 30) this.raceChatHistory.shift();
+        this.broadcastRace({ type: "race_chat", msg });
       } else if (act === "race_ready") {
         att.ready = Boolean(data.ready);
         att.state = att.ready ? "ready" : "lobby";

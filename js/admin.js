@@ -1371,6 +1371,11 @@
           <div class="admin-topbar-actions">
             <a href="#calendar" class="sim-btn secondary">연구실 캘린더</a>
             ${
+              adminState.user && String(adminState.user.login || "").toLowerCase() === "polar2251"
+                ? `<button type="button" class="sim-btn secondary" id="adm-visitor-logs-btn" style="border-color:#0f766e;color:#0f766e;">Google 방문자 기록</button>`
+                : ""
+            }
+            ${
               adminState.syncFailed
                 ? `<button type="button" class="sim-btn" id="adm-resync-btn">최신 data.js 다시 동기화</button>`
                 : ""
@@ -1480,6 +1485,15 @@
         rerender();
       });
     });
+
+    const visitorLogsBtn = document.getElementById("adm-visitor-logs-btn");
+    if (visitorLogsBtn) {
+      visitorLogsBtn.addEventListener("click", () => {
+        if (typeof window.openDILabVisitorLogsModal === "function") {
+          window.openDILabVisitorLogsModal(adminState.token);
+        }
+      });
+    }
 
     const resyncBtn = document.getElementById("adm-resync-btn");
     if (resyncBtn) resyncBtn.addEventListener("click", () => authenticateWithToken(adminState.token, rerender));

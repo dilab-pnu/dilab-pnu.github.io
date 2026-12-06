@@ -1795,15 +1795,130 @@
         d: d0, targetD: d0, vd: 0,
         baseSpeed: 23.5 + (idx % 3) * 1.45, speed: 0,
         boostTimer: 0, spinTimer: 0, bumpCd: 0, finished: false, finishSec: 0,
-        wx: 0, wz: 0
+        wx: 0, wz: 0, active: true
       };
     });
 
-    // Optional Real-Time WebSocket Hibernation Multiplayer Room (/ws-race)
+    // Real-Time WebSocket Hibernation Multiplayer Waiting Room (/ws-race)
+    const VEH_LABELS = { kart: "카트", rocket_chair: "로켓의자", scooter: "스쿠터", bike: "자전거" };
     const remoteRacers = new Map();
     let raceWs = null;
     const localCid = `rc_${Math.random().toString(36).slice(2, 10)}`;
     let wsSendAccum = 0;
+    let localReady = false;
+    let lobbyPlayers = [];
+    let manualOffline = false;
+    let currentRoomCode = String(raceState.arcadeRoomCode || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
+    let rematchTimer = null;
+
+    let running = false;
+    let countdown = 0;
+    let elapsed = 0;
+    let playerTotalDist = 0;
+
+    const hudSpeedEl = document.getElementById("arcade-hud-speed");
+    const hudBoostEl = document.getElementById("arcade-hud-boost");
+    const hudRankEl = document.getElementById("arcade-hud-rank");
+    const hudLapEl = document.getElementById("arcade-hud-lap");
+    const hudTimerEl = document.getElementById("arcade-hud-timer");
+    const hudItemBtn = document.getElementById("arcade-item-btn");
+    const overlayEl = document.getElementById("arcade-overlay-msg");
+    const miniCv = document.getElementById("arcade-minimap");
+    const miniCtx = miniCv ? miniCv.getContext("2d") : null;
+    const lobbyCardEl = document.getElementById("arcade-lobby-card");
+    const lobbyTitleEl = document.getElementById("arcade-lobby-title");
+    const lobbySubEl = document.getElementById("arcade-lobby-sub");
+    const lobbyListEl = document.getElementById("arcade-lobby-list");
+    const lobbyReadyBtn = document.getElementById("arcade-ready-btn");
+    const lobbyOfflineBtn = document.getElementById("arcade-lobby-offline-btn");
+    const startBtn = document.getElementById("arcade-start-btn");
+    const wsBtn = document.getElementById("arcade-ws-join-btn");
+    const roomInp = document.getElementById("arcade-room-input");
+
+    function isRoomOnline() {
+      return Boolean(raceWs && raceWs.readyState === WebSocket.OPEN);
+    }
+
+    function renderLobbyUI() {
+      const online = isRoomOnline();
+      const connecting = Boolean(raceWs && raceWs.readyState === WebSocket.CONNECTING);
+      const inActiveRace = running && !pState.finished;
+
+      if (lobbyCardEl) {
+        const shouldShow = !manualOffline && !inActiveRace && (online || connecting);
+        lobbyCardEl.classList.toggle("open", shouldShow);
+      }
+      if (lobbyTitleEl) {
+        lobbyTitleEl.textContent = `🏁 대기룸 · 방 ${currentRoomCode}`;
+      }
+
+      const list = lobbyPlayers.length > 0
+        ? lobbyPlayers
+        : [{ cid: localCid, name: playerName, color: "#0284c7", vehicle: selectedVeh, ready: localReady, state: "lobby", finishMs: 0 }];
+      const total = list.length;
+      const readyCount = list.filter((p) => Boolean(p.ready)).length;
+
+      if (lobbySubEl) {
+        if (!online) {
+          lobbySubEl.textContent = "실시간 대기룸 연결 중...";
+        } else if (total <= 1) {
+          lobbySubEl.textContent = "1명 접속 중 · 준비 완료 시 AI 카트와 바로 출발합니다!";
+        } else {
+          lobbySubEl.textContent = `모두 준비 완료 시 자동 출발! (${readyCount} / ${total}명 준비)`;
+        }
+      }
+
+      if (lobbyListEl) {
+        lobbyListEl.innerHTML = list
+          .map((p) => {
+            const isMe = p.cid === localCid;
+            const vehTxt = VEH_LABELS[p.vehicle] || "카트";
+            let badgeHtml = `<span class="race-lobby-badge wait">⏳ 대기 중</span>`;
+            if (p.ready) {
+              badgeHtml = `<span class="race-lobby-badge ready">✅ 준비 완료</span>`;
+            } else if (p.state === "racing") {
+              badgeHtml = `<span class="race-lobby-badge racing">🏎️ 주행 중</span>`;
+            } else if (p.state === "finished" && p.finishMs > 0) {
+              badgeHtml = `<span class="race-lobby-badge done">🏁 ${(p.finishMs / 1000).toFixed(2)}s</span>`;
+            }
+            return `
+              <div class="race-lobby-row ${isMe ? "is-me" : ""}">
+                <div class="race-lobby-player">
+                  <span class="race-lobby-dot" style="background:${esc(p.color || "#38bdf8")};"></span>
+                  <span class="race-lobby-name">${esc(p.name || "Racer")}${isMe ? " (나)" : ""}</span>
+                  <span class="race-lobby-veh">${esc(vehTxt)}</span>
+                </div>
+                ${badgeHtml}
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      if (lobbyReadyBtn) {
+        lobbyReadyBtn.disabled = !online;
+        lobbyReadyBtn.classList.toggle("is-ready", localReady);
+        lobbyReadyBtn.textContent = !online
+          ? "연결 중..."
+          : localReady
+          ? "⏳ 준비 취소 (다른 플레이어 대기 중)"
+          : "✅ 준비 완료 (READY)";
+      }
+
+      if (startBtn) {
+        if (online) {
+          startBtn.style.display = inActiveRace ? "none" : "inline-flex";
+          startBtn.textContent = localReady ? "⏳ 준비 취소" : "✅ 준비 완료 (READY)";
+          startBtn.style.background = localReady ? "rgba(30,41,59,0.9)" : "#0f766e";
+          startBtn.style.borderColor = localReady ? "#94a3b8" : "#2dd4bf";
+        } else {
+          startBtn.style.display = "inline-flex";
+          startBtn.textContent = inActiveRace ? "🔄 다시 출발" : "▶ 혼자 바로 출발 (AI)";
+          startBtn.style.background = "#0f766e";
+          startBtn.style.borderColor = "#2dd4bf";
+        }
+      }
+    }
 
     function upsertRemoteRacer(p) {
       if (!p || !p.cid || p.cid === localCid) return;
@@ -1820,72 +1935,125 @@
           withTripFx: true,
           scale: 1.0
         });
-        entry = { av, x: p.x || 0, z: p.z || 0, yaw: p.yaw || 0, state: p.state || "drive", totalDist: p.y || 0, name: p.name || "Racer" };
+        const initX = (Number(p.x) || 0) === 0 && (Number(p.z) || 0) === 0 ? startFrame.x : Number(p.x);
+        const initZ = (Number(p.x) || 0) === 0 && (Number(p.z) || 0) === 0 ? startFrame.z : Number(p.z);
+        entry = { av, x: initX, z: initZ, yaw: Number(p.yaw) || startFrame.heading, state: p.state || "drive", totalDist: p.y || 0, name: p.name || "Racer" };
+        entry.av.root.position.set(initX, 0, initZ);
+        entry.av.bodyPivot.rotation.y = entry.yaw;
         remoteRacers.set(p.cid, entry);
       } else {
-        entry.x = Number(p.x) || 0;
-        entry.z = Number(p.z) || 0;
-        entry.yaw = Number(p.yaw) || 0;
-        entry.totalDist = Number(p.y) || entry.totalDist;
+        const px = Number(p.x) || 0;
+        const pz = Number(p.z) || 0;
+        if (px !== 0 || pz !== 0) {
+          entry.x = px;
+          entry.z = pz;
+          entry.yaw = Number(p.yaw) || entry.yaw;
+        }
+        if (Number(p.y) || 0) entry.totalDist = Number(p.y);
         entry.state = p.state || "drive";
         if (p.vehicle) entry.av.setVehicle(p.vehicle);
       }
     }
 
+    function clearRemoteRacers() {
+      remoteRacers.forEach((rm) => avatarApi.disposeAvatar(rm.av, scene));
+      remoteRacers.clear();
+    }
+
     function connectRaceRoom(roomCode) {
       if (raceWs) { try { raceWs.close(); } catch (_) {} raceWs = null; }
+      clearRemoteRacers();
+      lobbyPlayers = [];
+      localReady = false;
+      manualOffline = false;
       const cleanRoom = String(roomCode || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
+      currentRoomCode = cleanRoom;
+      raceState.arcadeRoomCode = cleanRoom;
+      if (roomInp) roomInp.value = cleanRoom;
       const wsStatusEl = document.getElementById("arcade-ws-status");
       if (wsStatusEl) wsStatusEl.textContent = `방 '${cleanRoom}' 연결 중...`;
+      renderLobbyUI();
       try {
         const ws = new WebSocket(`${RACE_WS_ORIGIN}/ws-race?room=${encodeURIComponent(cleanRoom)}&cid=${encodeURIComponent(localCid)}`);
         raceWs = ws;
         ws.onopen = () => {
+          if (raceWs !== ws) return;
           raceState.arcadeWsConnected = true;
-          if (wsStatusEl) wsStatusEl.textContent = `실시간 방 '${cleanRoom}' 접속됨`;
+          if (wsStatusEl) wsStatusEl.textContent = `대기룸 '${cleanRoom}' 접속됨`;
           ws.send(JSON.stringify({
             action: "race_join",
             name: playerName,
             faceUv: core.getCustomFaceUv() || core.lookupFaceUvByName(playerName) || "",
             vehicle: selectedVeh
           }));
+          renderLobbyUI();
         };
         ws.onmessage = (ev) => {
+          if (raceWs !== ws) return;
           let msg = null;
           try { msg = JSON.parse(ev.data); } catch (_) { return; }
           if (!msg) return;
-          if (msg.type === "race_init" && Array.isArray(msg.players)) msg.players.forEach(upsertRemoteRacer);
-          else if (msg.type === "race_join" || msg.type === "race_state") upsertRemoteRacer(msg.player);
-          else if (msg.type === "race_leave" && msg.cid) {
+          if (msg.type === "race_init" && Array.isArray(msg.players)) {
+            msg.players.forEach(upsertRemoteRacer);
+            lobbyPlayers = msg.players;
+            const me = lobbyPlayers.find((p) => p.cid === localCid);
+            if (me) localReady = Boolean(me.ready);
+            renderLobbyUI();
+          } else if (msg.type === "race_lobby" && Array.isArray(msg.players)) {
+            lobbyPlayers = msg.players;
+            lobbyPlayers.forEach(upsertRemoteRacer);
+            const me = lobbyPlayers.find((p) => p.cid === localCid);
+            if (me) localReady = Boolean(me.ready);
+            renderLobbyUI();
+          } else if (msg.type === "race_join" || msg.type === "race_state") {
+            upsertRemoteRacer(msg.player);
+          } else if (msg.type === "race_leave" && msg.cid) {
             const old = remoteRacers.get(msg.cid);
             if (old) { avatarApi.disposeAvatar(old.av, scene); remoteRacers.delete(msg.cid); }
           } else if (msg.type === "race_start") {
-            resetArcadeRun(true);
+            localReady = false;
+            let assignedD = 0;
+            if (Array.isArray(msg.grid) && msg.grid.length > 1) {
+              const totalG = msg.grid.length;
+              const spacing = Math.min(2.6, (HALF_W * 1.55) / Math.max(1, totalG - 1));
+              msg.grid.forEach((g) => {
+                const gD = (g.gridIdx - (totalG - 1) * 0.5) * spacing;
+                if (g.cid === localCid) {
+                  assignedD = gD;
+                } else {
+                  const rm = remoteRacers.get(g.cid);
+                  if (rm) {
+                    rm.x = startFrame.x + startFrame.rx * gD;
+                    rm.z = startFrame.z + startFrame.rz * gD;
+                    rm.yaw = startFrame.heading;
+                    rm.totalDist = 0;
+                    rm.av.root.position.set(rm.x, 0, rm.z);
+                    rm.av.bodyPivot.rotation.y = rm.yaw;
+                  }
+                }
+              });
+            }
+            const drawer = document.getElementById("arcade-settings-drawer");
+            if (drawer) drawer.classList.remove("open");
+            const syncCountdown = msg.startAtMs ? Math.max(1.2, Math.min(3.0, (msg.startAtMs - Date.now()) / 1000)) : 2.6;
+            resetArcadeRun(true, assignedD, syncCountdown);
           }
         };
         ws.onclose = () => {
+          if (raceWs !== ws) return;
+          raceWs = null;
           raceState.arcadeWsConnected = false;
+          localReady = false;
+          lobbyPlayers = [];
           if (wsStatusEl) wsStatusEl.textContent = "오프라인 (AI 대전)";
+          renderLobbyUI();
         };
       } catch (_) {
+        raceWs = null;
         if (wsStatusEl) wsStatusEl.textContent = "연결 실패 — AI 대전";
+        renderLobbyUI();
       }
     }
-
-    let running = false;
-    let countdown = 0;
-    let elapsed = 0;
-    let playerTotalDist = 0;
-
-    const hudSpeedEl = document.getElementById("arcade-hud-speed");
-    const hudBoostEl = document.getElementById("arcade-hud-boost");
-    const hudRankEl = document.getElementById("arcade-hud-rank");
-    const hudLapEl = document.getElementById("arcade-hud-lap");
-    const hudTimerEl = document.getElementById("arcade-hud-timer");
-    const hudItemBtn = document.getElementById("arcade-item-btn");
-    const overlayEl = document.getElementById("arcade-overlay-msg");
-    const miniCv = document.getElementById("arcade-minimap");
-    const miniCtx = miniCv ? miniCv.getContext("2d") : null;
 
     function updateItemButtonUI() {
       if (!hudItemBtn) return;
@@ -1929,9 +2097,13 @@
       updateItemButtonUI();
     }
 
-    function resetArcadeRun(startImmediately) {
-      pState.s = 0; pState.d = 0; pState.segIdx = 0; pState.lap = 1; pState.checkpoint = 0;
-      pState.wx = startFrame.x; pState.wz = startFrame.z; pState.heading = startFrame.heading;
+    function resetArcadeRun(startImmediately, assignedGridD, customCountdown) {
+      if (rematchTimer) { clearTimeout(rematchTimer); rematchTimer = null; }
+      const startD = Number.isFinite(assignedGridD) ? assignedGridD : 0;
+      pState.s = 0; pState.d = startD; pState.segIdx = 0; pState.lap = 1; pState.checkpoint = 0;
+      pState.wx = startFrame.x + startFrame.rx * startD;
+      pState.wz = startFrame.z + startFrame.rz * startD;
+      pState.heading = startFrame.heading;
       pState.vx = 0; pState.vz = 0; pState.speed = 0;
       pState.driftDir = 0; pState.driftTime = 0; pState.driftAngle = 0;
       pState.boostGauge = 50; pState.boostTimer = 0; pState.miniTurboTimer = 0;
@@ -1939,7 +2111,10 @@
       pState.heldItem = ""; pState.wrongWay = false; pState.finished = false; pState.finishSec = 0;
       playerTotalDist = 0;
       camInited = false;
+      const useAiRivals = remoteRacers.size === 0;
       aiRacers.forEach((ai, idx) => {
+        ai.active = useAiRivals;
+        ai.av.root.visible = useAiRivals;
         const d0 = ((idx - 2) * 2.4) || 3.4;
         ai.s = (CIRCUIT_LEN - 4 - idx * 2.2) % CIRCUIT_LEN;
         ai.totalDist = -(4 + idx * 2.2);
@@ -1949,13 +2124,15 @@
       bananas.forEach((b) => { scene.remove(b.mesh); b.mesh.geometry.dispose(); });
       bananas.length = 0;
       elapsed = 0;
-      countdown = startImmediately ? 2.4 : 0;
+      countdown = startImmediately ? (Number.isFinite(customCountdown) ? customCountdown : 2.4) : 0;
       running = Boolean(startImmediately);
+      if (startImmediately) localReady = false;
       if (overlayEl) {
         overlayEl.style.display = startImmediately ? "flex" : "none";
         overlayEl.textContent = "READY...";
       }
       updateItemButtonUI();
+      renderLobbyUI();
     }
 
     // Circuit Minimap Renderer
@@ -1982,6 +2159,7 @@
       miniCtx.stroke();
 
       aiRacers.forEach((ai) => {
+        if (!ai.active) return;
         miniCtx.fillStyle = "#38bdf8";
         miniCtx.beginPath();
         miniCtx.arc(mapX(ai.wx), mapY(ai.wz), 3, 0, Math.PI * 2);
@@ -2012,18 +2190,36 @@
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
 
-    const startBtn = document.getElementById("arcade-start-btn");
-    const wsBtn = document.getElementById("arcade-ws-join-btn");
-    const roomInp = document.getElementById("arcade-room-input");
-    const onStartClick = () => {
-      if (raceWs && raceWs.readyState === WebSocket.OPEN) raceWs.send(JSON.stringify({ action: "race_start" }));
-      resetArcadeRun(true);
+    const toggleLocalReady = () => {
+      if (isRoomOnline()) {
+        localReady = !localReady;
+        raceWs.send(JSON.stringify({ action: "race_ready", ready: localReady, vehicle: selectedVeh }));
+        sfx.tone(localReady ? 660 : 380, localReady ? 880 : 280, 0.09, "triangle", 0.05);
+        renderLobbyUI();
+      } else {
+        resetArcadeRun(true);
+      }
+    };
+    const onOfflinePractice = () => {
+      manualOffline = true;
+      if (raceWs) { try { raceWs.close(); } catch (_) {} raceWs = null; }
+      clearRemoteRacers();
+      lobbyPlayers = [];
+      localReady = false;
+      raceState.arcadeWsConnected = false;
+      const wsStatusEl = document.getElementById("arcade-ws-status");
+      if (wsStatusEl) wsStatusEl.textContent = "오프라인 (AI 대전)";
+      renderLobbyUI();
     };
     const onWsJoin = () => {
+      const drawer = document.getElementById("arcade-settings-drawer");
+      if (drawer) drawer.classList.remove("open");
       raceState.arcadeRoomCode = roomInp ? roomInp.value : "lab1";
       connectRaceRoom(raceState.arcadeRoomCode);
     };
-    if (startBtn) startBtn.addEventListener("click", onStartClick);
+    if (startBtn) startBtn.addEventListener("click", toggleLocalReady);
+    if (lobbyReadyBtn) lobbyReadyBtn.addEventListener("click", toggleLocalReady);
+    if (lobbyOfflineBtn) lobbyOfflineBtn.addEventListener("click", onOfflinePractice);
     if (wsBtn) wsBtn.addEventListener("click", onWsJoin);
     if (hudItemBtn) hudItemBtn.addEventListener("click", useBoosterOrItem);
 
@@ -2255,6 +2451,17 @@
               overlayEl.style.display = "flex";
               overlayEl.textContent = `FINISH! ${elapsed.toFixed(2)}s`;
             }
+            if (isRoomOnline()) {
+              if (rematchTimer) clearTimeout(rematchTimer);
+              rematchTimer = setTimeout(() => {
+                if (!disposed && pState.finished) {
+                  if (overlayEl) overlayEl.style.display = "none";
+                  renderLobbyUI();
+                }
+              }, 1800);
+            } else {
+              renderLobbyUI();
+            }
           } else {
             sfx.discover();
             if (overlayEl) {
@@ -2358,6 +2565,7 @@
 
       // Update AI Kart Rivals + Real-World (wx, wz) Kart-to-Kart Body-Check Bounce
       aiRacers.forEach((ai, idx) => {
+        if (!ai.active) return;
         if (running && countdown <= 0 && !ai.finished) {
           if (ai.spinTimer > 0) ai.spinTimer = Math.max(0, ai.spinTimer - dt);
           if (ai.bumpCd > 0) ai.bumpCd = Math.max(0, ai.bumpCd - dt);
@@ -2434,13 +2642,42 @@
         rm.av.root.position.lerp(new THREE.Vector3(rm.x, 0, rm.z), Math.min(1, dt * 12));
         rm.av.bodyPivot.rotation.y = rm.yaw;
         avatarApi.updateAvatarPose(rm.av, { mode: rm.state === "kart_boost" ? "kart_boost" : rm.state === "spinout" ? "spinout" : "drive" }, dt, nowSec, fx);
+
+        // Real 2D kart-to-kart side bounce against remote multiplayer racers
+        if (running && countdown <= 0 && !pState.finished) {
+          const rx = rm.av.root.position.x;
+          const rz = rm.av.root.position.z;
+          const dx = pState.wx - rx;
+          const dz = pState.wz - rz;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.001 && dist < 1.55) {
+            const nx = dx / dist;
+            const nz = dz / dist;
+            const overlap = 1.55 - dist;
+            pState.wx += nx * overlap * 0.65;
+            pState.wz += nz * overlap * 0.65;
+            if (pState.bumpCd <= 0) {
+              const pPush = pState.shieldTimer > 0 ? 3.5 : 9.2;
+              pState.vx += nx * pPush;
+              pState.vz += nz * pPush;
+              pState.bumpCd = 0.22;
+              sfx.tone(240, 125, 0.10, "triangle", 0.06);
+              fx.spawnBoostSpark(new THREE.Vector3((pState.wx + rx) * 0.5, 0.6, (pState.wz + rz) * 0.5), 0x2dd4bf);
+            }
+          }
+        }
       });
 
       // Live Rank & Telemetry HUD
       let rank = 1;
-      aiRacers.forEach((ai) => { if (ai.totalDist > playerTotalDist) rank++; });
+      let activeAiCount = 0;
+      aiRacers.forEach((ai) => {
+        if (!ai.active) return;
+        activeAiCount++;
+        if (ai.totalDist > playerTotalDist) rank++;
+      });
       remoteRacers.forEach((rm) => { if (rm.totalDist > playerTotalDist) rank++; });
-      const totalRacers = 1 + aiRacers.length + remoteRacers.size;
+      const totalRacers = 1 + activeAiCount + remoteRacers.size;
       if (hudSpeedEl) hudSpeedEl.textContent = `${Math.round(pState.speed * 5.2)} km/h`;
       if (hudBoostEl) hudBoostEl.textContent = `N2O ${Math.round(pState.boostGauge)}%`;
       if (hudRankEl) hudRankEl.textContent = `${rank} / ${totalRacers}위`;
@@ -2487,10 +2724,13 @@
       renderer.render(scene, camera);
     }
 
+    // Auto-join default Waiting Room on launch so players can click READY together immediately
+    connectRaceRoom(currentRoomCode);
     rafId = requestAnimationFrame(stepArcade);
 
     arcadeCleanup = () => {
       disposed = true;
+      if (rematchTimer) { clearTimeout(rematchTimer); rematchTimer = null; }
       if (rafId) cancelAnimationFrame(rafId);
       canvas.removeEventListener("pointerdown", onSteerDown);
       window.removeEventListener("pointermove", onSteerMove);
@@ -2498,7 +2738,9 @@
       window.removeEventListener("pointercancel", onSteerUp);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
-      if (startBtn) startBtn.removeEventListener("click", onStartClick);
+      if (startBtn) startBtn.removeEventListener("click", toggleLocalReady);
+      if (lobbyReadyBtn) lobbyReadyBtn.removeEventListener("click", toggleLocalReady);
+      if (lobbyOfflineBtn) lobbyOfflineBtn.removeEventListener("click", onOfflinePractice);
       if (wsBtn) wsBtn.removeEventListener("click", onWsJoin);
       if (hudItemBtn) hudItemBtn.removeEventListener("click", useBoosterOrItem);
       touchHandlers.forEach(({ btn, down, up }) => {
@@ -2756,6 +2998,20 @@
             <div style="display:flex;align-items:center;gap:8px;">
               <button type="button" class="pg-hud-btn" id="arcade-ws-join-btn" style="background:#0f766e;border-color:#2dd4bf;">방 접속</button>
               <span class="mono" id="arcade-ws-status" style="font-size:11px;color:#cbd5e1;">오프라인 (AI 대전)</span>
+            </div>
+          </div>
+
+          <div class="race-lobby-card" id="arcade-lobby-card">
+            <div class="race-lobby-head">
+              <div>
+                <div class="race-lobby-title" id="arcade-lobby-title">🏁 대기룸 · 방 ${esc(raceState.arcadeRoomCode || "lab1")}</div>
+                <div class="race-lobby-sub" id="arcade-lobby-sub">실시간 대기룸 연결 중...</div>
+              </div>
+              <button type="button" class="pg-hud-btn" id="arcade-lobby-offline-btn" style="padding:5px 10px;font-size:11.5px;">혼자 연습(AI)</button>
+            </div>
+            <div class="race-lobby-list" id="arcade-lobby-list"></div>
+            <div class="race-lobby-actions">
+              <button type="button" class="pg-hud-btn race-lobby-ready-btn" id="arcade-ready-btn">✅ 준비 완료 (READY)</button>
             </div>
           </div>
 

@@ -45,7 +45,7 @@ const ALLOWED_BLOCKS = new Set([
   "terracotta", "gold_block", "copper_block", "moss_stone", "sand", "door_block"
 ]);
 
-const ALLOWED_VEHICLES = new Set(["", "bike", "scooter", "rocket_chair"]);
+const ALLOWED_VEHICLES = new Set(["", "kart", "bike", "scooter", "rocket_chair"]);
 const WORLD_UNIQUE_IDS = new Set([
   "rgb_desk",
   "arcade_machine",
@@ -599,17 +599,19 @@ export class WorldRoom extends DurableObject {
         name: "Racer",
         color: PLAYER_COLORS[hashColorIndex(cid)],
         faceUv: "",
-        vehicle: "",
+        vehicle: "kart",
+        ready: false,
         x: 0,
         y: 0,
         z: 0,
         yaw: 0,
         speed: 0,
-        state: "ready",
+        state: "lobby",
         finishMs: 0
       });
-      const peers = this.ctx.getWebSockets("race").map((ws) => ws.deserializeAttachment()).filter(Boolean);
+      const peers = this.getRaceLobbySnapshot();
       server.send(JSON.stringify({ type: "race_init", cid, players: peers, serverTimeMs: Date.now() }));
+      this.broadcastRace({ type: "race_lobby", players: peers }, server);
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -765,6 +767,17 @@ export class WorldRoom extends DurableObject {
     return jsonResponse(request, 404, { error: "Not found" });
   }
 
+  getRaceLobbySnapshot(excludeWs = null) {
+    const out = [];
+    for (const s of this.ctx.getWebSockets("race")) {
+      if (s === excludeWs) continue;
+      let a = null;
+      try { a = s.deserializeAttachment(); } catch (_) {}
+      if (a && a.isRace && a.cid) out.push(a);
+    }
+    return out;
+  }
+
   broadcastRace(payload, excludeWs = null) {
     const raw = JSON.stringify(payload);
     for (const ws of this.ctx.getWebSockets("race")) {
@@ -798,25 +811,55 @@ export class WorldRoom extends DurableObject {
       if (act === "race_join") {
         att.name = String(data.name || "Racer").trim().slice(0, 24) || "Racer";
         att.faceUv = String(data.faceUv || "").slice(0, 160);
-        att.vehicle = ALLOWED_VEHICLES.has(data.vehicle) ? data.vehicle : "";
+        att.vehicle = ALLOWED_VEHICLES.has(data.vehicle) ? data.vehicle : "kart";
         att.color = typeof data.color === "string" && data.color.length <= 16 ? data.color : att.color;
-        att.state = "ready";
+        att.ready = false;
+        att.state = "lobby";
         att.finishMs = 0;
         ws.serializeAttachment(att);
         this.broadcastRace({ type: "race_join", player: att }, ws);
+        this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
+      } else if (act === "race_ready") {
+        att.ready = Boolean(data.ready);
+        att.state = att.ready ? "ready" : "lobby";
+        if (ALLOWED_VEHICLES.has(data.vehicle)) att.vehicle = data.vehicle;
+        ws.serializeAttachment(att);
+        const lobbyPeers = this.getRaceLobbySnapshot();
+        this.broadcastRace({ type: "race_lobby", players: lobbyPeers });
+
+        // Auto-start synchronized race when EVERYONE in the room is Ready!
+        if (lobbyPeers.length >= 1 && lobbyPeers.every((p) => Boolean(p.ready))) {
+          const startAtMs = Date.now() + 3000;
+          const grid = [];
+          let idx = 0;
+          for (const s of this.ctx.getWebSockets("race")) {
+            let a = null;
+            try { a = s.deserializeAttachment(); } catch (_) {}
+            if (a && a.isRace) {
+              a.ready = false;
+              a.state = "racing";
+              a.finishMs = 0;
+              s.serializeAttachment(a);
+              grid.push({ cid: a.cid, name: a.name, gridIdx: idx++ });
+            }
+          }
+          this.broadcastRace({ type: "race_start", startAtMs, grid });
+        }
       } else if (act === "race_start") {
-        const startAtMs = Date.now() + 3200;
+        const startAtMs = Date.now() + 3000;
+        const grid = [];
+        let idx = 0;
         for (const s of this.ctx.getWebSockets("race")) {
           const a = s.deserializeAttachment();
-          if (a) {
+          if (a && a.isRace) {
+            a.ready = false;
             a.state = "racing";
             a.finishMs = 0;
-            a.x = 0;
-            a.z = 0;
             s.serializeAttachment(a);
+            grid.push({ cid: a.cid, name: a.name, gridIdx: idx++ });
           }
         }
-        this.broadcastRace({ type: "race_start", startAtMs, by: att.name });
+        this.broadcastRace({ type: "race_start", startAtMs, grid, by: att.name });
       } else if (act === "race_state") {
         att.x = Number(data.x) || 0;
         att.y = Number(data.y) || 0;
@@ -838,8 +881,10 @@ export class WorldRoom extends DurableObject {
         if (!att.finishMs) {
           att.finishMs = Math.max(1000, Number(data.finishMs) || 0);
           att.state = "finished";
+          att.ready = false;
           ws.serializeAttachment(att);
           this.broadcastRace({ type: "race_finish", cid: att.cid, name: att.name, finishMs: att.finishMs });
+          this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
         }
       }
       return;
@@ -885,6 +930,7 @@ export class WorldRoom extends DurableObject {
     } catch (_) {}
     if (att && att.isRace && att.cid) {
       this.broadcastRace({ type: "race_leave", cid: att.cid }, ws);
+      this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot(ws) }, ws);
       return;
     }
     if (att && att.cid) {

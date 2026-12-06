@@ -2167,7 +2167,7 @@
     // Slim white rainwater downspouts along the stone-wood facade seams
     const pipeGeo = new THREE.CylinderGeometry(0.11, 0.11, 12.2, 8);
     const pipeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45, metalness: 0.15 });
-    [-10.5, 7.5].forEach((px) => {
+    [-17.4, 16.4].forEach((px) => {
       const pipe = new THREE.Mesh(pipeGeo, pipeMat);
       pipe.position.set(px, 8.9, 14.12);
       mainWorldOnlyGroup.add(pipe);
@@ -4483,7 +4483,7 @@
   function buildWorldProps() {
     if (!window.YHIHProps) return;
     if (typeof window.YHIHProps.createSmokingPavilion === "function") {
-      const pav = window.YHIHProps.createSmokingPavilion(-23.5, 3.0, 10.0);
+      const pav = window.YHIHProps.createSmokingPavilion(-23.6, 3.0, 12.6);
       mainWorldOnlyGroup.add(pav.group);
       pav.colliders.forEach((c) => staticPropColliders.push(c));
       (pav.seats || []).forEach((s) => staticSeats.push(s));

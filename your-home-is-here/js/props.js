@@ -413,91 +413,92 @@
       });
     };
 
-    // 1) Raised stone/concrete pad (y = 0 .. 0.08)
-    addBox(grp, 8.6, 0.08, 4.6, mats.padMat, 0, 0.04, 0);
+    // 1) Raised spacious stone/concrete pad (10.4m x 7.6m, y = 0 .. 0.08)
+    addBox(grp, 10.4, 0.08, 7.6, mats.padMat, 0, 0.04, 0);
 
     // 2) 6 Timber Posts on White Concrete Plinths + Diagonal Knee Braces
-    const postXs = [-3.5, 0, 3.5];
-    const postZs = [-1.7, 1.7];
-    const postH = 2.75; // plinth 0.42 + timber 2.75 -> top beam y = 3.17
+    const postXs = [-4.4, 0, 4.4];
+    const postZs = [-3.0, 3.0];
+    const postH = 3.05; // plinth 0.42 + timber 3.05 -> top beam y = 3.47
     postXs.forEach((px) => {
       postZs.forEach((pz) => {
         // White concrete plinth base
-        addBox(grp, 0.34, 0.42, 0.34, mats.plinthMat, px, 0.25, pz);
+        addBox(grp, 0.36, 0.42, 0.36, mats.plinthMat, px, 0.25, pz);
         // Reddish-brown square timber post
-        addBox(grp, 0.24, postH, 0.24, mats.timberMat, px, 0.46 + postH * 0.5, pz);
-        addCollider(px - 0.17, px + 0.17, 0, 3.2, pz - 0.17, pz + 0.17);
+        addBox(grp, 0.25, postH, 0.25, mats.timberMat, px, 0.46 + postH * 0.5, pz);
+        addCollider(px - 0.18, px + 0.18, 0, 3.5, pz - 0.18, pz + 0.18);
 
         // Knee braces along X toward beam
-        if (px <= 0) addBox(grp, 0.65, 0.11, 0.11, mats.timberMat, px + 0.31, 2.86, pz, 0, 0, 0.78);
-        if (px >= 0) addBox(grp, 0.65, 0.11, 0.11, mats.timberMat, px - 0.31, 2.86, pz, 0, 0, -0.78);
+        if (px <= 0) addBox(grp, 0.72, 0.11, 0.11, mats.timberMat, px + 0.34, 3.16, pz, 0, 0, 0.78);
+        if (px >= 0) addBox(grp, 0.72, 0.11, 0.11, mats.timberMat, px - 0.34, 3.16, pz, 0, 0, -0.78);
         // Knee braces along Z toward tie beam
         const zDir = pz < 0 ? 1 : -1;
-        addBox(grp, 0.11, 0.11, 0.62, mats.timberMat, px, 2.86, pz + zDir * 0.30, zDir * 0.78, 0, 0);
+        addBox(grp, 0.11, 0.11, 0.72, mats.timberMat, px, 3.16, pz + zDir * 0.34, zDir * 0.78, 0, 0);
       });
     });
 
     // Front-left post signage ("흡연 구역 · SMOKING AREA") facing South (+Z)
-    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.22), mats.plaqueMat);
-    plaque.position.set(-3.5, 1.85, 1.83);
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.25), mats.plaqueMat);
+    plaque.position.set(-4.4, 1.95, 3.14);
     grp.add(plaque);
 
-    // 3) Roof Framing: Eave Beams, Cross Tie Beams, King Posts, Ridge Beam, Rafters & Pitched Gable Roof
+    // 3) Wide Pitched Gable Roof Framing
     postZs.forEach((pz) => {
-      addBox(grp, 8.2, 0.22, 0.22, mats.darkTimberMat, 0, 3.18, pz);
+      addBox(grp, 9.8, 0.22, 0.22, mats.darkTimberMat, 0, 3.48, pz);
     });
     postXs.forEach((px) => {
-      addBox(grp, 0.20, 0.22, 3.8, mats.darkTimberMat, px, 3.18, 0);
+      addBox(grp, 0.20, 0.22, 6.4, mats.darkTimberMat, px, 3.48, 0);
       // Short king post supporting ridge beam
-      addBox(grp, 0.18, 0.72, 0.18, mats.darkTimberMat, px, 3.56, 0);
+      addBox(grp, 0.18, 1.05, 0.18, mats.darkTimberMat, px, 4.02, 0);
     });
     // Center ridge beam along X
-    addBox(grp, 8.5, 0.20, 0.20, mats.darkTimberMat, 0, 3.92, 0);
+    addBox(grp, 10.2, 0.22, 0.22, mats.darkTimberMat, 0, 4.55, 0);
 
-    // Pitched Gable Roof Panels (left/North slope & right/South slope meeting at ridge y=4.02, z=0)
-    // Slope angle: drop 0.90m over z run 2.38m -> atan2(0.90, 2.38) ~= 0.362 rad (~20.7 deg)
-    const slopeAngle = Math.atan2(0.92, 2.38);
-    const slopeLen = Math.hypot(0.92, 2.38);
-    // North slope (z < 0)
-    addBox(grp, 8.7, 0.10, slopeLen, mats.roofMat, 0, 3.58, -1.16, -slopeAngle, 0, 0);
-    addBox(grp, 8.6, 0.04, slopeLen - 0.04, mats.soffitMat, 0, 3.52, -1.16, -slopeAngle, 0, 0);
-    // South slope (z > 0)
-    addBox(grp, 8.7, 0.10, slopeLen, mats.roofMat, 0, 3.58, 1.16, slopeAngle, 0, 0);
-    addBox(grp, 8.6, 0.04, slopeLen - 0.04, mats.soffitMat, 0, 3.52, 1.16, slopeAngle, 0, 0);
+    // Wide Pitched Gable Roof Panels (ridge y=4.65 -> eave y=3.40 over z run 3.85m)
+    const slopeAngle = Math.atan2(1.25, 3.85);
+    const slopeLen = Math.hypot(1.25, 3.85);
+    addBox(grp, 10.6, 0.10, slopeLen, mats.roofMat, 0, 4.05, -1.88, -slopeAngle, 0, 0);
+    addBox(grp, 10.4, 0.04, slopeLen - 0.04, mats.soffitMat, 0, 3.99, -1.88, -slopeAngle, 0, 0);
+    addBox(grp, 10.6, 0.10, slopeLen, mats.roofMat, 0, 4.05, 1.88, slopeAngle, 0, 0);
+    addBox(grp, 10.4, 0.04, slopeLen - 0.04, mats.soffitMat, 0, 3.99, 1.88, slopeAngle, 0, 0);
     // Ridge cap & gable fascia boards
-    addBox(grp, 8.74, 0.10, 0.26, mats.darkTimberMat, 0, 4.04, 0);
-    addBox(grp, 8.74, 0.16, 0.08, mats.timberMat, 0, 3.12, -2.32);
-    addBox(grp, 8.74, 0.16, 0.08, mats.timberMat, 0, 3.12, 2.32);
+    addBox(grp, 10.66, 0.10, 0.28, mats.darkTimberMat, 0, 4.68, 0);
+    addBox(grp, 10.66, 0.16, 0.08, mats.timberMat, 0, 3.42, -3.76);
+    addBox(grp, 10.66, 0.16, 0.08, mats.timberMat, 0, 3.42, 3.76);
 
-    // 7 Pairs of Exposed Interior Rafters
-    for (let i = -3; i <= 3; i++) {
+    // 9 Pairs of Exposed Interior Rafters
+    for (let i = -4; i <= 4; i++) {
       const rx = i * 1.18;
-      addBox(grp, 0.08, 0.11, slopeLen - 0.15, mats.darkTimberMat, rx, 3.47, -1.12, -slopeAngle, 0, 0);
-      addBox(grp, 0.08, 0.11, slopeLen - 0.15, mats.darkTimberMat, rx, 3.47, 1.12, slopeAngle, 0, 0);
+      addBox(grp, 0.08, 0.11, slopeLen - 0.16, mats.darkTimberMat, rx, 3.94, -1.84, -slopeAngle, 0, 0);
+      addBox(grp, 0.08, 0.11, slopeLen - 0.16, mats.darkTimberMat, rx, 3.94, 1.84, slopeAngle, 0, 0);
     }
 
-    // 2 Warm Ceiling Pendant Lights inside pavilion bays
-    [-1.75, 1.75].forEach((lx) => {
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.25, 8), mats.ironMat);
-      stem.position.set(lx, 3.68, 0);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), mats.lampGlowMat);
-      bulb.position.set(lx, 3.52, 0);
+    // 3 Warm Ceiling Pendant Globes inside pavilion bays (2 lights for mobile FPS)
+    [-2.4, 0, 2.4].forEach((lx, idx) => {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.32, 8), mats.ironMat);
+      stem.position.set(lx, 4.24, 0);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), mats.lampGlowMat);
+      bulb.position.set(lx, 4.04, 0);
       grp.add(stem, bulb);
-
-      const pt = new THREE.PointLight(0xfef08a, 0.45, 12, 1.7);
-      pt.position.set(lx, 3.42, 0);
-      grp.add(pt);
-      lights.push(pt);
+      if (idx !== 1) {
+        const pt = new THREE.PointLight(0xfef08a, 0.5, 15, 1.6);
+        pt.position.set(lx, 3.92, 0);
+        grp.add(pt);
+        lights.push(pt);
+      }
     });
 
-    // 4) 6 Slatted Park Benches (matching photo arrangement!)
+    // 4) 10 Spacious Slatted Park Benches (open airy center lounge!)
     const benches = [
-      { x: -1.75, z: 1.55, rotY: 0, seatYaw: 0 },
-      { x: 1.75, z: 1.55, rotY: 0, seatYaw: 0 },
-      { x: -3.22, z: 0.0, rotY: Math.PI * 0.5, seatYaw: -Math.PI * 0.5 },
-      { x: 3.22, z: 0.0, rotY: Math.PI * 0.5, seatYaw: Math.PI * 0.5 },
-      { x: -1.85, z: -1.35, rotY: 0, seatYaw: Math.PI },
-      { x: 1.55, z: -1.35, rotY: 0, seatYaw: Math.PI }
+      { x: -2.6, z: 2.65, rotY: 0, seatYaw: 0 },
+      { x:  0.0, z: 2.65, rotY: 0, seatYaw: 0 },
+      { x:  2.6, z: 2.65, rotY: 0, seatYaw: 0 },
+      { x: -4.05, z: -1.1, rotY: Math.PI * 0.5, seatYaw: -Math.PI * 0.5 },
+      { x: -4.05, z:  1.1, rotY: Math.PI * 0.5, seatYaw: -Math.PI * 0.5 },
+      { x:  4.05, z: -1.1, rotY: Math.PI * 0.5, seatYaw: Math.PI * 0.5 },
+      { x:  4.05, z:  1.1, rotY: Math.PI * 0.5, seatYaw: Math.PI * 0.5 },
+      { x: -2.6, z: -2.65, rotY: 0, seatYaw: Math.PI },
+      { x:  2.6, z: -2.65, rotY: 0, seatYaw: Math.PI }
     ];
     benches.forEach((b) => {
       const bench = createParkBench(mats);
@@ -521,22 +522,24 @@
 
     // 5) Blue Vending Machine at Back-Center
     const vm = createVendingMachine(mats);
-    vm.position.set(0.0, 0.08, -1.35);
+    vm.position.set(0.0, 0.08, -2.55);
     grp.add(vm);
-    addCollider(-0.46, 0.46, 0.08, 1.94, -1.71, -0.99);
+    addCollider(-0.46, 0.46, 0.08, 1.94, -2.91, -2.19);
 
-    // 6) Standing Ashtray & Trash Bin near Back-Right
-    const bin = createAshtrayBin(mats);
-    bin.position.set(2.85, 0.08, -1.25);
-    grp.add(bin);
-    addCollider(2.40, 3.40, 0.08, 0.96, -1.50, -1.00);
+    // 6) Standing Ashtray & Trash Bins on both sides
+    [-1.45, 1.45].forEach((bx) => {
+      const bin = createAshtrayBin(mats);
+      bin.position.set(bx, 0.08, -2.45);
+      grp.add(bin);
+      addCollider(bx - 0.42, bx + 0.42, 0.08, 0.96, -2.72, -2.18);
+    });
 
     // 7) Classic Street Lamp outside North-West Corner
     const lamp = createStreetLamp(mats);
-    lamp.group.position.set(-4.55, 0.0, -1.95);
+    lamp.group.position.set(-5.0, 0.0, -3.25);
     grp.add(lamp.group);
     lights.push(lamp.light);
-    addCollider(-4.75, -4.35, 0.0, 4.3, -2.15, -1.75);
+    addCollider(-5.2, -4.8, 0.0, 4.3, -3.45, -3.05);
 
     return { group: grp, colliders, seats, lights };
   }

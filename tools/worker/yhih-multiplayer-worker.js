@@ -370,7 +370,8 @@ export class WorldRoom extends DurableObject {
           y REAL NOT NULL,
           z REAL NOT NULL,
           rot_y REAL NOT NULL,
-          owner_key TEXT NOT NULL DEFAULT ''
+          owner_key TEXT NOT NULL DEFAULT '',
+          meta_json TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS chat (
           seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -455,6 +456,9 @@ export class WorldRoom extends DurableObject {
         "INSERT OR IGNORE INTO member_links (member_name, gh_login, linked_at) VALUES ('이희열', 'polar2251', ?)",
         Date.now()
       );
+      try {
+        this.sql.exec("ALTER TABLE props ADD COLUMN meta_json TEXT NOT NULL DEFAULT ''");
+      } catch (_) {}
     });
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -500,19 +504,40 @@ export class WorldRoom extends DurableObject {
     return out;
   }
 
+  sanitizeScreenMeta(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const screenTitle = String(raw.screenTitle || "").trim().slice(0, 80);
+    const screenText = String(raw.screenText || "").trim().slice(0, 500);
+    let screenImage = String(raw.screenImage || "").trim();
+    const okImg =
+      screenImage.length <= 125000 &&
+      (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(screenImage) ||
+        /^https:\/\/[^\s"'<>]{6,500}$/i.test(screenImage));
+    if (!okImg) screenImage = "";
+    if (!screenTitle && !screenText && !screenImage) return null;
+    return { screenTitle, screenText, screenImage };
+  }
+
   getPropsSnapshot() {
     return this.sql
-      .exec("SELECT id, type_id, x, y, z, rot_y, owner_key FROM props")
+      .exec("SELECT id, type_id, x, y, z, rot_y, owner_key, meta_json FROM props")
       .toArray()
-      .map((r) => ({
-        id: r.id,
-        typeId: r.type_id,
-        x: r.x,
-        y: r.y,
-        z: r.z,
-        rotY: r.rot_y,
-        ownerKey: r.owner_key || ""
-      }));
+      .map((r) => {
+        let meta = null;
+        if (r.meta_json) {
+          try { meta = JSON.parse(r.meta_json); } catch (_) {}
+        }
+        return {
+          id: r.id,
+          typeId: r.type_id,
+          x: r.x,
+          y: r.y,
+          z: r.z,
+          rotY: r.rot_y,
+          ownerKey: r.owner_key || "",
+          meta: meta || undefined
+        };
+      });
   }
 
   getUniquesSnapshot() {
@@ -1230,14 +1255,19 @@ export class WorldRoom extends DurableObject {
         return jsonResponse(request, 403, { error: "해당 연구존 담당자 또는 관리자만 부스를 수정할 수 있습니다." });
       }
       const rawItems = Array.isArray(data.items) ? data.items : [];
-      const cleanItems = rawItems.slice(0, 24).map((it) => ({
-        kind: it && it.kind === "object" ? "object" : "prop",
-        id: String((it && it.id) || "").slice(0, 40),
-        x: Math.max(-3.6, Math.min(3.6, Number(it && it.x) || 0)),
-        y: Math.max(0, Math.min(3.0, Number(it && it.y) || 0)),
-        z: Math.max(-3.2, Math.min(3.2, Number(it && it.z) || 0)),
-        rotY: Number.isFinite(Number(it && it.rotY)) ? Number(it.rotY) : 0
-      })).filter((it) => it.id);
+      const cleanItems = rawItems.slice(0, 24).map((it) => {
+        const base = {
+          kind: it && it.kind === "object" ? "object" : "prop",
+          id: String((it && it.id) || "").slice(0, 40),
+          x: Math.max(-3.6, Math.min(3.6, Number(it && it.x) || 0)),
+          y: Math.max(0, Math.min(3.0, Number(it && it.y) || 0)),
+          z: Math.max(-3.2, Math.min(3.2, Number(it && it.z) || 0)),
+          rotY: Number.isFinite(Number(it && it.rotY)) ? Number(it.rotY) : 0
+        };
+        const sm = this.sanitizeScreenMeta(it && (it.meta || it));
+        if (sm) base.meta = sm;
+        return base;
+      }).filter((it) => it.id);
       const cleanNote = String((data && data.note) || "").trim().slice(0, 200);
       let nextOwners = existingOwners;
       if (ghUser.isAdmin && Array.isArray(data.owners)) {
@@ -1937,6 +1967,7 @@ export class WorldRoom extends DurableObject {
         return { status: 403, body: { error: "다른 사람의 가구는 이동할 수 없습니다." } };
       }
       const ownerKey = (existing && existing.owner_key ? existing.owner_key : actorKey).slice(0, 40);
+      const cleanMeta = this.sanitizeScreenMeta(prec.meta);
       const saved = {
         id: pid,
         typeId: String(prec.typeId).slice(0, 32),
@@ -1944,17 +1975,19 @@ export class WorldRoom extends DurableObject {
         y: Math.round(py * 1000) / 1000,
         z: Math.round(pz * 1000) / 1000,
         rotY: Math.round(prot * 10000) / 10000,
-        ownerKey
+        ownerKey,
+        meta: cleanMeta || undefined
       };
       this.sql.exec(
-        "INSERT OR REPLACE INTO props (id, type_id, x, y, z, rot_y, owner_key) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO props (id, type_id, x, y, z, rot_y, owner_key, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         saved.id,
         saved.typeId,
         saved.x,
         saved.y,
         saved.z,
         saved.rotY,
-        saved.ownerKey
+        saved.ownerKey,
+        cleanMeta ? JSON.stringify(cleanMeta) : ""
       );
       this.broadcast({ type: "prop_upsert", cid, prop: saved }, cid);
       return { status: 200, body: { ok: true, prop: saved } };

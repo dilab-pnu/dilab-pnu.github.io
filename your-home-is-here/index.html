@@ -322,6 +322,31 @@
       </div>
     </div>
 
+    <!-- Samtanbyme Interactive Screen Viewer & Editor Modal -->
+    <div id="samtan-modal" class="modal-backdrop hidden" style="z-index:226;" role="dialog" aria-label="삼탠바이미 화면">
+      <div class="modal-card shop-card">
+        <div class="modal-hdr">
+          <span class="mono" id="samtan-modal-title">삼탠바이미 디스플레이</span>
+          <button type="button" class="hud-btn" id="btn-samtan-close">닫기</button>
+        </div>
+        <img id="samtan-preview-img" class="hidden" style="width:100%;max-height:36vh;object-fit:contain;border-radius:10px;background:#020617;" alt="삼탠바이미 화면 사진">
+        <div id="samtan-preview-text" style="white-space:pre-wrap;font-size:13px;line-height:1.55;color:#e2e8f0;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.2);"></div>
+        <div id="samtan-edit-section" style="display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.2);">
+          <input type="text" id="samtan-input-title" maxlength="80" placeholder="제목 (예: 연구실 공지 / 포스터)" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:13px;">
+          <textarea id="samtan-input-text" rows="3" maxlength="500" placeholder="삼탠바이미 화면에 적을 내용을 입력하세요..." style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:13px;resize:vertical;"></textarea>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <label class="menu-cta" style="flex:1;text-align:center;cursor:pointer;padding:7px 10px;font-size:12.5px;">
+              사진 올리기 (PC · 모바일)
+              <input type="file" id="samtan-input-file" accept="image/*" style="display:none;">
+            </label>
+            <button type="button" class="menu-cta danger" id="btn-samtan-clear-img" style="padding:7px 10px;font-size:12.5px;">사진 지우기</button>
+          </div>
+          <div id="samtan-img-status" class="mono" style="font-size:11px;color:#94a3b8;">첨부 사진 없음</div>
+          <button type="button" class="menu-cta primary" id="btn-samtan-save">화면에 저장 · 반영</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Version Gate Overlay (Blocks entry until page is refreshed) -->
     <div id="version-gate-overlay" class="modal-backdrop hidden" role="alertdialog" aria-label="업데이트 안내">
       <div class="modal-card version-card">
@@ -359,12 +384,12 @@
   </div>
 
   <script src="js/three.min.js"></script>
-  <script src="js/engine/yhih_registry.js?v=20261206google"></script>
-  <script src="js/engine/yhih_core.js?v=20261206google"></script>
+  <script src="js/engine/yhih_registry.js?v=20261206lab"></script>
+  <script src="js/engine/yhih_core.js?v=20261206lab"></script>
   <script>if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "../assets/" });</script>
-  <script src="js/engine/yhih_avatar.js?v=20261206google"></script>
-  <script src="js/props.js?v=20261206google"></script>
-  <script src="js/engine/yhih_lab_objects.js?v=20261206google"></script>
-  <script src="js/game.js?v=20261206google"></script>
+  <script src="js/engine/yhih_avatar.js?v=20261206lab"></script>
+  <script src="js/props.js?v=20261206lab"></script>
+  <script src="js/engine/yhih_lab_objects.js?v=20261206lab"></script>
+  <script src="js/game.js?v=20261206lab"></script>
 </body>
 </html>

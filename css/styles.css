@@ -9150,6 +9150,17 @@ body {
   color: #eaecef;
 }
 
+.sw-hero-card .btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.sw-hero-card .btn-primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
 .sw-app-icon {
   border-radius: var(--radius-md);
   box-shadow: none;
@@ -9383,5 +9394,145 @@ body {
     grid-column: 2;
     justify-self: start;
     margin-top: 4px;
+  }
+}
+
+
+/* ==========================================================================
+   #software Dual-Tool Switcher (ATMOS + KANG-D3) & Benchmark Grid
+   ========================================================================== */
+.sw-tool-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.sw-tool-card {
+  text-align: left;
+  padding: 20px 22px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-family: var(--sans);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sw-tool-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.sw-tool-card.active {
+  border-color: var(--accent);
+  background: rgba(0, 91, 172, 0.04);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.sw-tool-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sw-tool-idx {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.sw-tool-ver {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.sw-tool-title {
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+  margin-bottom: 6px;
+}
+
+.sw-tool-sub {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  margin-left: 4px;
+}
+
+.sw-tool-desc {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  margin: 0;
+}
+
+.sw-kd-logo-badge {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background: #005bac;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.sw-kd-logo-badge span {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.sw-kd-logo-badge small {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #93c5fd;
+  margin-top: 3px;
+}
+
+.sw-gui-frame-light {
+  background: #ffffff;
+}
+
+.sw-gui-frame-light img {
+  background: #ffffff;
+  padding: 6px;
+}
+
+.sw-bench-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.sw-bench-card img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
+  background: #ffffff;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+@media (max-width: 780px) {
+  .sw-tool-switcher,
+  .sw-bench-grid {
+    grid-template-columns: 1fr;
   }
 }

@@ -2706,6 +2706,8 @@
     if (isArcade) {
       activeRoot.className = "race-immersive-root";
       document.body.classList.add("pg-immersive-active");
+      const vp = document.querySelector('meta[name="viewport"]');
+      if (vp) vp.setAttribute("content", "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover");
       const kartList = vehiclesList.length > 0 ? vehiclesList : [{ id: "kart", name: "DI Lab 레이싱 카트", speedMult: 2.2 }];
       activeRoot.innerHTML = `
         <div class="race-arcade-fullscreen">
@@ -2784,6 +2786,8 @@
 
     activeRoot.className = "container race-shell";
     document.body.classList.remove("pg-immersive-active");
+    const vpRestore = document.querySelector('meta[name="viewport"]');
+    if (vpRestore) vpRestore.setAttribute("content", "width=device-width, initial-scale=1.0");
     if (document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {});
     }

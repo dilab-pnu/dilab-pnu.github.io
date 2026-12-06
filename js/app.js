@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "yhih6";
+  const ASSET_VER = "yhih7";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -4934,13 +4934,34 @@
     }
   }
 
+  const VIEWPORT_DEFAULT = "width=device-width, initial-scale=1.0";
+  const VIEWPORT_IMMERSIVE = "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover";
+
+  function setImmersiveViewportLock(locked) {
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp) vp.setAttribute("content", locked ? VIEWPORT_IMMERSIVE : VIEWPORT_DEFAULT);
+  }
+
+  if (!window.__dilabZoomGuardBound) {
+    window.__dilabZoomGuardBound = true;
+    const blockPinch = (e) => {
+      if (document.body.classList.contains("pg-immersive-active")) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener("gesturestart", blockPinch, { passive: false });
+    document.addEventListener("gesturechange", blockPinch, { passive: false });
+    document.addEventListener("gestureend", blockPinch, { passive: false });
+  }
+
   function render() {
     asyncMountToken++;
     document.documentElement.lang = state.lang;
     const isImmersivePg =
       state.route === "playground" &&
-      (state.pgActiveGame === "superliminal" || state.pgActiveGame === "proctor_race");
+      (state.pgActiveGame === "superliminal" || state.pgActiveGame === "proctor_race" || state.pgActiveGame === "your_home_is_here");
     document.body.classList.toggle("pg-immersive-active", isImmersivePg);
+    setImmersiveViewportLock(isImmersivePg);
     if (!isImmersivePg && document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {});
     }

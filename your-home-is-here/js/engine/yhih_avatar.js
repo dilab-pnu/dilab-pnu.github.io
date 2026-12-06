@@ -140,7 +140,63 @@
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.25 });
     const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.7 });
 
-    if (vehId === "bike") {
+    if (vehId === "kart") {
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.38 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 });
+      const glowMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.9 });
+      const exhaustMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xff5a1f, emissiveIntensity: 0.85 });
+      // Low wide kart chassis & nose cone
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.24, 1.56), bodyMat);
+      chassis.position.set(0, 0.24, 0.02);
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.20, 0.48), trimMat);
+      nose.position.set(0, 0.24, 0.92);
+      const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.14, 0.16), darkMat);
+      frontBumper.position.set(0, 0.18, 1.14);
+      const sidePodL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.92), trimMat);
+      sidePodL.position.set(-0.54, 0.24, 0.0);
+      const sidePodR = sidePodL.clone();
+      sidePodR.position.x = 0.54;
+      // Rear spoiler wing
+      const wingStalkL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.12), darkMat);
+      wingStalkL.position.set(-0.34, 0.52, -0.66);
+      const wingStalkR = wingStalkL.clone();
+      wingStalkR.position.x = 0.34;
+      const wingTop = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.08, 0.26), bodyMat);
+      wingTop.position.set(0, 0.72, -0.70);
+      // Twin turbo boosters
+      const pipeGeo = new THREE.CylinderGeometry(0.08, 0.10, 0.36, 10);
+      [-0.22, 0.22].forEach((ox) => {
+        const pipe = new THREE.Mesh(pipeGeo, metalMat);
+        pipe.rotation.x = Math.PI * 0.5;
+        pipe.position.set(ox, 0.34, -0.84);
+        const flame = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.10, 8), exhaustMat);
+        flame.rotation.x = Math.PI * 0.5;
+        flame.position.set(ox, 0.34, -1.04);
+        g.add(pipe, flame);
+      });
+      // Steering column + wheel + headlight bar
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.08), darkMat);
+      col.position.set(0, 0.52, 0.44);
+      col.rotation.x = -0.4;
+      const wheelBar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.06), darkMat);
+      wheelBar.position.set(0, 0.68, 0.34);
+      const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.08, 0.06), glowMat);
+      headlight.position.set(0, 0.30, 1.15);
+      // 4 chunky kart tires
+      const wheelGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.20, 12);
+      [
+        [-0.56, 0.22, 0.62],
+        [0.56, 0.22, 0.62],
+        [-0.60, 0.22, -0.54],
+        [0.60, 0.22, -0.54]
+      ].forEach(([wx, wy, wz]) => {
+        const w = new THREE.Mesh(wheelGeo, darkMat);
+        w.rotation.z = Math.PI * 0.5;
+        w.position.set(wx, wy, wz);
+        g.add(w);
+      });
+      g.add(chassis, nose, frontBumper, sidePodL, sidePodR, wingStalkL, wingStalkR, wingTop, col, wheelBar, headlight);
+    } else if (vehId === "bike") {
       const frameMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.42, metalness: 0.45 });
       const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12);
       const wFront = new THREE.Mesh(wheelGeo, darkMat);
@@ -210,6 +266,7 @@
   // Register standard YHIH vehicles into YHIHRegistry
   if (window.YHIHRegistry) {
     [
+      { id: "kart", name: "DI Lab 레이싱 카트", price: 0, speedMult: 2.2, tags: ["vehicle", "kart"] },
       { id: "bike", name: "자전거", price: 1000, speedMult: 1.5, tags: ["vehicle"] },
       { id: "scooter", name: "전동 킥보드", price: 10000, speedMult: 2.0, tags: ["vehicle"] },
       { id: "rocket_chair", name: "로켓 연구실 바퀴 의자", price: 30000, speedMult: 3.0, tags: ["vehicle", "flame"] }
@@ -472,7 +529,37 @@
     const mode = (state && state.mode) || "idle";
     const phase = (state && state.phase) || 0;
 
-    if (mode === "countdown") {
+    if (mode === "drive" || mode === "drift" || mode === "kart_boost" || mode === "spinout") {
+      const isBoost = mode === "kart_boost";
+      const isSpin = mode === "spinout";
+      const steerLean = (state && state.lean) || 0;
+      av.bodyPivot.position.y = -0.18;
+      av.bodyPivot.rotation.x = isBoost ? 0.10 : 0.03;
+      av.bodyPivot.rotation.z = isSpin ? Math.sin(nowSec * 18) * 0.24 : -steerLean * 0.16;
+      // Seated kart driving posture (legs forward, arms gripping wheel)
+      av.legL.rotation.x = -1.25;
+      av.legR.rotation.x = -1.25;
+      av.armL.rotation.x = -1.05;
+      av.armR.rotation.x = -1.05;
+      if (av.boostFx) {
+        av.boostFx.visible = isBoost;
+        if (isBoost) {
+          av.boostFx.rotation.y += dt * 8;
+          if (av.boostMat) {
+            _boostRingColor.setHSL((nowSec * 0.95) % 1, 0.95, 0.58);
+            av.boostMat.color.copy(_boostRingColor);
+          }
+        }
+      }
+      if (av.tripFx) {
+        av.tripFx.visible = isSpin;
+        if (isSpin) av.tripFx.rotation.y += dt * 11;
+      }
+      if (fxSystem) {
+        if (isBoost) fxSystem.applyVitaAura(av.auraMats, 3, nowSec);
+        else fxSystem.clearVitaAura(av.auraMats);
+      }
+    } else if (mode === "countdown") {
       av.bodyPivot.position.y = 0;
       av.bodyPivot.rotation.x = 0.16;
       av.bodyPivot.rotation.z = 0;

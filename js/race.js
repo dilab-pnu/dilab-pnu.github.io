@@ -162,8 +162,8 @@
 
   const RACE_WS_ORIGIN = "wss://yhih-multiplayer.core-deck.workers.dev";
   const raceState = {
-    gameMode: "arcade", // arcade (카트·테일즈런너 직접 조작) | draw (30초 빠른 시험감독 뽑기)
-    arcadeVehicle: "", // "" (도보) | "bike" | "scooter" | "rocket_chair"
+    gameMode: "arcade", // arcade (카트라이더 복셀 카트 레이싱) | draw (30초 빠른 시험감독 뽑기)
+    arcadeVehicle: "kart", // "kart" | "rocket_chair" | "scooter" | "bike"
     arcadeRoomCode: "lab1",
     arcadeWsConnected: false,
     arcadeStatus: "",
@@ -1370,7 +1370,9 @@
     renderer.render(scene, camera);
   }
 
-  // Mode 1: Playable KartRider / TalesRunner Voxel Racing Skeleton
+  // Mode 1: Pure KartRider-Style Voxel Circuit Kart Racing
+  // Closed-loop 2-lap circuit, Drift + Mini-Turbo, Nitro Booster, ? Item Boxes (Nitro / Banana / Shield),
+  // Lateral Curb & Kart Body-Check Bounce, AI Kart Rivals + /ws-race WebSocket Hibernation Relay
   function initArcadeRace3D() {
     disposeArcade3D();
     const canvas = document.getElementById("arcade-race-canvas");
@@ -1379,16 +1381,16 @@
     const reg = window.YHIHRegistry;
     if (!canvas || typeof THREE === "undefined" || !core || !avatarApi || !reg) return;
 
-    const COURSE_LEN = 180;
-    const COURSE_W = 14.0;
-    const HALF_W = COURSE_W * 0.5;
+    const ROAD_W = 16.0;
+    const HALF_W = ROAD_W * 0.5;
+    const TOTAL_LAPS = 2;
 
     const kit = core.createSceneKit({
       canvas,
       mode: "outdoor",
       bgHex: 0x7cb9f8,
-      fogNear: 50,
-      fogFar: 195,
+      fogNear: 68,
+      fogFar: 250,
       fov: 62,
       shadows: false,
       celestialFaces: true
@@ -1400,61 +1402,225 @@
     const sfx = core.createSfxEngine(() => Boolean(raceState.muted));
     const vb = core.createVoxelBuilder(scene, track);
 
-    vb.addFloorPlane(0, -0.05, COURSE_LEN * 0.5, 130, COURSE_LEN + 80, "grass", { repU: 55, repV: 95 });
-    vb.addFloorPlane(0, 0.004, COURSE_LEN * 0.5, COURSE_W, COURSE_LEN + 14, "slate_tile", { repU: 7, repV: 90 });
-    [-1, 1].forEach((side) => {
-      vb.addBox(side * (HALF_W + 0.35), 0.25, COURSE_LEN * 0.5, 0.7, 0.5, COURSE_LEN + 14, "terracotta", { repU: 45, repV: 1 });
-    });
+    // 1) Closed-Loop KartRider Circuit Spline (160 pre-sampled arc-length segments)
+    const SEG_COUNT = 160;
+    const rawPts = [];
+    for (let i = 0; i < SEG_COUNT; i++) {
+      const th = (i / SEG_COUNT) * Math.PI * 2;
+      const x = 54 * Math.sin(th) + 14 * Math.sin(2 * th) - 6 * Math.sin(3 * th);
+      const z = 76 * (1 - Math.cos(th)) + 10 * Math.sin(2 * th);
+      rawPts.push({ x, z });
+    }
+    const segArc = [0];
+    let CIRCUIT_LEN = 0;
+    for (let i = 0; i < SEG_COUNT; i++) {
+      const a = rawPts[i];
+      const b = rawPts[(i + 1) % SEG_COUNT];
+      CIRCUIT_LEN += Math.hypot(b.x - a.x, b.z - a.z);
+      segArc.push(CIRCUIT_LEN);
+    }
 
+    function sampleCircuit(sRaw) {
+      let s = ((sRaw % CIRCUIT_LEN) + CIRCUIT_LEN) % CIRCUIT_LEN;
+      let lo = 0;
+      let hi = SEG_COUNT - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (segArc[mid] <= s) lo = mid;
+        else hi = mid - 1;
+      }
+      const s0 = segArc[lo];
+      const s1 = segArc[lo + 1];
+      const t = s1 > s0 ? (s - s0) / (s1 - s0) : 0;
+      const p0 = rawPts[lo];
+      const p1 = rawPts[(lo + 1) % SEG_COUNT];
+      const pPrev = rawPts[(lo - 1 + SEG_COUNT) % SEG_COUNT];
+      const pNext = rawPts[(lo + 2) % SEG_COUNT];
+      const x = p0.x + (p1.x - p0.x) * t;
+      const z = p0.z + (p1.z - p0.z) * t;
+      const t0x = p1.x - pPrev.x;
+      const t0z = p1.z - pPrev.z;
+      const t1x = pNext.x - p0.x;
+      const t1z = pNext.z - p0.z;
+      let tx = t0x + (t1x - t0x) * t;
+      let tz = t0z + (t1z - t0z) * t;
+      const tLen = Math.hypot(tx, tz) || 1;
+      tx /= tLen;
+      tz /= tLen;
+      // Right-hand perpendicular vector on XZ plane (heading along +tangent)
+      const rx = -tz;
+      const rz = tx;
+      return { x, z, tx, tz, rx, rz, heading: Math.atan2(tx, tz) };
+    }
+
+    // Exterior green voxel grass plane
+    vb.addFloorPlane(0, -0.08, 76, 320, 320, "grass", { repU: 120, repV: 120 });
+
+    // Build Lightweight Ribbon Meshes (Road + Red/White Curbs — only 3 draw calls total!)
+    function buildCircuitRibbon(innerOff, outerOff, y, mat, uvScale) {
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+      for (let i = 0; i <= SEG_COUNT; i++) {
+        const s = (i / SEG_COUNT) * CIRCUIT_LEN;
+        const fr = sampleCircuit(s);
+        positions.push(fr.x + fr.rx * innerOff, y, fr.z + fr.rz * innerOff);
+        positions.push(fr.x + fr.rx * outerOff, y, fr.z + fr.rz * outerOff);
+        const v = (s * (uvScale || 0.25));
+        uvs.push(0, v, 1, v);
+        if (i < SEG_COUNT) {
+          const base = i * 2;
+          indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        }
+      }
+      const geo = track(new THREE.BufferGeometry());
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      scene.add(mesh);
+      return mesh;
+    }
+
+    const roadTex = track(
+      core.makeCanvasTex(
+        128,
+        128,
+        (ctx, w, h) => {
+          ctx.fillStyle = "#2b3441";
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = "#334155";
+          for (let y = 0; y < h; y += 16) {
+            ctx.fillRect(0, y, w, 2);
+          }
+          // Crisp lane dashes + edge lines
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillRect(3, 0, 4, h);
+          ctx.fillRect(w - 7, 0, 4, h);
+          ctx.fillStyle = "rgba(250, 204, 21, 0.85)";
+          ctx.fillRect(w * 0.5 - 2, 16, 4, 48);
+        },
+        1,
+        1,
+        { pixelArt: true }
+      )
+    );
+    roadTex.wrapS = THREE.RepeatWrapping;
+    roadTex.wrapT = THREE.RepeatWrapping;
+
+    const curbTex = track(
+      core.makeCanvasTex(
+        32,
+        64,
+        (ctx, w, h) => {
+          ctx.fillStyle = "#dc2626";
+          ctx.fillRect(0, 0, w, h * 0.5);
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillRect(0, h * 0.5, w, h * 0.5);
+        },
+        1,
+        1,
+        { pixelArt: true }
+      )
+    );
+    curbTex.wrapS = THREE.RepeatWrapping;
+    curbTex.wrapT = THREE.RepeatWrapping;
+
+    const roadMat = track(new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.82 }));
+    const curbMat = track(new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.65 }));
+    buildCircuitRibbon(-HALF_W, HALF_W, 0.01, roadMat, 0.16);
+    buildCircuitRibbon(-HALF_W - 1.15, -HALF_W, 0.06, curbMat, 0.35);
+    buildCircuitRibbon(HALF_W, HALF_W + 1.15, 0.06, curbMat, 0.35);
+
+    // Start/Finish Checkered Line & Gantry at s = 0
+    const startFrame = sampleCircuit(0);
     const updatables = [];
-    const gantry = reg.createObject("stadium_gantry", { trackWidth: COURSE_W, title: "RUN FOR FREE · VOXEL GRAND PRIX" });
+    const gantry = reg.createObject("stadium_gantry", { trackWidth: ROAD_W, title: "DI LAB KART GRAND PRIX" });
     if (gantry) {
-      gantry.group.position.set(0, 0, COURSE_LEN);
+      gantry.group.position.set(startFrame.x, 0, startFrame.z);
+      gantry.group.rotation.y = startFrame.heading;
       scene.add(gantry.group);
       updatables.push(gantry);
     }
-    [-1, 1].forEach((side) => {
-      const bl = reg.createObject("stadium_bleacher", { side, length: COURSE_LEN + 8 });
-      if (bl) {
-        bl.group.position.set(side * (HALF_W + 5.2), 0, COURSE_LEN * 0.5);
-        scene.add(bl.group);
-        updatables.push(bl);
-      }
-    });
+
+    // Shared YHIH Props around Start Paddock
     [
-      { id: "vending_machine", x: -(HALF_W + 2.0), z: 12, rotY: Math.PI * 0.5 },
-      { id: "nature_trophy", x: HALF_W + 2.0, z: COURSE_LEN, rotY: 0 }
-    ].forEach((s) => {
-      const p = reg.createProp(s.id);
+      { id: "vending_machine", d: -(HALF_W + 3.0), s: 6 },
+      { id: "park_bench", d: HALF_W + 3.2, s: 10 },
+      { id: "nature_trophy", d: HALF_W + 2.8, s: 2 },
+      { id: "potted_plant", d: -(HALF_W + 2.5), s: -4 }
+    ].forEach((sp) => {
+      const f = sampleCircuit(sp.s);
+      const p = reg.createProp(sp.id);
       if (p && p.group) {
-        p.group.position.set(s.x, 0, s.z);
-        p.group.rotation.y = s.rotY;
+        p.group.position.set(f.x + f.rx * sp.d, 0, f.z + f.rz * sp.d);
+        p.group.rotation.y = f.heading;
         scene.add(p.group);
       }
     });
 
+    // 2) Boost Pads & Rotating '?' Item Cubes along the Circuit
     const boostPads = [];
-    const hurdles = [];
-    const padMat = track(new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x22d3ee, emissiveIntensity: 0.75 }));
-    const hurdleMat = track(new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.55 }));
+    const padMat = track(new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x22d3ee, emissiveIntensity: 0.85 }));
+    [0.12, 0.30, 0.50, 0.72, 0.88].forEach((ratio, idx) => {
+      const s = ratio * CIRCUIT_LEN;
+      const d = ((idx % 3) - 1) * 3.2;
+      const f = sampleCircuit(s);
+      const mesh = new THREE.Mesh(track(new THREE.BoxGeometry(2.8, 0.08, 4.2)), padMat);
+      mesh.position.set(f.x + f.rx * d, 0.05, f.z + f.rz * d);
+      mesh.rotation.y = f.heading;
+      scene.add(mesh);
+      boostPads.push({ s, d, hw: 1.65, hl: 2.4 });
+    });
 
-    for (let z = 18; z < COURSE_LEN - 14; z += 18) {
-      const bx = (((z / 18) % 3) - 1) * 3.8;
-      const pad = new THREE.Mesh(track(new THREE.BoxGeometry(2.4, 0.08, 3.2)), padMat);
-      pad.position.set(bx, 0.04, z);
-      scene.add(pad);
-      boostPads.push({ x: bx, z, hw: 1.35, hl: 1.75 });
+    const qTex = track(
+      core.makeCanvasTex(64, 64, (ctx, w, h) => {
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, w - 6, h - 6);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "900 42px 'JetBrains Mono', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("?", w * 0.5, h * 0.54);
+      })
+    );
+    const qMat = track(new THREE.MeshStandardMaterial({ map: qTex, emissive: 0xd97706, emissiveIntensity: 0.35, roughness: 0.25 }));
+    const itemBoxes = [];
+    [0.20, 0.42, 0.62, 0.80].forEach((ratio) => {
+      const s = ratio * CIRCUIT_LEN;
+      const f = sampleCircuit(s);
+      [-3.4, 0, 3.4].forEach((d) => {
+        const cube = new THREE.Mesh(track(new THREE.BoxGeometry(1.15, 1.15, 1.15)), qMat);
+        cube.position.set(f.x + f.rx * d, 1.05, f.z + f.rz * d);
+        scene.add(cube);
+        itemBoxes.push({ s, d, mesh: cube, cooldown: 0 });
+      });
+    });
 
-      const hx = ((((z / 18) + 1) % 3) - 1) * 3.4;
-      const hz = z + 9;
-      const hMesh = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 0.78, 0.45)), hurdleMat);
-      hMesh.position.set(hx, 0.39, hz);
-      scene.add(hMesh);
-      hurdles.push({ x: hx, z: hz, hw: 1.65, h: 0.78 });
+    // Dynamic Dropped Banana Hazards
+    const bananas = [];
+    const bananaMat = track(new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.25 }));
+    function dropBananaAt(sPos, dPos) {
+      const f = sampleCircuit(sPos);
+      const mesh = new THREE.Mesh(track(new THREE.ConeGeometry(0.42, 0.55, 6)), bananaMat);
+      mesh.position.set(f.x + f.rx * dPos, 0.28, f.z + f.rz * dPos);
+      scene.add(mesh);
+      bananas.push({ s: ((sPos % CIRCUIT_LEN) + CIRCUIT_LEN) % CIRCUIT_LEN, d: dPos, mesh, life: 16 });
+      if (bananas.length > 18) {
+        const old = bananas.shift();
+        scene.remove(old.mesh);
+        old.mesh.geometry.dispose();
+      }
     }
 
-    const vehDef = raceState.arcadeVehicle ? reg.getVehicle(raceState.arcadeVehicle) : null;
-    const baseTopSpeed = vehDef ? (12.5 + (vehDef.speedMult || 1.5) * 3.2) : 14.8;
+    // 3) Player Kart + Energy Shield Dome
+    const selectedVeh = raceState.arcadeVehicle || "kart";
+    const vehDef = reg.getVehicle(selectedVeh);
+    const baseTopSpeed = vehDef ? (21.0 + (vehDef.speedMult || 2.0) * 3.2) : 27.5;
 
     const playerName = core.getStoredPlayerName() || "ME";
     const playerAv = avatarApi.createAvatar({
@@ -1463,20 +1629,33 @@
       label: playerName,
       name: playerName,
       preferCustomForSelf: true,
-      vehicle: raceState.arcadeVehicle,
+      vehicle: selectedVeh,
       withBoostFx: true,
       withTripFx: true,
       scale: 1.0
     });
+    const shieldDome = new THREE.Mesh(
+      track(new THREE.SphereGeometry(1.45, 16, 12)),
+      track(new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, wireframe: true }))
+    );
+    shieldDome.position.y = 0.85;
+    shieldDome.visible = false;
+    playerAv.root.add(shieldDome);
 
     const pState = {
-      x: 0, y: 0, z: 0, vx: 0, vy: 0, speed: 0, yaw: 0, phase: 0,
-      boostGauge: 100, boostTimer: 0, stunTimer: 0, bumpCd: 0, finished: false, finishSec: 0, fxAccum: 0
+      s: 0, d: 0, lap: 1, vd: 0, speed: 0,
+      driftDir: 0, driftTime: 0, driftAngle: 0,
+      boostGauge: 45, boostTimer: 0, miniTurboTimer: 0,
+      shieldTimer: 0, spinTimer: 0, bumpCd: 0,
+      heldItem: "", // "" | "nitro" | "banana" | "shield"
+      finished: false, finishSec: 0, fxAccum: 0,
+      wx: startFrame.x, wz: startFrame.z, heading: startFrame.heading
     };
 
+    // 4) 5 AI Kart Rivals (all driving shared YHIH karts/vehicles!)
+    const aiVehChoices = ["kart", "kart", "rocket_chair", "scooter", "kart"];
     const aiPool = raceState.roster.slice(0, 5);
     const aiRacers = aiPool.map((m, idx) => {
-      const laneX = (idx - 2) * 2.3;
       const av = avatarApi.createAvatar({
         scene,
         shirtHex: m.color,
@@ -1485,19 +1664,23 @@
         isPI: Boolean(m.isPI),
         faceUrl: m.faceUrl || "",
         memberPhoto: m.photo || "",
+        vehicle: aiVehChoices[idx % aiVehChoices.length],
         withBoostFx: true,
         withTripFx: true,
         scale: 1.0
       });
-      const x0 = laneX === 0 ? 3.5 : laneX;
-      av.root.position.set(x0, 0, 0);
+      const d0 = ((idx - 2) * 2.4) || 3.4;
+      const s0 = CIRCUIT_LEN - 4 - idx * 2.2;
       return {
-        name: m.nameKo, av, x: x0, homeX: x0, y: 0, z: 0, vx: 0, vy: 0,
-        speed: 11.8 + (idx % 3) * 1.15, phase: idx * 0.8,
-        boostTimer: 0, stunTimer: 0, bumpCd: 0, finished: false, finishSec: 0
+        name: m.nameKo, av, s: s0, totalDist: -(4 + idx * 2.2), lap: 1,
+        d: d0, targetD: d0, vd: 0,
+        baseSpeed: 23.5 + (idx % 3) * 1.45, speed: 0,
+        boostTimer: 0, spinTimer: 0, bumpCd: 0, finished: false, finishSec: 0,
+        wx: 0, wz: 0
       };
     });
 
+    // Optional Real-Time WebSocket Hibernation Multiplayer Room (/ws-race)
     const remoteRacers = new Map();
     let raceWs = null;
     const localCid = `rc_${Math.random().toString(36).slice(2, 10)}`;
@@ -1513,29 +1696,25 @@
           label: p.name || "Racer",
           name: p.name || "Racer",
           faceUrl: p.faceUv || "",
-          vehicle: p.vehicle || "",
+          vehicle: p.vehicle || "kart",
           withBoostFx: true,
           withTripFx: true,
           scale: 1.0
         });
-        entry = { av, x: p.x || 0, y: p.y || 0, z: p.z || 0, yaw: p.yaw || 0, state: p.state || "ready", phase: 0, name: p.name || "Racer", finishMs: p.finishMs || 0 };
+        entry = { av, x: p.x || 0, z: p.z || 0, yaw: p.yaw || 0, state: p.state || "drive", totalDist: p.y || 0, name: p.name || "Racer" };
         remoteRacers.set(p.cid, entry);
       } else {
         entry.x = Number(p.x) || 0;
-        entry.y = Number(p.y) || 0;
         entry.z = Number(p.z) || 0;
         entry.yaw = Number(p.yaw) || 0;
-        entry.state = p.state || "racing";
-        if (p.vehicle !== undefined) entry.av.setVehicle(p.vehicle);
-        if (p.finishMs) entry.finishMs = p.finishMs;
+        entry.totalDist = Number(p.y) || entry.totalDist;
+        entry.state = p.state || "drive";
+        if (p.vehicle) entry.av.setVehicle(p.vehicle);
       }
     }
 
     function connectRaceRoom(roomCode) {
-      if (raceWs) {
-        try { raceWs.close(); } catch (_) {}
-        raceWs = null;
-      }
+      if (raceWs) { try { raceWs.close(); } catch (_) {} raceWs = null; }
       const cleanRoom = String(roomCode || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
       const wsStatusEl = document.getElementById("arcade-ws-status");
       if (wsStatusEl) wsStatusEl.textContent = `방 '${cleanRoom}' 연결 중...`;
@@ -1544,28 +1723,23 @@
         raceWs = ws;
         ws.onopen = () => {
           raceState.arcadeWsConnected = true;
-          if (wsStatusEl) wsStatusEl.textContent = `실시간 방 '${cleanRoom}' 접속됨 (WebSocket)`;
+          if (wsStatusEl) wsStatusEl.textContent = `실시간 방 '${cleanRoom}' 접속됨`;
           ws.send(JSON.stringify({
             action: "race_join",
             name: playerName,
             faceUv: core.getCustomFaceUv() || core.lookupFaceUvByName(playerName) || "",
-            vehicle: raceState.arcadeVehicle
+            vehicle: selectedVeh
           }));
         };
         ws.onmessage = (ev) => {
           let msg = null;
           try { msg = JSON.parse(ev.data); } catch (_) { return; }
           if (!msg) return;
-          if (msg.type === "race_init" && Array.isArray(msg.players)) {
-            msg.players.forEach(upsertRemoteRacer);
-          } else if (msg.type === "race_join" || msg.type === "race_state") {
-            upsertRemoteRacer(msg.player);
-          } else if (msg.type === "race_leave" && msg.cid) {
+          if (msg.type === "race_init" && Array.isArray(msg.players)) msg.players.forEach(upsertRemoteRacer);
+          else if (msg.type === "race_join" || msg.type === "race_state") upsertRemoteRacer(msg.player);
+          else if (msg.type === "race_leave" && msg.cid) {
             const old = remoteRacers.get(msg.cid);
-            if (old) {
-              avatarApi.disposeAvatar(old.av, scene);
-              remoteRacers.delete(msg.cid);
-            }
+            if (old) { avatarApi.disposeAvatar(old.av, scene); remoteRacers.delete(msg.cid); }
           } else if (msg.type === "race_start") {
             resetArcadeRun(true);
           }
@@ -1575,29 +1749,83 @@
           if (wsStatusEl) wsStatusEl.textContent = "오프라인 (AI 대전)";
         };
       } catch (_) {
-        if (wsStatusEl) wsStatusEl.textContent = "연결 실패 — AI 대전으로 진행";
+        if (wsStatusEl) wsStatusEl.textContent = "연결 실패 — AI 대전";
       }
     }
 
     let running = false;
     let countdown = 0;
     let elapsed = 0;
+    let playerTotalDist = 0;
+
     const hudSpeedEl = document.getElementById("arcade-hud-speed");
     const hudBoostEl = document.getElementById("arcade-hud-boost");
     const hudRankEl = document.getElementById("arcade-hud-rank");
+    const hudLapEl = document.getElementById("arcade-hud-lap");
     const hudTimerEl = document.getElementById("arcade-hud-timer");
+    const hudItemBtn = document.getElementById("arcade-item-btn");
     const overlayEl = document.getElementById("arcade-overlay-msg");
+    const miniCv = document.getElementById("arcade-minimap");
+    const miniCtx = miniCv ? miniCv.getContext("2d") : null;
+
+    function updateItemButtonUI() {
+      if (!hudItemBtn) return;
+      if (pState.heldItem === "nitro") {
+        hudItemBtn.textContent = "⚡ 니트로 사용";
+        hudItemBtn.style.borderColor = "#38bdf8";
+      } else if (pState.heldItem === "banana") {
+        hudItemBtn.textContent = "🍌 바나나 투척";
+        hudItemBtn.style.borderColor = "#facc15";
+      } else if (pState.heldItem === "shield") {
+        hudItemBtn.textContent = "🛡️ 쉴드 발동";
+        hudItemBtn.style.borderColor = "#2dd4bf";
+      } else if (pState.boostGauge >= 100) {
+        hudItemBtn.textContent = "🔥 N2O 부스터!";
+        hudItemBtn.style.borderColor = "#f97316";
+      } else {
+        hudItemBtn.textContent = `⚡ 부스터 ${Math.round(pState.boostGauge)}%`;
+        hudItemBtn.style.borderColor = "rgba(148,163,184,0.3)";
+      }
+    }
+
+    function useBoosterOrItem() {
+      if (!running || countdown > 0 || pState.finished) return;
+      if (pState.heldItem === "nitro") {
+        pState.heldItem = "";
+        pState.boostTimer = 2.3;
+        sfx.boost();
+      } else if (pState.heldItem === "banana") {
+        pState.heldItem = "";
+        dropBananaAt(pState.s - 2.6, pState.d);
+        sfx.throwWhoosh();
+      } else if (pState.heldItem === "shield") {
+        pState.heldItem = "";
+        pState.shieldTimer = 4.0;
+        sfx.discover();
+      } else if (pState.boostGauge >= 100) {
+        pState.boostGauge = 0;
+        pState.boostTimer = 2.2;
+        sfx.boost();
+      }
+      updateItemButtonUI();
+    }
 
     function resetArcadeRun(startImmediately) {
-      pState.x = 0; pState.y = 0; pState.z = 0; pState.vx = 0; pState.vy = 0;
-      pState.speed = 0; pState.yaw = 0; pState.boostGauge = 100;
-      pState.boostTimer = 0; pState.stunTimer = 0; pState.bumpCd = 0; pState.finished = false; pState.finishSec = 0;
+      pState.s = 0; pState.d = 0; pState.lap = 1; pState.vd = 0; pState.speed = 0;
+      pState.driftDir = 0; pState.driftTime = 0; pState.driftAngle = 0;
+      pState.boostGauge = 50; pState.boostTimer = 0; pState.miniTurboTimer = 0;
+      pState.shieldTimer = 0; pState.spinTimer = 0; pState.bumpCd = 0;
+      pState.heldItem = ""; pState.finished = false; pState.finishSec = 0;
+      playerTotalDist = 0;
       aiRacers.forEach((ai, idx) => {
-        const lx = (idx - 2) * 2.3;
-        ai.x = lx === 0 ? 3.5 : lx;
-        ai.homeX = ai.x;
-        ai.y = 0; ai.z = 0; ai.vx = 0; ai.vy = 0; ai.boostTimer = 0; ai.stunTimer = 0; ai.bumpCd = 0; ai.finished = false; ai.finishSec = 0;
+        const d0 = ((idx - 2) * 2.4) || 3.4;
+        ai.s = (CIRCUIT_LEN - 4 - idx * 2.2) % CIRCUIT_LEN;
+        ai.totalDist = -(4 + idx * 2.2);
+        ai.lap = 1; ai.d = d0; ai.targetD = d0; ai.vd = 0; ai.speed = 0;
+        ai.boostTimer = 0; ai.spinTimer = 0; ai.bumpCd = 0; ai.finished = false; ai.finishSec = 0;
       });
+      bananas.forEach((b) => { scene.remove(b.mesh); b.mesh.geometry.dispose(); });
+      bananas.length = 0;
       elapsed = 0;
       countdown = startImmediately ? 2.4 : 0;
       running = Boolean(startImmediately);
@@ -1605,26 +1833,58 @@
         overlayEl.style.display = startImmediately ? "flex" : "none";
         overlayEl.textContent = "READY...";
       }
+      updateItemButtonUI();
     }
 
+    // Circuit Minimap Renderer
+    function drawCircuitMinimap() {
+      if (!miniCtx || !miniCv) return;
+      const w = miniCv.width;
+      const h = miniCv.height;
+      miniCtx.clearRect(0, 0, w, h);
+      miniCtx.fillStyle = "rgba(6, 13, 28, 0.78)";
+      miniCtx.beginPath();
+      core.drawRoundRect(miniCtx, 0, 0, w, h, 12);
+      miniCtx.fill();
+
+      const mapX = (wx) => w * 0.5 + wx * 0.62;
+      const mapY = (wz) => 14 + wz * 0.62;
+      miniCtx.strokeStyle = "rgba(226, 232, 240, 0.55)";
+      miniCtx.lineWidth = 4;
+      miniCtx.beginPath();
+      rawPts.forEach((pt, idx) => {
+        if (idx === 0) miniCtx.moveTo(mapX(pt.x), mapY(pt.z));
+        else miniCtx.lineTo(mapX(pt.x), mapY(pt.z));
+      });
+      miniCtx.closePath();
+      miniCtx.stroke();
+
+      aiRacers.forEach((ai) => {
+        miniCtx.fillStyle = "#38bdf8";
+        miniCtx.beginPath();
+        miniCtx.arc(mapX(ai.wx), mapY(ai.wz), 3, 0, Math.PI * 2);
+        miniCtx.fill();
+      });
+      remoteRacers.forEach((rm) => {
+        miniCtx.fillStyle = "#2dd4bf";
+        miniCtx.beginPath();
+        miniCtx.arc(mapX(rm.x), mapY(rm.z), 3.5, 0, Math.PI * 2);
+        miniCtx.fill();
+      });
+      miniCtx.fillStyle = "#facc15";
+      miniCtx.beginPath();
+      miniCtx.arc(mapX(pState.wx), mapY(pState.wz), 4.5, 0, Math.PI * 2);
+      miniCtx.fill();
+    }
+
+    // Keyboard & Touch Controls
     const keys = Object.create(null);
     const onKeyDown = (e) => {
       const ae = document.activeElement;
       if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) return;
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
       keys[e.code] = true;
-      if (e.code === "Space" && running && countdown <= 0 && pState.y <= 0.01 && pState.stunTimer <= 0) {
-        pState.vy = 8.4;
-        sfx.pickUp();
-      }
-      if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && running && countdown <= 0 && pState.boostGauge >= 35 && pState.boostTimer <= 0) {
-        pState.boostGauge = Math.max(0, pState.boostGauge - 45);
-        pState.boostTimer = 1.65;
-        sfx.boost();
-        if (raceWs && raceWs.readyState === WebSocket.OPEN) {
-          raceWs.send(JSON.stringify({ action: "race_item", kind: "vitapower_boost" }));
-        }
-      }
+      if (e.code === "Space" || e.code === "KeyE") useBoosterOrItem();
     };
     const onKeyUp = (e) => { keys[e.code] = false; };
     window.addEventListener("keydown", onKeyDown);
@@ -1634,9 +1894,7 @@
     const wsBtn = document.getElementById("arcade-ws-join-btn");
     const roomInp = document.getElementById("arcade-room-input");
     const onStartClick = () => {
-      if (raceWs && raceWs.readyState === WebSocket.OPEN) {
-        raceWs.send(JSON.stringify({ action: "race_start" }));
-      }
+      if (raceWs && raceWs.readyState === WebSocket.OPEN) raceWs.send(JSON.stringify({ action: "race_start" }));
       resetArcadeRun(true);
     };
     const onWsJoin = () => {
@@ -1645,6 +1903,7 @@
     };
     if (startBtn) startBtn.addEventListener("click", onStartClick);
     if (wsBtn) wsBtn.addEventListener("click", onWsJoin);
+    if (hudItemBtn) hudItemBtn.addEventListener("click", useBoosterOrItem);
 
     const touchBtns = Array.from(document.querySelectorAll("[data-arcade-key]"));
     const touchHandlers = [];
@@ -1652,24 +1911,61 @@
       const code = btn.getAttribute("data-arcade-key");
       const down = (ev) => {
         ev.preventDefault();
+        ev.stopPropagation();
         keys[code] = true;
-        if (code === "Space" && running && countdown <= 0 && pState.y <= 0.01) pState.vy = 8.4;
-        if (code === "ShiftLeft" && running && countdown <= 0 && pState.boostGauge >= 35 && pState.boostTimer <= 0) {
-          pState.boostGauge -= 45;
-          pState.boostTimer = 1.65;
-          sfx.boost();
-        }
+        if (code === "Space") useBoosterOrItem();
       };
       const up = () => { keys[code] = false; };
       btn.addEventListener("pointerdown", down);
       btn.addEventListener("pointerup", up);
+      btn.addEventListener("pointercancel", up);
       btn.addEventListener("pointerleave", up);
       touchHandlers.push({ btn, down, up });
     });
 
+    // Horizontal Drag-to-Steer on Canvas (works simultaneously with Accel / Drift / Boost buttons!)
+    let steerPointerId = null;
+    let steerStartX = 0;
+    let dragSteer = 0;
+    const onSteerDown = (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (steerPointerId !== null) return;
+      steerPointerId = e.pointerId;
+      steerStartX = e.clientX;
+      dragSteer = 0;
+      if (typeof canvas.setPointerCapture === "function") {
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+    };
+    const onSteerMove = (e) => {
+      if (e.pointerId !== steerPointerId) return;
+      const dx = e.clientX - steerStartX;
+      if (Math.abs(dx) < 8) {
+        dragSteer = 0;
+      } else {
+        dragSteer = Math.max(-1, Math.min(1, dx / 72));
+      }
+    };
+    const onSteerUp = (e) => {
+      if (e.pointerId !== steerPointerId) return;
+      steerPointerId = null;
+      dragSteer = 0;
+      if (typeof canvas.releasePointerCapture === "function") {
+        try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+    };
+    canvas.addEventListener("pointerdown", onSteerDown);
+    window.addEventListener("pointermove", onSteerMove);
+    window.addEventListener("pointerup", onSteerUp);
+    window.addEventListener("pointercancel", onSteerUp);
+
+    const camPosCur = new THREE.Vector3();
+    const camLookCur = new THREE.Vector3();
+    let camInited = false;
     let disposed = false;
     let rafId = null;
     let lastTs = performance.now();
+    let miniAccum = 0;
 
     function stepArcade(now) {
       if (disposed || !document.body.contains(canvas)) {
@@ -1693,207 +1989,332 @@
         }
       } else if (running && !pState.finished) {
         elapsed += dt;
-        if (pState.stunTimer > 0) pState.stunTimer = Math.max(0, pState.stunTimer - dt);
+        if (pState.spinTimer > 0) pState.spinTimer = Math.max(0, pState.spinTimer - dt);
         if (pState.bumpCd > 0) pState.bumpCd = Math.max(0, pState.bumpCd - dt);
+        if (pState.shieldTimer > 0) pState.shieldTimer = Math.max(0, pState.shieldTimer - dt);
         if (pState.boostTimer > 0) pState.boostTimer = Math.max(0, pState.boostTimer - dt);
-        else pState.boostGauge = Math.min(100, pState.boostGauge + dt * 16);
+        if (pState.miniTurboTimer > 0) pState.miniTurboTimer = Math.max(0, pState.miniTurboTimer - dt);
 
-        const accel = (keys.KeyW || keys.ArrowUp) ? 1 : (keys.KeyS || keys.ArrowDown ? -0.6 : 0.28);
-        const steer = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0);
-        const topSpd = pState.stunTimer > 0 ? 3.5 : (pState.boostTimer > 0 ? baseTopSpeed * 1.52 : baseTopSpeed);
-        const targetSpd = Math.max(0, accel * topSpd);
-        pState.speed += (targetSpd - pState.speed) * Math.min(1, dt * (pState.boostTimer > 0 ? 7.5 : 4.2));
-        pState.vx *= Math.max(0, 1 - dt * 7.2);
-        const wallLimit = HALF_W - 0.72;
-        const nextX = pState.x + (steer * 8.2 + pState.vx) * dt;
-        if (nextX <= -wallLimit) {
-          pState.x = -wallLimit;
-          if (pState.bumpCd <= 0 && (steer < 0 || pState.vx < -0.5)) {
-            pState.vx = 8.4;
-            pState.speed *= 0.88;
-            pState.bumpCd = 0.20;
-            sfx.tone(190, 115, 0.09, "triangle", 0.055);
-            fx.spawnSmokePuff(new THREE.Vector3(-wallLimit - 0.2, 0.45, pState.z), 1.2, 0.4, 0, 0.32, 0.45, 0.6);
-          }
-        } else if (nextX >= wallLimit) {
-          pState.x = wallLimit;
-          if (pState.bumpCd <= 0 && (steer > 0 || pState.vx > 0.5)) {
-            pState.vx = -8.4;
-            pState.speed *= 0.88;
-            pState.bumpCd = 0.20;
-            sfx.tone(190, 115, 0.09, "triangle", 0.055);
-            fx.spawnSmokePuff(new THREE.Vector3(wallLimit + 0.2, 0.45, pState.z), -1.2, 0.4, 0, 0.32, 0.45, 0.6);
+        // KartRider Controls: Explicit Accelerator (W / Up / Accel button) + Drag-to-Steer (or A/D) + Shift Drift!
+        const accelerating = Boolean(keys.KeyW || keys.ArrowUp);
+        const braking = Boolean(keys.KeyS || keys.ArrowDown);
+        const keySteer = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+        const steer = Math.max(-1, Math.min(1, keySteer + dragSteer));
+        const wantDrift = Boolean(keys.ShiftLeft || keys.ShiftRight) && pState.speed > 10 && pState.spinTimer <= 0;
+
+        if (wantDrift && (Math.abs(steer) > 0.12 || pState.driftDir !== 0)) {
+          if (pState.driftDir === 0) pState.driftDir = steer >= 0 ? 1 : -1;
+          pState.driftTime += dt;
+          pState.driftAngle += (pState.driftDir * 0.42 - pState.driftAngle) * Math.min(1, dt * 10);
+          // Rapidly charge Nitro Gauge while drifting!
+          pState.boostGauge = Math.min(100, pState.boostGauge + dt * 36);
+          pState.fxAccum += dt;
+          if (pState.fxAccum >= 0.055) {
+            pState.fxAccum = 0;
+            const spCol = pState.driftTime > 0.65 ? 0x38bdf8 : 0xf97316;
+            fx.spawnBoostSpark(new THREE.Vector3(pState.wx, 0.25, pState.wz), spCol);
           }
         } else {
-          pState.x = nextX;
-        }
-        pState.z += pState.speed * dt;
-        pState.yaw = Math.max(-0.48, Math.min(0.48, steer * 0.22 + pState.vx * 0.035));
-
-        if (pState.y > 0 || pState.vy > 0) {
-          pState.vy -= 22.0 * dt;
-          pState.y += pState.vy * dt;
-          if (pState.y <= 0) { pState.y = 0; pState.vy = 0; }
-        }
-
-        for (let i = 0; i < boostPads.length; i++) {
-          const bp = boostPads[i];
-          if (Math.abs(pState.x - bp.x) < bp.hw && Math.abs(pState.z - bp.z) < bp.hl && pState.y < 0.4) {
-            if (pState.boostTimer < 0.6) sfx.boost();
-            pState.boostTimer = Math.max(pState.boostTimer, 1.35);
-            pState.boostGauge = Math.min(100, pState.boostGauge + 20 * dt);
+          // Released a charged drift -> KartRider 순간 부스터 (Mini-Turbo)!
+          if (pState.driftTime >= 0.42) {
+            pState.miniTurboTimer = 0.85;
+            sfx.boost();
           }
+          pState.driftDir = 0;
+          pState.driftTime = 0;
+          pState.driftAngle *= Math.max(0, 1 - dt * 10);
+          pState.boostGauge = Math.min(100, pState.boostGauge + dt * 6);
         }
-        if (pState.stunTimer <= 0) {
-          for (let i = 0; i < hurdles.length; i++) {
-            const hd = hurdles[i];
-            if (Math.abs(pState.x - hd.x) < hd.hw && Math.abs(pState.z - hd.z) < 0.45 && pState.y < hd.h - 0.1) {
-              pState.stunTimer = 0.85;
-              pState.speed *= 0.25;
-              sfx.trip();
-              fx.spawnSmokePuff(new THREE.Vector3(pState.x, 0.35, pState.z), 0, 0.5, 0, 0.4, 0.65, 0.6);
+
+        const boostMult = pState.boostTimer > 0 ? 1.48 : (pState.miniTurboTimer > 0 ? 1.24 : 1.0);
+        const driftSlow = pState.driftDir !== 0 ? 0.90 : 1.0;
+        const boostDrive = pState.boostTimer > 0 || pState.miniTurboTimer > 0;
+        const targetSpd =
+          pState.spinTimer > 0
+            ? 4.5
+            : braking
+            ? 0
+            : (accelerating || boostDrive)
+            ? baseTopSpeed * boostMult * driftSlow
+            : 0;
+        const accelRate =
+          pState.boostTimer > 0
+            ? 7.2
+            : braking
+            ? 5.5
+            : accelerating
+            ? 3.8
+            : 1.65;
+        pState.speed += (targetSpd - pState.speed) * Math.min(1, dt * accelRate);
+
+        const steerStrength = pState.driftDir !== 0 ? 14.5 : 10.5;
+        pState.vd *= Math.max(0, 1 - dt * 6.8);
+        const wallLim = HALF_W - 0.85;
+        const nextD = pState.d + (steer * steerStrength + pState.vd) * dt;
+        if (nextD <= -wallLim) {
+          pState.d = -wallLim;
+          if (pState.bumpCd <= 0 && (steer < 0 || pState.vd < -0.5)) {
+            pState.vd = 9.2;
+            pState.speed *= 0.86;
+            pState.bumpCd = 0.22;
+            sfx.tone(185, 110, 0.09, "triangle", 0.055);
+            fx.spawnSmokePuff(new THREE.Vector3(pState.wx, 0.4, pState.wz), 0, 0.5, 0, 0.35, 0.45, 0.6);
+          }
+        } else if (nextD >= wallLim) {
+          pState.d = wallLim;
+          if (pState.bumpCd <= 0 && (steer > 0 || pState.vd > 0.5)) {
+            pState.vd = -9.2;
+            pState.speed *= 0.86;
+            pState.bumpCd = 0.22;
+            sfx.tone(185, 110, 0.09, "triangle", 0.055);
+            fx.spawnSmokePuff(new THREE.Vector3(pState.wx, 0.4, pState.wz), 0, 0.5, 0, 0.35, 0.45, 0.6);
+          }
+        } else {
+          pState.d = nextD;
+        }
+
+        // Advance along closed circuit & check lap crossing
+        const prevS = pState.s;
+        const ds = pState.speed * dt;
+        pState.s = (pState.s + ds) % CIRCUIT_LEN;
+        playerTotalDist += ds;
+        if (prevS > CIRCUIT_LEN * 0.75 && pState.s < CIRCUIT_LEN * 0.25) {
+          pState.lap += 1;
+          if (pState.lap > TOTAL_LAPS) {
+            pState.finished = true;
+            pState.finishSec = elapsed;
+            sfx.finish();
+            if (raceWs && raceWs.readyState === WebSocket.OPEN) {
+              raceWs.send(JSON.stringify({ action: "race_finish", finishMs: Math.round(elapsed * 1000) }));
+            }
+            if (overlayEl) {
+              overlayEl.style.display = "flex";
+              overlayEl.textContent = `FINISH! ${elapsed.toFixed(2)}s`;
+            }
+          } else {
+            sfx.discover();
+            if (overlayEl) {
+              overlayEl.style.display = "flex";
+              overlayEl.textContent = `FINAL LAP! (${pState.lap}/${TOTAL_LAPS})`;
+              setTimeout(() => { if (overlayEl && !pState.finished) overlayEl.style.display = "none"; }, 1100);
             }
           }
         }
 
-        if (pState.z >= COURSE_LEN) {
-          pState.finished = true;
-          pState.finishSec = elapsed;
-          sfx.finish();
-          if (raceWs && raceWs.readyState === WebSocket.OPEN) {
-            raceWs.send(JSON.stringify({ action: "race_finish", finishMs: Math.round(elapsed * 1000) }));
+        // Boost Pads check
+        for (let i = 0; i < boostPads.length; i++) {
+          const bp = boostPads[i];
+          const dsPad = Math.abs(pState.s - bp.s);
+          if ((dsPad < bp.hl || CIRCUIT_LEN - dsPad < bp.hl) && Math.abs(pState.d - bp.d) < bp.hw) {
+            if (pState.boostTimer < 0.7) sfx.boost();
+            pState.boostTimer = Math.max(pState.boostTimer, 1.45);
           }
-          if (overlayEl) {
-            overlayEl.style.display = "flex";
-            overlayEl.textContent = `FINISH! ${elapsed.toFixed(2)}s`;
+        }
+
+        // '?' Item Box pickups
+        for (let i = 0; i < itemBoxes.length; i++) {
+          const ib = itemBoxes[i];
+          if (ib.cooldown > 0) continue;
+          const dsBox = Math.abs(pState.s - ib.s);
+          if ((dsBox < 1.5 || CIRCUIT_LEN - dsBox < 1.5) && Math.abs(pState.d - ib.d) < 1.5) {
+            ib.cooldown = 5.0;
+            ib.mesh.visible = false;
+            if (!pState.heldItem) {
+              const roll = Math.random();
+              pState.heldItem = roll < 0.45 ? "nitro" : roll < 0.75 ? "banana" : "shield";
+              sfx.pickUp();
+            }
           }
+        }
+
+        // Banana hazard collision
+        for (let i = bananas.length - 1; i >= 0; i--) {
+          const b = bananas[i];
+          const dsB = Math.abs(pState.s - b.s);
+          if ((dsB < 1.2 || CIRCUIT_LEN - dsB < 1.2) && Math.abs(pState.d - b.d) < 1.2) {
+            scene.remove(b.mesh);
+            b.mesh.geometry.dispose();
+            bananas.splice(i, 1);
+            if (pState.shieldTimer > 0) {
+              pState.shieldTimer = 0;
+              sfx.discover();
+            } else {
+              pState.spinTimer = 1.0;
+              pState.speed *= 0.35;
+              sfx.trip();
+              fx.spawnSmokePuff(new THREE.Vector3(pState.wx, 0.4, pState.wz), 0, 0.5, 0, 0.45, 0.65, 0.65);
+            }
+          }
+        }
+        updateItemButtonUI();
+      }
+
+      // Spin item boxes & tick cooldowns / banana life
+      for (let i = 0; i < itemBoxes.length; i++) {
+        const ib = itemBoxes[i];
+        if (ib.cooldown > 0) {
+          ib.cooldown -= dt;
+          if (ib.cooldown <= 0) ib.mesh.visible = true;
+        } else {
+          ib.mesh.rotation.y += dt * 2.2;
+          ib.mesh.position.y = 1.05 + Math.sin(nowSec * 3 + i) * 0.14;
+        }
+      }
+      for (let i = bananas.length - 1; i >= 0; i--) {
+        bananas[i].life -= dt;
+        if (bananas[i].life <= 0) {
+          scene.remove(bananas[i].mesh);
+          bananas[i].mesh.geometry.dispose();
+          bananas.splice(i, 1);
         }
       }
 
-      pState.phase += dt * Math.max(4, pState.speed * 0.9);
-      playerAv.root.position.set(pState.x, pState.y, pState.z);
-      playerAv.bodyPivot.rotation.y = pState.yaw;
-      const pMode = !running ? "idle" : countdown > 0 ? "countdown" : pState.finished ? "victory" : pState.stunTimer > 0 ? "trip" : pState.boostTimer > 0 ? "boost" : "run";
-      avatarApi.updateAvatarPose(playerAv, { mode: pMode, phase: pState.phase, seed: 0 }, dt, nowSec, fx);
-      if (pMode === "boost") {
+      // Position Player Kart on Circuit
+      const pf = sampleCircuit(pState.s);
+      pState.wx = pf.x + pf.rx * pState.d;
+      pState.wz = pf.z + pf.rz * pState.d;
+      pState.heading = pf.heading;
+      playerAv.root.position.set(pState.wx, 0, pState.wz);
+      const spinExtra = pState.spinTimer > 0 ? pState.spinTimer * 12.0 : 0;
+      playerAv.bodyPivot.rotation.y = pf.heading - pState.driftAngle + spinExtra;
+      shieldDome.visible = pState.shieldTimer > 0;
+      if (shieldDome.visible) shieldDome.rotation.y += dt * 3;
+
+      const isBoosting = pState.boostTimer > 0 || pState.miniTurboTimer > 0;
+      const pMode = pState.spinTimer > 0 ? "spinout" : isBoosting ? "kart_boost" : (pState.driftDir !== 0 ? "drift" : "drive");
+      avatarApi.updateAvatarPose(playerAv, { mode: pMode, lean: pState.driftAngle * 2.2 }, dt, nowSec, fx);
+      if (isBoosting) {
         pState.fxAccum += dt;
-        if (pState.fxAccum >= 0.06) {
+        if (pState.fxAccum >= 0.05) {
           pState.fxAccum = 0;
-          fx.spawnBoostSpark(new THREE.Vector3(pState.x, pState.y + 0.5, pState.z - 0.5), 0x38bdf8);
+          fx.spawnBoostSpark(new THREE.Vector3(pState.wx - pf.tx * 0.9, 0.4, pState.wz - pf.tz * 0.9), 0x38bdf8);
         }
       }
 
+      // Update AI Kart Rivals + Kart-to-Kart Body-Check Bounce
       aiRacers.forEach((ai, idx) => {
         if (running && countdown <= 0 && !ai.finished) {
-          if (ai.stunTimer > 0) ai.stunTimer = Math.max(0, ai.stunTimer - dt);
+          if (ai.spinTimer > 0) ai.spinTimer = Math.max(0, ai.spinTimer - dt);
           if (ai.bumpCd > 0) ai.bumpCd = Math.max(0, ai.bumpCd - dt);
           if (ai.boostTimer > 0) ai.boostTimer = Math.max(0, ai.boostTimer - dt);
-          const spd = ai.stunTimer > 0 ? 4.0 : (ai.boostTimer > 0 ? ai.speed * 1.45 : ai.speed + Math.sin(nowSec * 1.3 + idx) * 1.4);
-          ai.z += spd * dt;
-          ai.vx *= Math.max(0, 1 - dt * 6.5);
-          ai.x += (ai.vx + (ai.homeX - ai.x) * 0.9) * dt;
-          const aiLimit = HALF_W - 0.72;
-          if (ai.x < -aiLimit) { ai.x = -aiLimit; ai.vx = Math.abs(ai.vx) * 0.65 + 2.5; }
-          if (ai.x > aiLimit) { ai.x = aiLimit; ai.vx = -Math.abs(ai.vx) * 0.65 - 2.5; }
+          const aiSpd = ai.spinTimer > 0 ? 5.0 : (ai.boostTimer > 0 ? ai.baseSpeed * 1.38 : ai.baseSpeed + Math.sin(nowSec * 1.1 + idx) * 2.1);
+          ai.speed += (aiSpd - ai.speed) * Math.min(1, dt * 3.5);
+          const dsAi = ai.speed * dt;
+          const prevAiS = ai.s;
+          ai.s = (ai.s + dsAi) % CIRCUIT_LEN;
+          ai.totalDist += dsAi;
+          if (prevAiS > CIRCUIT_LEN * 0.75 && ai.s < CIRCUIT_LEN * 0.25) {
+            ai.lap += 1;
+            if (ai.lap > TOTAL_LAPS) { ai.finished = true; ai.finishSec = elapsed; }
+          }
+          ai.vd *= Math.max(0, 1 - dt * 6.5);
+          ai.d += (ai.vd + (ai.targetD - ai.d) * 1.1) * dt;
+          const lim = HALF_W - 0.85;
+          if (ai.d < -lim) { ai.d = -lim; ai.vd = Math.abs(ai.vd) * 0.6 + 3.0; }
+          if (ai.d > lim) { ai.d = lim; ai.vd = -Math.abs(ai.vd) * 0.6 - 3.0; }
+          if (Math.random() < dt * 0.22 && ai.boostTimer <= 0) ai.boostTimer = 1.25;
 
-          // Side-to-side body-check bounce between Player and AI racer
+          // Side-to-side kart body-check bounce with player
           if (!pState.finished) {
-            const dx = pState.x - ai.x;
-            const dz = pState.z - ai.z;
-            const dy = pState.y - ai.y;
-            if (Math.abs(dz) < 1.15 && Math.abs(dy) < 0.85 && Math.abs(dx) < 1.02) {
-              const pushDir = dx === 0 ? (idx % 2 === 0 ? 1 : -1) : Math.sign(dx);
-              const overlap = 1.02 - Math.abs(dx);
-              pState.x = Math.max(-aiLimit, Math.min(aiLimit, pState.x + pushDir * overlap * 0.55));
-              ai.x = Math.max(-aiLimit, Math.min(aiLimit, ai.x - pushDir * overlap * 0.55));
+            const dsDiff = Math.abs(pState.s - ai.s);
+            const nearS = Math.min(dsDiff, CIRCUIT_LEN - dsDiff);
+            const dd = pState.d - ai.d;
+            if (nearS < 1.65 && Math.abs(dd) < 1.35) {
+              const dir = dd === 0 ? (idx % 2 === 0 ? 1 : -1) : Math.sign(dd);
+              const overlap = 1.35 - Math.abs(dd);
+              pState.d = Math.max(-lim, Math.min(lim, pState.d + dir * overlap * 0.55));
+              ai.d = Math.max(-lim, Math.min(lim, ai.d - dir * overlap * 0.55));
               if (pState.bumpCd <= 0) {
-                pState.vx = pushDir * 7.6;
-                ai.vx = -pushDir * 7.6;
+                const pPush = pState.shieldTimer > 0 ? 3.5 : 8.5;
+                pState.vd = dir * pPush;
+                ai.vd = -dir * 9.5;
                 pState.bumpCd = 0.22;
                 ai.bumpCd = 0.22;
-                sfx.tone(240, 130, 0.10, "triangle", 0.06);
-                fx.spawnBoostSpark(new THREE.Vector3((pState.x + ai.x) * 0.5, pState.y + 0.75, (pState.z + ai.z) * 0.5), 0xfbbf24);
+                sfx.tone(240, 125, 0.10, "triangle", 0.06);
+                fx.spawnBoostSpark(new THREE.Vector3((pState.wx + ai.wx) * 0.5, 0.6, (pState.wz + ai.wz) * 0.5), 0xfbbf24);
               }
             }
           }
-
-          for (let h = 0; h < hurdles.length; h++) {
-            const hd = hurdles[h];
-            if (Math.abs(ai.x - hd.x) < hd.hw && hd.z - ai.z > 0 && hd.z - ai.z < 2.2 && ai.y <= 0.01) {
-              ai.vy = 8.0;
-            }
-          }
-          if (ai.y > 0 || ai.vy > 0) {
-            ai.vy -= 22 * dt;
-            ai.y += ai.vy * dt;
-            if (ai.y <= 0) { ai.y = 0; ai.vy = 0; }
-          }
-          if (Math.random() < dt * 0.22 && ai.boostTimer <= 0) ai.boostTimer = 1.1;
-          if (ai.z >= COURSE_LEN) { ai.finished = true; ai.finishSec = elapsed; }
         }
-        ai.phase += dt * 11;
-        ai.av.root.position.set(ai.x, ai.y, ai.z);
-        ai.av.bodyPivot.rotation.y = Math.max(-0.45, Math.min(0.45, ai.vx * 0.04));
-        const aiMode = !running ? "idle" : countdown > 0 ? "countdown" : ai.finished ? "victory" : ai.boostTimer > 0 ? "boost" : "run";
-        avatarApi.updateAvatarPose(ai.av, { mode: aiMode, phase: ai.phase, seed: idx + 1 }, dt, nowSec, fx);
+        const af = sampleCircuit(ai.s);
+        ai.wx = af.x + af.rx * ai.d;
+        ai.wz = af.z + af.rz * ai.d;
+        ai.av.root.position.set(ai.wx, 0, ai.wz);
+        ai.av.bodyPivot.rotation.y = af.heading + Math.max(-0.4, Math.min(0.4, -ai.vd * 0.04));
+        const aiMode = ai.spinTimer > 0 ? "spinout" : ai.boostTimer > 0 ? "kart_boost" : "drive";
+        avatarApi.updateAvatarPose(ai.av, { mode: aiMode, lean: ai.vd * 0.05 }, dt, nowSec, fx);
       });
 
-      // Side-to-side bounce against remote WebSocket racers too
-      if (running && countdown <= 0 && !pState.finished) {
-        const rmLimit = HALF_W - 0.72;
-        remoteRacers.forEach((rm) => {
-          const dx = pState.x - rm.x;
-          const dz = pState.z - rm.z;
-          const dy = pState.y - rm.y;
-          if (Math.abs(dz) < 1.15 && Math.abs(dy) < 0.85 && Math.abs(dx) < 1.02 && pState.bumpCd <= 0) {
-            const pushDir = dx === 0 ? 1 : Math.sign(dx);
-            pState.x = Math.max(-rmLimit, Math.min(rmLimit, pState.x + pushDir * (1.02 - Math.abs(dx))));
-            pState.vx = pushDir * 7.8;
-            pState.bumpCd = 0.22;
-            sfx.tone(240, 130, 0.10, "triangle", 0.06);
-            fx.spawnBoostSpark(new THREE.Vector3((pState.x + rm.x) * 0.5, pState.y + 0.75, (pState.z + rm.z) * 0.5), 0xfbbf24);
-          }
-        });
-      }
-
+      // WebSocket 15Hz State Relay
       if (raceWs && raceWs.readyState === WebSocket.OPEN && running) {
         wsSendAccum += dt;
         if (wsSendAccum >= 0.066) {
           wsSendAccum = 0;
           raceWs.send(JSON.stringify({
             action: "race_state",
-            x: Number(pState.x.toFixed(2)),
-            y: Number(pState.y.toFixed(2)),
-            z: Number(pState.z.toFixed(2)),
-            yaw: Number(pState.yaw.toFixed(2)),
+            x: Number(pState.wx.toFixed(2)),
+            y: Number(playerTotalDist.toFixed(1)),
+            z: Number(pState.wz.toFixed(2)),
+            yaw: Number(playerAv.bodyPivot.rotation.y.toFixed(2)),
             speed: Number(pState.speed.toFixed(1)),
             state: pMode,
-            vehicle: raceState.arcadeVehicle
+            vehicle: selectedVeh
           }));
         }
       }
       remoteRacers.forEach((rm) => {
-        rm.av.root.position.lerp(new THREE.Vector3(rm.x, rm.y, rm.z), Math.min(1, dt * 12));
+        rm.av.root.position.lerp(new THREE.Vector3(rm.x, 0, rm.z), Math.min(1, dt * 12));
         rm.av.bodyPivot.rotation.y = rm.yaw;
-        rm.phase += dt * 11;
-        avatarApi.updateAvatarPose(rm.av, { mode: rm.state === "boost" ? "boost" : rm.state === "trip" ? "trip" : "run", phase: rm.phase }, dt, nowSec, fx);
+        avatarApi.updateAvatarPose(rm.av, { mode: rm.state === "kart_boost" ? "kart_boost" : rm.state === "spinout" ? "spinout" : "drive" }, dt, nowSec, fx);
       });
 
+      // Live Rank & Telemetry HUD
       let rank = 1;
-      aiRacers.forEach((ai) => { if (ai.z > pState.z) rank++; });
-      remoteRacers.forEach((rm) => { if (rm.z > pState.z) rank++; });
+      aiRacers.forEach((ai) => { if (ai.totalDist > playerTotalDist) rank++; });
+      remoteRacers.forEach((rm) => { if (rm.totalDist > playerTotalDist) rank++; });
       const totalRacers = 1 + aiRacers.length + remoteRacers.size;
-      if (hudSpeedEl) hudSpeedEl.textContent = `${Math.round(pState.speed * 3.6)} km/h`;
-      if (hudBoostEl) hudBoostEl.textContent = `BOOST ${Math.round(pState.boostGauge)}%`;
+      if (hudSpeedEl) hudSpeedEl.textContent = `${Math.round(pState.speed * 5.2)} km/h`;
+      if (hudBoostEl) hudBoostEl.textContent = `N2O ${Math.round(pState.boostGauge)}%`;
       if (hudRankEl) hudRankEl.textContent = `${rank} / ${totalRacers}위`;
+      if (hudLapEl) hudLapEl.textContent = `LAP ${Math.min(TOTAL_LAPS, pState.lap)}/${TOTAL_LAPS}`;
       if (hudTimerEl) hudTimerEl.textContent = `${elapsed.toFixed(2)}s`;
 
-      camera.position.set(pState.x * 0.72, 3.6 + pState.y * 0.35, pState.z - 6.8);
-      camera.lookAt(pState.x * 0.5, 1.3 + pState.y * 0.25, pState.z + 14.0);
+      // Dynamic KartRider Chase Camera + Turbo FOV Zoom-Out
+      const targetFov = pState.boostTimer > 0 ? 76 : (pState.miniTurboTimer > 0 ? 70 : 62);
+      if (Math.abs(camera.fov - targetFov) > 0.1) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+        camera.updateProjectionMatrix();
+      }
+      const camDesired = new THREE.Vector3(
+        pState.wx - pf.tx * 7.6 + pf.rx * (pState.driftAngle * 2.2),
+        3.55,
+        pState.wz - pf.tz * 7.6 + pf.rz * (pState.driftAngle * 2.2)
+      );
+      const lookDesired = new THREE.Vector3(
+        pState.wx + pf.tx * 12.0,
+        1.15,
+        pState.wz + pf.tz * 12.0
+      );
+      if (!camInited) {
+        camPosCur.copy(camDesired);
+        camLookCur.copy(lookDesired);
+        camInited = true;
+      } else {
+        camPosCur.lerp(camDesired, Math.min(1, dt * 9.5));
+        camLookCur.lerp(lookDesired, Math.min(1, dt * 11.0));
+      }
+      camera.position.copy(camPosCur);
+      camera.lookAt(camLookCur);
 
       updatables.forEach((u) => { if (u && typeof u.update === "function") u.update(dt, nowSec); });
       fx.update(dt);
       if (kit.cloudMesh) kit.cloudMesh.material.map.offset.x = (nowSec * 0.006) % 1;
+
+      miniAccum += dt;
+      if (miniAccum >= 0.08) {
+        miniAccum = 0;
+        drawCircuitMinimap();
+      }
 
       renderer.render(scene, camera);
     }
@@ -1903,19 +2324,24 @@
     arcadeCleanup = () => {
       disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
+      canvas.removeEventListener("pointerdown", onSteerDown);
+      window.removeEventListener("pointermove", onSteerMove);
+      window.removeEventListener("pointerup", onSteerUp);
+      window.removeEventListener("pointercancel", onSteerUp);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       if (startBtn) startBtn.removeEventListener("click", onStartClick);
       if (wsBtn) wsBtn.removeEventListener("click", onWsJoin);
+      if (hudItemBtn) hudItemBtn.removeEventListener("click", useBoosterOrItem);
       touchHandlers.forEach(({ btn, down, up }) => {
         btn.removeEventListener("pointerdown", down);
         btn.removeEventListener("pointerup", up);
+        btn.removeEventListener("pointercancel", up);
         btn.removeEventListener("pointerleave", up);
       });
-      if (raceWs) {
-        try { raceWs.close(); } catch (_) {}
-        raceWs = null;
-      }
+      if (raceWs) { try { raceWs.close(); } catch (_) {} raceWs = null; }
+      bananas.forEach((b) => { scene.remove(b.mesh); b.mesh.geometry.dispose(); });
+      bananas.length = 0;
       avatarApi.disposeAvatar(playerAv, scene);
       aiRacers.forEach((ai) => avatarApi.disposeAvatar(ai.av, scene));
       remoteRacers.forEach((rm) => avatarApi.disposeAvatar(rm.av, scene));
@@ -2112,6 +2538,7 @@
     if (isArcade) {
       activeRoot.className = "race-immersive-root";
       document.body.classList.add("pg-immersive-active");
+      const kartList = vehiclesList.length > 0 ? vehiclesList : [{ id: "kart", name: "DI Lab 레이싱 카트", speedMult: 2.2 }];
       activeRoot.innerHTML = `
         <div class="race-arcade-fullscreen">
           <canvas id="arcade-race-canvas"></canvas>
@@ -2119,37 +2546,38 @@
           <div class="race-fs-hud-top">
             <div class="race-fs-hud-group">
               <button type="button" class="pg-hud-btn pg-exit-btn" id="pg-back-to-hub">&larr; 나가기</button>
-              <button type="button" class="pg-hud-btn" style="border-color:#2dd4bf;color:#99f6e4;" data-race-mode="arcade">복셀 레이싱</button>
+              <button type="button" class="pg-hud-btn" style="border-color:#2dd4bf;color:#99f6e4;" data-race-mode="arcade">카트 레이싱</button>
               <button type="button" class="pg-hud-btn" data-race-mode="draw">빠른 뽑기 (30초)</button>
-              <button type="button" class="pg-hud-btn" id="arcade-settings-btn">탈것·멀티방</button>
+              <button type="button" class="pg-hud-btn" id="arcade-settings-btn">카트·멀티방</button>
               <button type="button" class="pg-hud-btn" id="race-fs-btn">${fsLabel}</button>
               <button type="button" class="pg-hud-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
             </div>
             <div class="race-fs-hud-group">
               <div class="race-fs-telemetry mono">
-                <span id="arcade-hud-timer">0.00s</span>
+                <span id="arcade-hud-lap" style="color:#2dd4bf;font-weight:700;">LAP 1/2</span>
                 <span style="opacity:0.35;">|</span>
                 <span id="arcade-hud-rank" style="color:#fde047;font-weight:700;">1 / 6위</span>
                 <span style="opacity:0.35;">|</span>
                 <span id="arcade-hud-speed">0 km/h</span>
                 <span style="opacity:0.35;">|</span>
-                <span id="arcade-hud-boost" style="color:#38bdf8;font-weight:700;">BOOST 100%</span>
+                <span id="arcade-hud-boost" style="color:#38bdf8;font-weight:700;">N2O 50%</span>
+                <span style="opacity:0.35;">|</span>
+                <span id="arcade-hud-timer">0.00s</span>
               </div>
             </div>
           </div>
 
           <div class="race-fs-drawer" id="arcade-settings-drawer">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-              <strong style="color:#2dd4bf;font-size:13px;">탈것 & 실시간 멀티 방</strong>
+              <strong style="color:#2dd4bf;font-size:13px;">카트 선택 & 실시간 멀티 방</strong>
               <button type="button" id="arcade-settings-close" style="background:none;border:0;color:#cbd5e1;cursor:pointer;font-size:15px;">✕</button>
             </div>
-            <label for="arcade-vehicle-sel">탈것 / 주행 방식 (YHIH 공유)</label>
+            <label for="arcade-vehicle-sel">카트 / 탈것 (YHIH 공유)</label>
             <select id="arcade-vehicle-sel">
-              <option value="" ${!raceState.arcadeVehicle ? "selected" : ""}>도보 달리기 (테일즈런너)</option>
-              ${vehiclesList
+              ${kartList
                 .map(
                   (v) =>
-                    `<option value="${esc(v.id)}" ${raceState.arcadeVehicle === v.id ? "selected" : ""}>${esc(v.name)} (${v.speedMult || 1.5}x)</option>`
+                    `<option value="${esc(v.id)}" ${(raceState.arcadeVehicle || "kart") === v.id ? "selected" : ""}>${esc(v.name)} (${v.speedMult || 2.0}x)</option>`
                 )
                 .join("")}
             </select>
@@ -2161,21 +2589,21 @@
             </div>
           </div>
 
+          <canvas id="arcade-minimap" width="120" height="120" style="position:absolute;left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:18;border-radius:12px;border:1px solid rgba(56,189,248,0.35);pointer-events:none;"></canvas>
+
           <div id="arcade-overlay-msg" style="display:none;position:absolute;inset:0;z-index:16;align-items:center;justify-content:center;font-size:clamp(36px,7vw,64px);font-weight:800;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,0.75);pointer-events:none;"></div>
 
           <div class="race-fs-bottom">
             <div class="race-fs-controls">
-              <button type="button" class="pg-hud-btn" style="background:#0f766e;border-color:#2dd4bf;font-weight:700;padding:9px 18px;" id="arcade-start-btn">▶ 레이스 출발 (START)</button>
+              <button type="button" class="pg-hud-btn" style="background:#0f766e;border-color:#2dd4bf;font-weight:700;padding:9px 18px;" id="arcade-start-btn">▶ 그랑프리 출발 (START)</button>
             </div>
             <div class="race-fs-controls">
-              <button type="button" class="pg-hud-btn" data-arcade-key="ArrowLeft">◀ 좌</button>
-              <button type="button" class="pg-hud-btn" data-arcade-key="ArrowUp">▲ 가속</button>
-              <button type="button" class="pg-hud-btn" data-arcade-key="ArrowRight">우 ▶</button>
-              <button type="button" class="pg-hud-btn" data-arcade-key="Space">점프</button>
-              <button type="button" class="pg-hud-btn" style="border-color:#38bdf8;color:#7dd3fc;" data-arcade-key="ShiftLeft">⚡ 부스트</button>
+              <button type="button" class="pg-hud-btn" style="padding:12px 22px;font-size:15px;background:#0f766e;border-color:#2dd4bf;font-weight:700;" data-arcade-key="ArrowUp">▲ 악셀</button>
+              <button type="button" class="pg-hud-btn" style="padding:12px 18px;border-color:#f97316;color:#fdba74;font-weight:700;" data-arcade-key="ShiftLeft">드리프트</button>
+              <button type="button" class="pg-hud-btn" id="arcade-item-btn" style="padding:12px 18px;border-color:#38bdf8;color:#7dd3fc;font-weight:700;">⚡ 부스터 50%</button>
             </div>
             <div class="pg-key-hints">
-              <kbd>WASD</kbd>/<kbd>화살표</kbd> 주행 · <kbd>Space</kbd> 점프 · <kbd>Shift</kbd> 비타파워 부스트
+              화면 좌우 드래그(또는 <kbd>A</kbd>/<kbd>D</kbd>) 조향 · <kbd>W</kbd>/<kbd>▲악셀</kbd> 가속 · <kbd>Shift</kbd> 드리프트 · <kbd>Space</kbd> 부스터/아이템
             </div>
           </div>
         </div>

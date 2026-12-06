@@ -4,12 +4,42 @@
 // Left Click Mine, Right Click / E Place, 1-9/0 / Scroll Hotbar, C Claim Room, G GameMode, Enter Chat
 
 (function () {
-  const WORLD_MIN_X = -128;
-  const WORLD_MAX_X = 127;
-  const WORLD_MIN_Z = -128;
-  const WORLD_MAX_Z = 127;
-  const WORLD_MIN_Y = -15;
+  let WORLD_MIN_X = -64;
+  let WORLD_MAX_X = 63;
+  let WORLD_MIN_Z = -64;
+  let WORLD_MAX_Z = 63;
+  const WORLD_MIN_Y = -8;
   const WORLD_MAX_Y = 31;
+
+  function sanitizeWorldId(raw) {
+    const s = String(raw || "main").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 42);
+    if (!s || s === "main" || s === "main-311") return "main";
+    if (s.startsWith("home-") && s.length > 5) return s;
+    return "main";
+  }
+
+  let currentWorldId = sanitizeWorldId(
+    (typeof URLSearchParams !== "undefined" ? new URLSearchParams(window.location.search).get("world") : "") || "main"
+  );
+  let currentWorldMeta = {
+    worldId: currentWorldId,
+    ownerKey: currentWorldId.startsWith("home-") ? currentWorldId.slice(5) : "",
+    ownerName: currentWorldId.startsWith("home-") ? currentWorldId.slice(5) : "311 메인 월드",
+    allowVisitors: false
+  };
+  function isPersonalWorld() {
+    return currentWorldId !== "main" && currentWorldId.startsWith("home-");
+  }
+  function syncWorldBounds() {
+    if (isPersonalWorld()) {
+      WORLD_MIN_X = -32; WORLD_MAX_X = 31;
+      WORLD_MIN_Z = -32; WORLD_MAX_Z = 31;
+    } else {
+      WORLD_MIN_X = -64; WORLD_MAX_X = 63;
+      WORLD_MIN_Z = -64; WORLD_MAX_Z = 63;
+    }
+  }
+  syncWorldBounds();
   const CLIENT_VERSION = "0.5.0";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
@@ -1382,20 +1412,23 @@
   scene.add(breakOverlayMesh);
 
   // =========================================================================
-  // 311 공동연구기기동 (3 Stories, 18 Private 12x8x4 Rooms, 2-Block Thick Shell)
+  // Compact 311 공동연구기기동 (2 Stories, 8 Private 12x8x4 Rooms) + Personal Worlds
   // =========================================================================
-  const ROOM_COLS = [-30, -16, 4];
+  const mainWorldOnlyGroup = new THREE.Group();
+  mainWorldOnlyGroup.visible = !isPersonalWorld();
+  scene.add(mainWorldOnlyGroup);
+
+  const ROOM_COLS = [-16, 4];
   const ROOM_Z_WINGS = [-11, 4];
   const FLOOR_YS = [
     { floor: 1, y0: 3 },
-    { floor: 2, y0: 9 },
-    { floor: 3, y0: 15 }
+    { floor: 2, y0: 9 }
   ];
   const ROOMS_META = [];
   FLOOR_YS.forEach(({ floor, y0 }) => {
     ROOM_Z_WINGS.forEach((z0, wIdx) => {
       ROOM_COLS.forEach((x0, cIdx) => {
-        const num = floor * 100 + (wIdx * 3 + cIdx + 1);
+        const num = floor * 100 + (wIdx * 2 + cIdx + 1);
         ROOMS_META.push({
           id: String(num),
           label: `ROOM ${num}`,
@@ -1535,96 +1568,37 @@
     return null;
   }
 
-  const MINE_CX = -3;
-  const MINE_CZ = -98;
-  const MINE_RADIUS = 28;
-  let _cachedDailySeed = 0;
-  let _cachedDailySeedTs = 0;
-  function getDailySeedNum() {
-    const now = Date.now();
-    if (_cachedDailySeedTs && now - _cachedDailySeedTs < 60000) return _cachedDailySeed;
-    _cachedDailySeedTs = now;
-    const s = getKstDateKey();
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    _cachedDailySeed = (h >>> 0) % 10000;
-    return _cachedDailySeed;
-  }
-  function hash3D(x, y, z, seed) {
-    const n = Math.sin(x * 127.1 + y * 269.5 + z * 419.2 + seed * 17.3) * 43758.5453;
-    return n - Math.floor(n);
-  }
-  function getMineSphereDist(x, y, z) {
-    if (x < -34 || x > 28 || z < -127 || z > -69 || y < -15 || y > 22) return 99;
-    const nx = (x - MINE_CX) / 28;
-    const ny = (y - 3) / 17;
-    const nz = (z - MINE_CZ) / 26;
-    const noise = (smoothNoise2D(x * 0.09 + 3.1, z * 0.09 - 5.4) - 0.5) * 0.14;
-    return Math.hypot(nx, ny, nz) + (y >= 3 ? noise : 0);
-  }
-  function isMineEntrance(x, y, z) {
-    return x >= -6 && x <= 0 && y >= 3 && y <= 7 && z >= -82 && z <= -70;
-  }
-  function isMineShell(x, y, z) {
-    if (isMineEntrance(x, y, z)) return false;
-    const sd = getMineSphereDist(x, y, z);
-    return sd >= 0.89 && sd <= 1.0;
-  }
-  function isMineInterior(x, y, z) {
-    if (isMineEntrance(x, y, z)) return false;
-    return getMineSphereDist(x, y, z) < 0.89;
-  }
+  // Mine removed — clean open campus & personal worlds!
+  function getMineSphereDist() { return 99; }
+  function isMineEntrance() { return false; }
+  function isMineShell() { return false; }
+  function isMineInterior() { return false; }
 
   function getBaseBlockAt(x, y, z) {
     if (!inBounds(x, y, z)) return null;
-    // Half-buried spherical North Mine (indestructible shell above & below ground + 2x ores)
-    const sd = getMineSphereDist(x, y, z);
-    if (sd <= 1.0) {
-      if (isMineEntrance(x, y, z)) {
-        if ((x === -6 || x === 0) && y <= 7 && (z === -73 || z === -78)) return "dark_oak";
-        if (y === 7 && (z === -73 || z === -78) && x >= -6 && x <= 0) return "dark_oak";
-        if ((x === -6 || x === 0) && y === 6 && z === -72) return "lantern";
-        return null;
-      }
-      if (sd >= 0.89) {
-        if (y >= 15 && getMineSphereDist(x, y + 1, z) > 1.0) return "grass";
-        return "stone";
-      }
-      // Large open central mine cavern & north tunnel
-      if (x >= -14 && x <= 8 && z >= -96 && z <= -82 && y >= 3 && y <= 8) return null;
-      if (x >= -6 && x <= 0 && z >= -108 && z <= -96 && y >= 3 && y <= 7) return null;
-      // Cover exposed 1-block walls around cavern/tunnels with plain stone so ores are hidden inside
-      const nearCavern = x >= -15 && x <= 9 && z >= -97 && z <= -81 && y >= 2 && y <= 9;
-      const nearTunnel = x >= -7 && x <= 1 && z >= -109 && z <= -95 && y >= 2 && y <= 8;
-      if (nearCavern || nearTunnel) return "stone";
-      // 2x ore density (both above-ground and underground mine): Gold 0.30%, Lithium 0.90%, Iron 2.40%
-      const r = hash3D(x, y, z, getDailySeedNum() + 311);
-      if (r < 0.0030) return "ore_gold";
-      if (r < 0.0120) return "ore_lithium";
-      if (r < 0.0360) return "ore_iron";
-      return "stone";
-    }
-    if (y <= -6) return "stone";
+    if (y <= -4) return "stone";
     if (y < 0) return "dirt";
     const b = buildingMap.get(kOf(x, y, z));
     if (b !== undefined) return b === "__AIR__" ? null : b;
+    if (isPersonalWorld()) {
+      if (y === 0 || y === 1) return "dirt";
+      if (y === 2) return "grass";
+      return null;
+    }
     const dist = Math.hypot(x, z);
-    if (dist < 70) {
+    if (dist < 44) {
       if (y === 0 || y === 1) return "dirt";
       if (y === 2) {
-        const inPlaza = x >= -43 && x <= 20 && z >= -16 && z <= 18;
+        const inPlaza = x >= -28 && x <= 20 && z >= -16 && z <= 18;
         return inPlaza ? "stone" : "grass";
       }
       return null;
     }
-    const h = terrainHeightAt(x, z);
+    const h = Math.min(7, terrainHeightAt(x, z));
     if (y === 0) return "stone";
     if (y < h - 1) return "stone";
     if (y === h - 1) return "dirt";
-    if (y === h) return h >= 10 ? "stone" : "grass";
+    if (y === h) return "grass";
     return null;
   }
 
@@ -1637,25 +1611,38 @@
 
   function build311Building() {
     buildingMap.clear();
-    const bX0 = -32;
+    if (isPersonalWorld()) {
+      // Cozy 64x64 Personal World: clean marble/slate Return Portal Plaza at (0, 2, 11)
+      for (let x = -3; x <= 3; x++) {
+        for (let z = 8; z <= 13; z++) {
+          const isBorder = Math.abs(x) === 3 || z === 8 || z === 13;
+          setBuild(x, 2, z, isBorder ? "slate_tile" : "marble");
+        }
+      }
+      setBuild(-3, 3, 13, "lantern");
+      setBuild(3, 3, 13, "lantern");
+      return;
+    }
+
+    const bX0 = -18;
     const bX1 = 17;
     const bZ0 = -13;
     const bZ1 = 13;
 
-    // 1) Floors & Ceilings (2-block-thick white plaster slabs)
+    // 1) Floors & Ceilings (Compact 2-Story 311 Building: 1F y=3..6, 2F y=9..12, Roof y=15)
     for (let x = bX0; x <= bX1; x++) {
       for (let z = bZ0; z <= bZ1; z++) {
-        [1, 2, 7, 8, 13, 14, 19, 20].forEach((sy) => setBuild(x, sy, z, "plaster"));
+        [1, 2, 7, 8, 13, 14].forEach((sy) => setBuild(x, sy, z, "plaster"));
         if (x === bX0 || x === bX1 || z === bZ0 || z === bZ1) {
-          setBuild(x, 21, z, "slate_tile");
+          setBuild(x, 15, z, "slate_tile");
         }
       }
     }
 
-    // 2) Double-thick Walls across 1F (3..6), 2F (9..12), 3F (15..18)
-    const wallXBands = [-32, -31, -18, -17, -4, -3, 2, 3, 16, 17];
+    // 2) Double-thick Walls across 1F (3..6) and 2F (9..12)
+    const wallXBands = [-18, -17, -4, -3, 2, 3, 16, 17];
     const wallZBands = [-13, -12, -3, -2, 2, 3, 12, 13];
-    const interiorYs = [3, 4, 5, 6, 9, 10, 11, 12, 15, 16, 17, 18];
+    const interiorYs = [3, 4, 5, 6, 9, 10, 11, 12];
 
     interiorYs.forEach((y) => {
       wallXBands.forEach((wx) => {
@@ -1665,8 +1652,8 @@
             if (wx === 16 || wx === 17) {
               setBuild(wx, y, z, y <= 5 ? "__AIR__" : "glass");
             }
-            if (wx === -32 || wx === -31) {
-              if (y === 6 || y === 12 || y === 18) setBuild(wx, y, z, wx === -32 ? "plaster" : "beige");
+            if (wx === -18 || wx === -17) {
+              if (y === 6 || y === 12) setBuild(wx, y, z, wx === -18 ? "plaster" : "beige");
             }
             continue;
           }
@@ -1684,55 +1671,45 @@
       }
     });
 
-    // 3) 311 Center 3-Story Glass Curtain Wall + South Main Front Entrance
+    // 3) 311 Center 2-Story Glass Curtain Wall + South Main Front Entrance
     for (let x = -2; x <= 1; x++) {
-      for (let y = 4; y <= 18; y++) {
+      for (let y = 4; y <= 12; y++) {
         [-12, -13].forEach((fz) => {
-          if (y === 7 || y === 8 || y === 13 || y === 14) {
+          if (y === 7 || y === 8) {
             setBuild(x, y, fz, fz === -13 ? "glass" : "plaster");
           } else {
             setBuild(x, y, fz, "glass");
           }
         });
       }
-      for (let y = 3; y <= 18; y++) {
+      for (let y = 3; y <= 12; y++) {
         [12, 13].forEach((fz) => {
           if (y <= 5) {
             setBuild(x, y, fz, "__AIR__");
-          } else if (y === 7 || y === 8 || y === 13 || y === 14) {
+          } else if (y === 7 || y === 8) {
             setBuild(x, y, fz, fz === 13 ? "glass" : "plaster");
           } else {
             setBuild(x, y, fz, "glass");
           }
         });
       }
-      [3, 4, 5, 9, 10, 11, 15, 16, 17].forEach((py) => {
+      [3, 4, 5, 9, 10, 11].forEach((py) => {
         setBuild(x, py, 2, "__AIR__");
         setBuild(x, py, 3, "__AIR__");
       });
     }
 
-    // 311 South Front Entrance Canopy, Pillars & Low Front Planters (Real 311 Photo Style)
+    // South Front Entrance Canopy & Pillars
     for (let x = -3; x <= 2; x++) {
       setBuild(x, 6, 14, "slate_tile");
       setBuild(x, 6, 15, "slate_tile");
     }
-    setBuild(-3, 3, 15, "slate_tile");
-    setBuild(-3, 4, 15, "slate_tile");
-    setBuild(-3, 5, 15, "slate_tile");
-    setBuild(2, 3, 15, "slate_tile");
-    setBuild(2, 4, 15, "slate_tile");
-    setBuild(2, 5, 15, "slate_tile");
-    for (let px = -11; px <= -5; px++) {
-      setBuild(px, 3, 14, "terracotta");
-      if (px % 2 !== 0) setBuild(px, 4, 14, "leaves");
-    }
-    for (let px = 4; px <= 10; px++) {
-      setBuild(px, 3, 14, "terracotta");
-      if (px % 2 === 0) setBuild(px, 4, 14, "leaves");
-    }
+    [3, 4, 5].forEach((py) => {
+      setBuild(-3, py, 15, "slate_tile");
+      setBuild(2, py, 15, "slate_tile");
+    });
 
-    // 4) Carve doorways, corridor glass windows, exterior windows & ceiling lanterns for 18 12x8x4 rooms
+    // 4) Carve doorways, corridor glass windows, exterior windows & ceiling lanterns for 8 rooms
     ROOMS_META.forEach((r) => {
       const isNorth = r.z0 < 0;
       const corrZIn = isNorth ? -3 : 3;
@@ -1763,45 +1740,41 @@
     });
 
     // Corridor & Central Lobby ceiling lanterns
-    [-25, -13, 0, 10].forEach((lx) => {
+    [-11, 0, 10].forEach((lx) => {
       setBuild(lx, 7, 0, "lantern");
       setBuild(lx, 13, 0, "lantern");
-      setBuild(lx, 19, 0, "lantern");
     });
     setBuild(0, 7, 7, "lantern");
     setBuild(0, 13, 7, "lantern");
-    setBuild(0, 19, 7, "lantern");
 
-    // 5) West Stairwell (x in [-40..-33], z in [-5..5])
-    for (let x = -40; x <= -33; x++) {
+    // 5) Compact West Stairwell (x in [-26..-19], z in [-5..5], 2 stories)
+    for (let x = -26; x <= -19; x++) {
       for (let z = -5; z <= 5; z++) {
         setBuild(x, 1, z, "plaster");
         setBuild(x, 2, z, "plaster");
-        setBuild(x, 20, z, Math.abs(z) <= 2 && x >= -38 ? "glass" : "plaster");
-        if (x === -40 || z === -5 || z === -4 || z === 4 || z === 5) {
-          const isOuterWall = x === -40 || z === -5 || z === 5;
-          for (let y = 3; y <= 19; y++) {
-            const isWin = x === -40 && Math.abs(z) <= 2 && y >= 5 && y <= 17;
+        setBuild(x, 14, z, Math.abs(z) <= 2 && x >= -24 ? "glass" : "plaster");
+        if (x === -26 || z === -5 || z === -4 || z === 4 || z === 5) {
+          const isOuterWall = x === -26 || z === -5 || z === 5;
+          for (let y = 3; y <= 13; y++) {
+            const isWin = x === -26 && Math.abs(z) <= 2 && y >= 5 && y <= 11;
             setBuild(x, y, z, isWin ? "glass" : isOuterWall ? "plaster" : "beige");
           }
         }
       }
     }
-    setBuild(-36, 19, 0, "lantern");
-    setBuild(-36, 7, 0, "lantern");
-    setBuild(-36, 13, 0, "lantern");
+    setBuild(-22, 7, 0, "lantern");
+    setBuild(-22, 13, 0, "lantern");
 
-    // 2F & 3F Stairwell Bridge Platforms linking stairs to building corridors (x in [-39..-33])
-    for (let x = -39; x <= -33; x++) {
+    // 2F Stairwell Bridge Platform
+    for (let x = -25; x <= -19; x++) {
       for (let z = -1; z <= 1; z++) {
         setBuild(x, 8, z, "plaster");
-        setBuild(x, 14, z, "plaster");
       }
     }
 
     // Flight 1 (1F y=3 -> 2F y=9) ascending West (-X)
     for (let i = 0; i < 6; i++) {
-      const sx = -33 - i;
+      const sx = -19 - i;
       const sy = 3 + i;
       setBuild(sx, sy, -3, "stairs");
       setBuild(sx, sy, -2, "stairs");
@@ -1810,68 +1783,52 @@
       }
     }
     for (let z = -3; z <= -1; z++) {
-      setBuild(-39, 8, z, "plaster");
+      setBuild(-25, 8, z, "plaster");
     }
 
-    // Flight 2 (2F y=9 -> 3F y=15) ascending West (-X)
-    for (let i = 0; i < 6; i++) {
-      const sx = -33 - i;
-      const sy = 9 + i;
-      setBuild(sx, sy, -3, "stairs");
-      setBuild(sx, sy, -2, "stairs");
-    }
-    for (let z = -3; z <= -1; z++) {
-      setBuild(-39, 14, z, "plaster");
-    }
-
-    // 6) Clear Central Entrance Hall & Relocate Elevator to West Stairwell South Bay (x in [-37..-34], z in [2..4])
+    // 6) Clear Central Entrance Hall & Compact Elevator Shaft (x in [-23..-20], z in [2..4])
     for (let x = -2; x <= 1; x++) {
-      [3, 4, 5, 9, 10, 11, 15, 16, 17].forEach((cy) => {
+      [3, 4, 5, 9, 10, 11].forEach((cy) => {
         setBuild(x, cy, -3, "__AIR__");
         setBuild(x, cy, -2, "__AIR__");
       });
     }
     setBuild(0, 7, -3, "lantern");
     setBuild(0, 13, -3, "lantern");
-    setBuild(0, 19, -3, "lantern");
 
-    for (let y = 3; y <= 19; y++) {
-      for (let x = -37; x <= -34; x++) {
+    for (let y = 3; y <= 13; y++) {
+      for (let x = -23; x <= -20; x++) {
         setBuild(x, y, 4, "stone");
       }
-      setBuild(-37, y, 3, "stone");
-      setBuild(-34, y, 3, "stone");
-      setBuild(-37, y, 2, "stone");
-      setBuild(-34, y, 2, "stone");
-      const isDoorHeight = (y >= 3 && y <= 4) || (y >= 9 && y <= 10) || (y >= 15 && y <= 16);
-      setBuild(-36, y, 2, isDoorHeight ? "__AIR__" : "stone");
-      setBuild(-35, y, 2, isDoorHeight ? "__AIR__" : "stone");
+      setBuild(-23, y, 3, "stone");
+      setBuild(-20, y, 3, "stone");
+      setBuild(-23, y, 2, "stone");
+      setBuild(-20, y, 2, "stone");
+      const isDoorHeight = (y >= 3 && y <= 4) || (y >= 9 && y <= 10);
+      setBuild(-22, y, 2, isDoorHeight ? "__AIR__" : "stone");
+      setBuild(-21, y, 2, isDoorHeight ? "__AIR__" : "stone");
     }
-    [-36, -35].forEach((cx) => {
-      [2, 8, 14].forEach((cy) => {
+    [-22, -21].forEach((cx) => {
+      [2, 8].forEach((cy) => {
         setBuild(cx, cy, 2, "plaster");
         setBuild(cx, cy, 3, "plaster");
       });
     });
-    setBuild(-35, 6, 3, "lantern");
-    setBuild(-35, 12, 3, "lantern");
-    setBuild(-35, 18, 3, "lantern");
+    setBuild(-21, 6, 3, "lantern");
+    setBuild(-21, 12, 3, "lantern");
 
-    // 7) 4-Side Entrances/Exits (Keep South Main Entrance intact; compact N/E/W entrances)
-    // East compact entrance overhang & stone threshold (doorway x in [16..17], z in [-1..1] is already open)
+    // 7) 4-Side Entrances/Exits
     for (let z = -1; z <= 1; z++) {
       setBuild(18, 6, z, "slate_tile");
       setBuild(18, 2, z, "stone");
     }
-    // West stairwell compact entrance (x = -40, z in [-1..0], y in [3..5])
     for (let z = -1; z <= 0; z++) {
       for (let y = 3; y <= 5; y++) {
-        setBuild(-40, y, z, "__AIR__");
+        setBuild(-26, y, z, "__AIR__");
       }
-      setBuild(-41, 6, z, "slate_tile");
-      setBuild(-41, 2, z, "stone");
+      setBuild(-27, 6, z, "slate_tile");
+      setBuild(-27, 2, z, "stone");
     }
-    // North compact entrance (x in [-1..0], z in [-13..-12], y in [3..5]) + unobstructed central hall
     for (let x = -1; x <= 0; x++) {
       for (let y = 3; y <= 5; y++) {
         setBuild(x, y, -13, "__AIR__");
@@ -1881,6 +1838,28 @@
       setBuild(x, 2, -14, "stone");
     }
     setBuild(0, 7, -8, "lantern");
+
+    // 8) Compact Campus Walkways (fitted neatly inside 128x128 main world)
+    const addStreetLamp = (lx, lz) => {
+      for (let ly = 3; ly <= 6; ly++) buildingMap.set(kOf(lx, ly, lz), "dark_oak");
+      buildingMap.set(kOf(lx, 7, lz), "lantern");
+    };
+    for (let wz = 16; wz <= 38; wz++) {
+      for (let wx = -2; wx <= 1; wx++) buildingMap.set(kOf(wx, 2, wz), wx === -2 || wx === 1 ? "stone" : "slate_tile");
+    }
+    [22, 34].forEach((wz) => { addStreetLamp(-3, wz); addStreetLamp(2, wz); });
+    for (let wz = -15; wz >= -36; wz--) {
+      for (let wx = -2; wx <= 1; wx++) buildingMap.set(kOf(wx, 2, wz), wx === -2 || wx === 1 ? "stone" : "slate_tile");
+    }
+    [-22, -34].forEach((wz) => { addStreetLamp(-3, wz); addStreetLamp(2, wz); });
+    for (let wx = 19; wx <= 38; wx++) {
+      for (let wz = -1; wz <= 1; wz++) buildingMap.set(kOf(wx, 2, wz), wz === 0 ? "slate_tile" : "stone");
+    }
+    [26, 36].forEach((wx) => { addStreetLamp(wx, -2); addStreetLamp(wx, 2); });
+    for (let wx = -28; wx >= -44; wx--) {
+      for (let wz = -1; wz <= 1; wz++) buildingMap.set(kOf(wx, 2, wz), wz === 0 ? "slate_tile" : "stone");
+    }
+    [-34, -42].forEach((wx) => { addStreetLamp(wx, -2); addStreetLamp(wx, 2); });
   }
 
   // Animated 3D Sliding Elevator Doors & 3D Floor/Door Button Panels (at x = -35.0, z = 2.06)
@@ -1942,9 +1921,8 @@
     panel.add(dispMesh);
 
     const floorDefs = [
-      { label: "3F", floor: 3, x: 0, y: 0.14 },
-      { label: "2F", floor: 2, x: 0, y: 0.00 },
-      { label: "1F", floor: 1, x: 0, y: -0.14 }
+      { label: "2F", floor: 2, x: 0, y: 0.08 },
+      { label: "1F", floor: 1, x: 0, y: -0.08 }
     ];
     floorDefs.forEach((fd) => {
       const active = fd.floor === floorNum;
@@ -1979,7 +1957,7 @@
   function buildElevatorDoors() {
     const doorMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.34, metalness: 0.72 });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.42, metalness: 0.35 });
-    const centerX = -35.0;
+    const centerX = -21.0;
     const doorZ = 2.06;
 
     FLOOR_YS.forEach(({ floor, y0 }) => {
@@ -1999,19 +1977,17 @@
       const displayTex = new THREE.CanvasTexture(displayCv);
       if (THREE.sRGBEncoding) displayTex.encoding = THREE.sRGBEncoding;
 
-      // Exterior hallway wall button panel (faces -Z hallway)
       const extPanel = createElevatorWallPanel(floor, displayCv, displayTex);
-      extPanel.position.set(-33.65, y0 + 1.26, 1.94);
+      extPanel.position.set(-19.65, y0 + 1.26, 1.94);
       extPanel.rotation.y = Math.PI;
       grp.add(extPanel);
 
-      // Interior cabin button panel (faces -X inside elevator cabin)
       const intPanel = createElevatorWallPanel(floor, displayCv, displayTex);
-      intPanel.position.set(-34.06, y0 + 1.26, 2.95);
+      intPanel.position.set(-20.06, y0 + 1.26, 2.95);
       intPanel.rotation.y = -Math.PI * 0.5;
       grp.add(intPanel);
 
-      scene.add(grp);
+      mainWorldOnlyGroup.add(grp);
       elevatorDoorsByFloor[floor] = { left, right, y0, centerX, displayCv, displayTex };
     });
   }
@@ -2059,79 +2035,33 @@
     if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.2), mat);
-    mesh.position.set(-21.5, 19.8, 14.06);
-    scene.add(mesh);
+    mesh.position.set(-11.0, 13.8, 14.06);
+    mainWorldOnlyGroup.add(mesh);
 
     // Slim white rainwater downspouts along the stone-wood facade seams
-    const pipeGeo = new THREE.CylinderGeometry(0.11, 0.11, 18.2, 8);
+    const pipeGeo = new THREE.CylinderGeometry(0.11, 0.11, 12.2, 8);
     const pipeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45, metalness: 0.15 });
     [-10.5, 7.5].forEach((px) => {
       const pipe = new THREE.Mesh(pipeGeo, pipeMat);
-      pipe.position.set(px, 11.9, 14.12);
-      scene.add(pipe);
-    });
-
-    // Entrance Walkways & Flanking Streetlamps (South, North, East, West)
-    const addStreetLamp = (lx, lz) => {
-      for (let ly = 3; ly <= 6; ly++) {
-        buildingMap.set(kOf(lx, ly, lz), "dark_oak");
-      }
-      buildingMap.set(kOf(lx, 7, lz), "lantern");
-    };
-    // South Main Entrance walkway (z = 16..46)
-    for (let wz = 16; wz <= 46; wz++) {
-      for (let wx = -2; wx <= 1; wx++) {
-        buildingMap.set(kOf(wx, 2, wz), wx === -2 || wx === 1 ? "stone" : "slate_tile");
-      }
-    }
-    [22, 32, 42].forEach((wz) => {
-      addStreetLamp(-3, wz);
-      addStreetLamp(2, wz);
-    });
-    // North Entrance walkway (z = -15..-42)
-    for (let wz = -15; wz >= -42; wz--) {
-      for (let wx = -2; wx <= 1; wx++) {
-        buildingMap.set(kOf(wx, 2, wz), wx === -2 || wx === 1 ? "stone" : "slate_tile");
-      }
-    }
-    [-20, -30, -40].forEach((wz) => {
-      addStreetLamp(-3, wz);
-      addStreetLamp(2, wz);
-    });
-    // East Entrance walkway (x = 19..46)
-    for (let wx = 19; wx <= 46; wx++) {
-      for (let wz = -1; wz <= 1; wz++) {
-        buildingMap.set(kOf(wx, 2, wz), wz === 0 ? "slate_tile" : "stone");
-      }
-    }
-    [24, 34, 44].forEach((wx) => {
-      addStreetLamp(wx, -2);
-      addStreetLamp(wx, 2);
-    });
-    // West Entrance walkway (x = -42..-62)
-    for (let wx = -42; wx >= -62; wx--) {
-      for (let wz = -1; wz <= 1; wz++) {
-        buildingMap.set(kOf(wx, 2, wz), wz === 0 ? "slate_tile" : "stone");
-      }
-    }
-    [-46, -56].forEach((wx) => {
-      addStreetLamp(wx, -2);
-      addStreetLamp(wx, 2);
+      pipe.position.set(px, 8.9, 14.12);
+      mainWorldOnlyGroup.add(pipe);
     });
   }
 
   function isRooftopTerrace(bx, by, bz) {
-    return bx >= -32 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 21 && by <= WORLD_MAX_Y;
+    if (isPersonalWorld()) return false;
+    return bx >= -18 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 15 && by <= WORLD_MAX_Y;
   }
 
   function isLabBuildingZone(bx, by, bz) {
-    const inMain = bx >= -32 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 0 && by <= 20;
-    const inStair = bx >= -40 && bx <= -33 && bz >= -5 && bz <= 5 && by >= 0 && by <= 22;
+    if (isPersonalWorld()) return false;
+    const inMain = bx >= -18 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 0 && by <= 14;
+    const inStair = bx >= -26 && bx <= -19 && bz >= -5 && bz <= 5 && by >= 0 && by <= 16;
     const inCanopy = bx >= -3 && bx <= 2 && bz >= 14 && bz <= 15 && by >= 2 && by <= 7;
     const inEastEnt = bx === 18 && bz >= -1 && bz <= 1 && by >= 2 && by <= 6;
-    const inWestEnt = bx === -41 && bz >= -1 && bz <= 0 && by >= 2 && by <= 6;
+    const inWestEnt = bx === -27 && bz >= -1 && bz <= 0 && by >= 2 && by <= 6;
     const inNorthEnt = bx >= -1 && bx <= 0 && bz === -14 && by >= 2 && by <= 6;
-    const inPavilion = bx >= -42 && bx <= -33 && bz >= 7 && bz <= 13 && by >= 0 && by <= 8;
+    const inPavilion = bx >= -28 && bx <= -19 && bz >= 7 && bz <= 13 && by >= 0 && by <= 8;
     return inMain || inStair || inCanopy || inEastEnt || inWestEnt || inNorthEnt || inPavilion;
   }
 
@@ -2152,7 +2082,7 @@
   function applySavedDiff() {
     diffMap.clear();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(`${STORAGE_KEY}_${currentWorldId}`);
       if (!raw) return;
       const diff = JSON.parse(raw);
       if (diff && Array.isArray(diff.del)) {
@@ -2175,7 +2105,7 @@
       else add.push([k, v]);
     });
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ del, add }));
+      localStorage.setItem(`${STORAGE_KEY}_${currentWorldId}`, JSON.stringify({ del, add }));
       if (!silent) showToast(`월드 저장 완료 (변경 ${del.length + add.length}개)`);
     } catch (_) {}
   }
@@ -2472,7 +2402,8 @@
     });
 
     if (hudBlockCount) {
-      hudBlockCount.textContent = `256×256 · ${loadedChunks.size}청크`;
+      const szLabel = isPersonalWorld() ? "64×64" : "128×128";
+      hudBlockCount.textContent = `${szLabel} · ${loadedChunks.size}청크`;
     }
   }
 
@@ -3233,11 +3164,11 @@
     });
   }
 
-  // Player Physics & State (Spawn right in front of 311 South Main Entrance looking North)
+  // Player Physics & State (Spawn right in front of 311 South Main Entrance or Personal World Meadow)
   const player = {
     x: 0.0,
     y: 3.0,
-    z: 16.5,
+    z: isPersonalWorld() ? 7.0 : 16.5,
     vx: 0,
     vy: 0,
     vz: 0,
@@ -3302,18 +3233,20 @@
         return true;
       }
     }
-    for (let i = 0; i < roomDoors.length; i++) {
-      const d = roomDoors[i];
-      if (d.isOpen) continue;
-      if (pMaxX > d.minX && pMinX < d.maxX && pMaxY > d.minY && pMinY < d.maxY && pMaxZ > d.minZ && pMinZ < d.maxZ) {
-        return true;
+    if (!isPersonalWorld()) {
+      for (let i = 0; i < roomDoors.length; i++) {
+        const d = roomDoors[i];
+        if (d.isOpen) continue;
+        if (pMaxX > d.minX && pMinX < d.maxX && pMaxY > d.minY && pMinY < d.maxY && pMaxZ > d.minZ && pMinZ < d.maxZ) {
+          return true;
+        }
       }
-    }
-    for (let i = 0; i < FLOOR_YS.length; i++) {
-      const { floor, y0 } = FLOOR_YS[i];
-      if (!elevatorBusy && elevatorOpenState[floor] > 0.35) continue;
-      if (pMaxX > -36.0 && pMinX < -34.0 && pMaxY > y0 && pMinY < y0 + 2.0 && pMaxZ > 1.98 && pMinZ < 2.14) {
-        return true;
+      for (let i = 0; i < FLOOR_YS.length; i++) {
+        const { floor, y0 } = FLOOR_YS[i];
+        if (!elevatorBusy && elevatorOpenState[floor] > 0.35) continue;
+        if (pMaxX > -22.0 && pMinX < -20.0 && pMaxY > y0 && pMinY < y0 + 2.0 && pMaxZ > 1.98 && pMinZ < 2.14) {
+          return true;
+        }
       }
     }
     return false;
@@ -3350,7 +3283,7 @@
     const pMinZ = pz - r;
     const pMaxZ = pz + r;
     const checkList = [];
-    staticPropColliders.forEach((c) => checkList.push(c));
+    if (!isPersonalWorld()) staticPropColliders.forEach((c) => checkList.push(c));
     placedProps.forEach((p) => {
       if (!grabbedProp || p.id !== grabbedProp.id) checkList.push(getPropAabb(p));
     });
@@ -3406,7 +3339,7 @@
     isGuest: true,
     isHuiyeol: false
   };
-  let gameMode = "survival";
+  let gameMode = "creative";
   let isFlying = false;
   let multiplayerConnected = false;
   const guestPlacedBlocks = new Map();
@@ -3482,25 +3415,20 @@
   }
 
   function refreshGameModeUI() {
-    if (!authState.isHuiyeol) {
-      gameMode = "survival";
-      isFlying = false;
-    }
-    const modeText = gameMode === "creative" ? (isFlying ? "CREATIVE · FLY" : "CREATIVE") : "SURVIVAL";
+    gameMode = "creative";
+    const modeText = isFlying ? "CREATIVE · FLY" : "CREATIVE";
     if (hudModeLabel) hudModeLabel.textContent = modeText;
 
-    const btnText = authState.isHuiyeol
-      ? `MODE: ${gameMode === "creative" ? "CREATIVE ✈" : "SURVIVAL"}`
-      : "MODE: SURVIVAL 🔒";
+    const btnText = `MODE: CREATIVE ✈`;
     if (btnHudMode) {
       btnHudMode.textContent = btnText;
-      btnHudMode.classList.toggle("active", gameMode === "creative");
+      btnHudMode.classList.add("active");
     }
     if (btnGamemode) {
       btnGamemode.textContent = btnText;
-      btnGamemode.classList.toggle("primary", gameMode === "creative");
+      btnGamemode.classList.add("primary");
     }
-    raycaster.far = gameMode === "creative" ? CREATIVE_REACH : SURVIVAL_REACH;
+    raycaster.far = CREATIVE_REACH;
     syncCreativeHotbar();
     refreshAuthMenuUI();
   }
@@ -4248,7 +4176,7 @@
         rotY: p.rotY,
         ownerKey: p.ownerKey || ""
       }));
-      localStorage.setItem(PROPS_STORAGE_KEY, JSON.stringify(data));
+      localStorage.setItem(`${PROPS_STORAGE_KEY}_${currentWorldId}`, JSON.stringify(data));
     } catch (_) {}
   }
 
@@ -4314,7 +4242,7 @@
       knob.position.set(0.82, 0.96, 0);
 
       pivot.add(panel, trim, peep, knob);
-      scene.add(pivot);
+      mainWorldOnlyGroup.add(pivot);
 
       roomDoors.push({
         roomId: r.id,
@@ -4398,8 +4326,8 @@
   function buildWorldProps() {
     if (!window.YHIHProps) return;
     if (typeof window.YHIHProps.createSmokingPavilion === "function") {
-      const pav = window.YHIHProps.createSmokingPavilion(-37.5, 3.0, 10.0);
-      scene.add(pav.group);
+      const pav = window.YHIHProps.createSmokingPavilion(-23.5, 3.0, 10.0);
+      mainWorldOnlyGroup.add(pav.group);
       pav.colliders.forEach((c) => staticPropColliders.push(c));
       (pav.seats || []).forEach((s) => staticSeats.push(s));
       (pav.lights || []).forEach((l) => {
@@ -4408,7 +4336,7 @@
       });
     }
     try {
-      const raw = localStorage.getItem(PROPS_STORAGE_KEY);
+      const raw = localStorage.getItem(`${PROPS_STORAGE_KEY}_${currentWorldId}`);
       if (raw) {
         const arr = JSON.parse(raw);
         if (Array.isArray(arr)) {
@@ -4429,15 +4357,22 @@
     return false;
   }
 
+  function isMyPersonalWorld() {
+    if (!isPersonalWorld()) return false;
+    if (authState.isHuiyeol) return true;
+    const ok = currentWorldMeta.ownerKey || currentWorldId.replace(/^home-/, "");
+    return isMyOwnerKey(ok, currentWorldMeta.ownerName) || normKey(ok) === normKey(clientId);
+  }
+
   function canEditPropAt(px, py, pz) {
     if (authState.isHuiyeol) return { ok: true };
+    if (isPersonalWorld()) {
+      if (isMyPersonalWorld() || currentWorldMeta.allowVisitors) return { ok: true };
+      return { ok: false, reason: "이 개인 월드는 현재 구경 모드입니다. (주인이 방문자 건축을 켜면 배치 가능)" };
+    }
     const bx = Math.floor(px);
     const by = Math.floor(py + 0.1);
     const bz = Math.floor(pz);
-    if (isRooftopTerrace(bx, by, bz)) {
-      if (econState && econState.rooftopUnlocked) return { ok: true };
-      return { ok: false, reason: "311동 옥상 테라스 이용권(4,000 C)이 필요합니다." };
-    }
     let insideRoom = null;
     for (let i = 0; i < ROOMS_META.length; i++) {
       const r = ROOMS_META[i];
@@ -4446,15 +4381,11 @@
         break;
       }
     }
-    if (!insideRoom) {
-      return { ok: false, reason: "본인이 배정받은 방 내부 또는 옥상 테라스에 가구를 배치해 주세요!" };
-    }
-    const info = roomAssignments[insideRoom.id] || { owner: "", ownerKey: "" };
-    if (!info.ownerKey) {
-      return { ok: false, reason: `ROOM ${insideRoom.id}은(는) 빈 방입니다. C 키로 먼저 방을 배정받으세요.` };
-    }
-    if (!isMyOwnerKey(info.ownerKey, info.owner)) {
-      return { ok: false, reason: `ROOM ${insideRoom.id}은(는) ${info.owner}님의 개인 방입니다.` };
+    if (insideRoom) {
+      const info = roomAssignments[insideRoom.id] || { owner: "", ownerKey: "" };
+      if (info.ownerKey && !isMyOwnerKey(info.ownerKey, info.owner)) {
+        return { ok: false, reason: `ROOM ${insideRoom.id}은(는) ${info.owner}님의 개인 방입니다.` };
+      }
     }
     return { ok: true };
   }
@@ -5590,7 +5521,7 @@
         return null;
       }
       try {
-        const res = await fetch(`${MP_WORKER_ORIGIN}/api/action`, {
+        const res = await fetch(`${MP_WORKER_ORIGIN}/api/action?world=${encodeURIComponent(currentWorldId)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(bodyObj)
@@ -5693,9 +5624,14 @@
           });
         }
       }
+      if (msg.worldMeta && typeof msg.worldMeta === "object") {
+        currentWorldMeta = Object.assign({}, currentWorldMeta, msg.worldMeta);
+        if (typeof syncPortalModalUI === "function") syncPortalModalUI();
+      }
       healSavedBuildingDiff();
       rebuildAllLoadedChunks();
       applyTimeOfDay();
+      updateRoomHud();
       if (msg.rooms && typeof msg.rooms === "object") {
         roomAssignments = msg.rooms;
         refreshRoomSigns();
@@ -5863,6 +5799,10 @@
       if (msg.message.cid && msg.message.cid !== clientId) {
         showRemoteSpeechBubble(msg.message.cid, msg.message.text);
       }
+    } else if (msg.type === "world_meta" && msg.worldMeta) {
+      currentWorldMeta = Object.assign({}, currentWorldMeta, msg.worldMeta);
+      updateRoomHud();
+      if (typeof syncPortalModalUI === "function") syncPortalModalUI();
     } else if (msg.type === "world_reset") {
       placedProps.forEach((p) => {
         if (p && !BASIC_PROP_IDS.has(p.typeId) && p.ownerKey && isMyOwnerKey(p.ownerKey)) {
@@ -5904,7 +5844,7 @@
       clearTimeout(mpReconnectTimer);
       mpReconnectTimer = null;
     }
-    const wsUrl = `${MP_WORKER_ORIGIN.replace(/^http/, "ws")}/ws?cid=${encodeURIComponent(clientId)}`;
+    const wsUrl = `${MP_WORKER_ORIGIN.replace(/^http/, "ws")}/ws?cid=${encodeURIComponent(clientId)}&world=${encodeURIComponent(currentWorldId)}`;
     const ws = new WebSocket(wsUrl);
     mpWs = ws;
 
@@ -6032,7 +5972,7 @@
       const sp = new THREE.Mesh(signGeo, mat);
       sp.position.set(r.x0 + 5.5, r.y0 + 2.48, r.doorZ);
       sp.rotation.y = r.z0 < 0 ? 0 : Math.PI;
-      scene.add(sp);
+      mainWorldOnlyGroup.add(sp);
       roomSignSprites.set(r.id, { sp, cv, tex });
     });
   }
@@ -6060,18 +6000,18 @@
   }
 
   function getPlayerFloorNum() {
-    if (player.y >= 20.5) return 4;
-    if (player.y >= 14.5) return 3;
+    if (player.y >= 14.5) return 3; // RF
     if (player.y >= 8.5) return 2;
     return 1;
   }
 
   function isPlayerNearElevator() {
-    const inShaftY = player.y >= 2.0 && player.y <= 18.5;
-    if (inShaftY && player.x >= -38.0 && player.x <= -32.2 && player.z >= 0.0 && player.z <= 4.6) {
+    if (isPersonalWorld()) return false;
+    const inShaftY = player.y >= 2.0 && player.y <= 12.5;
+    if (inShaftY && player.x >= -24.0 && player.x <= -18.2 && player.z >= 0.0 && player.z <= 4.6) {
       return true;
     }
-    const onRoofLanding = player.y >= 20.5 && player.x >= -33.0 && player.x <= -25.5 && player.z >= 0.0 && player.z <= 4.6;
+    const onRoofLanding = player.y >= 14.5 && player.x >= -19.0 && player.x <= -12.0 && player.z >= 0.0 && player.z <= 4.6;
     return onRoofLanding;
   }
 
@@ -6085,7 +6025,7 @@
       return;
     }
     const fl = getPlayerFloorNum();
-    const flLabel = fl === 4 ? "RF" : `${fl}F`;
+    const flLabel = fl === 3 ? "RF" : `${fl}F`;
     const sig = `${fl}:${elevatorBusy ? 1 : 0}:${elevatorDoorManual[fl] ? 1 : 0}`;
     if (sig === lastElevUiSig) return;
     lastElevUiSig = sig;
@@ -6098,14 +6038,10 @@
   }
 
   function triggerElevatorToFloor(targetFloor) {
-    if (elevatorBusy) return;
-    const fl = Math.max(1, Math.min(4, targetFloor));
-    if (fl === 4 && !authState.isHuiyeol && !(econState && econState.rooftopUnlocked)) {
-      showToast("311동 옥상 테라스 이용권(4,000 C)을 자판기에서 구매하면 올라갈 수 있습니다!");
-      return;
-    }
-    const targetY = fl === 4 ? 21.0 : fl === 3 ? 15.0 : fl === 2 ? 9.0 : 3.0;
-    const flLabel = fl === 4 ? "옥상(RF)" : `${fl}층`;
+    if (elevatorBusy || isPersonalWorld()) return;
+    const fl = Math.max(1, Math.min(3, targetFloor));
+    const targetY = fl === 3 ? 15.0 : fl === 2 ? 9.0 : 3.0;
+    const flLabel = fl === 3 ? "옥상(RF)" : `${fl}층`;
     if (Math.abs(player.y - targetY) < 1.2) {
       showToast(`이미 ${flLabel}입니다.`);
       return;
@@ -6114,16 +6050,16 @@
     FLOOR_YS.forEach(({ floor }) => {
       const rec = elevatorDoorsByFloor[floor];
       if (rec && rec.displayCv) {
-        drawElevatorPanelDisplay(rec.displayCv, fl === 4 ? 3 : fl, true);
+        drawElevatorPanelDisplay(rec.displayCv, fl === 3 ? 2 : fl, true);
         rec.displayTex.needsUpdate = true;
       }
     });
     updateElevatorUI();
     playVoxelSfx("place");
-    showToast(`엘리베이터 문이 닫힙니다 → ${fl === 4 ? "RF" : fl + "F"}`);
+    showToast(`엘리베이터 문이 닫힙니다 → ${fl === 3 ? "RF" : fl + "F"}`);
     setTimeout(() => {
-      player.x = fl === 4 ? -28.0 : -35.0;
-      player.z = fl === 4 ? 2.0 : 3.1;
+      player.x = fl === 3 ? -16.0 : -21.0;
+      player.z = fl === 3 ? 2.0 : 3.1;
       player.y = targetY;
       player.vy = 0;
       player.onGround = true;
@@ -6139,7 +6075,7 @@
         FLOOR_YS.forEach(({ floor }) => {
           const rec = elevatorDoorsByFloor[floor];
           if (rec && rec.displayCv) {
-            drawElevatorPanelDisplay(rec.displayCv, fl === 4 ? 3 : fl, false);
+            drawElevatorPanelDisplay(rec.displayCv, fl === 3 ? 2 : fl, false);
             rec.displayTex.needsUpdate = true;
           }
         });
@@ -6153,16 +6089,27 @@
   let lastRoomHudText = "";
   let lastClaimBtnSig = "";
   function updateRoomHud() {
+    if (isPersonalWorld()) {
+      const ownerLabel = currentWorldMeta.ownerName || currentWorldId.replace(/^home-/, "");
+      const nextLabel = `🏠 ${ownerLabel}의 개인 월드 (64×64)`;
+      if (hudRoomLabel && nextLabel !== lastRoomHudText) {
+        lastRoomHudText = nextLabel;
+        hudRoomLabel.textContent = nextLabel;
+      }
+      if (btnClaimRoom) btnClaimRoom.classList.add("hidden");
+      return;
+    }
+    if (btnClaimRoom) btnClaimRoom.classList.remove("hidden");
     const r = findRoomForPlayer(player.x, player.y, player.z);
     if (hudRoomLabel) {
       let nextLabel;
       if (!r) {
         const fl = getPlayerFloorNum();
-        const inBuilding = player.x >= -32 && player.x <= 17 && player.z >= -13 && player.z <= 13;
+        const inBuilding = player.x >= -18 && player.x <= 17 && player.z >= -13 && player.z <= 13;
         const inLobby = player.x >= -2 && player.x <= 1 && player.z >= 2 && player.z <= 12;
-        const inStairwell = player.x >= -40 && player.x <= -32 && player.z >= -5 && player.z <= 5;
-        const inSmokingPavilion = player.x >= -42 && player.x <= -33 && player.z >= 7 && player.z <= 13;
-        nextLabel = fl === 4 && inBuilding
+        const inStairwell = player.x >= -26 && player.x <= -18 && player.z >= -5 && player.z <= 5;
+        const inSmokingPavilion = player.x >= -28 && player.x <= -19 && player.z >= 7 && player.z <= 13;
+        nextLabel = fl === 3 && inBuilding
           ? "311 옥상 테라스 (RF)"
           : isPlayerNearElevator()
           ? `${fl}F 서쪽 엘리베이터`
@@ -6173,8 +6120,8 @@
           : inBuilding
           ? `${fl}F 311 복도`
           : inSmokingPavilion
-          ? "야외 흡연장"
-          : "야외 캠퍼스";
+          ? "야외 쉼터"
+          : "311 메인 월드";
       } else {
         const info = roomAssignments[r.id] || { owner: "" };
         nextLabel = info.owner ? `${r.label} (${info.owner})` : `${r.label} (빈 방)`;
@@ -6259,49 +6206,28 @@
     if (by <= WORLD_MIN_Y) {
       return { ok: false, reason: "최하층 기반암은 부술 수 없습니다." };
     }
-    if (isMineShell(bx, by, bz) && gameMode !== "creative") {
-      return { ok: false, reason: "산 껍데기는 파괴할 수 없습니다. 광산 입구로 들어가세요." };
-    }
-    if (isMineInterior(bx, by, bz)) {
-      return { ok: true };
+    if (isPersonalWorld()) {
+      if (isMyPersonalWorld() || currentWorldMeta.allowVisitors) return { ok: true };
+      return { ok: false, reason: "이 개인 월드는 현재 구경 모드입니다. (주인이 방문자 건축을 켜면 가능)" };
     }
     if (isRooftopTerrace(bx, by, bz)) {
-      if (authState.isHuiyeol || (!authState.isGuest && econState && econState.rooftopUnlocked)) {
-        return { ok: true };
-      }
-      return { ok: false, reason: "311동 옥상 테라스 이용권(4,000 C)이 필요합니다." };
-    }
-    if (authState.isGuest) {
-      if (isLabBuildingZone(bx, by, bz)) {
-        return { ok: false, reason: "게스트는 연구소 외부(야외)에만 블록을 설치할 수 있습니다." };
-      }
-      if (op === "del") {
-        const rec = guestPlacedBlocks.get(kOf(bx, by, bz));
-        if (!rec || rec.ownerCid !== clientId) {
-          return { ok: false, reason: "게스트는 본인이 설치한 블록만 삭제할 수 있습니다." };
-        }
-      }
       return { ok: true };
     }
     if (isLabBuildingZone(bx, by, bz)) {
       const room = findRoomEditAt(bx, by, bz);
       if (!room) {
         if (authState.isHuiyeol) return { ok: true };
-        if (op === "del") {
-          return { ok: false, reason: "연구소 공용 구역·골조는 부술 수 없습니다." };
-        }
-        return { ok: false, reason: "연구소 공용 구역에는 블록을 설치할 수 없습니다." };
+        return {
+          ok: false,
+          reason: op === "del" ? "311동 공용 구역·골조는 부술 수 없습니다." : "311동 공용 구역에는 블록을 설치할 수 없습니다."
+        };
       }
       const info = roomAssignments[room.id] || { owner: "", ownerKey: "" };
-      if (!info.ownerKey) {
-        return { ok: false, reason: `ROOM ${room.id}은(는) 빈 방입니다. 방 안에서 C 키로 먼저 배정받으세요.` };
-      }
-      if (!isMyOwnerKey(info.ownerKey, info.owner)) {
+      if (info.ownerKey && !isMyOwnerKey(info.ownerKey, info.owner) && !authState.isHuiyeol) {
         return { ok: false, reason: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` };
       }
       return { ok: true };
     }
-    // Outside 311 Building: authenticated players can build & break (y >= 1)
     return { ok: true };
   }
 
@@ -6642,49 +6568,56 @@
     ctx.fillText("W", offX * 0.5, h * 0.5);
     ctx.fillText("E", w - offX * 0.5, h * 0.5);
 
-    // Plaza & 311 Building footprint
-    const px0 = toMapX(-43);
-    const py0 = toMapY(-16);
-    const px1 = toMapX(21);
-    const py1 = toMapY(19);
-    ctx.fillStyle = "#475569";
-    ctx.fillRect(px0, py0, px1 - px0, py1 - py0);
+    if (isPersonalWorld()) {
+      // Personal World 64x64 Return Portal Pad on Minimap
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(toMapX(-3), toMapY(8), toMapX(4) - toMapX(-3), toMapY(14) - toMapY(8));
+      ctx.fillStyle = "#5eead4";
+      ctx.font = "700 9px sans-serif";
+      ctx.fillText("🌀 포탈", toMapX(0), toMapY(11));
+    } else {
+      // Compact Plaza & 2-Story 311 Building footprint
+      const px0 = toMapX(-28);
+      const py0 = toMapY(-16);
+      const px1 = toMapX(21);
+      const py1 = toMapY(19);
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(px0, py0, px1 - px0, py1 - py0);
 
-    // North Mine marker on minimap
-    ctx.fillStyle = "rgba(100, 116, 139, 0.55)";
-    ctx.beginPath();
-    ctx.arc(toMapX(MINE_CX), toMapY(MINE_CZ), 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#fde047";
-    ctx.font = "700 9px sans-serif";
-    ctx.fillText("광산", toMapX(MINE_CX), toMapY(MINE_CZ));
+      // Portal marker on Main Plaza
+      ctx.fillStyle = "#2dd4bf";
+      ctx.beginPath();
+      ctx.arc(toMapX(8.5), toMapY(17.5), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#99f6e4";
+      ctx.font = "700 8px sans-serif";
+      ctx.fillText("포탈", toMapX(8.5), toMapY(22));
 
-    // Gate labels (정문, 북문, 서문, 동문)
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "700 9px sans-serif";
-    ctx.fillText("정문", toMapX(-1), toMapY(23));
-    ctx.fillText("북문", toMapX(-1), toMapY(-21));
-    ctx.fillText("서문", toMapX(-48), toMapY(0));
-    ctx.fillText("동문", toMapX(27), toMapY(0));
+      // Gate labels
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "700 9px sans-serif";
+      ctx.fillText("정문", toMapX(-1), toMapY(23));
+      ctx.fillText("북문", toMapX(-1), toMapY(-21));
+      ctx.fillText("서문", toMapX(-32), toMapY(0));
+      ctx.fillText("동문", toMapX(24), toMapY(0));
 
-    // West stairwell
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillRect(toMapX(-40), toMapY(-5), toMapX(-32) - toMapX(-40), toMapY(6) - toMapY(-5));
+      // Compact West stairwell
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(toMapX(-26), toMapY(-5), toMapX(-18) - toMapX(-26), toMapY(6) - toMapY(-5));
 
-    // Main 311 body
-    const bx0 = toMapX(-32);
-    const by0 = toMapY(-13);
-    const bx1 = toMapX(18);
-    const by1 = toMapY(14);
-    ctx.fillStyle = "#cbd5e1";
-    ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
-    // Corridor & lobby cutout hint
-    ctx.fillStyle = "#64748b";
-    ctx.fillRect(toMapX(-32), toMapY(-1), bx1 - bx0, Math.max(2, toMapY(2) - toMapY(-1)));
-    ctx.fillRect(toMapX(-2), toMapY(2), Math.max(2, toMapX(2) - toMapX(-2)), toMapY(14) - toMapY(2));
-    // West Stairwell Elevator marker
-    ctx.fillStyle = "#0d9488";
-    ctx.fillRect(toMapX(-37), toMapY(2), Math.max(3, toMapX(-33) - toMapX(-37)), Math.max(2, toMapY(5) - toMapY(2)));
+      // Compact Main 311 body
+      const bx0 = toMapX(-18);
+      const by0 = toMapY(-13);
+      const bx1 = toMapX(18);
+      const by1 = toMapY(14);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(toMapX(-18), toMapY(-1), bx1 - bx0, Math.max(2, toMapY(2) - toMapY(-1)));
+      ctx.fillRect(toMapX(-2), toMapY(2), Math.max(2, toMapX(2) - toMapX(-2)), toMapY(14) - toMapY(2));
+      ctx.fillStyle = "#0d9488";
+      ctx.fillRect(toMapX(-23), toMapY(2), Math.max(3, toMapX(-19) - toMapX(-23)), Math.max(2, toMapY(5) - toMapY(2)));
+    }
 
     // 311 label beside building
     ctx.fillStyle = "#e2e8f0";
@@ -8154,11 +8087,11 @@
   const btnPatchClose = document.getElementById("btn-patch-close");
   const btnPatchOk = document.getElementById("btn-patch-ok");
 
-  const SHOP_VENDING_POS = { x: -37.5, y: 3.0, z: 8.65 };
   const VEHICLES = [
-    { id: "bike", name: "자전거", price: 1000, speedMult: 1.5, desc: "걷기보다 1.5배 빠른 입문용 탈것" },
-    { id: "scooter", name: "전동 킥보드", price: 10000, speedMult: 2.0, desc: "2배 속도 · 캠퍼스 고속 이동" },
-    { id: "rocket_chair", name: "로켓 연구실 바퀴 의자", price: 30000, speedMult: 3.0, desc: "뒤에 로켓엔진 장착 · 3배 초고속 + 불꽃" }
+    { id: "kart", name: "레이싱 카트", price: 0, speedMult: 2.2, desc: "DI Lab 카트 · 캠퍼스 자유 질주" },
+    { id: "bike", name: "자전거", price: 0, speedMult: 1.5, desc: "걷기보다 1.5배 빠른 입문용 탈것" },
+    { id: "scooter", name: "전동 킥보드", price: 0, speedMult: 2.0, desc: "2배 속도 · 캠퍼스 고속 이동" },
+    { id: "rocket_chair", name: "로켓 연구실 바퀴 의자", price: 0, speedMult: 3.0, desc: "뒤에 로켓엔진 장착 · 3배 초고속 + 불꽃" }
   ];
   if (window.YHIHRegistry && typeof window.YHIHRegistry.registerVehicle === "function") {
     VEHICLES.forEach((v) => window.YHIHRegistry.registerVehicle(v));
@@ -8226,47 +8159,8 @@
     return merged;
   }
 
-  function applyDailyStipendAndReset(shouldSave) {
-    const today = getKstDateKey();
-    let changed = false;
-    if (econState.dailyStipendDate !== today) {
-      econState.dailyStipendDate = today;
-      if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
-      econState.consumables.vita1000 = (econState.consumables.vita1000 || 0) + 1;
-      changed = true;
-      setTimeout(() => showToast("교수님의 따뜻한 은총이다 (비타파워 1000 +1)"), 1200);
-    }
-    if (econState.workDate !== today) {
-      econState.workDate = today;
-      econState.workSetsToday = 0;
-      changed = true;
-    }
-    if (econState.arcadeDate !== today) {
-      econState.arcadeDate = today;
-      econState.arcadePlaysToday = 0;
-      changed = true;
-    }
-    if (econState.lastMineDate !== today) {
-      econState.lastMineDate = today;
-      changed = true;
-      let resetCount = 0;
-      Array.from(diffMap.keys()).forEach((k) => {
-        const [bx, by, bz] = parseKey(k);
-        if (by <= -6 || isMineInterior(bx, by, bz)) {
-          diffMap.delete(k);
-          resetCount++;
-        }
-      });
-      if (resetCount > 0) {
-        saveWorldDiff(true);
-        rebuildAllLoadedChunks();
-      }
-    }
-    if (changed && shouldSave) {
-      saveEconState();
-      renderInvMenu();
-    }
-    return changed;
+  function applyDailyStipendAndReset() {
+    return false;
   }
 
   function readLocalEconForAccount(ghLogin) {
@@ -8422,16 +8316,11 @@
   }
 
   function updateEconomyHud() {
-    if (hudCoinsEl) hudCoinsEl.textContent = `${econState.coins || 0} C`;
-    if (shopCoinBal) shopCoinBal.textContent = `${econState.coins || 0} C`;
     if (btnHudVehicle) {
-      const hasVeh = Array.isArray(econState.vehicles) && econState.vehicles.length > 0;
-      btnHudVehicle.classList.toggle("hidden", !hasVeh);
-      if (hasVeh) {
-        const activeObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
-        btnHudVehicle.textContent = activeObj ? `${activeObj.name} (B)` : "탈것 탑승 (B)";
-        btnHudVehicle.classList.toggle("active", Boolean(activeObj));
-      }
+      btnHudVehicle.classList.remove("hidden");
+      const activeObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
+      btnHudVehicle.textContent = activeObj ? `${activeObj.name} (B)` : "탈것 (B)";
+      btnHudVehicle.classList.toggle("active", Boolean(activeObj));
     }
   }
 
@@ -8957,26 +8846,22 @@
     }
   }
 
-  // Toggle Vehicle (B key or HUD button): cycles through ALL owned vehicles 0 -> 1 -> ... -> dismount
+  // Toggle Vehicle (B key or HUD button): cycles freely through ALL 4 vehicles in Creative Mode!
   function cycleVehicle() {
-    if (!Array.isArray(econState.vehicles) || econState.vehicles.length === 0) return;
-    const validIds = VEHICLES.map((v) => v.id);
-    const owned = validIds.filter((id) => econState.vehicles.includes(id));
-    if (owned.length === 0) return;
-    econState.vehicles = owned;
+    const allIds = VEHICLES.map((v) => v.id);
+    econState.vehicles = allIds;
     if (!econState.activeVehicle) {
-      econState.activeVehicle = owned[0];
+      econState.activeVehicle = allIds[0];
     } else {
-      const idx = owned.indexOf(econState.activeVehicle);
-      econState.activeVehicle = idx < 0 || idx >= owned.length - 1 ? "" : owned[idx + 1];
+      const idx = allIds.indexOf(econState.activeVehicle);
+      econState.activeVehicle = idx < 0 || idx >= allIds.length - 1 ? "" : allIds[idx + 1];
     }
-    saveEconState();
     updateEconomyHud();
     sendMove(true);
     const activeObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
     if (activeObj) {
-      const pos = owned.indexOf(activeObj.id) + 1;
-      showToast(`${activeObj.name} 탑승! (${pos}/${owned.length})`);
+      const pos = allIds.indexOf(activeObj.id) + 1;
+      showToast(`${activeObj.name} 탑승! (${pos}/${allIds.length})`);
     } else {
       showToast("탈것에서 내렸습니다.");
     }
@@ -9022,75 +8907,377 @@
     return { ok: true };
   }
 
+  // === 3D Interdimensional Portal Gate + Personal Worlds Directory ===
+  const portalModal = document.getElementById("portal-modal");
+  const portalCurrentLabel = document.getElementById("portal-current-label");
+  const btnHudPortal = document.getElementById("btn-hud-portal");
+  const btnPortalClose = document.getElementById("btn-portal-close");
+  const btnPortalMyHome = document.getElementById("btn-portal-my-home");
+  const btnPortalMain = document.getElementById("btn-portal-main");
+  const portalOwnerControls = document.getElementById("portal-owner-controls");
+  const btnPortalToggleVisitors = document.getElementById("btn-portal-toggle-visitors");
+  const btnPortalResetMine = document.getElementById("btn-portal-reset-mine");
+  const portalWorldListEl = document.getElementById("portal-world-list");
+
+  const MAIN_PORTAL_POS = { x: 8.5, y: 3.0, z: 17.5 };
+  const HOME_PORTAL_POS = { x: 0.0, y: 3.0, z: 11.5 };
+  function getActivePortalPos() {
+    return isPersonalWorld() ? HOME_PORTAL_POS : MAIN_PORTAL_POS;
+  }
+
+  let portalGateGroup = null;
+  let portalEnergyMat = null;
+  let portalLabelSprite = null;
+  let portalWalkCooldownUntil = 0;
+
+  function buildPortalGateMesh() {
+    const grp = new THREE.Group();
+    const frameMat = _pbrCore && _pbrCore.createPbrMaterial
+      ? _pbrCore.createPbrMaterial("dark_steel", { color: 0x1e293b, unique: true })
+      : new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.8 });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0x2dd4bf,
+      emissive: 0x14b8a6,
+      emissiveIntensity: 0.9,
+      roughness: 0.2
+    });
+    const leftP = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.6, 0.55), frameMat);
+    leftP.position.set(-1.35, 1.8, 0);
+    const rightP = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.6, 0.55), frameMat);
+    rightP.position.set(1.35, 1.8, 0);
+    const topB = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.45, 0.62), frameMat);
+    topB.position.set(0, 3.65, 0);
+    const baseB = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.16, 0.85), trimMat);
+    baseB.position.set(0, 0.08, 0);
+
+    const energyCv = document.createElement("canvas");
+    energyCv.width = 128;
+    energyCv.height = 128;
+    const ectx = energyCv.getContext("2d");
+    const eg = ectx.createRadialGradient(64, 64, 8, 64, 64, 64);
+    eg.addColorStop(0.0, "rgba(224, 242, 254, 0.95)");
+    eg.addColorStop(0.35, "rgba(45, 212, 191, 0.78)");
+    eg.addColorStop(0.75, "rgba(79, 70, 229, 0.52)");
+    eg.addColorStop(1.0, "rgba(15, 23, 42, 0.12)");
+    ectx.fillStyle = eg;
+    ectx.fillRect(0, 0, 128, 128);
+    const energyTex = new THREE.CanvasTexture(energyCv);
+    if (THREE.sRGBEncoding) energyTex.encoding = THREE.sRGBEncoding;
+    portalEnergyMat = new THREE.MeshBasicMaterial({
+      map: energyTex,
+      transparent: true,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const energySheet = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.25), portalEnergyMat);
+    energySheet.position.set(0, 1.82, 0);
+    grp.add(leftP, rightP, topB, baseB, energySheet);
+
+    if (_pbrCore && _pbrCore.makeBillboardSprite) {
+      portalLabelSprite = _pbrCore.makeBillboardSprite("🌀 개인 월드 포탈 (F)", {
+        border: "#2dd4bf",
+        worldHeight: 0.44,
+        alwaysOnTop: false
+      });
+      portalLabelSprite.position.set(0, 4.35, 0);
+      grp.add(portalLabelSprite);
+    }
+
+    portalGateGroup = grp;
+    scene.add(grp);
+    syncPortalGatePosition();
+  }
+
+  function syncPortalGatePosition() {
+    if (!portalGateGroup) return;
+    const pos = getActivePortalPos();
+    portalGateGroup.position.set(pos.x, pos.y, pos.z);
+    if (portalLabelSprite && portalLabelSprite.userData && portalLabelSprite.userData.setLabel) {
+      portalLabelSprite.userData.setLabel(
+        isPersonalWorld() ? "🌀 311 메인 · 다른 월드 포탈 (F)" : "🌀 개인 월드 포탈 (F)"
+      );
+    }
+  }
+  buildPortalGateMesh();
+
+  function getMyPersonalWorldId() {
+    if (!authState.isGuest && authState.ghLogin) {
+      const slug = normKey(authState.ghLogin).replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+      if (slug) return `home-${slug}`;
+    }
+    let guestSlug = "";
+    try {
+      guestSlug = localStorage.getItem("yhih_guest_home_slug_v1") || "";
+      if (!guestSlug) {
+        guestSlug = `g${Math.random().toString(36).slice(2, 8)}`;
+        localStorage.setItem("yhih_guest_home_slug_v1", guestSlug);
+      }
+    } catch (_) {
+      guestSlug = `g${clientId.slice(-6).toLowerCase()}`;
+    }
+    return `home-${guestSlug}`;
+  }
+
+  function isPortalModalOpen() {
+    return Boolean(portalModal && !portalModal.classList.contains("hidden"));
+  }
+
+  function closePortalModal(relock) {
+    if (portalModal) portalModal.classList.add("hidden");
+    if (relock) relockPointerIfPlaying();
+  }
+
+  function syncPortalModalUI() {
+    if (portalCurrentLabel) {
+      portalCurrentLabel.textContent = isPersonalWorld()
+        ? `🌀 월드 포탈 · 현재: ${currentWorldMeta.ownerName || currentWorldId.slice(5)}의 개인 월드 (64×64)`
+        : "🌀 월드 포탈 · 현재: 311 메인 월드 (128×128)";
+    }
+    if (btnPortalMain) btnPortalMain.classList.toggle("hidden", !isPersonalWorld());
+    if (portalOwnerControls) {
+      const showOwner = isPersonalWorld() && isMyPersonalWorld();
+      portalOwnerControls.classList.toggle("hidden", !showOwner);
+      portalOwnerControls.style.display = showOwner ? "flex" : "none";
+      if (btnPortalToggleVisitors) {
+        btnPortalToggleVisitors.textContent = currentWorldMeta.allowVisitors
+          ? "방문자 건축: 허용 중 (클릭해 끄기)"
+          : "방문자 건축: 구경만 허용 (클릭해 켜기)";
+      }
+    }
+  }
+
+  async function registerMyPersonalWorld(wid, allowVisitorsOpt) {
+    if (!MP_WORKER_ORIGIN || !wid || wid === "main") return;
+    const ownerName = !authState.isGuest ? authState.name : `게스트(${wid.slice(-5)})`;
+    const ownerKey = !authState.isGuest ? normKey(authState.ghLogin || authState.name) : wid.replace(/^home-/, "");
+    const payload = {
+      worldId: wid,
+      ownerKey,
+      ownerName,
+      title: `${ownerName}의 개인 월드`
+    };
+    if (allowVisitorsOpt !== undefined) payload.allowVisitors = Boolean(allowVisitorsOpt);
+    try {
+      await fetch(`${MP_WORKER_ORIGIN}/api/worlds`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+    } catch (_) {}
+  }
+
+  async function loadPortalWorldDirectory() {
+    if (!portalWorldListEl) return;
+    portalWorldListEl.innerHTML = `<div class="work-desc" style="padding:10px;">개인 월드 목록을 불러오는 중...</div>`;
+    let worlds = [];
+    try {
+      const res = await fetch(`${MP_WORKER_ORIGIN}/api/worlds`, { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && Array.isArray(json.worlds)) worlds = json.worlds;
+      }
+    } catch (_) {}
+
+    if (worlds.length === 0) {
+      portalWorldListEl.innerHTML = `<div class="work-desc" style="padding:10px;">아직 등록된 다른 개인 월드가 없습니다. 상단의 <strong>🏠 내 개인 월드 가기</strong>를 눌러 첫 번째 개인 월드를 열어보세요!</div>`;
+      return;
+    }
+
+    portalWorldListEl.innerHTML = "";
+    worlds.forEach((w) => {
+      const row = document.createElement("div");
+      row.className = "shop-card-item";
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.22);margin-bottom:8px;";
+      const isCur = w.worldId === currentWorldId;
+      const info = document.createElement("div");
+      info.innerHTML = `<div style="font-weight:700;color:#f8fafc;font-size:13.5px;">🏠 ${String(w.title || w.ownerName || w.worldId).replace(/</g, "&lt;")}</div><div class="mono" style="font-size:11px;color:#94a3b8;">64×64 · ${w.allowVisitors ? "방문자 건축 허용" : "구경 모드"}</div>`;
+      const goBtn = document.createElement("button");
+      goBtn.type = "button";
+      goBtn.className = "hud-btn";
+      goBtn.textContent = isCur ? "현재 위치" : "놀러가기 →";
+      goBtn.disabled = isCur;
+      if (!isCur) {
+        goBtn.style.borderColor = "#2dd4bf";
+        goBtn.style.color = "#99f6e4";
+        goBtn.addEventListener("click", () => switchWorld(w.worldId, w));
+      }
+      row.appendChild(info);
+      row.appendChild(goBtn);
+      portalWorldListEl.appendChild(row);
+    });
+  }
+
+  function openPortalModal() {
+    if (!portalModal) return;
+    setInvMenuOpen(false);
+    setPropMenuOpen(false);
+    syncPortalModalUI();
+    portalModal.classList.remove("hidden");
+    keys.clear();
+    resetTouchInputs();
+    if (document.pointerLockElement === canvas && document.exitPointerLock) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+    loadPortalWorldDirectory();
+  }
+
+  async function switchWorld(nextWorldId, metaOpt) {
+    const targetId = sanitizeWorldId(nextWorldId);
+    closePortalModal(false);
+    portalWalkCooldownUntil = performance.now() + 3000;
+
+    if (sittingSeat) toggleSit();
+    cancelGrabbedProp();
+
+    // Disconnect old WebSocket cleanly
+    if (mpReconnectTimer) { clearTimeout(mpReconnectTimer); mpReconnectTimer = null; }
+    if (mpHeartbeatTimer) { clearInterval(mpHeartbeatTimer); mpHeartbeatTimer = null; }
+    if (mpWs) {
+      const oldWs = mpWs;
+      mpWs = null;
+      try { oldWs.close(1000, "switch_world"); } catch (_) {}
+    }
+    multiplayerConnected = false;
+    Array.from(remotePlayers.keys()).forEach((cid) => removeRemoteAvatar(cid));
+    clearAllPlacedProps();
+    diffMap.clear();
+    guestPlacedBlocks.clear();
+    editUndoStack.length = 0;
+
+    // Clear all loaded chunk meshes cleanly before resizing world bounds
+    Array.from(loadedChunks.keys()).forEach((ck) => unloadChunk(ck));
+    lastPlayerChunkX = 999999;
+    lastPlayerChunkZ = 999999;
+
+    currentWorldId = targetId;
+    if (targetId === "main") {
+      currentWorldMeta = { worldId: "main", ownerKey: "", ownerName: "311 메인 월드", allowVisitors: false };
+    } else {
+      const defaultSlug = targetId.replace(/^home-/, "");
+      currentWorldMeta = {
+        worldId: targetId,
+        ownerKey: (metaOpt && metaOpt.ownerKey) || defaultSlug,
+        ownerName: (metaOpt && metaOpt.ownerName) || defaultSlug,
+        allowVisitors: Boolean(metaOpt && metaOpt.allowVisitors)
+      };
+    }
+
+    syncWorldBounds();
+    mainWorldOnlyGroup.visible = !isPersonalWorld();
+    build311Building();
+    syncPortalGatePosition();
+
+    // Update browser URL query so links can be shared directly!
+    try {
+      const u = new URL(window.location.href);
+      if (targetId === "main") u.searchParams.delete("world");
+      else u.searchParams.set("world", targetId);
+      window.history.replaceState(null, "", u.toString());
+    } catch (_) {}
+
+    // Spawn safely in the new world
+    player.x = 0.0;
+    player.y = 3.0;
+    player.z = isPersonalWorld() ? 7.0 : 16.5;
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+    player.yaw = 0.0;
+    player.pitch = -0.04;
+    isFlying = false;
+
+    updateVisibleChunks(true);
+    updateRoomHud();
+    updateOnlineCountUI();
+    playVoxelSfx("chime");
+
+    if (targetId === getMyPersonalWorldId()) {
+      registerMyPersonalWorld(targetId);
+    }
+
+    connectMultiplayer();
+    showToast(
+      targetId === "main"
+        ? "🏛️ 311 메인 월드 (128×128)로 이동했습니다!"
+        : `🌀 ${currentWorldMeta.ownerName}의 개인 월드 (64×64)에 도착했습니다!`
+    );
+    relockPointerIfPlaying();
+  }
+
+  if (btnHudPortal) {
+    btnHudPortal.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openPortalModal();
+    });
+  }
+  if (btnPortalClose) {
+    btnPortalClose.addEventListener("click", () => closePortalModal(true));
+  }
+  if (btnPortalMyHome) {
+    btnPortalMyHome.addEventListener("click", () => {
+      const myId = getMyPersonalWorldId();
+      const myName = !authState.isGuest ? authState.name : `게스트(${myId.slice(-5)})`;
+      const myKey = !authState.isGuest ? normKey(authState.ghLogin || authState.name) : myId.replace(/^home-/, "");
+      switchWorld(myId, { ownerKey: myKey, ownerName: myName });
+    });
+  }
+  if (btnPortalMain) {
+    btnPortalMain.addEventListener("click", () => switchWorld("main"));
+  }
+  if (btnPortalToggleVisitors) {
+    btnPortalToggleVisitors.addEventListener("click", async () => {
+      if (!isPersonalWorld() || !isMyPersonalWorld()) return;
+      const nextAllow = !currentWorldMeta.allowVisitors;
+      const res = await postAction({
+        action: "world_settings",
+        allowVisitors: nextAllow,
+        ownerName: currentWorldMeta.ownerName || authState.name,
+        name: authState.name,
+        ghLogin: authState.ghLogin
+      });
+      if (res && res.ok) {
+        currentWorldMeta.allowVisitors = nextAllow;
+        registerMyPersonalWorld(currentWorldId, nextAllow);
+        syncPortalModalUI();
+        showToast(nextAllow ? "방문자 함께 건축이 허용되었습니다!" : "방문자 구경 전용 모드로 전환했습니다.");
+      }
+    });
+  }
+  if (btnPortalResetMine) {
+    btnPortalResetMine.addEventListener("click", async () => {
+      if (!isPersonalWorld() || !isMyPersonalWorld()) return;
+      await postAction({ action: "reset", name: authState.name, ghLogin: authState.ghLogin });
+      closePortalModal(true);
+    });
+  }
+
   function getNearbySpecialInteract() {
-    const dVend = Math.hypot(player.x - SHOP_VENDING_POS.x, player.z - SHOP_VENDING_POS.z);
-    if (dVend < 3.4 && Math.abs(player.y - SHOP_VENDING_POS.y) < 2.2) {
-      return { label: "흡연장 자판기 상점 (F)", run: openShopModal };
+    const pPos = getActivePortalPos();
+    const dPortal = Math.hypot(player.x - pPos.x, player.z - pPos.z);
+    if (dPortal < 3.4 && Math.abs(player.y - pPos.y) < 2.6) {
+      return {
+        label: isPersonalWorld() ? "🌀 메인 / 다른 월드 포탈 열기 (F)" : "🌀 개인 월드 포탈 열기 (F)",
+        run: openPortalModal
+      };
     }
     for (let i = 0; i < placedProps.length; i++) {
       const pr = placedProps[i];
       const d = Math.hypot(player.x - pr.x, player.z - pr.z);
       if (d < 2.6 && Math.abs(player.y - pr.y) < 1.8) {
-        if (pr.typeId === "pc_setup" || pr.typeId === "rgb_desk") {
-          return {
-            label: pr.typeId === "rgb_desk" ? "RGB 데스크 알바 · 2배 (F)" : "컴퓨터 알바 · 강준희 만세 (F)",
-            run: () => {
-              if (pr.typeId === "rgb_desk") {
-                const perm = checkPremiumPropPermission(pr, false);
-                if (!perm.ok) { showToast(perm.reason); return; }
-              }
-              openWorkModal(pr.typeId === "rgb_desk");
-            }
-          };
-        }
         if (pr.typeId === "espresso_machine") {
           return {
             label: "에스프레소 추출 (F)",
-            run: () => {
-              const perm = checkPremiumPropPermission(pr, false);
-              if (!perm.ok) { showToast(perm.reason); return; }
-              activateVitaBuff(2, "에스프레소 추출! 눈이 맑아지고 힘이 난다! (1분)");
-            }
-          };
-        }
-        if (pr.typeId === "arcade_machine") {
-          return {
-            label: "오락기 뽑기 · 100C (F)",
-            run: () => runArcadeMachine(pr)
+            run: () => activateVitaBuff(2, "에스프레소 추출! 이동속도·점프 업! (1분)")
           };
         }
         if (pr.typeId === "glow_aquarium") {
           return {
             label: "어항 물멍 힐링 (F)",
             run: () => {
-              const perm = checkPremiumPropPermission(pr, false);
-              if (!perm.ok) { showToast(perm.reason); return; }
               playerHp = MAX_PLAYER_HP;
-              const now = performance.now();
-              if (vitaBuff.tier <= 1 || now >= vitaBuff.expiresAt) {
-                vitaBuff.tier = 1;
-                vitaBuff.smokeBoost = false;
-                vitaBuff.expiresAt = Math.max(now >= vitaBuff.expiresAt ? 0 : vitaBuff.expiresAt, now + 120000);
-              }
               playVoxelSfx("chime");
-              showToast("🐠 물멍 힐링! 체력 100% 회복 + 2분간 야간시야!");
-            }
-          };
-        }
-        if (pr.typeId === "nature_trophy") {
-          return {
-            label: "Nature 트로피 인센티브 (F)",
-            run: () => {
-              const perm = checkPremiumPropPermission(pr, true);
-              if (!perm.ok) { showToast(perm.reason); return; }
-              const today = getKstDateKey();
-              if (econState.trophyDate === today) {
-                showToast("🏆 오늘의 Nature 논문 인센티브는 이미 받았습니다! 내일 다시 오세요.");
-              } else {
-                econState.trophyDate = today;
-                playVoxelSfx("chime");
-                addCoins(500, "🏆 Nature 논문 성과 인센티브!");
-              }
+              showToast("🐠 물멍 힐링! 기분이 상쾌해졌습니다!");
             }
           };
         }
@@ -9134,21 +9321,39 @@
     }
   }
 
-  // B key Vehicle toggle (KeyF is unified in main keydown handler)
+  // B key Vehicle toggle & P key World Portal shortcut
   window.addEventListener("keydown", (e) => {
     if (e.repeat || !isPlaying || isChatTyping() || propMenuOpen || invMenuOpen || isWorkModalOpen() || isShopModalOpen()) return;
+    if (e.code === "Escape" && isPortalModalOpen()) {
+      e.preventDefault();
+      closePortalModal(true);
+      return;
+    }
+    if (isPortalModalOpen()) return;
     const ae = document.activeElement;
     const tag = ae && ae.tagName ? ae.tagName.toUpperCase() : "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (e.code === "KeyB") {
       cycleVehicle();
+    } else if (e.code === "KeyP") {
+      openPortalModal();
     }
   });
 
-  // Per-frame economy/buff/darkness/rocket-chair update
+  // Per-frame portal shimmer/walk-in, buff, & rocket-chair update
   let rocketFlameAccum = 0;
   function updateEconomyFrame(dt) {
     const now = performance.now();
+    if (portalEnergyMat) {
+      portalEnergyMat.opacity = 0.72 + Math.sin(now * 0.004) * 0.14;
+    }
+    if (isPlaying && !isPortalModalOpen() && now > portalWalkCooldownUntil) {
+      const pPos = getActivePortalPos();
+      if (Math.hypot(player.x - pPos.x, player.z - pPos.z) < 1.15 && Math.abs(player.y - pPos.y) < 2.2) {
+        portalWalkCooldownUntil = now + 2600;
+        openPortalModal();
+      }
+    }
     const buffActive = vitaBuff.tier > 0 && now < vitaBuff.expiresAt;
     if (!buffActive && vitaBuff.tier > 0) {
       vitaBuff.tier = 0;
@@ -9161,40 +9366,9 @@
         const names = ["", "비타500", "비타1000", "비타맥스"];
         hudBuffEl.textContent = `${names[vitaBuff.tier]}${vitaBuff.smokeBoost ? " x2" : ""} ${rem}s`;
         hudBuffEl.classList.remove("hidden");
-        if (vitaBuff.tier === 3) {
-          const hue = (now * 0.18) % 360;
-          hudBuffEl.style.background = `hsla(${hue}, 85%, 50%, 0.35)`;
-          hudBuffEl.style.borderColor = `hsl(${hue}, 90%, 65%)`;
-        } else {
-          hudBuffEl.style.background = "";
-          hudBuffEl.style.borderColor = "";
-        }
       } else {
         hudBuffEl.classList.add("hidden");
       }
-    }
-
-    // Darker night & underground/mine lighting unless VitaPower Night Vision is active
-    const inDarkZone = player.y < 1.5 || isMineInterior(Math.floor(player.x), Math.floor(player.y + 1), Math.floor(player.z));
-    if (buffActive) {
-      hemiLight.intensity = Math.max(hemiLight.intensity, 1.35);
-      if (scene.fog) {
-        scene.fog.near = 34;
-        scene.fog.far = 110;
-      }
-    } else if (inDarkZone) {
-      hemiLight.intensity = 0.015;
-      if (typeof sunLight !== "undefined" && sunLight) sunLight.intensity = 0.0;
-      if (scene.background && typeof scene.background.setHex === "function") scene.background.setHex(0x020306);
-      if (scene.fog) {
-        scene.fog.near = 0.8;
-        scene.fog.far = 5.5;
-        scene.fog.color.setHex(0x020306);
-      }
-    } else if (scene.fog && (scene.fog.near < 30 || scene.fog.far > 90)) {
-      scene.fog.near = 34;
-      scene.fog.far = 86;
-      applyTimeOfDay();
     }
 
     // Rocket Lab Chair flame particles only when moving

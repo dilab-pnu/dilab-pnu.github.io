@@ -1111,36 +1111,66 @@
     // 1) Voxel Grass Stadium Field & Tartan Track
     vb.addFloorPlane(0, -0.05, TRACK_WORLD_LEN * 0.5, 140, TRACK_WORLD_LEN + 80, "grass", { repU: 60, repV: 90 });
 
+    // Photorealistic EPDM rubber athletic track surface with aggregate PBR normal/roughness + crisp lane lines
+    const tartanBase = core.getPbrTextureSet ? core.getPbrTextureSet("tartan_track") : null;
     const trackTex = track(
       core.makeCanvasTex(
         512,
         512,
         (tctx, w, h) => {
-          tctx.fillStyle = "#8c3b3b";
-          tctx.fillRect(0, 0, w, h);
+          if (tartanBase && tartanBase.canvas) {
+            for (let gx = 0; gx < w; gx += 256) {
+              for (let gy = 0; gy < h; gy += 256) {
+                tctx.drawImage(tartanBase.canvas, gx, gy, 256, 256);
+              }
+            }
+          } else {
+            tctx.fillStyle = "#8c3b3b";
+            tctx.fillRect(0, 0, w, h);
+          }
           const colW = w / laneCount;
           for (let i = 0; i < laneCount; i++) {
             if (i % 2 === 1) {
-              tctx.fillStyle = "rgba(0,0,0,0.08)";
+              tctx.fillStyle = "rgba(0,0,0,0.06)";
               tctx.fillRect(i * colW, 0, colW, h);
             }
             if (i > 0) {
-              tctx.fillStyle = "#f8fafc";
+              tctx.fillStyle = "rgba(248,250,252,0.92)";
               tctx.fillRect(i * colW - 2, 0, 4, h);
             }
           }
-          tctx.fillStyle = "#f8fafc";
+          tctx.fillStyle = "rgba(248,250,252,0.95)";
           tctx.fillRect(0, 0, 8, h);
           tctx.fillRect(w - 8, 0, 8, h);
         },
         1,
         1,
-        { pixelArt: true }
+        { anisotropy: 4 }
       )
     );
+    let trackNormal = null;
+    let trackRough = null;
+    if (tartanBase) {
+      trackNormal = track(tartanBase.normalMap.clone());
+      trackNormal.repeat.set(Math.max(2, Math.round(trackW * 0.5)), Math.round((TRACK_WORLD_LEN + 18) * 0.5));
+      trackNormal.needsUpdate = true;
+      trackRough = track(tartanBase.roughnessMap.clone());
+      trackRough.repeat.set(Math.max(2, Math.round(trackW * 0.5)), Math.round((TRACK_WORLD_LEN + 18) * 0.5));
+      trackRough.needsUpdate = true;
+    }
     const trackSurf = new THREE.Mesh(
       track(new THREE.PlaneGeometry(trackW, TRACK_WORLD_LEN + 18)),
-      track(new THREE.MeshStandardMaterial({ map: trackTex, roughness: 0.85 }))
+      track(
+        new THREE.MeshStandardMaterial({
+          map: trackTex,
+          normalMap: trackNormal,
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          roughnessMap: trackRough,
+          roughness: trackRough ? 1.0 : 0.85,
+          metalness: 0.04,
+          envMapIntensity: 0.85
+        })
+      )
     );
     trackSurf.rotation.x = -Math.PI * 0.5;
     trackSurf.position.set(0, 0.004, TRACK_WORLD_LEN * 0.5 + 3);
@@ -1483,86 +1513,21 @@
       return mesh;
     }
 
-    const roadTex = track(
-      core.makeCanvasTex(
-        128,
-        128,
-        (ctx, w, h) => {
-          ctx.fillStyle = "#2b3441";
-          ctx.fillRect(0, 0, w, h);
-          ctx.fillStyle = "#334155";
-          for (let y = 0; y < h; y += 16) {
-            ctx.fillRect(0, y, w, 2);
-          }
-          // Crisp lane dashes + edge lines
-          ctx.fillStyle = "#f8fafc";
-          ctx.fillRect(3, 0, 4, h);
-          ctx.fillRect(w - 7, 0, 4, h);
-          ctx.fillStyle = "rgba(250, 204, 21, 0.85)";
-          ctx.fillRect(w * 0.5 - 2, 16, 4, 48);
-        },
-        1,
-        1,
-        { pixelArt: true }
-      )
-    );
-    roadTex.wrapS = THREE.RepeatWrapping;
-    roadTex.wrapT = THREE.RepeatWrapping;
-
-    const curbTex = track(
-      core.makeCanvasTex(
-        32,
-        64,
-        (ctx, w, h) => {
-          ctx.fillStyle = "#dc2626";
-          ctx.fillRect(0, 0, w, h * 0.5);
-          ctx.fillStyle = "#f8fafc";
-          ctx.fillRect(0, h * 0.5, w, h * 0.5);
-        },
-        1,
-        1,
-        { pixelArt: true }
-      )
-    );
-    curbTex.wrapS = THREE.RepeatWrapping;
-    curbTex.wrapT = THREE.RepeatWrapping;
-
-    const roadMat = track(new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.82 }));
-    const curbMat = track(new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.65 }));
+    // Photorealistic PBR Asphalt Road + FIA Concrete Curbs + Galvanized W-Beam Steel Guardrails!
+    const roadMat = core.createPbrMaterial
+      ? core.createPbrMaterial("asphalt", { track, unique: true })
+      : track(new THREE.MeshStandardMaterial({ color: 0x2b3441, roughness: 0.82 }));
+    const curbMat = core.createPbrMaterial
+      ? core.createPbrMaterial("curb_stripe", { track, unique: true })
+      : track(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 }));
     buildCircuitRibbon(-HALF_W, HALF_W, 0.01, roadMat, 0.16);
     buildCircuitRibbon(-HALF_W - 1.15, -HALF_W, 0.06, curbMat, 0.35);
     buildCircuitRibbon(HALF_W, HALF_W + 1.15, 0.06, curbMat, 0.35);
 
-    // 3D Guardrail Walls on BOTH sides of the circuit (prevents leaving the track visually & physically!)
-    const guardrailTex = track(
-      core.makeCanvasTex(
-        64,
-        64,
-        (ctx, w, h) => {
-          ctx.fillStyle = "#e2e8f0";
-          ctx.fillRect(0, 0, w, h);
-          ctx.fillStyle = "#0284c7";
-          ctx.fillRect(0, 12, w, 12);
-          ctx.fillStyle = "#475569";
-          ctx.fillRect(0, 42, w, 22);
-          ctx.fillStyle = "#f8fafc";
-          ctx.fillRect(0, 0, 5, h);
-        },
-        1,
-        1,
-        { pixelArt: true }
-      )
-    );
-    guardrailTex.wrapS = THREE.RepeatWrapping;
-    guardrailTex.wrapT = THREE.RepeatWrapping;
-    const guardrailMat = track(
-      new THREE.MeshStandardMaterial({
-        map: guardrailTex,
-        roughness: 0.45,
-        metalness: 0.35,
-        side: THREE.DoubleSide
-      })
-    );
+    // 3D Galvanized Corrugated Steel Guardrail Walls on BOTH sides of the circuit
+    const guardrailMat = core.createPbrMaterial
+      ? core.createPbrMaterial("guardrail", { side: THREE.DoubleSide, track, unique: true })
+      : track(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.75, side: THREE.DoubleSide }));
     function buildGuardrailWall(latOffset) {
       const positions = [];
       const uvs = [];
@@ -1652,6 +1617,26 @@
 
     // Start/Finish Checkered Line & Gantry at s = 0
     const startFrame = sampleCircuit(0);
+    const checkTex = track(
+      core.makeCanvasTex(256, 32, (fctx, w, h) => {
+        const sq = 16;
+        for (let cx = 0; cx < w; cx += sq) {
+          for (let cy = 0; cy < h; cy += sq) {
+            fctx.fillStyle = ((cx / sq + cy / sq) % 2 === 0) ? "#f1f5f9" : "#0f172a";
+            fctx.fillRect(cx, cy, sq, sq);
+          }
+        }
+      })
+    );
+    const startCheckLine = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(ROAD_W - 0.8, 1.8)),
+      track(new THREE.MeshStandardMaterial({ map: checkTex, roughness: 0.62, metalness: 0.04 }))
+    );
+    startCheckLine.rotation.x = -Math.PI * 0.5;
+    startCheckLine.rotation.z = -startFrame.heading;
+    startCheckLine.position.set(startFrame.x, 0.032, startFrame.z);
+    scene.add(startCheckLine);
+
     const updatables = [];
     const gantry = reg.createObject("stadium_gantry", { trackWidth: ROAD_W, title: "DI LAB KART GRAND PRIX" });
     if (gantry) {

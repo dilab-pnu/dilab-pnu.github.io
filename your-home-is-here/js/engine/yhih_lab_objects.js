@@ -40,9 +40,12 @@
         const mats = new Set();
         group.traverse((obj) => {
           if (!obj.userData.sharedGeo && obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
-          if (obj.material && !obj.userData.sharedMat && !mats.has(obj.material)) {
+          if (obj.material && !obj.userData.sharedMat && !obj.material.userData?.sharedMat && !mats.has(obj.material)) {
             mats.add(obj.material);
-            if (obj.material.map && obj.material.map.dispose) obj.material.map.dispose();
+            ["map", "normalMap", "roughnessMap"].forEach((k) => {
+              const t = obj.material[k];
+              if (t && !t.userData?.sharedPbrTex && typeof t.dispose === "function") t.dispose();
+            });
             if (obj.material.dispose) obj.material.dispose();
           }
         });
@@ -86,12 +89,13 @@
     grp.add(animPivot);
 
     const glassMat = palette.glass || new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.45 });
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.55 });
+    const metalMat = palette.brushed_steel || new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.82 });
     const glowMat = new THREE.MeshStandardMaterial({
       color: accentColor,
       emissive: accentColor,
       emissiveIntensity: 0.65,
-      roughness: 0.25
+      roughness: 0.22,
+      metalness: 0.15
     });
 
     if (zoneId === "zone_kg") {
@@ -215,8 +219,13 @@
     const grp = new THREE.Group();
     const hitMeshes = [];
 
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.52 });
-    const stripeMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.45 });
+    const core = window.YHIHCore;
+    const palette = core ? core.getVoxelMaterials().materials : {};
+    const steelMat = palette.dark_steel || new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.36, metalness: 0.72 });
+    const stripeMat =
+      core && core.createPbrMaterial
+        ? core.createPbrMaterial("brushed_steel", { color: 0x0f766e, unique: true })
+        : new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.38, metalness: 0.55 });
     const ledMat = new THREE.MeshStandardMaterial({
       color: 0xef4444,
       emissive: 0xef4444,
@@ -227,6 +236,7 @@
       const leaf = new THREE.Group();
       const panel = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.5, doorH, 0.24), steelMat);
       panel.position.set(sideSign * doorW * 0.25, doorH * 0.5, 0);
+      panel.userData.sharedMat = Boolean(palette.dark_steel);
       const band = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.5 - 0.1, 0.28, 0.28), stripeMat);
       band.position.set(sideSign * doorW * 0.25, doorH * 0.52, 0);
       leaf.add(panel, band);
@@ -240,6 +250,7 @@
 
     const header = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.8, 0.36, 0.38), steelMat);
     header.position.set(0, doorH + 0.18, 0);
+    header.userData.sharedMat = Boolean(palette.dark_steel);
     const led = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.14, 0.42), ledMat);
     led.position.set(0, doorH + 0.18, 0);
     grp.add(header, led);
@@ -274,13 +285,15 @@
     return obj;
   }
 
-  // Voxel HPC Server Rack
+  // PBR HPC Server Rack
   function createHpcRack() {
     const grp = new THREE.Group();
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.4 });
+    const palette = window.YHIHCore ? window.YHIHCore.getVoxelMaterials().materials : {};
+    const darkMat = palette.server_rack || new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.38, metalness: 0.68 });
     const ledMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.1, 0.86), darkMat);
     body.position.y = 1.05;
+    body.userData.sharedMat = Boolean(palette.server_rack);
     grp.add(body);
     for (let i = 0; i < 6; i++) {
       const led = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.04), ledMat);
@@ -292,19 +305,25 @@
     });
   }
 
-  // Voxel Stadium Finish Gantry + Taut Tape (for Run for Free!)
+  // PBR Stadium Finish Gantry + Taut Tape (for Run for Free!)
   function createStadiumGantry(ctx) {
     const o = ctx || {};
     const trackW = o.trackWidth || 16;
     const halfW = trackW * 0.5;
     const grp = new THREE.Group();
+    const core = window.YHIHCore;
+    const palette = core ? core.getVoxelMaterials().materials : {};
 
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x0f2942, roughness: 0.45, metalness: 0.35 });
-    const tealMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.4 });
+    const pillarMat = palette.dark_steel || new THREE.MeshStandardMaterial({ color: 0x0f2942, roughness: 0.35, metalness: 0.72 });
+    const tealMat =
+      core && core.createPbrMaterial
+        ? core.createPbrMaterial("concrete_gray", { color: 0x0d9488, unique: true })
+        : new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.55 });
 
     [-1, 1].forEach((side) => {
       const pil = new THREE.Mesh(new THREE.BoxGeometry(0.55, 4.8, 0.55), pillarMat);
       pil.position.set(side * (halfW + 0.85), 2.4, 0);
+      pil.userData.sharedMat = Boolean(palette.dark_steel);
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.4, 0.9), tealMat);
       base.position.set(side * (halfW + 0.85), 0.2, 0);
       grp.add(pil, base);
@@ -331,22 +350,27 @@
     return obj;
   }
 
-  // Voxel Stadium Bleachers + Minimalist Voxel Crowd (for Run for Free!)
+  // PBR Concrete Stadium Bleachers + Minimalist Goofy Voxel Crowd (for Run for Free!)
   function createStadiumBleacher(ctx) {
     const o = ctx || {};
     const length = o.length || 130;
     const side = o.side || 1; // +1 or -1
     const grp = new THREE.Group();
-    const palette = window.YHIHCore ? window.YHIHCore.getVoxelMaterials().materials : {};
-
-    const stepMat = palette.concrete_gray || new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
-    const seatMat = palette.slate_tile || new THREE.MeshStandardMaterial({ color: 0x1e3a52, roughness: 0.7 });
+    const core = window.YHIHCore;
+    const repZ = Math.max(2, Math.round(length * 0.45));
+    const stepMat =
+      core && core.createPbrMaterial
+        ? core.createPbrMaterial("concrete_gray", { repU: repZ, repV: 2, unique: true })
+        : new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+    const seatMat =
+      core && core.createPbrMaterial
+        ? core.createPbrMaterial("slate_tile", { repU: repZ, repV: 2, unique: true })
+        : new THREE.MeshStandardMaterial({ color: 0x1e3a52, roughness: 0.7 });
 
     for (let tier = 0; tier < 3; tier++) {
       const h = 1.0 + tier * 1.0;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(2.4, h, length), tier % 2 === 0 ? stepMat : seatMat);
       mesh.position.set(side * tier * 2.35, h * 0.5, 0);
-      mesh.userData.sharedMat = Boolean(palette.concrete_gray);
       grp.add(mesh);
     }
 

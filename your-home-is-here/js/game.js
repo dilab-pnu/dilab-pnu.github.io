@@ -317,9 +317,18 @@
   }
 
   const textures = {};
-  textures.dirt = makePixelTex((ctx) => fillNoise(ctx, "#78533a", 3, 18));
-  textures.grassTop = makePixelTex((ctx) => fillNoise(ctx, "#43943c", 11, 20));
-  textures.grassSide = makePixelTex((ctx) => {
+  const _pbrCore = window.YHIHCore && typeof window.YHIHCore.getPbrTextureSet === "function" ? window.YHIHCore : null;
+  function makePbrOrFallback(presetId, fallbackDrawFn) {
+    if (_pbrCore) {
+      const set = _pbrCore.getPbrTextureSet(presetId);
+      return { tex: set.map, cv: set.canvas, pbr: set };
+    }
+    return makePixelTex(fallbackDrawFn);
+  }
+
+  textures.dirt = makePbrOrFallback("dirt", (ctx) => fillNoise(ctx, "#78533a", 3, 18));
+  textures.grassTop = makePbrOrFallback("grassTop", (ctx) => fillNoise(ctx, "#43943c", 11, 20));
+  textures.grassSide = makePbrOrFallback("grassSide", (ctx) => {
     fillNoise(ctx, "#78533a", 19, 18);
     for (let x = 0; x < 16; x++) {
       const drop = 3 + ((x * 7) % 3);
@@ -329,13 +338,13 @@
       }
     }
   });
-  textures.stone = makePixelTex((ctx) => {
+  textures.stone = makePbrOrFallback("stone", (ctx) => {
     fillNoise(ctx, "#7c8591", 23, 18);
     ctx.fillStyle = "#646d78";
     ctx.fillRect(2, 4, 4, 2);
     ctx.fillRect(9, 10, 5, 2);
   });
-  textures.woodSide = makePixelTex((ctx) => {
+  textures.woodSide = makePbrOrFallback("woodSide", (ctx) => {
     for (let x = 0; x < 16; x++) {
       const col = x % 4 === 0 ? "#543b24" : x % 2 === 0 ? "#694a2e" : "#755436";
       for (let y = 0; y < 16; y++) {
@@ -344,14 +353,14 @@
       }
     }
   });
-  textures.woodTop = makePixelTex((ctx) => {
+  textures.woodTop = makePbrOrFallback("woodTop", (ctx) => {
     fillNoise(ctx, "#b8905c", 31, 10);
     ctx.strokeStyle = "#8a663b";
     ctx.lineWidth = 1;
     ctx.strokeRect(1.5, 1.5, 13, 13);
     ctx.strokeRect(4.5, 4.5, 7, 7);
   });
-  textures.planks = makePixelTex((ctx) => {
+  textures.planks = makePbrOrFallback("planks", (ctx) => {
     for (let y = 0; y < 16; y++) {
       const seam = y % 4 === 0;
       for (let x = 0; x < 16; x++) {
@@ -361,7 +370,7 @@
       }
     }
   });
-  textures.brick = makePixelTex((ctx) => {
+  textures.brick = makePbrOrFallback("brick", (ctx) => {
     ctx.fillStyle = "#cbd5e1";
     ctx.fillRect(0, 0, 16, 16);
     for (let row = 0; row < 4; row++) {
@@ -377,7 +386,7 @@
       }
     }
   });
-  textures.glass = makePixelTex((ctx) => {
+  textures.glass = makePbrOrFallback("glass", (ctx) => {
     ctx.clearRect(0, 0, 16, 16);
     ctx.fillStyle = "rgba(186, 230, 253, 0.36)";
     ctx.fillRect(1, 1, 14, 14);
@@ -390,7 +399,7 @@
     ctx.fillRect(3, 2, 2, 3);
     ctx.fillRect(4, 9, 2, 3);
   });
-  textures.lantern = makePixelTex((ctx) => {
+  textures.lantern = makePbrOrFallback("lantern", (ctx) => {
     ctx.fillStyle = "#1e293b";
     ctx.fillRect(0, 0, 16, 16);
     ctx.fillStyle = "#475569";
@@ -401,14 +410,14 @@
     ctx.fillRect(6, 5, 4, 5);
   });
   // Light gray-white plaster / architectural stone panel (matching 311 side wings)
-  textures.plaster = makePixelTex((ctx) => {
+  textures.plaster = makePbrOrFallback("plaster", (ctx) => {
     fillNoise(ctx, "#e5eaef", 71, 5);
     ctx.strokeStyle = "#cbd5e1";
     ctx.lineWidth = 1;
     ctx.strokeRect(0.5, 0.5, 15, 15);
   });
   // Vertical warm-brown wood architectural cladding (matching 311 center facade!)
-  textures.wood_panel = makePixelTex((ctx) => {
+  textures.wood_panel = makePbrOrFallback("wood_panel", (ctx) => {
     for (let x = 0; x < 16; x++) {
       const groove = x % 4 === 0;
       const base = groove ? "#4a3020" : x % 2 === 0 ? "#6f4931" : "#7c5339";
@@ -418,7 +427,7 @@
       }
     }
   });
-  textures.stairs = makePixelTex((ctx) => {
+  textures.stairs = makePbrOrFallback("stairs", (ctx) => {
     fillNoise(ctx, "#cbd5e1", 91, 8);
     ctx.fillStyle = "#94a3b8";
     ctx.fillRect(0, 8, 16, 8);
@@ -427,30 +436,30 @@
     ctx.fillRect(0, 8, 16, 2);
   });
   // Warm beige interior wall block
-  textures.beige = makePixelTex((ctx) => {
+  textures.beige = makePbrOrFallback("beige", (ctx) => {
     fillNoise(ctx, "#e6dcc8", 107, 6);
     ctx.strokeStyle = "#d5c7ad";
     ctx.lineWidth = 1;
     ctx.strokeRect(0.5, 0.5, 15, 15);
   });
-  textures.leaves = makePixelTex((ctx) => fillNoise(ctx, "#2d6a34", 53, 22));
-  textures.dark_oak = makePixelTex((ctx) => fillNoise(ctx, "#4b3222", 121, 10));
-  textures.marble = makePixelTex((ctx) => {
+  textures.leaves = makePbrOrFallback("leaves", (ctx) => fillNoise(ctx, "#2d6a34", 53, 22));
+  textures.dark_oak = makePbrOrFallback("dark_oak", (ctx) => fillNoise(ctx, "#4b3222", 121, 10));
+  textures.marble = makePbrOrFallback("marble", (ctx) => {
     fillNoise(ctx, "#f1f5f9", 131, 4);
     ctx.fillStyle = "rgba(148, 163, 184, 0.35)";
     ctx.fillRect(2, 4, 8, 1);
     ctx.fillRect(6, 11, 7, 1);
   });
-  textures.slate_tile = makePixelTex((ctx) => {
+  textures.slate_tile = makePbrOrFallback("slate_tile", (ctx) => {
     fillNoise(ctx, "#334155", 139, 8);
     ctx.strokeStyle = "#1e293b";
     ctx.lineWidth = 1;
     ctx.strokeRect(0.5, 0.5, 7, 7);
     ctx.strokeRect(8.5, 8.5, 7, 7);
   });
-  textures.carpet_teal = makePixelTex((ctx) => fillNoise(ctx, "#0f766e", 149, 10));
-  textures.carpet_cream = makePixelTex((ctx) => fillNoise(ctx, "#efe5d1", 157, 7));
-  textures.bookshelf = makePixelTex((ctx) => {
+  textures.carpet_teal = makePbrOrFallback("carpet_teal", (ctx) => fillNoise(ctx, "#0f766e", 149, 10));
+  textures.carpet_cream = makePbrOrFallback("carpet_cream", (ctx) => fillNoise(ctx, "#efe5d1", 157, 7));
+  textures.bookshelf = makePbrOrFallback("bookshelf", (ctx) => {
     fillNoise(ctx, "#8b5a2b", 163, 8);
     ctx.fillStyle = "#472c14";
     ctx.fillRect(1, 2, 14, 5);
@@ -463,28 +472,28 @@
       ctx.fillRect(2 + i * 2, 10, 2, 4);
     }
   });
-  textures.concrete_gray = makePixelTex((ctx) => fillNoise(ctx, "#64748b", 173, 7));
-  textures.terracotta = makePixelTex((ctx) => fillNoise(ctx, "#b86b52", 181, 10));
-  textures.gold_block = makePixelTex((ctx) => {
+  textures.concrete_gray = makePbrOrFallback("concrete_gray", (ctx) => fillNoise(ctx, "#64748b", 173, 7));
+  textures.terracotta = makePbrOrFallback("terracotta", (ctx) => fillNoise(ctx, "#b86b52", 181, 10));
+  textures.gold_block = makePbrOrFallback("gold_block", (ctx) => {
     fillNoise(ctx, "#eab308", 191, 14);
     ctx.strokeStyle = "#ca8a04";
     ctx.lineWidth = 1;
     ctx.strokeRect(1.5, 1.5, 13, 13);
   });
-  textures.copper_block = makePixelTex((ctx) => {
+  textures.copper_block = makePbrOrFallback("copper_block", (ctx) => {
     fillNoise(ctx, "#c26d48", 197, 12);
     ctx.strokeStyle = "#7c3f26";
     ctx.lineWidth = 1;
     ctx.strokeRect(1.5, 1.5, 13, 13);
   });
-  textures.moss_stone = makePixelTex((ctx) => {
+  textures.moss_stone = makePbrOrFallback("moss_stone", (ctx) => {
     fillNoise(ctx, "#737b85", 211, 14);
     ctx.fillStyle = "#3f7d3a";
     ctx.fillRect(2, 2, 5, 4);
     ctx.fillRect(9, 8, 5, 4);
   });
-  textures.sand = makePixelTex((ctx) => fillNoise(ctx, "#e7d4a5", 223, 10));
-  textures.door_block = makePixelTex((ctx) => {
+  textures.sand = makePbrOrFallback("sand", (ctx) => fillNoise(ctx, "#e7d4a5", 223, 10));
+  textures.door_block = makePbrOrFallback("door_block", (ctx) => {
     fillNoise(ctx, "#7c4a2d", 84, 10);
     ctx.strokeStyle = "#4b2a16";
     ctx.lineWidth = 1.5;
@@ -495,7 +504,7 @@
     ctx.fillStyle = "#facc15";
     ctx.fillRect(11, 8, 2, 2);
   });
-  textures.ore_iron = makePixelTex((ctx) => {
+  textures.ore_iron = makePbrOrFallback("ore_iron", (ctx) => {
     fillNoise(ctx, "#64748b", 71, 14);
     ctx.fillStyle = "#e2b594";
     ctx.fillRect(3, 4, 3, 2);
@@ -503,7 +512,7 @@
     ctx.fillRect(5, 10, 4, 2);
     ctx.fillRect(11, 11, 2, 2);
   });
-  textures.ore_lithium = makePixelTex((ctx) => {
+  textures.ore_lithium = makePbrOrFallback("ore_lithium", (ctx) => {
     fillNoise(ctx, "#64748b", 72, 14);
     ctx.fillStyle = "#38bdf8";
     ctx.fillRect(4, 3, 3, 3);
@@ -513,7 +522,7 @@
     ctx.fillRect(5, 4, 1, 1);
     ctx.fillRect(11, 6, 1, 1);
   });
-  textures.ore_gold = makePixelTex((ctx) => {
+  textures.ore_gold = makePbrOrFallback("ore_gold", (ctx) => {
     fillNoise(ctx, "#64748b", 73, 14);
     ctx.fillStyle = "#facc15";
     ctx.fillRect(3, 5, 3, 2);
@@ -525,16 +534,25 @@
 
   function makeMat(texObj, opts) {
     const cfg = opts || {};
-    return new THREE.MeshStandardMaterial({
+    const pbr = texObj && texObj.pbr ? texObj.pbr : null;
+    const matOpts = {
       map: texObj.tex,
-      roughness: cfg.roughness != null ? cfg.roughness : 0.86,
-      metalness: cfg.metalness != null ? cfg.metalness : 0.02,
-      envMapIntensity: cfg.envMapIntensity != null ? cfg.envMapIntensity : 0.42,
+      roughness: pbr ? 1.0 : (cfg.roughness != null ? cfg.roughness : 0.86),
+      metalness: cfg.metalness != null ? cfg.metalness : (pbr ? pbr.metalness : 0.02),
+      envMapIntensity: cfg.envMapIntensity != null ? cfg.envMapIntensity : (pbr ? pbr.envMapIntensity : 0.42),
       transparent: Boolean(cfg.transparent),
       opacity: cfg.opacity != null ? cfg.opacity : cfg.transparent ? 0.58 : 1,
       emissive: cfg.emissive ? new THREE.Color(cfg.emissive) : new THREE.Color(0x000000),
       emissiveIntensity: cfg.emissiveIntensity || 0
-    });
+    };
+    if (pbr && pbr.normalMap) {
+      matOpts.normalMap = pbr.normalMap;
+      matOpts.normalScale = new THREE.Vector2(pbr.normalScale, pbr.normalScale);
+    }
+    if (pbr && pbr.roughnessMap) {
+      matOpts.roughnessMap = pbr.roughnessMap;
+    }
+    return new THREE.MeshStandardMaterial(matOpts);
   }
 
   const blockMaterials = {
@@ -583,30 +601,39 @@
     ore_gold: makeMat(textures.ore_gold, { emissive: 0xca8a04, emissiveIntensity: 0.38, roughness: 0.42, metalness: 0.65 })
   };
 
-  // Connected-glass 4x4 atlas (masks 0..15 for top/right/bottom/left borders)
+  // Connected-glass 4x4 high-res architectural glazing atlas (masks 0..15 for top/right/bottom/left mullions)
   const glassConnectedMat = (() => {
+    const tile = 64;
     const cv = document.createElement("canvas");
-    cv.width = 64;
-    cv.height = 64;
+    cv.width = tile * 4;
+    cv.height = tile * 4;
     const ctx = cv.getContext("2d");
     for (let mask = 0; mask < 16; mask++) {
       const col = mask & 3;
       const row = mask >> 2;
-      const ox = col * 16;
-      const oy = row * 16;
-      ctx.fillStyle = "rgba(186, 230, 253, 0.36)";
-      ctx.fillRect(ox, oy, 16, 16);
-      ctx.fillStyle = "rgba(255, 255, 255, 0.30)";
-      ctx.fillRect(ox + 3, oy + 3, 2, 2);
-      ctx.fillRect(ox + 5, oy + 5, 1, 2);
+      const ox = col * tile;
+      const oy = row * tile;
+      const g = ctx.createLinearGradient(ox, oy, ox + tile, oy + tile);
+      g.addColorStop(0, "rgba(204, 238, 255, 0.44)");
+      g.addColorStop(0.5, "rgba(180, 224, 248, 0.28)");
+      g.addColorStop(1, "rgba(224, 244, 255, 0.42)");
+      ctx.fillStyle = g;
+      ctx.fillRect(ox, oy, tile, tile);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.24)";
+      ctx.beginPath();
+      ctx.moveTo(ox + 8, oy + 8);
+      ctx.lineTo(ox + 26, oy + 8);
+      ctx.lineTo(ox + 8, oy + 26);
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = "#334155";
-      if (mask & 1) ctx.fillRect(ox, oy, 16, 1.5);       // top
-      if (mask & 2) ctx.fillRect(ox + 14.5, oy, 1.5, 16); // right
-      if (mask & 4) ctx.fillRect(ox, oy + 14.5, 16, 1.5); // bottom
-      if (mask & 8) ctx.fillRect(ox, oy, 1.5, 16);       // left
+      if (mask & 1) ctx.fillRect(ox, oy, tile, 5);           // top
+      if (mask & 2) ctx.fillRect(ox + tile - 5, oy, 5, tile); // right
+      if (mask & 4) ctx.fillRect(ox, oy + tile - 5, tile, 5); // bottom
+      if (mask & 8) ctx.fillRect(ox, oy, 5, tile);           // left
     }
     const tex = new THREE.CanvasTexture(cv);
-    tex.magFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true;
     tex.anisotropy = 4;
@@ -614,10 +641,10 @@
     return new THREE.MeshStandardMaterial({
       map: tex,
       transparent: true,
-      opacity: 0.54,
-      roughness: 0.08,
-      metalness: 0.16,
-      envMapIntensity: 1.45,
+      opacity: 0.46,
+      roughness: 0.06,
+      metalness: 0.20,
+      envMapIntensity: 1.65,
       depthWrite: false
     });
   })();

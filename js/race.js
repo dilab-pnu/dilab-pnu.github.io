@@ -163,14 +163,14 @@
   const RACE_WS_ORIGIN = "wss://yhih-multiplayer.core-deck.workers.dev";
   const raceState = {
     gameMode: "arcade", // arcade (카트라이더 복셀 카트 레이싱) | draw (30초 빠른 시험감독 뽑기)
-    arcadeVehicle: "kart", // "kart" | "rocket_chair" | "scooter" | "bike"
+    arcadeVehicle: "kart", // "kart" | "scooter" | "toilet" | "rocket_chair"
     arcadeRoomCode: "lab1",
     arcadeWsConnected: false,
     arcadeStatus: "",
     phase: "setup", // setup | countdown | running | finished
     roster: [],
     selectedIds: new Set(),
-    raceTitle: "Run for Free! 시험감독 결정전",
+    raceTitle: "311 Grand Prix 시험감독 결정전",
     pickMode: "bottom", // bottom (꼴찌 N명) | top (상위 N명)
     pickCount: 2,
     camMode: "broadcast", // broadcast (정면·측면 중계뷰) | chase (후방 추적) | overview (전체뷰)
@@ -823,7 +823,7 @@
     stopTimers();
     const titleInp = document.getElementById("race-title-input");
     if (titleInp) {
-      raceState.raceTitle = titleInp.value.trim() || "Run for Free! 시험감독 결정전";
+      raceState.raceTitle = titleInp.value.trim() || "311 Grand Prix 시험감독 결정전";
     }
     initRunnersFromSelection();
     raceState.phase = "countdown";
@@ -1767,7 +1767,7 @@
     };
 
     // 4) 5 AI Kart Rivals (all driving shared YHIH karts/vehicles!)
-    const aiVehChoices = ["kart", "kart", "rocket_chair", "scooter", "kart"];
+    const aiVehChoices = ["kart", "scooter", "toilet", "rocket_chair", "kart"];
     const aiPool = raceState.roster.slice(0, 5);
     const aiRacers = aiPool.map((m, idx) => {
       const av = avatarApi.createAvatar({
@@ -1795,7 +1795,12 @@
     });
 
     // Real-Time WebSocket Hibernation Multiplayer Waiting Room (/ws-race)
-    const VEH_LABELS = { kart: "카트", rocket_chair: "로켓의자", scooter: "스쿠터", bike: "자전거" };
+    const VEH_LABELS = {
+      kart: "DI연습카트",
+      scooter: "전동 킥보드",
+      toilet: "똥이 들어있는 변기",
+      rocket_chair: "로켓 연구실 바퀴의자"
+    };
     const remoteRacers = new Map();
     let raceWs = null;
     const localCid = `rc_${Math.random().toString(36).slice(2, 10)}`;
@@ -2989,7 +2994,15 @@
       document.body.classList.add("pg-immersive-active");
       const vp = document.querySelector('meta[name="viewport"]');
       if (vp) vp.setAttribute("content", "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover");
-      const kartList = vehiclesList.length > 0 ? vehiclesList : [{ id: "kart", name: "DI Lab 레이싱 카트", speedMult: 2.2 }];
+      const kartList = [
+        { id: "kart", name: "DI연습카트" },
+        { id: "scooter", name: "전동 킥보드" },
+        { id: "toilet", name: "똥이 들어있는 변기" },
+        { id: "rocket_chair", name: "로켓 연구실 바퀴의자" }
+      ];
+      if (!kartList.some((k) => k.id === raceState.arcadeVehicle)) {
+        raceState.arcadeVehicle = "kart";
+      }
       activeRoot.innerHTML = `
         <div class="race-arcade-fullscreen">
           <canvas id="arcade-race-canvas"></canvas>
@@ -3050,6 +3063,18 @@
               <button type="button" class="pg-hud-btn" id="arcade-lobby-offline-btn" style="padding:5px 10px;font-size:11.5px;">혼자 연습(AI)</button>
             </div>
             <div class="race-lobby-list" id="arcade-lobby-list"></div>
+            <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.2);display:flex;flex-wrap:wrap;gap:5px;align-items:center;" id="arcade-lobby-kart-picker">
+              ${kartList
+                .map(
+                  (v) =>
+                    `<button type="button" class="pg-hud-btn arcade-lobby-kart-btn" data-kart-id="${esc(v.id)}" style="padding:4px 9px;font-size:11.5px;${
+                      (raceState.arcadeVehicle || "kart") === v.id
+                        ? "background:#0f766e;border-color:#2dd4bf;color:#ffffff;font-weight:700;"
+                        : "background:rgba(15,23,42,0.75);border-color:rgba(148,163,184,0.3);color:#cbd5e1;"
+                    }">${esc(v.name)}</button>`
+                )
+                .join("")}
+            </div>
             <div id="arcade-lobby-chat-wrap" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.22);">
               <div id="arcade-lobby-chat-log" style="height:112px;overflow-y:auto;padding:6px 8px;border-radius:8px;background:rgba(2,6,23,0.65);border:1px solid rgba(148,163,184,0.2);font-size:12px;line-height:1.45;color:#e2e8f0;margin-bottom:6px;text-align:left;user-select:text;-webkit-user-select:text;"></div>
               <form id="arcade-lobby-chat-form" style="display:flex;gap:6px;align-items:center;" autocomplete="off">
@@ -3099,7 +3124,7 @@
       <div class="race-top-bar">
         <div>
           <div class="page-eyebrow">DI Lab Playground · Mini-Game #02 · YHIH Voxel Racing</div>
-          <h1 class="page-title" style="margin-bottom:4px;">Run for Free!</h1>
+          <h1 class="page-title" style="margin-bottom:4px;">311 Grand Prix</h1>
           <p class="page-desc" style="margin-bottom:0;">빠른 시험감독 뽑기 미니게임 · 참가자와 당첨 기준을 고르고 START를 누르면 30초 자동 복셀 레이스로 순위를 정합니다.</p>
         </div>
         <div class="race-top-actions">
@@ -3311,12 +3336,25 @@
     });
 
     const vehSel = document.getElementById("arcade-vehicle-sel");
-    if (vehSel) {
-      vehSel.addEventListener("change", () => {
-        raceState.arcadeVehicle = vehSel.value || "";
-        initArcadeRace3D();
+    function applySelectedKart(nextKartId) {
+      const nextId = nextKartId || "kart";
+      raceState.arcadeVehicle = nextId;
+      if (vehSel) vehSel.value = nextId;
+      document.querySelectorAll(".arcade-lobby-kart-btn").forEach((b) => {
+        const active = b.getAttribute("data-kart-id") === nextId;
+        b.style.background = active ? "#0f766e" : "rgba(15,23,42,0.75)";
+        b.style.borderColor = active ? "#2dd4bf" : "rgba(148,163,184,0.3)";
+        b.style.color = active ? "#ffffff" : "#cbd5e1";
+        b.style.fontWeight = active ? "700" : "500";
       });
+      initArcadeRace3D();
     }
+    if (vehSel) {
+      vehSel.addEventListener("change", () => applySelectedKart(vehSel.value));
+    }
+    document.querySelectorAll(".arcade-lobby-kart-btn").forEach((btn) => {
+      btn.addEventListener("click", () => applySelectedKart(btn.getAttribute("data-kart-id")));
+    });
 
     const settingsBtn = document.getElementById("arcade-settings-btn");
     const settingsDrawer = document.getElementById("arcade-settings-drawer");

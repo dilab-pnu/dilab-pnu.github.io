@@ -835,6 +835,11 @@
                 }</button>`
               : ""
           }
+          ${
+            boardState.user && String(boardState.user.login || "").toLowerCase() === "polar2251"
+              ? `<button type="button" class="filter-btn" id="board-visitor-logs-btn" style="border-color:#0f766e;color:#0f766e;font-weight:700;">Google 방문자 기록</button>`
+              : ""
+          }
           <a href="#admin" class="filter-btn">웹 관리자</a>
           <button type="button" class="filter-btn" id="board-logout-btn">${
             boardState.stage === "local_preview" ? "미리보기 종료" : "로그아웃"
@@ -1200,6 +1205,15 @@
         boardState.editingPostId = "";
         boardState.draft = null;
         renderBoard();
+      });
+    }
+
+    const visitorLogsBtn = document.getElementById("board-visitor-logs-btn");
+    if (visitorLogsBtn) {
+      visitorLogsBtn.addEventListener("click", () => {
+        if (typeof window.openDILabVisitorLogsModal === "function") {
+          window.openDILabVisitorLogsModal(boardState.token);
+        }
       });
     }
 

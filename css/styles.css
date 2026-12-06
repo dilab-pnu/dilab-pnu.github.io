@@ -1,23 +1,23 @@
 :root {
-  --bg: #fafaf9;
+  --bg: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-subtle: #f3f4f5;
-  --bg-muted: #e8eaed;
-  --obsidian: #12161b;
-  --obsidian-card: #181e25;
-  --obsidian-hover: #1f2730;
-  --obsidian-border: rgba(255, 255, 255, 0.09);
-  --ink: #11161c;
-  --ink-secondary: #47525e;
-  --ink-muted: #6e7884;
-  --navy: #11161c;
-  --navy-light: #222b35;
-  --accent: #2e5678;
-  --accent-hover: #21405b;
-  --accent-soft: rgba(46, 86, 120, 0.08);
-  --accent-dark: #7fa6c4;
-  --border: #e2e5e9;
-  --border-strong: #c8ced6;
+  --bg-subtle: #f6f8fb;
+  --bg-muted: #eef2f6;
+  --obsidian: #0b111a;
+  --obsidian-card: #121a26;
+  --obsidian-hover: #182232;
+  --obsidian-border: rgba(148, 163, 184, 0.16);
+  --ink: #0b1320;
+  --ink-secondary: #3e4c63;
+  --ink-muted: #64748b;
+  --navy: #0a192f;
+  --navy-light: #162e52;
+  --accent: #005bac;
+  --accent-hover: #004687;
+  --accent-soft: rgba(0, 91, 172, 0.08);
+  --accent-dark: #6ba4d9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
   --radius-xs: 2px;
   --radius-sm: 3px;
   --radius-md: 4px;
@@ -8055,7 +8055,7 @@ body {
 }
 
 ::selection {
-  background: rgba(46, 86, 120, 0.16);
+  background: rgba(0, 91, 172, 0.16);
   color: var(--ink);
 }
 
@@ -8069,7 +8069,7 @@ body {
 
 /* Header & Navigation */
 .site-header {
-  background: rgba(250, 250, 249, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
@@ -8308,13 +8308,13 @@ body {
 }
 
 /* ==========================================================================
-   HOME BAND 1: Matte-Light Swiss Editorial Hero + Graphite Interactive Lattice
+   HOME BAND 1: Restrained Matte Obsidian Hero (Original Rich Palette, Zero Glow/Pills)
    ========================================================================== */
 .hero-obsidian,
 .hero-obsidian.hero-editorial {
-  background: var(--bg);
-  color: var(--ink);
-  border-bottom: 1px solid var(--border);
+  background: var(--obsidian);
+  color: #f1f5f9;
+  border-bottom: 1px solid var(--obsidian-border);
 }
 
 .hero-obsidian-glow {
@@ -8335,7 +8335,7 @@ body {
   border: none;
   border-radius: 0;
   background: transparent;
-  color: var(--ink-muted);
+  color: var(--accent-dark);
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 500;
@@ -8345,7 +8345,7 @@ body {
 }
 
 .hero-display-dark {
-  color: var(--ink);
+  color: #f8fafc;
   font-family: var(--display);
   font-size: clamp(32px, 4vw, 50px);
   font-weight: 600;
@@ -8358,13 +8358,13 @@ body {
   font-family: var(--sans);
   font-size: 14px;
   font-weight: 500;
-  color: var(--accent);
+  color: var(--accent-dark);
   letter-spacing: -0.01em;
   margin-bottom: 18px;
 }
 
 .hero-lead-dark {
-  color: var(--ink-secondary);
+  color: #b8c5d6;
   font-size: 15.5px;
   line-height: 1.7;
   max-width: 540px;
@@ -8375,12 +8375,35 @@ body {
   gap: 10px;
 }
 
-/* Frameless Studio Specimen Showcase */
+.hero-obsidian .btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.hero-obsidian .btn-primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.hero-obsidian .btn-secondary {
+  background: var(--obsidian-card);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+}
+
+.hero-obsidian .btn-secondary:hover {
+  background: var(--obsidian-hover);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+}
+
+/* Matte Obsidian Specimen Showcase (No Glass Blur, No Cyan Pills) */
 .hero-showcase-deck {
   width: 100%;
   max-width: 410px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  background: var(--obsidian-card);
+  border: 1px solid var(--obsidian-border);
   border-radius: var(--radius-sm);
   padding: 14px;
   backdrop-filter: none;
@@ -8395,7 +8418,7 @@ body {
   gap: 8px;
   padding-bottom: 10px;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--obsidian-border);
 }
 
 .hero-deck-brand {
@@ -8403,16 +8426,16 @@ body {
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.06em;
-  color: var(--ink-muted);
+  color: #8b9bb0;
 }
 
 .hero-deck-tag {
   font-family: var(--mono);
   font-size: 10.5px;
   font-weight: 500;
-  color: var(--ink-secondary);
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid var(--obsidian-border);
   padding: 2px 7px;
   border-radius: var(--radius-xs);
 }
@@ -8420,7 +8443,7 @@ body {
 .hero-specimen-stage {
   border-radius: var(--radius-xs);
   background: #ffffff;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   overflow: hidden;
   cursor: zoom-in;
 }
@@ -8443,15 +8466,15 @@ body {
   margin-top: 2px;
   background: transparent;
   border: none;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--obsidian-border);
   font-family: var(--mono);
   font-size: 11px;
-  color: var(--ink-muted);
+  color: #8b9bb0;
 }
 
 .hero-spec-formula {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-dark);
 }
 
 .hero-spec-meta {
@@ -8464,22 +8487,22 @@ body {
 .hero-spec-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--ink);
+  color: #f8fafc;
   letter-spacing: -0.015em;
 }
 
 .hero-spec-metric {
   font-family: var(--mono);
   font-size: 11px;
-  color: var(--ink-muted);
+  color: #8b9bb0;
 }
 
 .hero-spec-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1px;
-  background: var(--border);
-  border: 1px solid var(--border);
+  background: var(--obsidian-border);
+  border: 1px solid var(--obsidian-border);
   border-radius: var(--radius-xs);
   overflow: hidden;
 }
@@ -8491,8 +8514,8 @@ body {
   padding: 7px 8px;
   border: none;
   border-radius: 0;
-  background: var(--bg-subtle);
-  color: var(--ink-muted);
+  background: var(--obsidian);
+  color: #8b9bb0;
   font-family: var(--mono);
   font-size: 10px;
   font-weight: 500;
@@ -8501,31 +8524,31 @@ body {
 }
 
 .hero-spec-tab:hover {
-  background: var(--bg-elevated);
-  color: var(--ink);
+  background: var(--obsidian-hover);
+  color: #f1f5f9;
 }
 
 .hero-spec-tab.active {
-  background: var(--ink);
+  background: var(--accent);
   color: #ffffff;
 }
 
 .hero-tab-idx {
   color: inherit;
-  opacity: 0.72;
+  opacity: 0.78;
   font-weight: 600;
 }
 
 .hero-software-link {
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--obsidian-border);
   font-size: 11.5px;
-  color: var(--ink-muted);
+  color: #8b9bb0;
 }
 
 .hero-software-link:hover {
-  color: var(--ink);
+  color: #f1f5f9;
 }
 
 .hero-sw-mini-icon {
@@ -8535,19 +8558,19 @@ body {
 }
 
 .hero-sw-cta {
-  color: var(--accent);
+  color: var(--accent-dark);
   font-weight: 500;
 }
 
-/* Integrated 4-Column Hairline Metrics Strip (Matte Light) */
+/* Integrated 4-Column Hairline Metrics Strip (Matte Obsidian Dock) */
 .hero-metrics-dock {
-  background: var(--bg-elevated);
-  border-top: 1px solid var(--border);
+  background: #080d14;
+  border-top: 1px solid var(--obsidian-border);
 }
 
 .metrics-grid-dark .metric-cell {
   padding: 24px 24px;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--obsidian-border);
 }
 
 .metrics-grid-dark .metric-cell:first-child {
@@ -8564,25 +8587,25 @@ body {
   font-size: clamp(24px, 2.6vw, 34px);
   font-weight: 600;
   letter-spacing: -0.03em;
-  color: var(--ink);
+  color: #f8fafc;
   font-variant-numeric: tabular-nums;
 }
 
 .metrics-grid-dark .metric-cell-award .metric-val {
-  color: var(--accent);
+  color: #38bdf8;
 }
 
 .metrics-grid-dark .metric-label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--ink);
+  color: #cbd5e1;
   margin-top: 5px;
 }
 
 .metrics-grid-dark .metric-sub {
   font-family: var(--mono);
   font-size: 11px;
-  color: var(--ink-muted);
+  color: #8b9bb0;
 }
 
 /* ==========================================================================
@@ -9138,9 +9161,9 @@ body {
 
 .sw-badge {
   border-radius: var(--radius-xs);
-  background: rgba(82, 155, 151, 0.14);
-  border: 1px solid rgba(82, 155, 151, 0.30);
-  color: #8ccbc7;
+  background: rgba(0, 91, 172, 0.22);
+  border: 1px solid rgba(107, 164, 217, 0.32);
+  color: #a9ceef;
   font-weight: 500;
 }
 

@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed18";
+  const ASSET_VER = "ed19";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3318,7 +3318,7 @@
     },
     {
       id: "proctor_race",
-      thumb: "assets/pg_game_race.webp?v=gp311v2",
+      thumb: "assets/pg_game_race.webp?v=gp311v3",
       badgeEn: "Multiplayer Kart Racing · Proctor Draw",
       badgeKo: "실시간 카트 레이싱 · 시험감독 결정전",
       tagsEn: ["Kart Racing", "Multiplayer", "Proctor Draw"],

@@ -1533,6 +1533,123 @@
     buildCircuitRibbon(-HALF_W - 1.15, -HALF_W, 0.06, curbMat, 0.35);
     buildCircuitRibbon(HALF_W, HALF_W + 1.15, 0.06, curbMat, 0.35);
 
+    // 3D Guardrail Walls on BOTH sides of the circuit (prevents leaving the track visually & physically!)
+    const guardrailTex = track(
+      core.makeCanvasTex(
+        64,
+        64,
+        (ctx, w, h) => {
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = "#0284c7";
+          ctx.fillRect(0, 12, w, 12);
+          ctx.fillStyle = "#475569";
+          ctx.fillRect(0, 42, w, 22);
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillRect(0, 0, 5, h);
+        },
+        1,
+        1,
+        { pixelArt: true }
+      )
+    );
+    guardrailTex.wrapS = THREE.RepeatWrapping;
+    guardrailTex.wrapT = THREE.RepeatWrapping;
+    const guardrailMat = track(
+      new THREE.MeshStandardMaterial({
+        map: guardrailTex,
+        roughness: 0.45,
+        metalness: 0.35,
+        side: THREE.DoubleSide
+      })
+    );
+    function buildGuardrailWall(latOffset) {
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+      const wallH = 1.05;
+      for (let i = 0; i <= SEG_COUNT; i++) {
+        const s = (i / SEG_COUNT) * CIRCUIT_LEN;
+        const fr = sampleCircuit(s);
+        const gx = fr.x + fr.rx * latOffset;
+        const gz = fr.z + fr.rz * latOffset;
+        positions.push(gx, 0.06, gz);
+        positions.push(gx, 0.06 + wallH, gz);
+        const u = s * 0.22;
+        uvs.push(u, 0, u, 1);
+        if (i < SEG_COUNT) {
+          const base = i * 2;
+          indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        }
+      }
+      const geo = track(new THREE.BufferGeometry());
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, guardrailMat);
+      scene.add(mesh);
+      return mesh;
+    }
+    buildGuardrailWall(-(HALF_W + 0.55));
+    buildGuardrailWall(HALF_W + 0.55);
+
+    // Closest-point projection on the closed circuit (O(1) local window search + full fallback)
+    function projectOntoCircuit(wx, wz, hintSeg) {
+      let bestIdx = 0;
+      let bestDistSq = Infinity;
+      if (hintSeg != null) {
+        for (let off = -14; off <= 14; off++) {
+          const idx = (hintSeg + off + SEG_COUNT) % SEG_COUNT;
+          const p = rawPts[idx];
+          const dx = wx - p.x;
+          const dz = wz - p.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bestDistSq) {
+            bestDistSq = d2;
+            bestIdx = idx;
+          }
+        }
+      }
+      if (bestDistSq > 900 || hintSeg == null) {
+        for (let idx = 0; idx < SEG_COUNT; idx++) {
+          const p = rawPts[idx];
+          const dx = wx - p.x;
+          const dz = wz - p.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bestDistSq) {
+            bestDistSq = d2;
+            bestIdx = idx;
+          }
+        }
+      }
+      // Refine continuous s along [bestIdx - 1 .. bestIdx + 1]
+      const prevIdx = (bestIdx - 1 + SEG_COUNT) % SEG_COUNT;
+      const nextIdx = (bestIdx + 1) % SEG_COUNT;
+      const p0 = rawPts[bestIdx];
+      const pPrev = rawPts[prevIdx];
+      const pNext = rawPts[nextIdx];
+      const segNextX = pNext.x - p0.x;
+      const segNextZ = pNext.z - p0.z;
+      const segNextLen = Math.hypot(segNextX, segNextZ) || 1;
+      const projNext = ((wx - p0.x) * segNextX + (wz - p0.z) * segNextZ) / segNextLen;
+      let sExact;
+      if (projNext >= 0) {
+        sExact = segArc[bestIdx] + Math.min(segNextLen, projNext);
+      } else {
+        const segPrevX = p0.x - pPrev.x;
+        const segPrevZ = p0.z - pPrev.z;
+        const segPrevLen = Math.hypot(segPrevX, segPrevZ) || 1;
+        const projPrev = ((wx - pPrev.x) * segPrevX + (wz - pPrev.z) * segPrevZ) / segPrevLen;
+        sExact = segArc[prevIdx] + Math.max(0, Math.min(segPrevLen, projPrev));
+      }
+      const fr = sampleCircuit(sExact);
+      const relX = wx - fr.x;
+      const relZ = wz - fr.z;
+      const d = relX * fr.rx + relZ * fr.rz;
+      return { segIdx: bestIdx, s: ((sExact % CIRCUIT_LEN) + CIRCUIT_LEN) % CIRCUIT_LEN, d, fr };
+    }
+
     // Start/Finish Checkered Line & Gantry at s = 0
     const startFrame = sampleCircuit(0);
     const updatables = [];
@@ -1643,11 +1760,13 @@
     playerAv.root.add(shieldDome);
 
     const pState = {
-      s: 0, d: 0, lap: 1, vd: 0, speed: 0,
+      s: 0, d: 0, segIdx: 0, lap: 1, checkpoint: 0,
+      vx: 0, vz: 0, speed: 0,
       driftDir: 0, driftTime: 0, driftAngle: 0,
       boostGauge: 45, boostTimer: 0, miniTurboTimer: 0,
       shieldTimer: 0, spinTimer: 0, bumpCd: 0,
       heldItem: "", // "" | "nitro" | "banana" | "shield"
+      wrongWay: false,
       finished: false, finishSec: 0, fxAccum: 0,
       wx: startFrame.x, wz: startFrame.z, heading: startFrame.heading
     };
@@ -1811,12 +1930,15 @@
     }
 
     function resetArcadeRun(startImmediately) {
-      pState.s = 0; pState.d = 0; pState.lap = 1; pState.vd = 0; pState.speed = 0;
+      pState.s = 0; pState.d = 0; pState.segIdx = 0; pState.lap = 1; pState.checkpoint = 0;
+      pState.wx = startFrame.x; pState.wz = startFrame.z; pState.heading = startFrame.heading;
+      pState.vx = 0; pState.vz = 0; pState.speed = 0;
       pState.driftDir = 0; pState.driftTime = 0; pState.driftAngle = 0;
       pState.boostGauge = 50; pState.boostTimer = 0; pState.miniTurboTimer = 0;
       pState.shieldTimer = 0; pState.spinTimer = 0; pState.bumpCd = 0;
-      pState.heldItem = ""; pState.finished = false; pState.finishSec = 0;
+      pState.heldItem = ""; pState.wrongWay = false; pState.finished = false; pState.finishSec = 0;
       playerTotalDist = 0;
+      camInited = false;
       aiRacers.forEach((ai, idx) => {
         const d0 = ((idx - 2) * 2.4) || 3.4;
         ai.s = (CIRCUIT_LEN - 4 - idx * 2.2) % CIRCUIT_LEN;
@@ -1995,18 +2117,19 @@
         if (pState.boostTimer > 0) pState.boostTimer = Math.max(0, pState.boostTimer - dt);
         if (pState.miniTurboTimer > 0) pState.miniTurboTimer = Math.max(0, pState.miniTurboTimer - dt);
 
-        // KartRider Controls: Explicit Accelerator (W / Up / Accel button) + Drag-to-Steer (or A/D) + Shift Drift!
+        // TRUE Free-Heading 2D Kart Physics:
+        // Left/Right Drag or A/D rotates kart heading (좌회전/우회전) freely — NO auto rail following!
         const accelerating = Boolean(keys.KeyW || keys.ArrowUp);
         const braking = Boolean(keys.KeyS || keys.ArrowDown);
         const keySteer = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
         const steer = Math.max(-1, Math.min(1, keySteer + dragSteer));
-        const wantDrift = Boolean(keys.ShiftLeft || keys.ShiftRight) && pState.speed > 10 && pState.spinTimer <= 0;
+        const curSpd = Math.hypot(pState.vx, pState.vz);
+        const wantDrift = Boolean(keys.ShiftLeft || keys.ShiftRight) && curSpd > 8.5 && pState.spinTimer <= 0;
 
         if (wantDrift && (Math.abs(steer) > 0.12 || pState.driftDir !== 0)) {
           if (pState.driftDir === 0) pState.driftDir = steer >= 0 ? 1 : -1;
           pState.driftTime += dt;
           pState.driftAngle += (pState.driftDir * 0.42 - pState.driftAngle) * Math.min(1, dt * 10);
-          // Rapidly charge Nitro Gauge while drifting!
           pState.boostGauge = Math.min(100, pState.boostGauge + dt * 36);
           pState.fxAccum += dt;
           if (pState.fxAccum >= 0.055) {
@@ -2015,7 +2138,6 @@
             fx.spawnBoostSpark(new THREE.Vector3(pState.wx, 0.25, pState.wz), spCol);
           }
         } else {
-          // Released a charged drift -> KartRider 순간 부스터 (Mini-Turbo)!
           if (pState.driftTime >= 0.42) {
             pState.miniTurboTimer = 0.85;
             sfx.boost();
@@ -2023,62 +2145,104 @@
           pState.driftDir = 0;
           pState.driftTime = 0;
           pState.driftAngle *= Math.max(0, 1 - dt * 10);
-          pState.boostGauge = Math.min(100, pState.boostGauge + dt * 6);
+          pState.boostGauge = Math.min(100, pState.boostGauge + dt * 5);
         }
+
+        // Rotate actual kart heading (좌회전 = +heading, 우회전 = -heading in Three.js Y-up)
+        const speedFactor = Math.min(1, Math.max(0.28, curSpd / 12));
+        const turnRate = pState.driftDir !== 0 ? 2.45 : 1.75;
+        if (pState.spinTimer <= 0) {
+          const effSteer = pState.driftDir !== 0 ? (steer * 0.72 + pState.driftDir * 0.38) : steer;
+          pState.heading -= effSteer * turnRate * speedFactor * dt;
+        }
+
+        const fwdX = Math.sin(pState.heading);
+        const fwdZ = Math.cos(pState.heading);
+        const rightX = -fwdZ;
+        const rightZ = fwdX;
+
+        // Decompose velocity into forward + lateral slip for realistic grip & drift sliding
+        let vFwd = pState.vx * fwdX + pState.vz * fwdZ;
+        let vLat = pState.vx * rightX + pState.vz * rightZ;
 
         const boostMult = pState.boostTimer > 0 ? 1.48 : (pState.miniTurboTimer > 0 ? 1.24 : 1.0);
-        const driftSlow = pState.driftDir !== 0 ? 0.90 : 1.0;
+        const driftSlow = pState.driftDir !== 0 ? 0.92 : 1.0;
         const boostDrive = pState.boostTimer > 0 || pState.miniTurboTimer > 0;
-        const targetSpd =
-          pState.spinTimer > 0
-            ? 4.5
-            : braking
-            ? 0
-            : (accelerating || boostDrive)
-            ? baseTopSpeed * boostMult * driftSlow
-            : 0;
-        const accelRate =
-          pState.boostTimer > 0
-            ? 7.2
-            : braking
-            ? 5.5
-            : accelerating
-            ? 3.8
-            : 1.65;
-        pState.speed += (targetSpd - pState.speed) * Math.min(1, dt * accelRate);
+        const maxSpd = pState.spinTimer > 0 ? 4.5 : baseTopSpeed * boostMult * driftSlow;
 
-        const steerStrength = pState.driftDir !== 0 ? 14.5 : 10.5;
-        pState.vd *= Math.max(0, 1 - dt * 6.8);
-        const wallLim = HALF_W - 0.85;
-        const nextD = pState.d + (steer * steerStrength + pState.vd) * dt;
-        if (nextD <= -wallLim) {
-          pState.d = -wallLim;
-          if (pState.bumpCd <= 0 && (steer < 0 || pState.vd < -0.5)) {
-            pState.vd = 9.2;
-            pState.speed *= 0.86;
-            pState.bumpCd = 0.22;
-            sfx.tone(185, 110, 0.09, "triangle", 0.055);
-            fx.spawnSmokePuff(new THREE.Vector3(pState.wx, 0.4, pState.wz), 0, 0.5, 0, 0.35, 0.45, 0.6);
-          }
-        } else if (nextD >= wallLim) {
-          pState.d = wallLim;
-          if (pState.bumpCd <= 0 && (steer > 0 || pState.vd > 0.5)) {
-            pState.vd = -9.2;
-            pState.speed *= 0.86;
-            pState.bumpCd = 0.22;
-            sfx.tone(185, 110, 0.09, "triangle", 0.055);
-            fx.spawnSmokePuff(new THREE.Vector3(pState.wx, 0.4, pState.wz), 0, 0.5, 0, 0.35, 0.45, 0.6);
-          }
+        if (pState.spinTimer > 0) {
+          vFwd += (4.5 - vFwd) * Math.min(1, dt * 4.0);
+        } else if (braking) {
+          vFwd += (0 - vFwd) * Math.min(1, dt * 6.5);
+          if (Math.abs(vFwd) < 0.15) vFwd = 0;
         } else {
-          pState.d = nextD;
+          // Auto-accelerator ON while racing (hold Brake to stop)
+          const accRate = pState.boostTimer > 0 ? 7.5 : 3.6;
+          vFwd += (maxSpd - vFwd) * Math.min(1, dt * accRate);
         }
 
-        // Advance along closed circuit & check lap crossing
+        // Tire lateral grip (high grip normally, smooth slide when drifting!)
+        const lateralGrip = pState.driftDir !== 0 ? 2.8 : 9.5;
+        vLat *= Math.max(0, 1 - dt * lateralGrip);
+
+        pState.vx = fwdX * vFwd + rightX * vLat;
+        pState.vz = fwdZ * vFwd + rightZ * vLat;
+        pState.wx += pState.vx * dt;
+        pState.wz += pState.vz * dt;
+        pState.speed = Math.max(0, vFwd);
+
+        // Project onto circuit & enforce PHYSICAL 3D GUARDRAILS on both edges!
         const prevS = pState.s;
-        const ds = pState.speed * dt;
-        pState.s = (pState.s + ds) % CIRCUIT_LEN;
-        playerTotalDist += ds;
-        if (prevS > CIRCUIT_LEN * 0.75 && pState.s < CIRCUIT_LEN * 0.25) {
+        const proj = projectOntoCircuit(pState.wx, pState.wz, pState.segIdx);
+        pState.segIdx = proj.segIdx;
+        pState.s = proj.s;
+        pState.d = proj.d;
+        const fr = proj.fr;
+
+        const wallLim = HALF_W - 0.82;
+        if (Math.abs(pState.d) > wallLim) {
+          const signD = Math.sign(pState.d);
+          pState.d = signD * wallLim;
+          pState.wx = fr.x + fr.rx * pState.d;
+          pState.wz = fr.z + fr.rz * pState.d;
+
+          // Reflect outward velocity off guardrail normal (fr.rx, fr.rz)
+          const vOut = pState.vx * fr.rx + pState.vz * fr.rz;
+          if (vOut * signD > 0) {
+            const vTan = pState.vx * fr.tx + pState.vz * fr.tz;
+            const bounceIn = -signD * Math.max(4.8, Math.abs(vOut) * 0.65);
+            pState.vx = fr.tx * (vTan * 0.88) + fr.rx * bounceIn;
+            pState.vz = fr.tz * (vTan * 0.88) + fr.rz * bounceIn;
+            // Gently deflect nose slightly back inside track so player doesn't snag perpendicular on the rail
+            const wallHeadingDiff = Math.atan2(
+              Math.sin(fr.heading - pState.heading),
+              Math.cos(fr.heading - pState.heading)
+            );
+            pState.heading += wallHeadingDiff * 0.28;
+            if (pState.bumpCd <= 0) {
+              pState.bumpCd = 0.22;
+              sfx.tone(185, 110, 0.09, "triangle", 0.055);
+              fx.spawnSmokePuff(new THREE.Vector3(pState.wx, 0.45, pState.wz), 0, 0.5, 0, 0.36, 0.45, 0.65);
+            }
+          }
+        }
+
+        // Wrong-way check + Checkpoint-verified Lap progression
+        const headingDot = fwdX * fr.tx + fwdZ * fr.tz;
+        pState.wrongWay = headingDot < -0.35 && pState.speed > 2.5;
+        if (overlayEl && !pState.finished && countdown <= 0) {
+          if (pState.wrongWay) {
+            overlayEl.style.display = "flex";
+            overlayEl.textContent = "↩ 역주행! 반대 방향입니다";
+          } else if (overlayEl.textContent.includes("역주행")) {
+            overlayEl.style.display = "none";
+          }
+        }
+
+        const quarter = Math.floor((pState.s / CIRCUIT_LEN) * 4);
+        if (quarter === pState.checkpoint + 1) pState.checkpoint = quarter;
+        if (prevS > CIRCUIT_LEN * 0.78 && pState.s < CIRCUIT_LEN * 0.22 && pState.checkpoint >= 2) {
+          pState.checkpoint = 0;
           pState.lap += 1;
           if (pState.lap > TOTAL_LAPS) {
             pState.finished = true;
@@ -2096,10 +2260,11 @@
             if (overlayEl) {
               overlayEl.style.display = "flex";
               overlayEl.textContent = `FINAL LAP! (${pState.lap}/${TOTAL_LAPS})`;
-              setTimeout(() => { if (overlayEl && !pState.finished) overlayEl.style.display = "none"; }, 1100);
+              setTimeout(() => { if (overlayEl && !pState.finished && !pState.wrongWay) overlayEl.style.display = "none"; }, 1100);
             }
           }
         }
+        playerTotalDist = (pState.lap - 1) * CIRCUIT_LEN + pState.s;
 
         // Boost Pads check
         for (let i = 0; i < boostPads.length; i++) {
@@ -2169,14 +2334,14 @@
         }
       }
 
-      // Position Player Kart on Circuit
-      const pf = sampleCircuit(pState.s);
-      pState.wx = pf.x + pf.rx * pState.d;
-      pState.wz = pf.z + pf.rz * pState.d;
-      pState.heading = pf.heading;
+      // Position Player Kart using TRUE free world (wx, wz, heading)
+      const pFwdX = Math.sin(pState.heading);
+      const pFwdZ = Math.cos(pState.heading);
+      const pRightX = -pFwdZ;
+      const pRightZ = pFwdX;
       playerAv.root.position.set(pState.wx, 0, pState.wz);
       const spinExtra = pState.spinTimer > 0 ? pState.spinTimer * 12.0 : 0;
-      playerAv.bodyPivot.rotation.y = pf.heading - pState.driftAngle + spinExtra;
+      playerAv.bodyPivot.rotation.y = pState.heading - pState.driftAngle + spinExtra;
       shieldDome.visible = pState.shieldTimer > 0;
       if (shieldDome.visible) shieldDome.rotation.y += dt * 3;
 
@@ -2187,11 +2352,11 @@
         pState.fxAccum += dt;
         if (pState.fxAccum >= 0.05) {
           pState.fxAccum = 0;
-          fx.spawnBoostSpark(new THREE.Vector3(pState.wx - pf.tx * 0.9, 0.4, pState.wz - pf.tz * 0.9), 0x38bdf8);
+          fx.spawnBoostSpark(new THREE.Vector3(pState.wx - pFwdX * 0.9, 0.4, pState.wz - pFwdZ * 0.9), 0x38bdf8);
         }
       }
 
-      // Update AI Kart Rivals + Kart-to-Kart Body-Check Bounce
+      // Update AI Kart Rivals + Real-World (wx, wz) Kart-to-Kart Body-Check Bounce
       aiRacers.forEach((ai, idx) => {
         if (running && countdown <= 0 && !ai.finished) {
           if (ai.spinTimer > 0) ai.spinTimer = Math.max(0, ai.spinTimer - dt);
@@ -2213,32 +2378,35 @@
           if (ai.d < -lim) { ai.d = -lim; ai.vd = Math.abs(ai.vd) * 0.6 + 3.0; }
           if (ai.d > lim) { ai.d = lim; ai.vd = -Math.abs(ai.vd) * 0.6 - 3.0; }
           if (Math.random() < dt * 0.22 && ai.boostTimer <= 0) ai.boostTimer = 1.25;
-
-          // Side-to-side kart body-check bounce with player
-          if (!pState.finished) {
-            const dsDiff = Math.abs(pState.s - ai.s);
-            const nearS = Math.min(dsDiff, CIRCUIT_LEN - dsDiff);
-            const dd = pState.d - ai.d;
-            if (nearS < 1.65 && Math.abs(dd) < 1.35) {
-              const dir = dd === 0 ? (idx % 2 === 0 ? 1 : -1) : Math.sign(dd);
-              const overlap = 1.35 - Math.abs(dd);
-              pState.d = Math.max(-lim, Math.min(lim, pState.d + dir * overlap * 0.55));
-              ai.d = Math.max(-lim, Math.min(lim, ai.d - dir * overlap * 0.55));
-              if (pState.bumpCd <= 0) {
-                const pPush = pState.shieldTimer > 0 ? 3.5 : 8.5;
-                pState.vd = dir * pPush;
-                ai.vd = -dir * 9.5;
-                pState.bumpCd = 0.22;
-                ai.bumpCd = 0.22;
-                sfx.tone(240, 125, 0.10, "triangle", 0.06);
-                fx.spawnBoostSpark(new THREE.Vector3((pState.wx + ai.wx) * 0.5, 0.6, (pState.wz + ai.wz) * 0.5), 0xfbbf24);
-              }
-            }
-          }
         }
         const af = sampleCircuit(ai.s);
         ai.wx = af.x + af.rx * ai.d;
         ai.wz = af.z + af.rz * ai.d;
+
+        // Real 2D circle-circle kart bump between Player and AI
+        if (running && countdown <= 0 && !pState.finished) {
+          const dx = pState.wx - ai.wx;
+          const dz = pState.wz - ai.wz;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 1.55) {
+            const nx = dist > 0.001 ? dx / dist : af.rx;
+            const nz = dist > 0.001 ? dz / dist : af.rz;
+            const overlap = 1.55 - dist;
+            pState.wx += nx * overlap * 0.6;
+            pState.wz += nz * overlap * 0.6;
+            if (pState.bumpCd <= 0) {
+              const pPush = pState.shieldTimer > 0 ? 3.5 : 8.8;
+              pState.vx += nx * pPush;
+              pState.vz += nz * pPush;
+              ai.vd -= (nx * af.rx + nz * af.rz) * 8.5;
+              pState.bumpCd = 0.22;
+              ai.bumpCd = 0.22;
+              sfx.tone(240, 125, 0.10, "triangle", 0.06);
+              fx.spawnBoostSpark(new THREE.Vector3((pState.wx + ai.wx) * 0.5, 0.6, (pState.wz + ai.wz) * 0.5), 0xfbbf24);
+            }
+          }
+        }
+
         ai.av.root.position.set(ai.wx, 0, ai.wz);
         ai.av.bodyPivot.rotation.y = af.heading + Math.max(-0.4, Math.min(0.4, -ai.vd * 0.04));
         const aiMode = ai.spinTimer > 0 ? "spinout" : ai.boostTimer > 0 ? "kart_boost" : "drive";
@@ -2286,14 +2454,14 @@
         camera.updateProjectionMatrix();
       }
       const camDesired = new THREE.Vector3(
-        pState.wx - pf.tx * 7.6 + pf.rx * (pState.driftAngle * 2.2),
-        3.55,
-        pState.wz - pf.tz * 7.6 + pf.rz * (pState.driftAngle * 2.2)
+        pState.wx - pFwdX * 7.8 + pRightX * (pState.driftAngle * 1.8),
+        3.65,
+        pState.wz - pFwdZ * 7.8 + pRightZ * (pState.driftAngle * 1.8)
       );
       const lookDesired = new THREE.Vector3(
-        pState.wx + pf.tx * 12.0,
+        pState.wx + pFwdX * 11.5,
         1.15,
-        pState.wz + pf.tz * 12.0
+        pState.wz + pFwdZ * 11.5
       );
       if (!camInited) {
         camPosCur.copy(camDesired);
@@ -2598,12 +2766,12 @@
               <button type="button" class="pg-hud-btn" style="background:#0f766e;border-color:#2dd4bf;font-weight:700;padding:9px 18px;" id="arcade-start-btn">▶ 그랑프리 출발 (START)</button>
             </div>
             <div class="race-fs-controls">
-              <button type="button" class="pg-hud-btn" style="padding:12px 22px;font-size:15px;background:#0f766e;border-color:#2dd4bf;font-weight:700;" data-arcade-key="ArrowUp">▲ 악셀</button>
+              <button type="button" class="pg-hud-btn" style="padding:12px 20px;font-size:15px;border-color:#f43f5e;color:#fda4af;font-weight:700;" data-arcade-key="ArrowDown">브레이크</button>
               <button type="button" class="pg-hud-btn" style="padding:12px 18px;border-color:#f97316;color:#fdba74;font-weight:700;" data-arcade-key="ShiftLeft">드리프트</button>
               <button type="button" class="pg-hud-btn" id="arcade-item-btn" style="padding:12px 18px;border-color:#38bdf8;color:#7dd3fc;font-weight:700;">⚡ 부스터 50%</button>
             </div>
             <div class="pg-key-hints">
-              화면 좌우 드래그(또는 <kbd>A</kbd>/<kbd>D</kbd>) 조향 · <kbd>W</kbd>/<kbd>▲악셀</kbd> 가속 · <kbd>Shift</kbd> 드리프트 · <kbd>Space</kbd> 부스터/아이템
+              자동 가속 · 화면 좌우 드래그(또는 <kbd>A</kbd>/<kbd>D</kbd>) 좌/우회전 · <kbd>S</kbd>/<kbd>브레이크</kbd> 정지 · <kbd>Shift</kbd> 드리프트 · <kbd>Space</kbd> 부스터/아이템
             </div>
           </div>
         </div>

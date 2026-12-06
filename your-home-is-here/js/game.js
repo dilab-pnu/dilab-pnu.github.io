@@ -255,6 +255,16 @@
   const memberAdminUnlinkRow = document.getElementById("member-admin-unlink-row");
   const memberUnlinkSelect = document.getElementById("member-unlink-select");
   const btnMemberUnlink = document.getElementById("btn-member-unlink");
+  const memberAdminLogsRow = document.getElementById("member-admin-logs-row");
+  const btnVisitorLogs = document.getElementById("btn-visitor-logs");
+  const googleLoginWrap = document.getElementById("google-login-wrap");
+  const googleSigninBtn = document.getElementById("google-signin-btn");
+  const googleLoginStatus = document.getElementById("google-login-status");
+  const visitorLogsModal = document.getElementById("visitor-logs-modal");
+  const visitorLogsSummary = document.getElementById("visitor-logs-summary");
+  const visitorLogsBody = document.getElementById("visitor-logs-body");
+  const btnVisitorLogsRefresh = document.getElementById("btn-visitor-logs-refresh");
+  const btnVisitorLogsClose = document.getElementById("btn-visitor-logs-close");
   const btnPlay = document.getElementById("btn-play");
   const btnGamemode = document.getElementById("btn-gamemode");
   const btnToggleTime = document.getElementById("btn-toggle-time");
@@ -3339,14 +3349,23 @@
 
   // Identity, GitHub Auth, Guest Block TTL & Multiplayer State
   const clientId = "c_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const GUEST_SESSION_KEY = "yhih_guest_session_v1";
+  let wsAuthTicket = "";
+  let googleSignInReady = false;
   const authState = {
     name: "Guest",
     ghLogin: "",
     avatarUrl: "",
     faceUv: "",
     isGuest: true,
+    isGoogleVisitor: false,
+    guestEmailMasked: "",
+    guestAffiliation: "",
     isHuiyeol: false
   };
+  function hasVerifiedAccess() {
+    return Boolean(wsAuthTicket && (!authState.isGuest || authState.isGoogleVisitor));
+  }
   let gameMode = "creative";
   let isFlying = false;
   let multiplayerConnected = false;
@@ -3451,6 +3470,9 @@
         memberAdminUnlinkRow.classList.add("hidden");
       }
     }
+    if (memberAdminLogsRow) {
+      memberAdminLogsRow.classList.toggle("hidden", !authState.isHuiyeol);
+    }
   }
 
   if (btnMemberLink) {
@@ -3535,19 +3557,28 @@
   }
 
   function refreshAuthMenuUI() {
+    const isSignedIn = !authState.isGuest || authState.isGoogleVisitor;
     if (ghUserName) {
-      ghUserName.textContent = authState.isGuest
-        ? "게스트 (Guest)"
-        : `${authState.name}${authState.ghLogin ? ` (@${authState.ghLogin})` : ""}`;
+      if (!authState.isGuest) {
+        ghUserName.textContent = `${authState.name}${authState.ghLogin ? ` (@${authState.ghLogin})` : ""}`;
+      } else if (authState.isGoogleVisitor) {
+        ghUserName.textContent = `${authState.name} (방문자)`;
+      } else {
+        ghUserName.textContent = "로그인 필요 (연구실 멤버 · 방문자)";
+      }
     }
     if (ghUserSub) {
-      ghUserSub.textContent = authState.isGuest
-        ? "야외 블록만 설치 · 본인 블록만 삭제 가능 · 10분 후 자동 철거"
-        : "GitHub 인증 완료 · 311호 방 배정 · 내 얼굴 아바타 · 영구 건축 가능";
+      if (!authState.isGuest) {
+        ghUserSub.textContent = "GitHub 인증 완료 · 311호 방 배정 · 내 얼굴 아바타 · 영구 건축 가능";
+      } else if (authState.isGoogleVisitor) {
+        ghUserSub.textContent = `Google 방문자 확인됨 (${authState.guestEmailMasked || "24시간 유지"}) · 구경·채팅·야외 임시 건축 가능`;
+      } else {
+        ghUserSub.textContent = "어뷰징 방지 · 연구실 멤버는 GitHub, 외부 방문자는 Google 간편 로그인 후 입장";
+      }
     }
     if (ghAvatarImg) {
       const picUrl = authState.avatarUrl || authState.faceUv;
-      if (!authState.isGuest && picUrl) {
+      if (isSignedIn && picUrl) {
         ghAvatarImg.src = picUrl;
         ghAvatarImg.classList.remove("hidden");
       } else {
@@ -3555,17 +3586,28 @@
         ghAvatarImg.classList.add("hidden");
       }
     }
-    if (btnGithubLogin) btnGithubLogin.classList.toggle("hidden", !authState.isGuest);
-    if (btnGithubLogout) btnGithubLogout.classList.toggle("hidden", authState.isGuest);
+    if (btnGithubLogin) btnGithubLogin.classList.toggle("hidden", isSignedIn);
+    if (btnGithubLogout) btnGithubLogout.classList.toggle("hidden", !isSignedIn);
+    if (googleLoginWrap) googleLoginWrap.classList.toggle("hidden", isSignedIn);
     if (authRoleBadge) {
-      authRoleBadge.textContent = authState.isHuiyeol ? "ADMIN" : authState.isGuest ? "GUEST" : "GITHUB";
-      authRoleBadge.classList.toggle("admin", !authState.isGuest);
+      authRoleBadge.textContent = authState.isHuiyeol
+        ? "ADMIN"
+        : !authState.isGuest
+        ? "GITHUB"
+        : authState.isGoogleVisitor
+        ? "VISITOR"
+        : "LOCKED";
+      authRoleBadge.classList.toggle("admin", isSignedIn);
     }
     if (btnPlay) {
-      if (hasStartedOnce && menuOverlay && menuOverlay.classList.contains("open")) {
+      if (hasStartedOnce && menuOverlay && menuOverlay.classList.contains("open") && hasVerifiedAccess()) {
         btnPlay.textContent = "RESUME";
+      } else if (!authState.isGuest && wsAuthTicket) {
+        btnPlay.textContent = "PLAY (GitHub 입장)";
+      } else if (authState.isGoogleVisitor && wsAuthTicket) {
+        btnPlay.textContent = "PLAY (Google 방문자 입장)";
       } else {
-        btnPlay.textContent = authState.isGuest ? "게스트로 입장" : "PLAY (GitHub 입장)";
+        btnPlay.textContent = "로그인 후 입장하기";
       }
     }
     renderMemberLinkBox();
@@ -3595,6 +3637,11 @@
     const cleanName = cleanGh ? String(nextName || cleanGh).trim().slice(0, 24) : "Guest";
     authState.ghLogin = cleanGh;
     authState.isGuest = !cleanGh;
+    if (cleanGh) {
+      authState.isGoogleVisitor = false;
+      authState.guestEmailMasked = "";
+      authState.guestAffiliation = "";
+    }
     authState.name = cleanGh ? cleanName : "Guest";
     if (nextAvatarUrl !== undefined) authState.avatarUrl = cleanGh ? String(nextAvatarUrl || "").trim() : "";
     else if (!cleanGh) authState.avatarUrl = "";
@@ -5995,13 +6042,34 @@
     }
   }
 
-  function connectWebSocketMultiplayer() {
-    if (idleKicked || typeof WebSocket === "undefined") return;
+  function disconnectMultiplayer() {
     if (mpReconnectTimer) {
       clearTimeout(mpReconnectTimer);
       mpReconnectTimer = null;
     }
-    const wsUrl = `${MP_WORKER_ORIGIN.replace(/^http/, "ws")}/ws?cid=${encodeURIComponent(clientId)}&world=${encodeURIComponent(currentWorldId)}`;
+    if (mpHeartbeatTimer) {
+      clearInterval(mpHeartbeatTimer);
+      mpHeartbeatTimer = null;
+    }
+    if (mpWs) {
+      const old = mpWs;
+      mpWs = null;
+      try {
+        old.close(1000, "logout");
+      } catch (_) {}
+    }
+    multiplayerConnected = false;
+    updateOnlineCountUI();
+  }
+
+  function connectWebSocketMultiplayer() {
+    if (idleKicked || typeof WebSocket === "undefined") return;
+    if (!wsAuthTicket) return;
+    if (mpReconnectTimer) {
+      clearTimeout(mpReconnectTimer);
+      mpReconnectTimer = null;
+    }
+    const wsUrl = `${MP_WORKER_ORIGIN.replace(/^http/, "ws")}/ws?cid=${encodeURIComponent(clientId)}&world=${encodeURIComponent(currentWorldId)}&gt=${encodeURIComponent(wsAuthTicket)}`;
     const ws = new WebSocket(wsUrl);
     mpWs = ws;
 
@@ -6063,7 +6131,19 @@
       }
     };
 
-    ws.onclose = scheduleReconnect;
+    ws.onclose = (ev) => {
+      if (ev && ev.code === 4003) {
+        try { localStorage.removeItem(GUEST_SESSION_KEY); } catch (_) {}
+        wsAuthTicket = "";
+        authState.isGoogleVisitor = false;
+        disconnectMultiplayer();
+        setIdentity("Guest", "", "");
+        setMenuOpen(true);
+        showToast("세션이 관리자에 의해 종료되었습니다.");
+        return;
+      }
+      scheduleReconnect();
+    };
     ws.onerror = () => {
       try {
         ws.close();
@@ -6988,6 +7068,12 @@
   let hasStartedOnce = false;
   function startOrResumeGame() {
     if (idleKicked || clientOutdated) return;
+    if (!hasVerifiedAccess()) {
+      showToast("연구실 멤버는 GitHub, 외부 방문자·교수님은 Google 로그인 후 입장해 주세요.");
+      setMenuOpen(true);
+      return;
+    }
+    if (!mpWs) connectMultiplayer();
     hasStartedOnce = true;
     lastActivityAt = Date.now();
     setMenuOpen(false);
@@ -7566,6 +7652,16 @@
       if (window.YHIHCore && typeof window.YHIHCore.fetchMemberLinks === "function") {
         await window.YHIHCore.fetchMemberLinks(true);
       }
+      try {
+        const tRes = await fetch(`${MP_WORKER_ORIGIN}/api/ws-ticket`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (tRes.ok) {
+          const tj = await tRes.json();
+          if (tj && tj.ok && tj.ticket) wsAuthTicket = tj.ticket;
+        }
+      } catch (_) {}
       const linkedKo =
         window.YHIHCore &&
         window.YHIHCore.memberLinkCache &&
@@ -7575,12 +7671,262 @@
       setIdentity(displayName, u.login, u.avatar_url || "");
       refreshRoomSigns();
       updateRoomHud();
-      if (multiplayerConnected) joinRoom();
+      if (wsAuthTicket) {
+        if (mpWs) disconnectMultiplayer();
+        connectMultiplayer();
+      }
       showToast(linkedKo ? `GitHub 로그인: ${displayName} (@${u.login})` : `GitHub 로그인: @${u.login} (메뉴에서 본인 이름을 연동하세요)`);
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  function applyGoogleVisitorSession(token, guest) {
+    wsAuthTicket = token;
+    authState.ghLogin = "";
+    authState.isGuest = true;
+    authState.isGoogleVisitor = true;
+    authState.isHuiyeol = false;
+    authState.name = String((guest && (guest.displayName || guest.name)) || "Visitor").slice(0, 24);
+    authState.avatarUrl = String((guest && guest.picture) || "");
+    authState.faceUv = "";
+    authState.guestEmailMasked = String((guest && guest.emailMasked) || "");
+    authState.guestAffiliation = String((guest && guest.affiliation) || "");
+    try {
+      localStorage.setItem(GUEST_SESSION_KEY, token);
+      localStorage.setItem(PLAYER_NAME_KEY, authState.name);
+    } catch (_) {}
+    refreshGameModeUI();
+    refreshRoomSigns();
+    updateRoomHud();
+  }
+
+  async function handleGoogleCredentialResponse(resp) {
+    const cred = resp && resp.credential;
+    if (!cred) return;
+    if (googleLoginStatus) googleLoginStatus.textContent = "Google 본인 확인 중...";
+    try {
+      const r = await fetch(`${MP_WORKER_ORIGIN}/api/google-login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential: cred })
+      });
+      const json = await r.json().catch(() => null);
+      if (!r.ok || !json || !json.ok || !json.token) {
+        const errMsg = (json && json.error) || `로그인 실패 (HTTP ${r.status})`;
+        if (googleLoginStatus) googleLoginStatus.textContent = errMsg;
+        showToast(errMsg);
+        return;
+      }
+      if (googleLoginStatus) googleLoginStatus.textContent = "";
+      applyGoogleVisitorSession(json.token, json.guest || {});
+      if (mpWs) disconnectMultiplayer();
+      connectMultiplayer();
+      showToast(`${authState.name}님 환영합니다! (Google 방문자 확인 완료)`);
+      startOrResumeGame();
+    } catch (_) {
+      if (googleLoginStatus) googleLoginStatus.textContent = "네트워크 오류로 로그인하지 못했습니다.";
+      showToast("네트워크 오류로 Google 로그인에 실패했습니다.");
+    }
+  }
+
+  async function restoreSavedGuestSession() {
+    let tok = "";
+    try {
+      tok = localStorage.getItem(GUEST_SESSION_KEY) || "";
+    } catch (_) {}
+    if (!tok || !tok.startsWith("gst_")) return false;
+    try {
+      const r = await fetch(`${MP_WORKER_ORIGIN}/api/guest-session`, {
+        headers: { Authorization: `Bearer ${tok}` },
+        cache: "no-store"
+      });
+      if (!r.ok) {
+        try { localStorage.removeItem(GUEST_SESSION_KEY); } catch (_) {}
+        return false;
+      }
+      const json = await r.json();
+      if (!json || !json.ok || !json.guest) return false;
+      applyGoogleVisitorSession(tok, json.guest);
+      connectMultiplayer();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function initGoogleSignIn() {
+    if (googleSignInReady || !googleSigninBtn) return;
+    let clientIdVal = "";
+    try {
+      const r = await fetch(`${MP_WORKER_ORIGIN}/api/auth-config`, { cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        clientIdVal = String((j && j.googleClientId) || "").trim();
+      }
+    } catch (_) {}
+    if (!clientIdVal) {
+      if (googleLoginStatus) googleLoginStatus.textContent = "Google 로그인 준비 중입니다.";
+      return;
+    }
+    let tries = 0;
+    const mountBtn = () => {
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        try {
+          window.google.accounts.id.initialize({
+            client_id: clientIdVal,
+            callback: handleGoogleCredentialResponse,
+            auto_select: false
+          });
+          googleSigninBtn.innerHTML = "";
+          window.google.accounts.id.renderButton(googleSigninBtn, {
+            theme: "filled_black",
+            size: "large",
+            width: 280,
+            text: "signin_with",
+            locale: "ko"
+          });
+          googleSignInReady = true;
+          if (googleLoginStatus) googleLoginStatus.textContent = "";
+        } catch (_) {}
+        return;
+      }
+      if (++tries < 25) setTimeout(mountBtn, 300);
+    };
+    mountBtn();
+  }
+
+  function formatKoreanTime(ts) {
+    if (!ts) return "-";
+    try {
+      const d = new Date(ts);
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mi = String(d.getMinutes()).padStart(2, "0");
+      return `${mm}/${dd} ${hh}:${mi}`;
+    } catch (_) {
+      return "-";
+    }
+  }
+
+  async function loadAdminVisitorLogs() {
+    if (!authState.isHuiyeol || !visitorLogsBody) return;
+    let tok = "";
+    try {
+      tok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
+    } catch (_) {}
+    if (!tok) return;
+    if (visitorLogsSummary) visitorLogsSummary.textContent = "방문자 기록 불러오는 중...";
+    visitorLogsBody.innerHTML = "";
+    try {
+      const r = await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
+        headers: { Authorization: `Bearer ${tok}` },
+        cache: "no-store"
+      });
+      const json = await r.json().catch(() => null);
+      if (!r.ok || !json || !json.ok) {
+        if (visitorLogsSummary) visitorLogsSummary.textContent = (json && json.error) || `불러오기 실패 (HTTP ${r.status})`;
+        return;
+      }
+      if (visitorLogsSummary) {
+        visitorLogsSummary.textContent = `총 방문자 ${json.totalVisitors || 0}명 · 누적 접속 ${json.totalVisits || 0}회`;
+      }
+      const logs = Array.isArray(json.logs) ? json.logs : [];
+      if (logs.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "mono";
+        empty.style.cssText = "font-size:12px;color:#94a3b8;padding:12px;text-align:center;";
+        empty.textContent = "아직 Google 로그인 방문자 기록이 없습니다.";
+        visitorLogsBody.appendChild(empty);
+        return;
+      }
+      logs.forEach((item) => {
+        const card = document.createElement("div");
+        card.style.cssText =
+          "display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border-radius:10px;background:rgba(30,41,59,0.72);border:1px solid rgba(148,163,184,0.22);";
+        const info = document.createElement("div");
+        info.style.cssText = "min-width:0;flex:1;";
+
+        const title = document.createElement("div");
+        title.style.cssText = "font-weight:700;font-size:13px;color:#f8fafc;";
+        title.textContent = item.affiliation ? `${item.name} (${item.affiliation})` : item.name;
+        info.appendChild(title);
+
+        const emailEl = document.createElement("div");
+        emailEl.className = "mono";
+        emailEl.style.cssText = "font-size:11.5px;color:#5eead4;word-break:break-all;";
+        emailEl.textContent = item.email;
+        info.appendChild(emailEl);
+
+        const meta = document.createElement("div");
+        meta.className = "mono";
+        meta.style.cssText = "font-size:10.5px;color:#94a3b8;margin-top:3px;";
+        meta.textContent = `최근 ${formatKoreanTime(item.lastSeenAt)} · ${item.visitCount}회 · ${item.device || "-"} · 월드 ${item.worldId || "main"}`;
+        info.appendChild(meta);
+
+        const actions = document.createElement("div");
+        actions.style.cssText = "display:flex;flex-direction:column;gap:4px;";
+        const btnRevoke = document.createElement("button");
+        btnRevoke.type = "button";
+        btnRevoke.className = "hud-btn";
+        btnRevoke.style.cssText = "font-size:11px;padding:4px 8px;border-color:#f43f5e;color:#fda4af;";
+        btnRevoke.textContent = "세션 차단";
+        btnRevoke.addEventListener("click", async () => {
+          if (!window.confirm(`${item.name} (${item.email})의 활성 세션을 즉시 차단할까요?`)) return;
+          await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
+            body: JSON.stringify({ action: "revoke", email: item.email })
+          });
+          showToast(`${item.name}님의 세션을 차단했습니다.`);
+          loadAdminVisitorLogs();
+        });
+        actions.appendChild(btnRevoke);
+
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.className = "hud-btn";
+        btnDel.style.cssText = "font-size:11px;padding:4px 8px;";
+        btnDel.textContent = "기록 삭제";
+        btnDel.addEventListener("click", async () => {
+          await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
+            body: JSON.stringify({ action: "delete", id: item.id })
+          });
+          loadAdminVisitorLogs();
+        });
+        actions.appendChild(btnDel);
+
+        card.appendChild(info);
+        card.appendChild(actions);
+        visitorLogsBody.appendChild(card);
+      });
+    } catch (_) {
+      if (visitorLogsSummary) visitorLogsSummary.textContent = "네트워크 오류로 불러오지 못했습니다.";
+    }
+  }
+
+  if (btnVisitorLogs && visitorLogsModal) {
+    btnVisitorLogs.addEventListener("click", (e) => {
+      e.stopPropagation();
+      visitorLogsModal.classList.remove("hidden");
+      loadAdminVisitorLogs();
+    });
+  }
+  if (btnVisitorLogsRefresh) {
+    btnVisitorLogsRefresh.addEventListener("click", (e) => {
+      e.stopPropagation();
+      loadAdminVisitorLogs();
+    });
+  }
+  if (btnVisitorLogsClose && visitorLogsModal) {
+    btnVisitorLogsClose.addEventListener("click", (e) => {
+      e.stopPropagation();
+      visitorLogsModal.classList.add("hidden");
+    });
   }
 
   function startGitHubOAuthLogin() {
@@ -7680,12 +8026,18 @@
       try {
         localStorage.removeItem("dilab_gh_token");
         sessionStorage.removeItem("dilab_gh_token");
+        localStorage.removeItem(GUEST_SESSION_KEY);
       } catch (_) {}
+      wsAuthTicket = "";
+      authState.isGoogleVisitor = false;
+      authState.guestEmailMasked = "";
+      authState.guestAffiliation = "";
+      disconnectMultiplayer();
       setIdentity("Guest", "", "");
       refreshRoomSigns();
       updateRoomHud();
-      if (multiplayerConnected) joinRoom();
-      showToast("로그아웃했습니다. 게스트 상태로 전환됩니다.");
+      initGoogleSignIn();
+      showToast("로그아웃했습니다. 다시 입장하려면 로그인해 주세요.");
     });
   }
 
@@ -9655,14 +10007,20 @@
     }, 15000);
   }
 
-  function detectSavedIdentity() {
+  async function detectSavedIdentity() {
     setIdentity("Guest", "", "");
+    let ghToken = "";
     try {
-      const ghToken = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token");
-      if (ghToken) {
-        authenticateGitHubToken(ghToken);
-      }
+      ghToken = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
     } catch (_) {}
+    if (ghToken) {
+      const ok = await authenticateGitHubToken(ghToken);
+      if (ok) return;
+    }
+    const guestOk = await restoreSavedGuestSession();
+    if (!guestOk) {
+      initGoogleSignIn();
+    }
   }
 
   // Boot
@@ -9684,6 +10042,5 @@
   updateRoomHud();
   setMenuOpen(true);
   initEconomyAndVersionSystems();
-  connectMultiplayer();
   requestAnimationFrame(stepFrame);
 })();

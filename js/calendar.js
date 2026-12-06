@@ -146,9 +146,9 @@
 
   // 1. Extensible Event Categories (add/edit categories here)
   const CALENDAR_CATEGORIES = {
-    meeting: { label: "랩미팅", en: "Lab Meeting", color: "#0284c7" },
-    conference: { label: "학회·세미나", en: "Conference", color: "#7c3aed" },
-    deadline: { label: "시험", en: "Exam", color: "#be123c" },
+    meeting: { label: "랩미팅", en: "Lab Meeting", color: "#005bac" },
+    conference: { label: "학회·세미나", en: "Conference", color: "#0d9488" },
+    deadline: { label: "시험", en: "Exam", color: "#9f1239" },
     class: { label: "수업", en: "Class", color: "#059669" },
     general: { label: "기타", en: "Other", color: "#475569" }
   };
@@ -547,10 +547,10 @@
     }
   }
 
-  function renderHubTabsHtml(activeTab, unreadCount) {
+  function renderHubTabsHtml(activeTab, unreadCount, isWorkspace) {
     const badgeHtml = unreadCount > 0 ? `<span class="members-hub-badge" title="읽지 않은 건의사항 알림 ${unreadCount}건">${unreadCount}</span>` : "";
     return `
-      <div class="members-hub-tabs" role="tablist" aria-label="DI Lab Members Workspace">
+      <div class="members-hub-tabs ${isWorkspace ? "in-workspace" : ""}" role="tablist" aria-label="DI Lab Members Workspace">
         <a href="#calendar" class="members-hub-tab ${activeTab === "calendar" ? "active" : ""}" role="tab" aria-selected="${activeTab === "calendar" ? "true" : "false"}">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
@@ -631,6 +631,46 @@
     return cells;
   }
 
+  function renderMobileBottomNavHtml(unreadCount) {
+    const badgeHtml = unreadCount > 0 ? `<span class="mbn-badge">${unreadCount > 9 ? "9+" : unreadCount}</span>` : "";
+    return `
+      <nav class="members-bottom-nav" aria-label="모바일 빠른 메뉴">
+        <a href="#calendar" class="mbn-item active" aria-current="page">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span>캘린더</span>
+        </a>
+        <a href="#board" class="mbn-item">
+          <span class="mbn-icon-wrap">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            ${badgeHtml}
+          </span>
+          <span>건의게시판</span>
+        </a>
+        <button type="button" class="mbn-item mbn-primary" id="cal-mobile-add-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>일정 추가</span>
+        </button>
+        <a href="#home" class="mbn-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+          <span>홈</span>
+        </a>
+      </nav>
+    `;
+  }
+
   function renderCalendarNotifStripHtml() {
     const list = Array.isArray(calState.notifications) ? calState.notifications : [];
     if (list.length === 0) return "";
@@ -647,7 +687,13 @@
     return `
       <div class="board-notif-banner" role="status">
         <div class="board-notif-head">
-          <strong>&#128276; 건의사항 반영완료 알림 (${list.length}건)</strong>
+          <strong class="board-notif-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span>건의사항 반영완료 알림 (${list.length}건)</span>
+          </strong>
           <div class="board-notif-actions">
             <a href="#board" class="filter-btn">건의 게시판에서 확인</a>
             <button type="button" class="filter-btn" id="cal-mark-notifs-btn">모두 읽음</button>
@@ -697,8 +743,9 @@
                   return `
                     <button
                       type="button"
-                      class="cal-day-cell ${isToday ? "today" : ""} ${isSel ? "selected" : ""} ${dow === 0 ? "sun" : dow === 6 ? "sat" : ""}"
+                      class="cal-day-cell ${isToday ? "today" : ""} ${isSel ? "selected" : ""} ${dayEvs.length > 0 ? "has-events" : ""} ${dow === 0 ? "sun" : dow === 6 ? "sat" : ""}"
                       data-cal-day="${cell.iso}"
+                      aria-label="${cell.iso}${dayEvs.length ? ` (${dayEvs.length}건)` : ""}"
                     >
                       <span class="cal-day-num">${cell.day}</span>
                       <div class="cal-day-pills">
@@ -711,6 +758,20 @@
                           .join("")}
                         ${dayEvs.length > 3 ? `<span class="cal-day-more">+${dayEvs.length - 3}</span>` : ""}
                       </div>
+                      ${
+                        dayEvs.length > 0
+                          ? `<div class="cal-day-dots" aria-hidden="true">
+                              ${dayEvs
+                                .slice(0, 4)
+                                .map((ev) => {
+                                  const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
+                                  return `<span class="cal-day-dot" style="background:${cat.color}"></span>`;
+                                })
+                                .join("")}
+                              ${dayEvs.length > 4 ? `<span class="cal-day-dot-more">+</span>` : ""}
+                            </div>`
+                          : ""
+                      }
                     </button>
                   `;
                 })
@@ -759,33 +820,35 @@
 
     return `
       <div class="cal-top-bar">
-        <div>
-          <div class="page-eyebrow">DI Lab Members Only · Shared Cloud Workspace</div>
-          <h1 class="page-title" style="margin-bottom:2px;">Lab Members Hub</h1>
+        <div class="cal-top-heading">
+          <div class="page-eyebrow">DI Lab Members Only · Shared Workspace</div>
+          <h1 class="page-title" style="margin-bottom:4px;">Lab Members Hub</h1>
           <div class="cal-auth-sub">
+            <span class="cal-sync-indicator ${calState.stage === "authorized" ? "live" : ""}" aria-hidden="true"></span>
             ${
               calState.stage === "local_preview"
-                ? "로컬 미리보기 모드 · 실명: Huiyeol Lee (@polar2251)"
-                : `인증됨: ${esc((calState.user && calState.user.name) || (calState.user && calState.user.login))} (@${esc(
+                ? "로컬 미리보기 · Huiyeol Lee (@polar2251)"
+                : `${esc((calState.user && calState.user.name) || (calState.user && calState.user.login))} (@${esc(
                     calState.user && calState.user.login
-                  )}) · ${ORG_NAME} 공유 DB 연동${
-                    calState.lastSyncedAt ? ` (${esc(calState.lastSyncedAt)} 동기화)` : ""
+                  )}) · ${ORG_NAME} 공유 DB${
+                    calState.lastSyncedAt ? ` · ${esc(calState.lastSyncedAt)} 동기화` : ""
                   }`
             }
           </div>
         </div>
         <div class="cal-top-actions">
+          <button type="button" class="sim-btn cal-desktop-add-btn" id="cal-quick-add-btn">+ 일정 추가</button>
           ${
             calState.stage === "authorized"
               ? `<button type="button" class="filter-btn" id="cal-sync-btn" ${calState.syncing ? "disabled" : ""}>${
-                  calState.syncing ? "동기화 중..." : "&#8635; 동기화"
+                  calState.syncing ? "동기화 중..." : "동기화"
                 }</button>`
               : ""
           }
-          <button type="button" class="filter-btn" id="cal-open-pwa-guide-btn">웹앱 추가 방법</button>
+          <button type="button" class="filter-btn" id="cal-open-pwa-guide-btn">웹앱 추가</button>
           ${
             calState.user && String(calState.user.login || "").toLowerCase() === "polar2251"
-              ? `<button type="button" class="filter-btn" id="cal-visitor-logs-btn" style="border-color:#0f766e;color:#0f766e;font-weight:700;">Google 방문자 기록</button>`
+              ? `<button type="button" class="filter-btn cal-visitor-btn" id="cal-visitor-logs-btn">방문자 기록</button>`
               : ""
           }
           <a href="#admin" class="filter-btn">웹 관리자</a>
@@ -793,7 +856,7 @@
         </div>
       </div>
 
-      ${renderHubTabsHtml("calendar", calState.notifications.length)}
+      ${renderHubTabsHtml("calendar", calState.notifications.length, true)}
 
       ${renderCalendarNotifStripHtml()}
 
@@ -836,7 +899,7 @@
         </div>
 
         <aside class="cal-side-panel">
-          <div class="admin-card">
+          <div class="admin-card" id="cal-selected-card">
             <h2 class="admin-sec-title">선택일 일정 · <span class="mono">${esc(calState.selectedDate)}</span></h2>
             ${
               selectedEvents.length === 0
@@ -869,7 +932,7 @@
             }
           </div>
 
-          <div class="admin-card">
+          <div class="admin-card" id="cal-add-card">
             <h2 class="admin-sec-title">${editingEv ? "일정 수정" : "새 일정 등록"}</h2>
             <form id="cal-add-form" class="cal-add-form">
               <label class="admin-field">
@@ -938,6 +1001,7 @@
           </details>
         </aside>
       </div>
+      ${renderMobileBottomNavHtml(calState.notifications.length)}
     `;
   }
 
@@ -1115,6 +1179,19 @@
         renderCalendar();
       });
     }
+
+    const focusAddForm = () => {
+      const addCard = document.getElementById("cal-add-card");
+      if (addCard) addCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      const titleInput = document.getElementById("cal-in-title");
+      if (titleInput) {
+        setTimeout(() => titleInput.focus(), 220);
+      }
+    };
+    const quickAddBtn = document.getElementById("cal-quick-add-btn");
+    if (quickAddBtn) quickAddBtn.addEventListener("click", focusAddForm);
+    const mobileAddBtn = document.getElementById("cal-mobile-add-btn");
+    if (mobileAddBtn) mobileAddBtn.addEventListener("click", focusAddForm);
 
     const prevBtn = document.getElementById("cal-prev-month");
     if (prevBtn) {

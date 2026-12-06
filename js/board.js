@@ -73,7 +73,7 @@
   }
 
   const BOARD_CATEGORIES = {
-    suggestion: { label: "건의사항", color: "#0284c7" },
+    suggestion: { label: "건의사항", color: "#005bac" },
     equipment: { label: "장비·서버(HPC)", color: "#0d9488" },
     environment: { label: "연구실 환경·비품", color: "#059669" },
     seminar: { label: "랩미팅·세미나", color: "#9f1239" },
@@ -507,10 +507,10 @@
     return `<span class="${cls} fallback" aria-hidden="true">${esc(initials)}</span>`;
   }
 
-  function renderHubTabsHtml(activeTab, unreadCount) {
+  function renderHubTabsHtml(activeTab, unreadCount, isWorkspace) {
     const badgeHtml = unreadCount > 0 ? `<span class="members-hub-badge" title="읽지 않은 건의사항 알림 ${unreadCount}건">${unreadCount}</span>` : "";
     return `
-      <div class="members-hub-tabs" role="tablist" aria-label="DI Lab Members Workspace">
+      <div class="members-hub-tabs ${isWorkspace ? "in-workspace" : ""}" role="tablist" aria-label="DI Lab Members Workspace">
         <a href="#calendar" class="members-hub-tab ${activeTab === "calendar" ? "active" : ""}" role="tab" aria-selected="${activeTab === "calendar" ? "true" : "false"}">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
@@ -641,7 +641,17 @@
           <article class="admin-card board-post-card ${post.pinned ? "pinned" : ""}" data-post-id="${esc(post.id)}">
             <div class="board-post-head">
               <div class="board-badges">
-                ${post.pinned ? `<span class="board-pin-badge">&#128204; 상단 고정</span>` : ""}
+                ${
+                  post.pinned
+                    ? `<span class="board-pin-badge">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M12 17v5"></path>
+                          <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path>
+                        </svg>
+                        <span>상단 고정</span>
+                      </span>`
+                    : ""
+                }
                 <span class="board-cat-pill" style="--cat-col:${cat.color}">
                   <span class="cal-cat-dot" style="background:${cat.color}"></span>${esc(cat.label)}
                 </span>
@@ -766,6 +776,46 @@
       .join("");
   }
 
+  function renderMobileBottomNavHtml(unreadCount, composeOpen) {
+    const badgeHtml = unreadCount > 0 ? `<span class="mbn-badge">${unreadCount > 9 ? "9+" : unreadCount}</span>` : "";
+    return `
+      <nav class="members-bottom-nav" aria-label="모바일 빠른 메뉴">
+        <a href="#calendar" class="mbn-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span>캘린더</span>
+        </a>
+        <a href="#board" class="mbn-item active" aria-current="page">
+          <span class="mbn-icon-wrap">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            ${badgeHtml}
+          </span>
+          <span>건의게시판</span>
+        </a>
+        <button type="button" class="mbn-item mbn-primary" id="board-mobile-compose-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+          <span>${composeOpen ? "작성 닫기" : "글쓰기"}</span>
+        </button>
+        <a href="#home" class="mbn-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+          <span>홈</span>
+        </a>
+      </nav>
+    `;
+  }
+
   function renderBoardNotifBannerHtml() {
     const list = Array.isArray(boardState.notifications) ? boardState.notifications : [];
     const canAskDesktopNotif =
@@ -774,7 +824,13 @@
     return `
       <div class="board-notif-banner" role="status">
         <div class="board-notif-head">
-          <strong>&#128276; 반영완료 알림 (${list.length}건)</strong>
+          <strong class="board-notif-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span>반영완료 알림 (${list.length}건)</span>
+          </strong>
           <div class="board-notif-actions">
             ${
               canAskDesktopNotif
@@ -811,33 +867,34 @@
 
     return `
       <div class="cal-top-bar">
-        <div>
-          <div class="page-eyebrow">DI Lab Members Only · Shared Cloud Workspace</div>
-          <h1 class="page-title" style="margin-bottom:2px;">Lab Members Hub</h1>
+        <div class="cal-top-heading">
+          <div class="page-eyebrow">DI Lab Members Only · Shared Workspace</div>
+          <h1 class="page-title" style="margin-bottom:4px;">Lab Members Hub</h1>
           <div class="cal-auth-sub">
+            <span class="cal-sync-indicator ${boardState.stage === "authorized" ? "live" : ""}" aria-hidden="true"></span>
             ${
               boardState.stage === "local_preview"
-                ? `로컬 미리보기 모드 · 실명: ${esc(user.name)} (@${esc(user.login)})`
-                : `인증됨: ${esc(user.name)} (@${esc(user.login)}) · ${ORG_NAME} 공유 DB 연동${
-                    boardState.lastSyncedAt ? ` (${esc(boardState.lastSyncedAt)} 동기화)` : ""
+                ? `로컬 미리보기 · ${esc(user.name)} (@${esc(user.login)})`
+                : `${esc(user.name)} (@${esc(user.login)}) · ${ORG_NAME} 공유 DB${
+                    boardState.lastSyncedAt ? ` · ${esc(boardState.lastSyncedAt)} 동기화` : ""
                   }`
             }
           </div>
         </div>
         <div class="cal-top-actions">
-          <button type="button" class="sim-btn" id="board-new-post-btn">
+          <button type="button" class="sim-btn cal-desktop-add-btn" id="board-new-post-btn">
             ${showCompose && !editingPost ? "작성창 닫기" : "+ 건의사항 작성"}
           </button>
           ${
             boardState.stage === "authorized"
               ? `<button type="button" class="filter-btn" id="board-sync-btn" ${boardState.syncing ? "disabled" : ""}>${
-                  boardState.syncing ? "동기화 중..." : "&#8635; 새로고침"
+                  boardState.syncing ? "동기화 중..." : "새로고침"
                 }</button>`
               : ""
           }
           ${
             boardState.user && String(boardState.user.login || "").toLowerCase() === "polar2251"
-              ? `<button type="button" class="filter-btn" id="board-visitor-logs-btn" style="border-color:#0f766e;color:#0f766e;font-weight:700;">Google 방문자 기록</button>`
+              ? `<button type="button" class="filter-btn cal-visitor-btn" id="board-visitor-logs-btn">방문자 기록</button>`
               : ""
           }
           <a href="#admin" class="filter-btn">웹 관리자</a>
@@ -847,7 +904,7 @@
         </div>
       </div>
 
-      ${renderHubTabsHtml("board", boardState.notifications.length)}
+      ${renderHubTabsHtml("board", boardState.notifications.length, true)}
 
       ${renderBoardNotifBannerHtml()}
 
@@ -970,6 +1027,7 @@
             : "* dilab-pnu GitHub Organization 구성원만 접근 가능하며, 모든 게시글·댓글은 실명(@GitHub ID)으로 연구실 공유 DB(Cloudflare D1)에 저장됩니다."
         }
       </p>
+      ${renderMobileBottomNavHtml(boardState.notifications.length, showCompose && !editingPost)}
     `;
   }
 
@@ -1183,19 +1241,31 @@
       });
     });
 
+    const toggleCompose = (focusAfter) => {
+      if (boardState.editingPostId) {
+        boardState.editingPostId = "";
+        boardState.draft = null;
+        boardState.composeOpen = true;
+      } else {
+        boardState.composeOpen = !boardState.composeOpen;
+        if (!boardState.composeOpen) boardState.draft = null;
+      }
+      renderBoard();
+      if (focusAfter && boardState.composeOpen) {
+        const composeCard = document.getElementById("board-compose-card");
+        if (composeCard) composeCard.scrollIntoView({ behavior: "smooth", block: "start" });
+        const titleInput = document.getElementById("board-in-title");
+        if (titleInput) setTimeout(() => titleInput.focus(), 200);
+      }
+    };
+
     const newPostBtn = document.getElementById("board-new-post-btn");
     if (newPostBtn) {
-      newPostBtn.addEventListener("click", () => {
-        if (boardState.editingPostId) {
-          boardState.editingPostId = "";
-          boardState.draft = null;
-          boardState.composeOpen = true;
-        } else {
-          boardState.composeOpen = !boardState.composeOpen;
-          if (!boardState.composeOpen) boardState.draft = null;
-        }
-        renderBoard();
-      });
+      newPostBtn.addEventListener("click", () => toggleCompose(false));
+    }
+    const mobileComposeBtn = document.getElementById("board-mobile-compose-btn");
+    if (mobileComposeBtn) {
+      mobileComposeBtn.addEventListener("click", () => toggleCompose(true));
     }
 
     const cancelBtn = document.getElementById("board-cancel-btn");

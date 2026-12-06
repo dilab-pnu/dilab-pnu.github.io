@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed3";
+  const ASSET_VER = "ed4";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -91,7 +91,9 @@
     orbFilterShell: "all",
     orbMode: "3d",
     orbPaused: false,
+    swTool: "atmos",
     swTab: "gui",
+    kdTab: "python",
     pgActiveGame: null,
     pgDrawerOpen: false,
     pgLikes: {},
@@ -2183,14 +2185,17 @@
 
   function renderSoftware() {
     const ko = state.lang === "ko";
+    const activeTool = state.swTool === "kangd3" ? "kangd3" : "atmos";
+
+    // --- ATMOS data (synced with atmos-studio v0.1.0 + 5-tab right-inspector studio UI) ---
     const orgRepoUrl = "https://github.com/dilab-pnu/atmos";
     const authorRepoUrl = "https://github.com/polar2251/atmos-studio";
     const pipCmd = `pip install git+${orgRepoUrl}.git`;
     const citeSentence =
-      "H. Lee and J. Kang, ATMOS: Atomic Modeling Studio for Publication-Grade Crystal and Atomistic Visualization, Data Intelligence Lab, Pusan National University (2026), https://github.com/dilab-pnu/atmos";
+      "H. Lee and J. Kang, ATMOS: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization, Data Intelligence Lab, Pusan National University (2026), https://github.com/polar2251/atmos-studio";
     const citeBibtex = `@software{lee2026atmos,
   author       = {Lee, Huiyeol and Kang, Joonhee},
-  title        = {{ATMOS}: Atomic Modeling Studio for Publication-Grade Crystal and Atomistic Visualization},
+  title        = {{ATMOS}: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization},
   year         = {2026},
   organization = {Data Intelligence Lab, Pusan National University},
   url          = {https://github.com/polar2251/atmos-studio},
@@ -2203,76 +2208,76 @@
         labelEn: "Desktop Studio GUI",
         code: `${pipCmd}\natmos gui\n# Or build standalone AtmosStudio.exe & ATMOS.lnk desktop shortcut:\natmos install-desktop --build-exe`,
         noteKo:
-          "CIF · POSCAR · XYZ · LAMMPS data 파일을 창에 드래그 앤 드롭하면 60fps OpenGL 3D 뷰와 자동 Blender Cycles 프리뷰, 원자별 스타일·재질(Glossy 포함)·색상 지정, 다면체·발광 헤일로·Bokeh 피사계 심도(DoF)를 실시간으로 편집할 수 있습니다.",
+          "CIF · POSCAR · XYZ · LAMMPS data 파일을 창에 드래그 앤 드롭하면 보더리스 우측 인스펙터 5-탭(Appearance · Lighting · Selection · Render · Agent), 2D 키라이트 반구, 드래그 가능한 즐겨찾기 바·범례, 벡터화 60Hz OpenGL 3.3 뷰와 Warm Cycles 프리뷰를 실시간으로 편집할 수 있습니다.",
         noteEn:
-          "Drag & drop CIF, VASP POSCAR, XYZ, or LAMMPS data files for 60fps OpenGL 3D interaction, auto Cycles preview, per-atom style/material/color overrides, Ghost Overlay comparison, and exact view.json export."
+          "Drag & drop CIF, VASP POSCAR, XYZ, or LAMMPS files into the borderless 5-tab right-inspector studio (Appearance · Lighting · Selection · Render · Agent) with 2D key-light hemisphere, draggable favorites toolbar & legend, vectorized 60 Hz OpenGL 3.3 viewport, and warm Cycles preview."
       },
       agent: {
         labelKo: "AI 스튜디오 에이전트",
         labelEn: "AI Studio Agent",
-        code: `# Install unified skill/plugin for Antigravity, Claude Code & Codex\natmos install-skill\n\n# Inspect structure metadata & companion files before rendering\natmos inspect 01_li2mno3_c2m.extxyz --json`,
+        code: `# Install unified skill/plugin for Antigravity, Claude Code & Codex\natmos install-skill\n# Or install directly via skills CLI:\nnpx skills add polar2251/atmos-studio\n\n# Inspect structure metadata & companion files before rendering\natmos inspect 01_li2mno3_c2m.extxyz --json`,
         noteKo:
-          "앱 내장 Agent 탭과 외부 AI 에이전트(Antigravity · Claude Code · Codex)가 동일한 통합 스킬(SKILL.md)과 CLI를 공유하며, Ctrl+Z 한 번으로 에이전트 작업 전체를 되돌릴 수 있습니다.",
+          "앱 내장 Agent 탭(Google Gemini 무료 $0 권장 · ChatGPT Codex CLI · Claude Code CLI)과 외부 AI 에이전트(Antigravity · Claude Code · Codex)가 동일한 SKILL.md와 CLI를 공유하며, Ctrl+Z 한 번으로 에이전트 작업을 되돌릴 수 있습니다.",
         noteEn:
-          "Both the in-app Agent tab and external coding agents (Antigravity, Claude Code, Codex) share one unified SKILL.md and atmos CLI with dynamic model discovery and single-step Ctrl+Z undo/redo."
+          "Both the embedded Agent tab (Google Gemini Free $0, ChatGPT Codex CLI, Claude Code CLI) and external agents (Antigravity, Claude Code, Codex) share one unified SKILL.md and atmos CLI with dynamic model discovery and single-step Ctrl+Z undo/redo."
       },
       cli: {
         labelKo: "헤드리스 배치 CLI",
         labelEn: "Headless Batch CLI",
-        code: `# Hybrid CO/Pt(111): highlight adsorbate in Ball-and-Stick + Glossy over VdW slab\natmos render examples/co_on_pt111.vasp --atom-style vdw --atom-style-override 100,101=ball-and-stick --atom-material 100,101=glossy --out co_hybrid.png\n\n# Apply companion style.json + view.json on OptiX/CUDA\natmos render fcc_cu_bulk.cif --style studio --view iso --out cu.png`,
+        code: `# Hybrid CO/Pt(111): highlight adsorbate in Ball-and-Stick + Glossy over VdW slab\natmos render examples/co_on_pt111.vasp --atom-style vdw --atom-style-override 100,101=ball-and-stick --atom-material 100,101=glossy --out co_hybrid.png\n\n# Oxide crystal with auto transition-metal polyhedra on OptiX/CUDA\natmos render examples/04_perovskite_BaTiO3_2x2x2.cif --polyhedra auto --view iso --out batio3.png`,
         noteKo:
-          "동일한 style.json과 view.json, 그리고 원자별 오버라이드 플래그(--atom-color, --atom-material, --atom-style-override)로 OptiX / CUDA / CPU 환경에서 고해상도 투명 RGBA PNG를 일관되게 생성합니다.",
+          "동일한 .style.json과 .view.json, 그리고 원자별 오버라이드 플래그(--atom-color, --atom-material, --atom-style-override, --focus-element, --light-element)로 OptiX / CUDA / Metal / CPU 환경에서 고해상도 투명 RGBA PNG를 재현합니다.",
         noteEn:
-          "Reproduce identical camera framing, PBR Principled BSDF materials, per-atom overrides (--atom-color, --atom-material, --atom-style-override), and AgX lighting cleanly via CLI scripting."
+          "Reproduce exact camera framing, PBR Principled BSDF finishes, per-atom overrides (--atom-color, --atom-material, --atom-style-override, --focus-element, --light-element), and AgX lighting headlessly across OptiX, CUDA, Metal, and CPU."
       },
       addon: {
         labelKo: "Blender 4.x / 5.x 애드온",
         labelEn: "Blender 4.x / 5.x Add-on",
-        code: `# Auto-install N-panel addon ('Atomic Studio') into Blender\natmos install-addon\n\n# Or export a standalone archive for Preferences > Install from Disk\natmos install-addon --zip atmos_studio.zip`,
+        code: `# Auto-install N-panel addon ('Atomic Studio') into Blender 4.x / 5.x\natmos install-addon\n\n# Or export a standalone archive for Preferences > Install from Disk\natmos install-addon --zip atmos_studio.zip`,
         noteKo:
-          "Blender 3D Viewport 사이드바(N)에 'Atomic Studio' 패널로 등록되며, 기본 내장 'Atomic Blender (PDB/XYZ)'와 네임스페이스 충돌 없이 공존합니다.",
+          "Blender 3D Viewport 사이드바(N)에 'Atomic Studio' 패널(atmos_studio.* 네임스페이스)로 등록되며, 기본 내장 'io_mesh_atomic' 임포터와 충돌 없이 공존합니다.",
         noteEn:
-          "Registers cleanly under View3D > Sidebar (N) > Atomic Studio using the distinct atomic_blender_studio namespace so it never conflicts with Blender's built-in importer."
+          "Registers cleanly under View3D > Sidebar (N) > Atomic Studio using the distinct atmos_studio.* operator namespace so it coexists cleanly with Blender's built-in io_mesh_atomic importer."
       }
     };
     const activeTab = tabData[state.swTab] || tabData.gui;
 
     const features = [
       {
-        kicker: "60FPS OPENGL + WARM CYCLES",
-        titleKo: "실시간 3D 조작 + 자동 Cycles 프리뷰",
-        titleEn: "60fps OpenGL 3.3 + Auto Cycles",
+        kicker: "5-TAB RIGHT INSPECTOR + OPENGL 3.3",
+        titleKo: "보더리스 5-탭 스튜디오 UI & 벡터화 OpenGL 3.3",
+        titleEn: "Borderless 5-Tab Studio UI & Vectorized OpenGL 3.3",
         descKo:
-          "PySide6 + OpenGL 3.3 셰이더로 부드럽게 회전·확대·측정하고, 마우스를 멈추면 백그라운드 Blender Cycles(AgX) 레이트레이싱 프리뷰가 동일 화각으로 자동 업데이트됩니다.",
+          "PySide6 통합 아키텍처 위에 Appearance · Lighting · Selection · Render · Agent 5-탭 우측 인스펙터, Finish 재질 스와치, 2D 키라이트 반구, 드래그 가능한 즐겨찾기 바·범례와 다면체 셰이더를 제공합니다.",
         descEn:
-          "Orbit, pan, zoom, and measure in 60fps OpenGL 3.3; pausing automatically updates a warm headless Blender Cycles AgX preview at the exact camera transform."
+          "Unified PySide6 studio with collapsible Appearance · Lighting · Selection · Render · Agent right inspector, material finish swatches, 2D key-light hemisphere, draggable favorites toolbar & legend, and polyhedra shader."
       },
       {
-        kicker: "PER-ATOM & SITE STYLING",
-        titleKo: "원자별 스타일 · 재질(Glossy) · 색상 지정",
-        titleEn: "Per-Atom & Site Appearance Overrides",
+        kicker: "WARM CYCLES DAEMON · UP TO 70× FASTER",
+        titleKo: "상주형 Blender Cycles 데몬 & O(N) 다면체 엔진",
+        titleEn: "Persistent Cycles Daemon & O(N) Polyhedra",
         descKo:
-          "Bondi/ASE 반데르발스 반지름(Z=1–109), Ball & Stick, Licorice 및 Studio/Chalk/Flat/Metallic/Glossy 재질과 색상을 전체 또는 선택한 특정 원자에만 개별 적용합니다.",
+          "Blender 4.x/5.x OptiX 데몬 유지로 108원자 최종 렌더를 2,120 ms → 274 ms(7.74×), 캐시 BVH 고속 프리뷰를 30.3 ms(69.9×)로 단축하며, 13,500원자 씬 준비를 1.12초 만에 선형 처리합니다.",
         descEn:
-          "Mix Van der Waals, Ball & Stick, and Licorice radii with Studio, Chalk, Flat, Metallic, or Glossy finishes and custom colors globally or per selected atom/site."
+          "Warm Blender 4.x/5.x OptiX daemon cuts 108-atom render time from 2,120 ms cold CLI to 273.8 ms final quality (7.74×) and 30.3 ms cached-BVH fast preview (69.9×), with O(N) scene prep up to 13,500 atoms."
       },
       {
-        kicker: "UNIFIED AI STUDIO AGENT",
-        titleKo: "내장 AI Agent & 외부 에이전트 통합",
-        titleEn: "In-App Agent & External Skill",
+        kicker: "PER-ATOM OVERRIDES, HALO & BOKEH",
+        titleKo: "원자별 재질 · 발광 헤일로 · Bokeh 피사계 심도",
+        titleEn: "Per-Atom Finishes, Light Halos & Bokeh DOF",
         descKo:
-          "Codex · Claude · GitHub Copilot · Gemini · Groq · Ollama와 자동 연동되어 자연어만으로 다면체·발광 헤일로·Bokeh DoF·렌더링을 조작하며, 외부 터미널 에이전트 스킬도 원클릭 설치합니다.",
+          "Bondi VdW(Z=1–109)·Ball & Stick·Licorice, Studio/Chalk/Flat/Metallic/Glossy 재질, Wyckoff 사이트 색상, 원자 발광 포인트라이트·방사형 헤일로 및 ORTHO/PERSP Bokeh를 지원합니다.",
         descEn:
-          "Control styles, polyhedra, emitter glow halos, and Bokeh DoF in natural language via local or subscription AI models, sharing the same CLI skill with Antigravity, Claude, and Codex."
+          "Mix physical VdW (Z=1–109), Ball & Stick, and Licorice styles with Studio/Chalk/Flat/Metallic/Glossy finishes, Wyckoff site colors, per-atom light emitters + radial glow halos, and Bokeh DOF."
       },
       {
-        kicker: "UNIVERSAL ASE + OPTIX GPU",
-        titleKo: "모든 원자구조 포맷 & GPU 가속",
-        titleEn: "Any Format via ASE + GPU Auto-Detect",
+        kicker: "UNIFIED STUDIO AGENT & SKILL.MD",
+        titleKo: "내장 AI Agent & 외부 에이전트 통합 스킬",
+        titleEn: "Embedded Studio Agent & Unified SKILL.md",
         descKo:
-          "VASP POSCAR/CONTCAR, CIF, XYZ/extxyz(다중 프레임 궤적), LAMMPS data를 투명하게 변환하며 Blender 4.x/5.x의 OptiX · CUDA · Metal · CPU를 자동 탐지합니다.",
+          "Google Gemini(무료 $0 권장) · ChatGPT Codex CLI · Claude Code CLI와 연동되며, 외부 Antigravity · Claude Code · Codex가 동일한 SKILL.md와 CLI를 공유하고 Ctrl+Z로 원클릭 복원됩니다.",
         descEn:
-          "Reads VASP, CIF, XYZ/extxyz trajectories, and LAMMPS files cleanly via ASE while auto-detecting Blender 4.x/5.x OptiX, CUDA, Apple Metal, and CPU acceleration."
+          "Drive styling, lighting, Bokeh, and renders in natural language via Gemini, Codex CLI, or Claude Code CLI, sharing one SKILL.md with Antigravity, Claude Code, and Codex with single-step Ctrl+Z undo."
       }
     ];
 
@@ -2297,9 +2302,9 @@
       },
       {
         src: `assets/home_q3.webp?v=${ASSET_VER}`,
-        title: "Monoclinic Li2MnO3 (Chem. Mater. 2024)",
-        subKo: "MnO6 배위 다면체 · 실제 랩 논문 출판 렌더링",
-        subEn: "MnO6 polyhedra · DI Lab publication figure"
+        title: "Monoclinic Li₂MnO₃ (Chem. Mater. 2024)",
+        subKo: "MnO₆ 배위 다면체 · 실제 랩 논문 출판 렌더링",
+        subEn: "MnO₆ polyhedra · DI Lab publication figure"
       }
     ];
 
@@ -2358,18 +2363,131 @@
       }
     ];
 
-    return `
-      <div class="container">
-        <div class="page-header">
-          <div class="page-eyebrow">${ko ? "오픈소스 연구 소프트웨어 · TOOLS" : "OPEN-SOURCE RESEARCH TOOLS"}</div>
-          <h1 class="page-title">${ko ? "Software" : "Software"}</h1>
-          <p class="page-desc">${
-            ko
-              ? "Data Intelligence Lab에서 개발·공개하는 원자구조 모델링 및 논문 출판 시각화 스튜디오 ATMOS입니다."
-              : "Open-source computational materials modeling and publication rendering tools developed at DI Lab @ PNU."
-          }</p>
-        </div>
+    // --- KANG-D3 data (synced with dilab-pnu/KANG-D3 v0.1.0 & CITATION.cff) ---
+    const kdRepoUrl = "https://github.com/dilab-pnu/KANG-D3";
+    const kdZenodoUrl = "https://doi.org/10.5281/zenodo.24855089";
+    const kdPipCmd = `pip install "git+${kdRepoUrl}.git"`;
+    const kdCiteSentence =
+      "H. Lee, U. H. Lee, and J. Kang, KANG-D3: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python (v0.1.0), Zenodo (2026), https://doi.org/10.5281/zenodo.24855089";
+    const kdCiteBibtex = `@software{lee2026kangd3,
+  author       = {Lee, Huiyeol and Lee, Un Hwan and Kang, Joonhee},
+  title        = {{KANG-D3}: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python},
+  version      = {0.1.0},
+  year         = {2026},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.24855089},
+  url          = {https://github.com/dilab-pnu/KANG-D3}
+}`;
 
+    const kdTabData = {
+      python: {
+        labelKo: "Python & ASE (pip)",
+        labelEn: "Python & ASE (pip)",
+        code: `${kdPipCmd}\n\nfrom kangd3 import D3, KangD3Calculator\nd3 = D3(damping="bj", functional="pbe", device="gpu")\nr = d3.compute(numbers, positions, cell, pbc=True)   # energy, forces, stress\n\n# ASE calculator (pass atm=True for 3-body Axilrod-Teller-Muto)\natoms.calc = KangD3Calculator(damping="bj", functional="pbe", atm=False)`,
+        noteKo:
+          "NVIDIA GPU 아키텍처를 nvidia-smi로 자동 감지해 libkangd3.so를 컴파일하며, 로그인 노드에서는 CUDAARCHS=89 pip install --no-build-isolation \".[ase]\"로 타깃 지정 빌드가 가능합니다.",
+        noteEn:
+          "Auto-detects your NVIDIA GPU compute capability (Volta sm_70 through Blackwell sm_120) during pip install; on GPU-less HPC login nodes pass CUDAARCHS=<arch>."
+      },
+      lammps: {
+        labelKo: "LAMMPS (pair_style d3/kang)",
+        labelEn: "LAMMPS (pair_style d3/kang)",
+        code: `git clone --depth 1 https://github.com/lammps/lammps.git\ngit clone ${kdRepoUrl}.git\nbash KANG-D3/install.sh lammps\n\ncd lammps && cmake -S cmake -B build -D CMAKE_BUILD_TYPE=Release -D CMAKE_CUDA_ARCHITECTURES=89 -D PKG_MOLECULE=ON -D BUILD_MPI=ON\ncmake --build build -j 8 && ./build/lmp -h | grep d3/kang`,
+        noteKo:
+          "install.sh가 LAMMPS 소스 트리에 pair_style d3/kang을 패치합니다. 입력 스크립트에서 pair_style d3/kang bj pbe 한 줄로 오토튜닝·셀 프루닝·원자별 비리얼이 자동 활성화됩니다.",
+        noteEn:
+          "Patches pair_style d3/kang directly into a LAMMPS CMake build (units metal). Live dual-anchor autotuning, cell pruning, and forces-only non-thermo steps are enabled by default."
+      },
+      mlip: {
+        labelKo: "MLIP + D3 결합 (hybrid/overlay)",
+        labelEn: "MLIP + D3 (hybrid/overlay)",
+        code: `# Combine MACE / Symmetrix-XL / Kokkos ML-IAP / SevenNet with GPU DFT-D3\npair_style hybrid/overlay symmetrix/mace/kk ... d3/kang bj pbe\npair_coeff * * symmetrix/mace/kk model.json Cr Mn Fe Co Ni\npair_coeff * * d3/kang Cr Mn Fe Co Ni`,
+        noteKo:
+          "MACE-MPA-0(Symmetrix v0.1.2, 300 K NVE MD)에 이체 mixed d3/kang을 결합 시 112k–131k 원자에서 스텝 시간 오버헤드는 +12.8%–14.4%, 추가 VRAM은 0–70 MiB에 불과합니다.",
+        noteEn:
+          "Coupled with MACE-MPA-0 (Symmetrix v0.1.2, 300 K NVE MD), two-body mixed d3/kang adds only +12.8% to +14.4% step time at 112k–131k atoms and 0–70 MiB VRAM on top of the 8.7–11.1 GiB MLIP footprint."
+      },
+      clib: {
+        labelKo: "독립 C 라이브러리 (libkangd3.so)",
+        labelEn: "Standalone C Library (libkangd3.so)",
+        code: `cmake -S lib -B build-lib -D CMAKE_CUDA_ARCHITECTURES=89\ncmake --build build-lib -j          # copies libkangd3.so into python/kangd3/\nexport PYTHONPATH=$PWD/python\n\n# Run CPU & GPU validation suites against simple-dftd3:\npython3 python/tests/test_kangd3.py gpu`,
+        noteKo:
+          "lib/kangd3.h의 C API를 통해 C/C++/Fortran/Python 시뮬레이션 코드에 직접 링크할 수 있으며, CPU/GPU 단위 테스트로 simple-dftd3 대비 수치 정합성을 검증합니다.",
+        noteEn:
+          "Link directly from C, C++, Fortran, or custom MD drivers via lib/kangd3.h, and validate bit-level accuracy against simple-dftd3 with the bundled CPU/GPU test suite."
+      }
+    };
+    const activeKdTab = kdTabData[state.kdTab] || kdTabData.python;
+
+    const kdFeatures = [
+      {
+        kicker: "NEIGHBOR-LIST-FREE O(N) MEMORY",
+        titleKo: "이웃 리스트 없는 O(N) 공간 셀 탐색",
+        titleEn: "Neighbor-List-Free O(N) Spatial Cell Traversal",
+        descKo:
+          "O(N·N_neigh) 쌍 리스트를 생성하지 않고 균일 입방 셀 정렬과 인수분해된 fp64 C₆ 가중치만으로 계산해, 105만 원자에서도 GPU 메모리를 697 MiB(mixed) / 879 MiB(fp64) 이하로 유지합니다.",
+        descEn:
+          "Eliminates O(N·N_neigh) pair lists via uniform cubic cell binning and factorized fp64 C₆ interpolation weights, keeping VRAM below 697 MiB (mixed) / 879 MiB (fp64) past 1.05M atoms."
+      },
+      {
+        kicker: "LIVE DUAL-ANCHOR AUTOTUNING",
+        titleKo: "크로스-GPU 실시간 오토튜닝 (오라클 대비 1.005×)",
+        titleEn: "Live Dual-Anchor Cross-GPU Autotuning",
+        descKo:
+          "더미 호출 없이 실제 MD 스텝에서 셀 폭과 원자당 스레드 수(tpa 1–512)를 자동 튜닝해 RTX 4090(Ada) · A6000(Ampere) · RTX PRO 6000(Blackwell)에서 80점 전수 오라클 대비 중앙값 1.001×–1.005×를 달성합니다.",
+        descEn:
+          "Tunes cell width and threads-per-atom (tpa 1–512) during live MD steps with zero dummy calls, achieving 1.001×–1.005× median parity to an 80-point oracle across Ampere, Ada, and Blackwell GPUs."
+      },
+      {
+        kicker: "ATOMICS-FREE FP64 REDUCTIONS",
+        titleKo: "원자적 연산 없는 결정론적 고정밀 리덕션",
+        titleEn: "Deterministic Atomics-Free fp64 Reductions",
+        descKo:
+          "레지스터(tpa=1) · 워프 셔플(2–32) · 공유 메모리(64–512) 이진 트리 리덕션으로 mixed 정밀도에서 ≤ 7.49e-8 eV/atom · ≤ 1.23e-7 eV/Å(힘) 오차를 유지하며, fp64는 simple-dftd3와 1.63e-9 eV/atom 이내로 일치합니다.",
+        descEn:
+          "Deterministic binary-tree reductions (registers, warp shuffles, shared memory) achieve ≤ 7.49e-8 eV/atom and ≤ 1.23e-7 eV/Å in mixed mode, and 1.63e-9 eV/atom vs. simple-dftd3 in fp64."
+      },
+      {
+        kicker: "THREE-BODY ATM & ALL D3 DAMPINGS",
+        titleKo: "삼체 ATM 분산 & 전체 D3 댐핑/범함수 지원",
+        titleEn: "Three-Body ATM & Full D3 Damping/Functional Suite",
+        descKo:
+          "BJ · zero(original) · BJM · zeroM 댐핑과 dftd3-lib 전체 범함수, 삼사정계/부분 PBC를 지원하며, 공유 메모리 타일링 삼체 ATM은 LASP-D3 ATM 대비 77–203× 빠릅니다.",
+        descEn:
+          "Supports BJ, zero (original), BJM, zeroM dampings, all dftd3-lib + D3M functionals, triclinic/mixed PBC, and shared-memory tiled 3-body ATM (77–203× faster than LASP-D3 ATM fp32)."
+      }
+    ];
+
+    const kdBenchmarks = [
+      {
+        src: `assets/kangd3_lammps.webp?v=${ASSET_VER}`,
+        title: "LAMMPS Two-Body Throughput (T1–T8)",
+        subKo: "RTX 4090 기준 105만 원자 212–442 ms (al_alkane / water / HEA)",
+        subEn: "212 / 382 / 442 ms at 1,048,576 atoms on RTX 4090 (mixed)"
+      },
+      {
+        src: `assets/kangd3_memory.webp?v=${ASSET_VER}`,
+        title: "Peak GPU Memory & Maximum System Reach",
+        subKo: "이웃 리스트 기반 코드의 OOM 구간을 넘어 397–697 MiB로 1.05M+ 돌파",
+        subEn: "397–697 MiB VRAM past 1.05M atoms vs. pair-list OOM baselines"
+      },
+      {
+        src: `assets/kangd3_atm.webp?v=${ASSET_VER}`,
+        title: "Three-Body ATM Scaling (T1–T6)",
+        subKo: "112k–131k 원자 3.65–9.36 s/step · 579 MiB 이내 (LASP-D3 대비 77–203×)",
+        subEn: "3.65–9.36 s/step at 112k–131k atoms in ≤ 579 MiB (77–203× speedup)"
+      },
+      {
+        src: `assets/kangd3_mace.webp?v=${ASSET_VER}`,
+        title: "Coupled MACE-MPA-0 300 K NVE MD Overhead",
+        subKo: "T6 기준 스텝 시간 +12.8%–14.4%, 추가 VRAM 0–70 MiB",
+        subEn: "+12.8% to +14.4% step time and 0–70 MiB extra VRAM at T6"
+      }
+    ];
+
+    const kdLogoMark = `<div class="sw-kd-logo-badge" aria-hidden="true"><span>K3</span><small>CUDA</small></div>`;
+
+    const atmosBodyHtml = `
         <section class="sw-hero-card">
           <div>
             <div class="sw-title-row">
@@ -2379,16 +2497,16 @@
                 <div class="sw-badge-row">
                   <span class="sw-badge">v0.1.0</span>
                   <span class="sw-badge">MIT License</span>
-                  <span class="sw-badge muted">60fps OpenGL 3.3 + Blender Cycles</span>
-                  <span class="sw-badge muted">Built-in AI Agent</span>
+                  <span class="sw-badge muted">5-Tab PySide6 + OpenGL 3.3</span>
+                  <span class="sw-badge muted">Blender 4.x / 5.x Cycles</span>
                 </div>
               </div>
             </div>
 
             <p class="sw-hero-desc">${
               ko
-                ? "ASE(원자구조 파싱·슈퍼셀·주기 경계), 실시간 60fps OpenGL 3.3 뷰포트, Blender Cycles(AgX 레이트레이싱·OptiX GPU), 그리고 내장 Studio AI Agent를 결합한 논문 출판용 원자구조 스튜디오입니다. 원자별 스타일·재질(Glossy 포함)·색상 오버라이드와 투명 배경 RGBA 출력을 기본 지원합니다."
-                : "A publication-grade atomic & crystal structure studio combining ASE structure parsing, a 60fps PySide6 + OpenGL 3.3 viewport, warm Blender Cycles AgX raytracing, and an embedded Studio Agent. Supports per-atom Style/Material/Color overrides and transparent RGBA export by default."
+                ? "ASE 원자구조 파싱, 벡터화 60 Hz OpenGL 3.3 뷰포트, 보더리스 5-탭 우측 인스펙터(Appearance · Lighting · Selection · Render · Agent), 상주형 Blender Cycles(AgX · 최대 70× 고속 프리뷰), 그리고 통합 AI Studio Agent를 결합한 논문 출판용 원자구조 스튜디오입니다."
+                : "A scriptable atomic & crystal visualization studio combining ASE parsing, a vectorized 60 Hz OpenGL 3.3 viewport, a borderless 5-tab right inspector (Appearance · Lighting · Selection · Render · Agent), a warm Blender Cycles AgX daemon (up to 70× faster preview), and an embedded Studio Agent."
             }</p>
 
             <div class="sw-cmd-bar">
@@ -2397,15 +2515,15 @@
             </div>
 
             <div class="sw-cta-row">
-              <a href="${orgRepoUrl}" target="_blank" rel="noopener noreferrer" class="btn-primary hero-btn-glow">DI Lab GitHub (dilab-pnu/atmos) &nearr;</a>
+              <a href="${orgRepoUrl}" target="_blank" rel="noopener noreferrer" class="btn-primary">DI Lab GitHub (dilab-pnu/atmos) &nearr;</a>
               <a href="${authorRepoUrl}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">Author Repo (polar2251/atmos-studio) &nearr;</a>
             </div>
           </div>
 
-          <div class="sw-gui-frame" data-cover-img="assets/atmos_gui.webp?v=${ASSET_VER}" data-cover-title="ATMOS — Atomic Modeling Studio" role="button" tabindex="0">
-            <img src="assets/atmos_gui.webp?v=${ASSET_VER}" alt="ATMOS Desktop GUI Screenshot">
+          <div class="sw-gui-frame" data-cover-img="assets/atmos_gui.webp?v=${ASSET_VER}" data-cover-title="ATMOS — Borderless 5-Tab Right-Inspector Studio (Li2MnO3 OpenGL 3.3)" role="button" tabindex="0">
+            <img src="assets/atmos_gui.webp?v=${ASSET_VER}" alt="ATMOS Desktop Studio 5-Tab Right Inspector Screenshot">
             <div class="sw-gui-caption">
-              <span>atmos gui · Desktop Studio</span>
+              <span>atmos gui · 5-Tab Studio Inspector</span>
               <span>${ko ? "클릭해 확대" : "Click to enlarge"}</span>
             </div>
           </div>
@@ -2417,16 +2535,16 @@
             <div class="sw-req-val">atmos-studio · atmos</div>
           </div>
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">Structure &amp; Viewport</div>
-            <div class="sw-req-val">ASE &ge; 3.22 + OpenGL 3.3</div>
+            <div class="sw-req-lbl">Studio UI &amp; Viewport</div>
+            <div class="sw-req-val">PySide6 5-Tab + OpenGL 3.3</div>
           </div>
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">Raytracer</div>
-            <div class="sw-req-val">Blender 4.x / 5.x (AgX)</div>
+            <div class="sw-req-lbl">Warm Cycles Daemon</div>
+            <div class="sw-req-val">7.7× Final / 70× Preview</div>
           </div>
           <div class="sw-req-cell">
             <div class="sw-req-lbl">AI Integration</div>
-            <div class="sw-req-val">Studio Agent + SKILL.md</div>
+            <div class="sw-req-val">Gemini · Codex · Claude</div>
           </div>
         </div>
 
@@ -2472,7 +2590,7 @@
                   : "All three specimen figures on our homepage were rendered directly with ATMOS from these public bundles. Download any pack and drag its .extxyz file onto the Desktop GUI window (companion style/view JSON auto-loads) or run the 1-line CLI command."
               }</p>
             </div>
-            <a href="examples/atmos/dilab_atmos_specimens_all.zip" download class="btn-primary hero-btn-glow sw-pack-all-btn">
+            <a href="examples/atmos/dilab_atmos_specimens_all.zip" download class="btn-primary sw-pack-all-btn">
               ${ko ? "전체 3종 번들 (.zip)" : "Download All 3 Packs (.zip)"} &darr;
             </a>
           </div>
@@ -2532,9 +2650,170 @@
             ko
               ? "연구·논문 그림 작성이나 구조 시각화에 ATMOS를 사용하신 경우, 아래와 같이 인용해 주시기 바랍니다:"
               : "If you use ATMOS in a scientific publication or figure preparation, please cite:"
-          }<br><em style="color:var(--ink-primary);">${escapeHtml(citeSentence)}</em></p>
+          }<br><em style="color:var(--ink);">${escapeHtml(citeSentence)}</em></p>
           <pre class="sw-code-block"><code>${escapeHtml(citeBibtex)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(citeBibtex)}">${ko ? "복사" : "Copy"}</button></pre>
         </section>
+    `;
+
+    const kangd3BodyHtml = `
+        <section class="sw-hero-card">
+          <div>
+            <div class="sw-title-row">
+              ${kdLogoMark}
+              <div>
+                <h2 class="sw-app-name">KANG-D3 <span style="font-weight:500;font-size:0.60em;color:#94a3b8;">· GPU DFT-D3 Engine</span></h2>
+                <div class="sw-badge-row">
+                  <span class="sw-badge">v0.1.0</span>
+                  <span class="sw-badge">GPL-2.0</span>
+                  <span class="sw-badge muted">Zenodo DOI 10.5281/zenodo.24855089</span>
+                  <span class="sw-badge muted">CUDA · LAMMPS · Python/ASE</span>
+                </div>
+              </div>
+            </div>
+
+            <p class="sw-hero-desc">${
+              ko
+                ? "이웃 리스트 없는 O(N) 공간 셀 탐색과 실시간 듀얼-앵커 오토튜닝을 결합한 LAMMPS(pair_style d3/kang) 및 Python/ASE용 CUDA DFT-D3 분산 보정 엔진입니다. 단일 GPU에서 105만 원자 이상을 697 MiB(mixed) 이하 VRAM으로 평가하며, 선택적 삼체 ATM 분산과 MLIP(MACE · Symmetrix · SevenNet) 결합을 지원합니다."
+                : "Kernel-Accelerated, N-linear GPU DFT-D3 dispersion engine for LAMMPS (pair_style d3/kang) and Python/ASE. Spatial cell traversal eliminates O(N·N_neigh) pair lists, sustaining 1.05M+ atoms under 697 MiB VRAM (mixed) with live dual-anchor autotuning, optional 3-body ATM, and seamless MLIP hybrid/overlay coupling."
+            }</p>
+
+            <div class="sw-cmd-bar">
+              <code>${escapeHtml(kdPipCmd)}</code>
+              <button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(kdPipCmd)}">${ko ? "복사" : "Copy"}</button>
+            </div>
+
+            <div class="sw-cta-row">
+              <a href="${kdRepoUrl}" target="_blank" rel="noopener noreferrer" class="btn-primary">GitHub (dilab-pnu/KANG-D3) &nearr;</a>
+              <a href="${kdZenodoUrl}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">Zenodo Archive (v0.1.0 DOI) &nearr;</a>
+            </div>
+          </div>
+
+          <div class="sw-gui-frame sw-gui-frame-light" data-cover-img="assets/kangd3_arch.webp?v=${ASSET_VER}" data-cover-title="KANG-D3 — Cell Indexing, 3-Pass CUDA Engine & Cross-GPU Autotuning" role="button" tabindex="0">
+            <img src="assets/kangd3_arch.webp?v=${ASSET_VER}" alt="KANG-D3 CUDA Architecture and Cross-GPU Autotuning">
+            <div class="sw-gui-caption">
+              <span>Cell Indexing · 3-Pass CUDA · Autotuning</span>
+              <span>${ko ? "클릭해 확대" : "Click to enlarge"}</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="sw-req-strip">
+          <div class="sw-req-cell">
+            <div class="sw-req-lbl">Max Scale (1× RTX 4090)</div>
+            <div class="sw-req-val">1,048,576+ Atoms</div>
+          </div>
+          <div class="sw-req-cell">
+            <div class="sw-req-lbl">Peak VRAM (1.05M)</div>
+            <div class="sw-req-val">&le; 697 MiB (mixed)</div>
+          </div>
+          <div class="sw-req-cell">
+            <div class="sw-req-lbl">Force Parity vs fp64</div>
+            <div class="sw-req-val">&le; 1.23&times;10<sup>&minus;7</sup> eV/&Aring;</div>
+          </div>
+          <div class="sw-req-cell">
+            <div class="sw-req-lbl">MACE-MPA-0 Coupling</div>
+            <div class="sw-req-val">+12.8–14.4% (T6)</div>
+          </div>
+        </div>
+
+        <section class="sw-workflow-card">
+          <h2 class="group-heading" style="margin-top:0;">${ko ? "설치 및 실행 가이드 (4가지 인터페이스)" : "Installation & Usage Interfaces"}</h2>
+          <div class="sw-tabs" role="tablist" aria-label="KANG-D3 workflows">
+            ${Object.entries(kdTabData)
+              .map(
+                ([key, item]) => `
+              <button type="button" role="tab" aria-selected="${state.kdTab === key}" class="filter-btn ${state.kdTab === key ? "active" : ""}" data-kd-tab="${key}">
+                ${escapeHtml(ko ? item.labelKo : item.labelEn)}
+              </button>`
+              )
+              .join("")}
+          </div>
+          <pre class="sw-code-block"><code>${escapeHtml(activeKdTab.code)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(activeKdTab.code)}">${ko ? "복사" : "Copy"}</button></pre>
+          <p style="margin:12px 0 0;font-size:13.5px;color:var(--ink-secondary);line-height:1.6;">${escapeHtml(ko ? activeKdTab.noteKo : activeKdTab.noteEn)}</p>
+        </section>
+
+        <h2 class="group-heading">${ko ? "핵심 아키텍처 및 특징" : "Core Architecture & Capabilities"}</h2>
+        <div class="sw-feature-grid">
+          ${kdFeatures
+            .map(
+              (f) => `
+            <div class="sw-feature-card">
+              <div class="sw-feature-kicker">${escapeHtml(f.kicker)}</div>
+              <h3 class="sw-feature-title">${escapeHtml(ko ? f.titleKo : f.titleEn)}</h3>
+              <p class="sw-feature-desc">${escapeHtml(ko ? f.descKo : f.descEn)}</p>
+            </div>`
+            )
+            .join("")}
+        </div>
+
+        <h2 class="group-heading">${ko ? "v0.1.0 성능 및 메모리 벤치마크 (RTX 4090 / A6000 / PRO 6000)" : "v0.1.0 Throughput & Memory Benchmarks"}</h2>
+        <div class="sw-bench-grid">
+          ${kdBenchmarks
+            .map(
+              (b) => `
+            <div class="sw-gallery-card sw-bench-card" data-cover-img="${escapeHtml(b.src)}" data-cover-title="${escapeHtml(b.title)}" role="button" tabindex="0">
+              <img src="${escapeHtml(b.src)}" alt="${escapeHtml(b.title)}" loading="lazy">
+              <div class="sw-gallery-cap">
+                <div>${escapeHtml(b.title)}</div>
+                <div class="sw-gallery-sub">${escapeHtml(ko ? b.subKo : b.subEn)}</div>
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>
+
+        <section class="sw-workflow-card" style="margin-top:28px;">
+          <h2 class="group-heading" style="margin-top:0;">${ko ? "논문 인용 안내 (How to Cite KANG-D3)" : "Citation (How to Cite KANG-D3)"}</h2>
+          <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);line-height:1.6;">${
+            ko
+              ? "분자동역학이나 MLIP 계산에 KANG-D3를 사용하신 경우, 원 DFT-D3 논문(Grimme et al., J. Chem. Phys. 2010; J. Comput. Chem. 2011)과 함께 아래 소프트웨어 아카이브를 인용해 주시기 바랍니다:"
+              : "If you use KANG-D3 in your simulations, please cite this release together with the original DFT-D3 papers (Grimme et al., J. Chem. Phys. 2010; J. Comput. Chem. 2011):"
+          }<br><em style="color:var(--ink);">${escapeHtml(kdCiteSentence)}</em></p>
+          <pre class="sw-code-block"><code>${escapeHtml(kdCiteBibtex)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(kdCiteBibtex)}">${ko ? "복사" : "Copy"}</button></pre>
+        </section>
+    `;
+
+    return `
+      <div class="container">
+        <div class="page-header">
+          <div class="page-eyebrow">${ko ? "오픈소스 연구 소프트웨어 · TOOLS" : "OPEN-SOURCE RESEARCH TOOLS"}</div>
+          <h1 class="page-title">Software</h1>
+          <p class="page-desc">${
+            ko
+              ? "Data Intelligence Lab에서 개발·공개하는 원자구조 시각화 스튜디오(ATMOS)와 초고속 GPU DFT-D3 엔진(KANG-D3)입니다."
+              : "Open-source computational materials software developed at DI Lab @ PNU — atomistic visualization (ATMOS) and GPU-accelerated dispersion corrections (KANG-D3)."
+          }</p>
+        </div>
+
+        <div class="sw-tool-switcher" role="tablist" aria-label="DI Lab Open-Source Software">
+          <button type="button" role="tab" aria-selected="${activeTool === "atmos"}" class="sw-tool-card ${activeTool === "atmos" ? "active" : ""}" data-sw-tool="atmos">
+            <div class="sw-tool-card-head">
+              <span class="sw-tool-idx">01 · VISUALIZATION STUDIO</span>
+              <span class="sw-tool-ver">v0.1.0 · MIT</span>
+            </div>
+            <div class="sw-tool-title">ATMOS <span class="sw-tool-sub">Atomic Modeling Studio</span></div>
+            <p class="sw-tool-desc">${
+              ko
+                ? "5-탭 PySide6 + OpenGL 3.3 뷰포트, 상주형 Blender Cycles(AgX) 및 AI Studio Agent"
+                : "5-tab PySide6 + OpenGL 3.3 viewport, warm Blender Cycles AgX daemon, and unified AI Studio Agent."
+            }</p>
+          </button>
+
+          <button type="button" role="tab" aria-selected="${activeTool === "kangd3"}" class="sw-tool-card ${activeTool === "kangd3" ? "active" : ""}" data-sw-tool="kangd3">
+            <div class="sw-tool-card-head">
+              <span class="sw-tool-idx">02 · GPU DISPERSION ENGINE</span>
+              <span class="sw-tool-ver">v0.1.0 · GPL-2.0</span>
+            </div>
+            <div class="sw-tool-title">KANG-D3 <span class="sw-tool-sub">Kernel-Accelerated GPU DFT-D3</span></div>
+            <p class="sw-tool-desc">${
+              ko
+                ? "이웃 리스트 없는 O(N) CUDA DFT-D3 · LAMMPS & Python/ASE · 105만 원자 697 MiB VRAM"
+                : "Neighbor-list-free O(N) CUDA DFT-D3 for LAMMPS & Python/ASE · 1.05M+ atoms in ≤ 697 MiB VRAM."
+            }</p>
+          </button>
+        </div>
+
+        ${activeTool === "kangd3" ? kangd3BodyHtml : atmosBodyHtml}
       </div>
     `;
   }
@@ -4655,10 +4934,26 @@
       });
     });
 
-    // Software page workflow tabs & one-click copy buttons
+    // Software page tool switcher, workflow tabs & one-click copy buttons
+    document.querySelectorAll("[data-sw-tool]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.swTool = btn.getAttribute("data-sw-tool") || "atmos";
+        const keepY = window.scrollY;
+        render();
+        window.scrollTo(0, keepY);
+      });
+    });
     document.querySelectorAll("[data-sw-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.swTab = btn.getAttribute("data-sw-tab");
+        const keepY = window.scrollY;
+        render();
+        window.scrollTo(0, keepY);
+      });
+    });
+    document.querySelectorAll("[data-kd-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.kdTab = btn.getAttribute("data-kd-tab");
         const keepY = window.scrollY;
         render();
         window.scrollTo(0, keepY);

@@ -178,6 +178,7 @@
   const btnInvMenuClose = document.getElementById("btn-inv-menu-close");
   const btnHudMode = document.getElementById("btn-hud-mode");
   const btnHudTime = document.getElementById("btn-hud-time");
+  const btnHudGfx = document.getElementById("btn-hud-gfx");
   const btnHudMap = document.getElementById("btn-hud-map");
   const btnHudFullscreen = document.getElementById("btn-hud-fullscreen");
   const btnHudMenu = document.getElementById("btn-hud-menu");
@@ -219,6 +220,7 @@
   const btnPlay = document.getElementById("btn-play");
   const btnGamemode = document.getElementById("btn-gamemode");
   const btnToggleTime = document.getElementById("btn-toggle-time");
+  const btnToggleGfx = document.getElementById("btn-toggle-gfx");
   const btnResetWorld = document.getElementById("btn-reset-world");
 
   // Audio SFX
@@ -532,27 +534,43 @@
     ctx.fillRect(10, 4, 2, 1);
   });
 
+  let gfxQuality = _pbrCore && _pbrCore.getGraphicsQuality ? _pbrCore.getGraphicsQuality() : "high";
+
   function makeMat(texObj, opts) {
     const cfg = opts || {};
     const pbr = texObj && texObj.pbr ? texObj.pbr : null;
+    const isLow = gfxQuality === "low";
+    const fallbackRoughness = cfg.roughness != null ? cfg.roughness : 0.86;
+    const highRoughness = pbr ? 1.0 : fallbackRoughness;
+    const envInt = cfg.envMapIntensity != null ? cfg.envMapIntensity : (pbr ? pbr.envMapIntensity : 0.42);
     const matOpts = {
       map: texObj.tex,
-      roughness: pbr ? 1.0 : (cfg.roughness != null ? cfg.roughness : 0.86),
+      roughness: isLow ? fallbackRoughness : highRoughness,
       metalness: cfg.metalness != null ? cfg.metalness : (pbr ? pbr.metalness : 0.02),
-      envMapIntensity: cfg.envMapIntensity != null ? cfg.envMapIntensity : (pbr ? pbr.envMapIntensity : 0.42),
+      envMapIntensity: isLow ? 0.0 : envInt,
       transparent: Boolean(cfg.transparent),
       opacity: cfg.opacity != null ? cfg.opacity : cfg.transparent ? 0.58 : 1,
       emissive: cfg.emissive ? new THREE.Color(cfg.emissive) : new THREE.Color(0x000000),
       emissiveIntensity: cfg.emissiveIntensity || 0
     };
     if (pbr && pbr.normalMap) {
-      matOpts.normalMap = pbr.normalMap;
+      matOpts.normalMap = isLow ? null : pbr.normalMap;
       matOpts.normalScale = new THREE.Vector2(pbr.normalScale, pbr.normalScale);
     }
     if (pbr && pbr.roughnessMap) {
-      matOpts.roughnessMap = pbr.roughnessMap;
+      matOpts.roughnessMap = isLow ? null : pbr.roughnessMap;
     }
-    return new THREE.MeshStandardMaterial(matOpts);
+    const mat = new THREE.MeshStandardMaterial(matOpts);
+    if (pbr) {
+      mat.userData.__pbrBackup = {
+        normalMap: pbr.normalMap || null,
+        roughnessMap: pbr.roughnessMap || null,
+        highRoughness,
+        fallbackRoughness,
+        envMapIntensity: envInt
+      };
+    }
+    return mat;
   }
 
   const blockMaterials = {
@@ -772,7 +790,7 @@
   let currentAppliedDpr = 0;
   let onlinePlayerCount = 1;
   function updateAdaptiveQuality(forceResize) {
-    const dprCap = onlinePlayerCount <= 10 ? 1.75 : onlinePlayerCount <= 20 ? 1.35 : 1.15;
+    const dprCap = gfxQuality === "low" ? 1.0 : (onlinePlayerCount <= 10 ? 1.75 : onlinePlayerCount <= 20 ? 1.35 : 1.15);
     const targetDpr = Math.min(window.devicePixelRatio || 1, dprCap);
     if (targetDpr !== currentAppliedDpr || forceResize) {
       currentAppliedDpr = targetDpr;
@@ -859,7 +877,8 @@
   }
 
   const pbrEnvs = buildPbrEnvTextures();
-  scene.environment = pbrEnvs.day;
+  scene.userData.__pbrEnvBackup = pbrEnvs.day;
+  scene.environment = gfxQuality === "low" ? null : pbrEnvs.day;
 
   const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 150);
   camera.rotation.order = "YXZ";
@@ -1606,7 +1625,6 @@
     if (y < h - 1) return "stone";
     if (y === h - 1) return "dirt";
     if (y === h) return h >= 10 ? "stone" : "grass";
-    if (y <= h + 7) return getNaturalTreeBlockAt(x, y, z, h);
     return null;
   }
 
@@ -2861,10 +2879,12 @@
       isNight = newIsNight;
       lastTimePhaseLabel = phaseLabel;
       if (isNight) {
-        if (pbrEnvs.night) scene.environment = pbrEnvs.night;
+        scene.userData.__pbrEnvBackup = pbrEnvs.night || null;
+        scene.environment = gfxQuality === "low" ? null : (pbrEnvs.night || null);
         if (THREE.ACESFilmicToneMapping) renderer.toneMappingExposure = 0.96;
       } else {
-        if (pbrEnvs.day) scene.environment = pbrEnvs.day;
+        scene.userData.__pbrEnvBackup = pbrEnvs.day || null;
+        scene.environment = gfxQuality === "low" ? null : (pbrEnvs.day || null);
         if (THREE.ACESFilmicToneMapping) renderer.toneMappingExposure = 0.80;
       }
       updatePooledLanternLights(true);
@@ -7598,8 +7618,47 @@
   if (btnClaimRoom) btnClaimRoom.addEventListener("click", claimOrReleaseRoom);
   if (btnHudMode) btnHudMode.addEventListener("click", toggleGameMode);
   if (btnGamemode) btnGamemode.addEventListener("click", toggleGameMode);
+  function syncGfxButtons() {
+    const isLow = gfxQuality === "low";
+    if (btnHudGfx) btnHudGfx.textContent = isLow ? "그래픽: 가벼움" : "그래픽: PBR";
+    if (btnToggleGfx) btnToggleGfx.textContent = isLow ? "그래픽: 낮음(가벼움)" : "그래픽: 높음(PBR)";
+  }
+
+  function applyLocalGraphicsQuality(nextLevel, announce) {
+    gfxQuality = _pbrCore && _pbrCore.setGraphicsQuality
+      ? _pbrCore.setGraphicsQuality(nextLevel)
+      : (nextLevel === "low" ? "low" : "high");
+    const envTex = isNight ? pbrEnvs.night : pbrEnvs.day;
+    scene.userData.__pbrEnvBackup = envTex || null;
+    if (_pbrCore && _pbrCore.applyGraphicsQualityToScene) {
+      _pbrCore.applyGraphicsQualityToScene(scene, renderer, { level: gfxQuality, envTexture: envTex });
+    }
+    Object.values(blockMaterials).forEach((bm) => {
+      const list = Array.isArray(bm) ? bm : [bm];
+      list.forEach((m) => {
+        if (!m || !m.userData || !m.userData.__pbrBackup) return;
+        const bk = m.userData.__pbrBackup;
+        const isLow = gfxQuality === "low";
+        m.normalMap = isLow ? null : bk.normalMap;
+        m.roughnessMap = isLow ? null : bk.roughnessMap;
+        m.roughness = isLow ? bk.fallbackRoughness : bk.highRoughness;
+        m.envMapIntensity = isLow ? 0.0 : bk.envMapIntensity;
+        m.needsUpdate = true;
+      });
+    });
+    scene.environment = gfxQuality === "low" ? null : (envTex || null);
+    updateAdaptiveQuality(true);
+    syncGfxButtons();
+    if (announce) {
+      showToast(gfxQuality === "low" ? "그래픽 품질: 낮음 (가벼움 · 배터리/렉 절감)" : "그래픽 품질: 높음 (실사 PBR)");
+    }
+  }
+  syncGfxButtons();
+
   btnHudTime.addEventListener("click", advanceTimePhase);
   btnToggleTime.addEventListener("click", advanceTimePhase);
+  if (btnHudGfx) btnHudGfx.addEventListener("click", () => applyLocalGraphicsQuality(gfxQuality === "low" ? "high" : "low", true));
+  if (btnToggleGfx) btnToggleGfx.addEventListener("click", () => applyLocalGraphicsQuality(gfxQuality === "low" ? "high" : "low", true));
   btnResetWorld.addEventListener("click", async () => {
     if (!authState.isHuiyeol) {
       showToast("초기화 권한이 없습니다.");

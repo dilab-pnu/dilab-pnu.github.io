@@ -1158,19 +1158,28 @@
       trackRough.repeat.set(Math.max(2, Math.round(trackW * 0.5)), Math.round((TRACK_WORLD_LEN + 18) * 0.5));
       trackRough.needsUpdate = true;
     }
+    const isLowGfx = core.getGraphicsQuality && core.getGraphicsQuality() === "low";
+    const trackSurfMat = track(
+      new THREE.MeshStandardMaterial({
+        map: trackTex,
+        normalMap: isLowGfx ? null : trackNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: isLowGfx ? null : trackRough,
+        roughness: isLowGfx ? 0.85 : (trackRough ? 1.0 : 0.85),
+        metalness: 0.04,
+        envMapIntensity: isLowGfx ? 0.0 : 0.85
+      })
+    );
+    trackSurfMat.userData.__pbrBackup = {
+      normalMap: trackNormal,
+      roughnessMap: trackRough,
+      highRoughness: trackRough ? 1.0 : 0.85,
+      fallbackRoughness: 0.85,
+      envMapIntensity: 0.85
+    };
     const trackSurf = new THREE.Mesh(
       track(new THREE.PlaneGeometry(trackW, TRACK_WORLD_LEN + 18)),
-      track(
-        new THREE.MeshStandardMaterial({
-          map: trackTex,
-          normalMap: trackNormal,
-          normalScale: new THREE.Vector2(0.55, 0.55),
-          roughnessMap: trackRough,
-          roughness: trackRough ? 1.0 : 0.85,
-          metalness: 0.04,
-          envMapIntensity: 0.85
-        })
-      )
+      trackSurfMat
     );
     trackSurf.rotation.x = -Math.PI * 0.5;
     trackSurf.position.set(0, 0.004, TRACK_WORLD_LEN * 0.5 + 3);
@@ -1403,6 +1412,7 @@
   // Mode 1: Pure KartRider-Style Voxel Circuit Kart Racing
   // Closed-loop 2-lap circuit, Drift + Mini-Turbo, Nitro Booster, ? Item Boxes (Nitro / Banana / Shield),
   // Lateral Curb & Kart Body-Check Bounce, AI Kart Rivals + /ws-race WebSocket Hibernation Relay
+  let activeArcadeKit = null;
   function initArcadeRace3D() {
     disposeArcade3D();
     const canvas = document.getElementById("arcade-race-canvas");
@@ -1426,6 +1436,7 @@
       celestialFaces: true
     });
     if (!kit) return;
+    activeArcadeKit = kit;
 
     const { renderer, scene, camera, track } = kit;
     const fx = core.createFxSystem(scene, track);
@@ -2743,6 +2754,7 @@
       updatables.forEach((u) => { if (u && typeof u.dispose === "function") u.dispose(); });
       fx.dispose();
       sfx.dispose();
+      if (activeArcadeKit === kit) activeArcadeKit = null;
       kit.dispose();
     };
   }
@@ -2929,6 +2941,10 @@
     const isArcade = raceState.gameMode === "arcade";
     const vehiclesList = window.YHIHRegistry ? window.YHIHRegistry.listVehicles() : [];
     const fsLabel = document.fullscreenElement ? "창모드" : "전체화면";
+    const gfxLabel =
+      window.YHIHCore && window.YHIHCore.getGraphicsQuality && window.YHIHCore.getGraphicsQuality() === "low"
+        ? "그래픽: 가벼움"
+        : "그래픽: PBR";
 
     if (isArcade) {
       activeRoot.className = "race-immersive-root";
@@ -2946,6 +2962,7 @@
               <button type="button" class="pg-hud-btn" style="border-color:#2dd4bf;color:#99f6e4;" data-race-mode="arcade">카트 레이싱</button>
               <button type="button" class="pg-hud-btn" data-race-mode="draw">빠른 뽑기 (30초)</button>
               <button type="button" class="pg-hud-btn" id="arcade-settings-btn">카트·멀티방</button>
+              <button type="button" class="pg-hud-btn" id="race-gfx-btn">${gfxLabel}</button>
               <button type="button" class="pg-hud-btn" id="race-fs-btn">${fsLabel}</button>
               <button type="button" class="pg-hud-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
             </div>
@@ -3043,6 +3060,7 @@
         <div class="race-top-actions">
           <button type="button" class="filter-btn" data-race-mode="arcade">복셀 레이싱 (전체화면)</button>
           <button type="button" class="filter-btn active" data-race-mode="draw">빠른 뽑기 (30초)</button>
+          <button type="button" class="filter-btn" id="race-gfx-btn">${gfxLabel}</button>
           <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
           <button type="button" class="filter-btn" id="pg-back-to-hub">&larr; 나가기</button>
         </div>
@@ -3286,6 +3304,19 @@
         if (typeof window.__dilabExitPlaygroundGame === "function") {
           window.__dilabExitPlaygroundGame();
         }
+      });
+    }
+
+    const gfxBtn = document.getElementById("race-gfx-btn");
+    if (gfxBtn) {
+      gfxBtn.addEventListener("click", () => {
+        const core = window.YHIHCore;
+        if (!core || !core.getGraphicsQuality || !core.setGraphicsQuality) return;
+        const next = core.getGraphicsQuality() === "low" ? "high" : "low";
+        core.setGraphicsQuality(next);
+        if (activeArcadeKit && activeArcadeKit.applyQuality) activeArcadeKit.applyQuality(next);
+        if (scene3d && scene3d.kit && scene3d.kit.applyQuality) scene3d.kit.applyQuality(next);
+        gfxBtn.textContent = next === "low" ? "그래픽: 가벼움" : "그래픽: PBR";
       });
     }
 

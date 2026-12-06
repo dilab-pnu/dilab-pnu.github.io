@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed5";
+  const ASSET_VER = "ed6";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -4131,6 +4131,11 @@
             </span>
             <button type="button" class="pg-hud-btn" id="pg-fp-toggle" style="display:none;" title="Re-enter Dream View">${ko ? "꿈속 재접속" : "Dream"}</button>
             <button type="button" class="pg-hud-btn" id="pg-fs-btn" title="Toggle Browser Fullscreen">${ko ? "전체화면" : "Fullscreen"}</button>
+            <button type="button" class="pg-hud-btn" id="pg-gfx-toggle" title="Toggle Graphics Quality (PBR / Light)">${
+              window.YHIHCore && window.YHIHCore.getGraphicsQuality && window.YHIHCore.getGraphicsQuality() === "low"
+                ? (ko ? "그래픽: 가벼움" : "GFX: Light")
+                : (ko ? "그래픽: PBR" : "GFX: PBR")
+            }</button>
             <button type="button" class="pg-hud-btn sfx-btn" id="pg-sfx-toggle" title="Toggle Sound FX">${state.pgMuted ? "SFX Off" : "SFX On"}</button>
           </div>
 

@@ -54,6 +54,7 @@
         <button type="button" class="hud-btn" id="btn-hud-props" title="3D 가구 소환 메뉴 (Q)">가구 (Q)</button>
         <button type="button" class="hud-btn hidden" id="btn-hud-mode" title="전환"></button>
         <button type="button" class="hud-btn hud-desktop-only" id="btn-hud-time" title="낮/밤 전환 (T)">TIME: DAY</button>
+        <button type="button" class="hud-btn" id="btn-hud-gfx" title="그래픽 품질 전환 (실사 PBR / 가벼움)">그래픽: PBR</button>
         <button type="button" class="hud-btn" id="btn-hud-map" title="미니맵 및 접속자 명단 (Tab)">MAP</button>
         <button type="button" class="hud-btn" id="btn-hud-fullscreen" title="전체화면 전환">⛶</button>
         <button type="button" class="hud-btn" id="btn-hud-menu" title="일시정지 및 메뉴 (ESC)">MENU</button>
@@ -207,6 +208,7 @@
           <div class="menu-row">
             <button type="button" class="menu-cta hidden" id="btn-gamemode"></button>
             <button type="button" class="menu-cta" id="btn-toggle-time">TIME: DAY</button>
+            <button type="button" class="menu-cta" id="btn-toggle-gfx">그래픽: 높음(PBR)</button>
             <button type="button" class="menu-cta danger" id="btn-reset-world">RESET WORLD</button>
           </div>
         </div>
@@ -301,12 +303,12 @@
   </div>
 
   <script src="js/three.min.js"></script>
-  <script src="js/engine/yhih_registry.js?v=20261206pbr"></script>
-  <script src="js/engine/yhih_core.js?v=20261206pbr"></script>
+  <script src="js/engine/yhih_registry.js?v=20261206opt"></script>
+  <script src="js/engine/yhih_core.js?v=20261206opt"></script>
   <script>if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "../assets/" });</script>
-  <script src="js/engine/yhih_avatar.js?v=20261206pbr"></script>
-  <script src="js/props.js?v=20261206pbr"></script>
-  <script src="js/engine/yhih_lab_objects.js?v=20261206pbr"></script>
-  <script src="js/game.js?v=20261206pbr"></script>
+  <script src="js/engine/yhih_avatar.js?v=20261206opt"></script>
+  <script src="js/props.js?v=20261206opt"></script>
+  <script src="js/engine/yhih_lab_objects.js?v=20261206opt"></script>
+  <script src="js/game.js?v=20261206opt"></script>
 </body>
 </html>

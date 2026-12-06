@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed23";
+  const ASSET_VER = "ed24";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -166,12 +166,44 @@
       <span class="pg-like-label">Liked</span>
       <span class="pg-like-count">${count}</span>
     </button>`;
+    if (gameId === "proctor_race") {
+      setTimeout(refreshRaceLiveOnlineCount, 60);
+      const raceLiveLabel = typeof raceOnlineCount === "number"
+        ? (state.lang === "ko" ? `${raceOnlineCount}명 온라인` : `${raceOnlineCount} Online`)
+        : (state.lang === "ko" ? "접속 확인 중..." : "Checking...");
+      return `${likeHtml}<span class="yhih-live-online-pill" style="display:inline-flex;align-items:center;gap:5px;margin-left:8px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#047857;vertical-align:middle;"><span style="width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block;"></span><span class="race-live-online-text">${raceLiveLabel}</span></span>`;
+    }
     if (gameId !== "your_home_is_here") return likeHtml;
     setTimeout(refreshYhihLiveOnlineCount, 60);
     const liveLabel = typeof yhihOnlineCount === "number"
       ? (state.lang === "ko" ? `${yhihOnlineCount}명 온라인` : `${yhihOnlineCount} Online`)
       : (state.lang === "ko" ? "접속 확인 중..." : "Checking...");
     return `${likeHtml}<span class="yhih-live-online-pill" style="display:inline-flex;align-items:center;gap:5px;margin-left:8px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#047857;vertical-align:middle;"><span style="width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block;"></span><span class="yhih-live-online-text">${liveLabel}</span></span>`;
+  }
+
+  let raceOnlineCount = null;
+  let raceOnlineLastFetch = 0;
+  async function refreshRaceLiveOnlineCount() {
+    const els = document.querySelectorAll(".race-live-online-text");
+    if (!els.length) return;
+    const now = Date.now();
+    if (raceOnlineCount !== null && now - raceOnlineLastFetch < 12000) {
+      els.forEach((el) => {
+        el.textContent = state.lang === "ko" ? `${raceOnlineCount}명 온라인` : `${raceOnlineCount} Online`;
+      });
+      return;
+    }
+    raceOnlineLastFetch = now;
+    try {
+      const res = await fetch("https://yhih-multiplayer.core-deck.workers.dev/api/race-status?room=lab1", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const n = data && typeof data.online === "number" ? data.online : 0;
+      raceOnlineCount = n;
+      document.querySelectorAll(".race-live-online-text").forEach((el) => {
+        el.textContent = state.lang === "ko" ? `${n}명 온라인` : `${n} Online`;
+      });
+    } catch (_) {}
   }
 
   let yhihOnlineCount = null;

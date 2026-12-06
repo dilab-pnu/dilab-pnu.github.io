@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "yhih1";
+  const ASSET_VER = "yhih2";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3859,11 +3859,11 @@
 
     if (state.pgActiveGame === "proctor_race") {
       return `
-        <div id="race-app-root" class="container race-shell">
-          <div class="admin-gate-card">
+        <div id="race-app-root" class="race-immersive-root">
+          <div class="race-loading-screen">
             <div class="admin-gate-badge">DI LAB ARCADE</div>
-            <p style="margin:0;color:var(--ink-secondary);">${
-              ko ? "시험감독 달리기 게임을 불러오는 중입니다..." : "Loading Proctor Sprint..."
+            <p style="margin:8px 0 0;color:#cbd5e1;">${
+              ko ? "Run for Free! 복셀 레이싱을 불러오는 중입니다..." : "Loading Run for Free! Voxel Racing..."
             }</p>
           </div>
         </div>
@@ -4933,7 +4933,9 @@
   function render() {
     asyncMountToken++;
     document.documentElement.lang = state.lang;
-    const isImmersivePg = state.route === "playground" && state.pgActiveGame === "superliminal";
+    const isImmersivePg =
+      state.route === "playground" &&
+      (state.pgActiveGame === "superliminal" || state.pgActiveGame === "proctor_race");
     document.body.classList.toggle("pg-immersive-active", isImmersivePg);
     if (!isImmersivePg && document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {});

@@ -2035,81 +2035,102 @@
 
     const isArcade = raceState.gameMode === "arcade";
     const vehiclesList = window.YHIHRegistry ? window.YHIHRegistry.listVehicles() : [];
+    const fsLabel = document.fullscreenElement ? "창모드" : "전체화면";
+
+    if (isArcade) {
+      activeRoot.innerHTML = `
+        <div class="race-arcade-fullscreen">
+          <canvas id="arcade-race-canvas"></canvas>
+
+          <div class="race-fs-hud-top">
+            <div class="race-fs-hud-group">
+              <button type="button" class="pg-hud-btn pg-exit-btn" id="pg-back-to-hub">&larr; 나가기</button>
+              <button type="button" class="pg-hud-btn" style="border-color:#2dd4bf;color:#99f6e4;" data-race-mode="arcade">복셀 레이싱</button>
+              <button type="button" class="pg-hud-btn" data-race-mode="draw">빠른 뽑기 (30초)</button>
+              <button type="button" class="pg-hud-btn" id="arcade-settings-btn">탈것·멀티방</button>
+              <button type="button" class="pg-hud-btn" id="race-fs-btn">${fsLabel}</button>
+              <button type="button" class="pg-hud-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
+            </div>
+            <div class="race-fs-hud-group">
+              <div class="race-fs-telemetry mono">
+                <span id="arcade-hud-timer">0.00s</span>
+                <span style="opacity:0.35;">|</span>
+                <span id="arcade-hud-rank" style="color:#fde047;font-weight:700;">1 / 6위</span>
+                <span style="opacity:0.35;">|</span>
+                <span id="arcade-hud-speed">0 km/h</span>
+                <span style="opacity:0.35;">|</span>
+                <span id="arcade-hud-boost" style="color:#38bdf8;font-weight:700;">BOOST 100%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="race-fs-drawer" id="arcade-settings-drawer">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <strong style="color:#2dd4bf;font-size:13px;">탈것 & 실시간 멀티 방</strong>
+              <button type="button" id="arcade-settings-close" style="background:none;border:0;color:#cbd5e1;cursor:pointer;font-size:15px;">✕</button>
+            </div>
+            <label for="arcade-vehicle-sel">탈것 / 주행 방식 (YHIH 공유)</label>
+            <select id="arcade-vehicle-sel">
+              <option value="" ${!raceState.arcadeVehicle ? "selected" : ""}>도보 달리기 (테일즈런너)</option>
+              ${vehiclesList
+                .map(
+                  (v) =>
+                    `<option value="${esc(v.id)}" ${raceState.arcadeVehicle === v.id ? "selected" : ""}>${esc(v.name)} (${v.speedMult || 1.5}x)</option>`
+                )
+                .join("")}
+            </select>
+            <label for="arcade-room-input">실시간 멀티 방 코드 (WebSocket)</label>
+            <input type="text" id="arcade-room-input" maxlength="24" value="${esc(raceState.arcadeRoomCode)}" placeholder="lab1">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" class="pg-hud-btn" id="arcade-ws-join-btn" style="background:#0f766e;border-color:#2dd4bf;">방 접속</button>
+              <span class="mono" id="arcade-ws-status" style="font-size:11px;color:#cbd5e1;">오프라인 (AI 대전)</span>
+            </div>
+          </div>
+
+          <div id="arcade-overlay-msg" style="display:none;position:absolute;inset:0;z-index:16;align-items:center;justify-content:center;font-size:clamp(36px,7vw,64px);font-weight:800;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,0.75);pointer-events:none;"></div>
+
+          <div class="race-fs-bottom">
+            <div class="race-fs-controls">
+              <button type="button" class="pg-hud-btn" style="background:#0f766e;border-color:#2dd4bf;font-weight:700;padding:9px 18px;" id="arcade-start-btn">▶ 레이스 출발 (START)</button>
+            </div>
+            <div class="race-fs-controls">
+              <button type="button" class="pg-hud-btn" data-arcade-key="ArrowLeft">◀ 좌</button>
+              <button type="button" class="pg-hud-btn" data-arcade-key="ArrowUp">▲ 가속</button>
+              <button type="button" class="pg-hud-btn" data-arcade-key="ArrowRight">우 ▶</button>
+              <button type="button" class="pg-hud-btn" data-arcade-key="Space">점프</button>
+              <button type="button" class="pg-hud-btn" style="border-color:#38bdf8;color:#7dd3fc;" data-arcade-key="ShiftLeft">⚡ 부스트</button>
+            </div>
+            <div class="pg-key-hints">
+              <kbd>WASD</kbd>/<kbd>화살표</kbd> 주행 · <kbd>Space</kbd> 점프 · <kbd>Shift</kbd> 비타파워 부스트
+            </div>
+          </div>
+        </div>
+      `;
+
+      bindEvents();
+      initArcadeRace3D();
+      return;
+    }
 
     activeRoot.innerHTML = `
-      <div class="race-top-bar">
-        <div>
-          <div class="page-eyebrow">DI Lab Playground · Mini-Game #02 · YHIH Voxel Racing</div>
-          <h1 class="page-title" style="margin-bottom:4px;">Run for Free!</h1>
-          <p class="page-desc" style="margin-bottom:0;">${
-            isArcade
-              ? "카트라이더·테일즈런너 스타일 복셀 장애물 레이싱 · WASD/화살표 주행, Space 점프, Shift 비타파워 부스트! 실시간 멀티 방 접속도 지원합니다."
-              : "빠른 시험감독 뽑기 미니게임 · 참가자와 당첨 기준을 고르고 START를 누르면 30초 자동 복셀 레이스로 순위를 정합니다."
-          }</p>
-        </div>
-        <div class="race-top-actions">
-          <button type="button" class="filter-btn ${isArcade ? "active" : ""}" data-race-mode="arcade">복셀 레이싱</button>
-          <button type="button" class="filter-btn ${!isArcade ? "active" : ""}" data-race-mode="draw">빠른 뽑기 (30초)</button>
-          <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
-          <button type="button" class="filter-btn" id="pg-back-to-hub">&larr; 플레이그라운드 허브</button>
-        </div>
-      </div>
+      <div class="race-draw-fullscreen">
+        <div class="race-draw-inner">
+          <div class="race-top-bar">
+            <div>
+              <div class="page-eyebrow">DI Lab Playground · Mini-Game #02 · YHIH Voxel Racing</div>
+              <h1 class="page-title" style="margin-bottom:4px;">Run for Free!</h1>
+              <p class="page-desc" style="margin-bottom:0;">빠른 시험감독 뽑기 미니게임 · 참가자와 당첨 기준을 고르고 START를 누르면 30초 자동 복셀 레이스로 순위를 정합니다.</p>
+            </div>
+            <div class="race-top-actions">
+              <button type="button" class="filter-btn" data-race-mode="arcade">복셀 레이싱</button>
+              <button type="button" class="filter-btn active" data-race-mode="draw">빠른 뽑기 (30초)</button>
+              <button type="button" class="filter-btn" id="race-fs-btn">${fsLabel}</button>
+              <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
+              <button type="button" class="filter-btn" id="pg-back-to-hub">&larr; 나가기</button>
+            </div>
+          </div>
 
-      ${
-        isArcade
-          ? `<div class="admin-card race-arena-card">
-              <div class="race-setup-row" style="margin-bottom:10px;align-items:flex-end;">
-                <div class="admin-field" style="min-width:170px;">
-                  <label for="arcade-vehicle-sel">탈것 / 주행 방식 (YHIH 공유)</label>
-                  <select id="arcade-vehicle-sel">
-                    <option value="" ${!raceState.arcadeVehicle ? "selected" : ""}>도보 달리기 (테일즈런너)</option>
-                    ${vehiclesList
-                      .map(
-                        (v) =>
-                          `<option value="${esc(v.id)}" ${raceState.arcadeVehicle === v.id ? "selected" : ""}>${esc(v.name)} (${v.speedMult || 1.5}x)</option>`
-                      )
-                      .join("")}
-                  </select>
-                </div>
-                <div class="admin-field" style="min-width:140px;">
-                  <label for="arcade-room-input">실시간 멀티 방 코드 (선택)</label>
-                  <input type="text" id="arcade-room-input" maxlength="24" value="${esc(raceState.arcadeRoomCode)}" placeholder="lab1">
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <button type="button" class="filter-btn" id="arcade-ws-join-btn">실시간 방 접속</button>
-                  <button type="button" class="sim-btn" id="arcade-start-btn">▶ 레이스 출발 (START)</button>
-                  <span class="mono" id="arcade-ws-status" style="font-size:12px;color:var(--ink-secondary);">오프라인 (AI 대전)</span>
-                </div>
-              </div>
-
-              <div class="race-arena-hud">
-                <div class="race-hud-left">
-                  <span class="race-timer-badge mono" id="arcade-hud-timer">0.00s</span>
-                  <span class="race-spurt-pill" id="arcade-hud-rank" style="display:inline-flex;">1 / 6위</span>
-                  <span class="mono" id="arcade-hud-speed" style="font-weight:700;">0 km/h</span>
-                  <span class="mono" id="arcade-hud-boost" style="color:#0284c7;font-weight:700;">BOOST 100%</span>
-                </div>
-                <div class="race-hud-legend">
-                  <span>WASD/화살표: 주행</span>
-                  <span>Space: 점프</span>
-                  <span>Shift: 비타파워 부스트</span>
-                </div>
-              </div>
-
-              <div class="race-canvas-wrap" style="position:relative;">
-                <canvas id="arcade-race-canvas"></canvas>
-                <div id="arcade-overlay-msg" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,0.65);pointer-events:none;"></div>
-              </div>
-
-              <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap;">
-                <button type="button" class="filter-btn" data-arcade-key="ArrowLeft">◀ 좌</button>
-                <button type="button" class="filter-btn" data-arcade-key="ArrowUp">▲ 가속</button>
-                <button type="button" class="filter-btn" data-arcade-key="ArrowRight">우 ▶</button>
-                <button type="button" class="filter-btn" data-arcade-key="Space">점프 (Space)</button>
-                <button type="button" class="sim-btn" data-arcade-key="ShiftLeft">⚡ 부스트 (Shift)</button>
-              </div>
-            </div>`
-          : `<div class="admin-card race-setup-card">
+          <div class="admin-card race-setup-card">
         <div class="race-setup-row">
           <div class="admin-field" style="flex:1; min-width:200px;">
             <label for="race-title-input">경기 이름 (저장·시상식 사진용)</label>
@@ -2175,11 +2196,10 @@
             })
             .join("")}
         </div>
-      </div>`
-      }
+      </div>
 
       ${
-        !isArcade && raceState.phase !== "setup"
+        raceState.phase !== "setup"
           ? `<div class="admin-card race-arena-card">
               <div class="race-arena-hud">
                 <div class="race-hud-left">
@@ -2280,14 +2300,14 @@
         <h2 class="admin-sec-title">저장된 경기 기록 (최근 30건 · 삭제는 구성원 로그인 필요)</h2>
         <div id="race-history-list"></div>
       </div>
+        </div>
+      </div>
     `;
 
     bindEvents();
     renderStatsSection();
     renderHistorySection();
-    if (isArcade) {
-      initArcadeRace3D();
-    } else if (raceState.phase !== "setup") {
+    if (raceState.phase !== "setup") {
       initRace3DScene();
     }
   }
@@ -2313,6 +2333,29 @@
       vehSel.addEventListener("change", () => {
         raceState.arcadeVehicle = vehSel.value || "";
         initArcadeRace3D();
+      });
+    }
+
+    const settingsBtn = document.getElementById("arcade-settings-btn");
+    const settingsDrawer = document.getElementById("arcade-settings-drawer");
+    const settingsClose = document.getElementById("arcade-settings-close");
+    if (settingsBtn && settingsDrawer) {
+      settingsBtn.addEventListener("click", () => settingsDrawer.classList.toggle("open"));
+    }
+    if (settingsClose && settingsDrawer) {
+      settingsClose.addEventListener("click", () => settingsDrawer.classList.remove("open"));
+    }
+
+    const fsBtn = document.getElementById("race-fs-btn");
+    if (fsBtn) {
+      fsBtn.addEventListener("click", () => {
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+          fsBtn.textContent = "전체화면";
+        } else {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+          fsBtn.textContent = "창모드";
+        }
       });
     }
 

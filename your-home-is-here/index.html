@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261206b">
+  <link rel="stylesheet" href="css/styles.css?v=20261206link">
 </head>
 <body>
   <div id="game-shell">
@@ -181,6 +181,17 @@
             <button type="button" class="menu-cta primary" id="btn-github-login">GitHub 계정으로 로그인</button>
             <button type="button" class="menu-cta danger hidden" id="btn-github-logout">로그아웃</button>
           </div>
+          <div id="member-link-box" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid rgba(45,212,191,0.35);">
+            <div id="member-link-status" class="mono" style="font-size:11.5px;color:#cbd5e1;line-height:1.45;margin-bottom:6px;"></div>
+            <div id="member-link-form" class="hidden" style="display:flex;gap:6px;align-items:center;">
+              <select id="member-link-select" style="flex:1;min-width:0;padding:6px 8px;border-radius:8px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:12px;"></select>
+              <button type="button" class="menu-cta primary" id="btn-member-link" style="padding:6px 10px;font-size:12px;white-space:nowrap;">본인 연동</button>
+            </div>
+            <div id="member-admin-unlink-row" class="hidden" style="display:flex;gap:6px;align-items:center;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);">
+              <select id="member-unlink-select" style="flex:1;min-width:0;padding:5px 8px;border-radius:8px;background:#0f172a;color:#fda4af;border:1px solid #475569;font-size:11.5px;"></select>
+              <button type="button" class="menu-cta danger" id="btn-member-unlink" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;">연동 해제</button>
+            </div>
+          </div>
           <div class="face-picker-row">
             <label for="face-select" class="mono">내 얼굴 (메타랩)</label>
             <select id="face-select">
@@ -324,12 +335,12 @@
   </div>
 
   <script src="js/three.min.js"></script>
-  <script src="js/engine/yhih_registry.js?v=20261206world"></script>
-  <script src="js/engine/yhih_core.js?v=20261206world"></script>
+  <script src="js/engine/yhih_registry.js?v=20261206link"></script>
+  <script src="js/engine/yhih_core.js?v=20261206link"></script>
   <script>if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "../assets/" });</script>
-  <script src="js/engine/yhih_avatar.js?v=20261206world"></script>
-  <script src="js/props.js?v=20261206world"></script>
-  <script src="js/engine/yhih_lab_objects.js?v=20261206world"></script>
-  <script src="js/game.js?v=20261206world"></script>
+  <script src="js/engine/yhih_avatar.js?v=20261206link"></script>
+  <script src="js/props.js?v=20261206link"></script>
+  <script src="js/engine/yhih_lab_objects.js?v=20261206link"></script>
+  <script src="js/game.js?v=20261206link"></script>
 </body>
 </html>

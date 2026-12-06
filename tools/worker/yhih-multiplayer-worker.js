@@ -177,6 +177,24 @@ function buildCorsHeaders(request) {
   };
 }
 
+const OFFICIAL_LAB_MEMBERS = [
+  { nameKo: "강준희", nameEn: "Joonhee Kang", faceFile: "face_uv_01.jpg", boothId: "pi" },
+  { nameKo: "김민경", nameEn: "Minkyung Kim", faceFile: "face_uv_02.jpg", boothId: "" },
+  { nameKo: "화영식", nameEn: "Yeongsik Hwa", faceFile: "face_uv_03.jpg", boothId: "" },
+  { nameKo: "신가흔", nameEn: "Gaheun Shin", faceFile: "face_uv_06.jpg", boothId: "kg" },
+  { nameKo: "손무근", nameEn: "Mugeun Son", faceFile: "face_uv_04.jpg", boothId: "lmo" },
+  { nameKo: "신현지", nameEn: "Hyeonji Shin", faceFile: "face_uv_05.jpg", boothId: "kg" },
+  { nameKo: "이운환", nameEn: "Unhwan Lee", faceFile: "face_uv_07.jpg", boothId: "lime" },
+  { nameKo: "이소윤", nameEn: "Soyun Lee", faceFile: "face_uv_08.jpg", boothId: "sac" },
+  { nameKo: "이성호", nameEn: "Seongho Lee", faceFile: "face_uv_09.jpg", boothId: "aibat" },
+  { nameKo: "김보경", nameEn: "Bokyeong Kim", faceFile: "face_uv_10.jpg", boothId: "kg" },
+  { nameKo: "이희열", nameEn: "Huiyeol Lee", faceFile: "face_uv_11.jpg", boothId: "sac" },
+  { nameKo: "석소현", nameEn: "Sohyun Seok", faceFile: "face_uv_12.jpg", boothId: "kg" },
+  { nameKo: "서혁진", nameEn: "Hyeokjin Seo", faceFile: "face_uv_13.jpg", boothId: "kg" },
+  { nameKo: "진채윤", nameEn: "Chaeyun Jin", faceFile: "face_uv_14.jpg", boothId: "robot" }
+];
+const OFFICIAL_MEMBER_SET = new Set(OFFICIAL_LAB_MEMBERS.map((m) => m.nameKo));
+
 const METALAB_BOOTH_IDS = new Set(["kg", "robot", "aibat", "lime", "lmo", "sac", "pi"]);
 const METALAB_BOOTH_OWNERS = {
   kg: ["신가흔", "gaheun", "shingaheun", "김보경", "bokyeong", "bbok", "신현지", "hyeonji", "서혁진", "hyeokjin", "석소현", "sohyun"],
@@ -213,17 +231,18 @@ async function verifyGithubBearer(request) {
   }
 }
 
-function canEditBooth(boothId, ghUser, customOwners) {
+function canEditBooth(boothId, ghUser, customOwners, linkedMemberName) {
   if (!ghUser || !ghUser.ok) return false;
   if (ghUser.isAdmin) return true;
   const loginK = normKey(ghUser.login);
   const nameK = normKey(ghUser.name);
+  const linkedK = normKey(linkedMemberName || "");
   const allowed = []
     .concat(METALAB_BOOTH_OWNERS[boothId] || [])
     .concat(Array.isArray(customOwners) ? customOwners : []);
   return allowed.some((k) => {
     const nk = normKey(k);
-    return nk && (nk === loginK || (nameK && nk === nameK));
+    return nk && (nk === loginK || (nameK && nk === nameK) || (linkedK && nk === linkedK));
   });
 }
 
@@ -334,7 +353,16 @@ export class WorldRoom extends DurableObject {
           allow_visitors INTEGER NOT NULL DEFAULT 0,
           updated_at INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS member_links (
+          member_name TEXT PRIMARY KEY,
+          gh_login TEXT UNIQUE NOT NULL,
+          linked_at INTEGER NOT NULL DEFAULT 0
+        );
       `);
+      this.sql.exec(
+        "INSERT OR IGNORE INTO member_links (member_name, gh_login, linked_at) VALUES ('이희열', 'polar2251', ?)",
+        Date.now()
+      );
     });
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -508,6 +536,85 @@ export class WorldRoom extends DurableObject {
         const defaultOwnerKey = reqWorldId.replace(/^home-/, "");
         this.setWorldMeta(reqWorldId, curMeta.ownerKey || defaultOwnerKey, curMeta.ownerName || defaultOwnerKey);
       }
+    }
+
+    if (url.pathname === "/api/member-links" && request.method === "GET") {
+      const rows = this.sql.exec("SELECT member_name, gh_login, linked_at FROM member_links").toArray();
+      const byLogin = {};
+      const byMember = {};
+      for (const r of rows) {
+        if (!OFFICIAL_MEMBER_SET.has(r.member_name)) continue;
+        const lk = normKey(r.gh_login);
+        byLogin[lk] = r.member_name;
+        byMember[r.member_name] = r.gh_login;
+      }
+      return jsonResponse(request, 200, {
+        ok: true,
+        roster: OFFICIAL_LAB_MEMBERS,
+        byLogin,
+        byMember
+      });
+    }
+
+    if (url.pathname === "/api/member-links" && request.method === "POST") {
+      const ghUser = await verifyGithubBearer(request);
+      if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
+      let data = null;
+      try {
+        data = await request.json();
+      } catch (_) {
+        return jsonResponse(request, 400, { error: "Invalid JSON" });
+      }
+      const act = String((data && data.action) || "link").trim();
+      const memberName = String((data && data.memberName) || "").trim();
+
+      if (act === "unlink") {
+        if (!ghUser.isAdmin) {
+          return jsonResponse(request, 403, { error: "연동 해제는 관리자(이희열)만 가능합니다." });
+        }
+        if (!OFFICIAL_MEMBER_SET.has(memberName)) {
+          return jsonResponse(request, 400, { error: "등록된 연구실 멤버 이름이 아닙니다." });
+        }
+        this.sql.exec("DELETE FROM member_links WHERE member_name = ?", memberName);
+      } else {
+        if (!OFFICIAL_MEMBER_SET.has(memberName)) {
+          return jsonResponse(request, 400, { error: "연구실 공식 명단에 있는 이름만 연동할 수 있습니다." });
+        }
+        const loginKey = normKey(ghUser.login);
+        const existingByMember = this.sql
+          .exec("SELECT gh_login FROM member_links WHERE member_name = ?", memberName)
+          .toArray()[0];
+        if (existingByMember && normKey(existingByMember.gh_login) !== loginKey) {
+          return jsonResponse(request, 409, {
+            error: `${memberName}님은 이미 @${existingByMember.gh_login} 계정에 연동되어 있습니다. 잘못 등록된 경우 관리자에게 문의하세요.`
+          });
+        }
+        const allLinkRows = this.sql
+          .exec("SELECT member_name, gh_login FROM member_links")
+          .toArray();
+        const existingByLogin = allLinkRows.find((r) => normKey(r.gh_login) === loginKey);
+        if (existingByLogin && existingByLogin.member_name !== memberName) {
+          return jsonResponse(request, 409, {
+            error: `현재 계정은 이미 '${existingByLogin.member_name}'님으로 연동되어 있습니다. 변경은 관리자에게 문의하세요.`
+          });
+        }
+        this.sql.exec(
+          "INSERT OR REPLACE INTO member_links (member_name, gh_login, linked_at) VALUES (?, ?, ?)",
+          memberName,
+          ghUser.login,
+          Date.now()
+        );
+      }
+
+      const rows = this.sql.exec("SELECT member_name, gh_login FROM member_links").toArray();
+      const byLogin = {};
+      const byMember = {};
+      for (const r of rows) {
+        if (!OFFICIAL_MEMBER_SET.has(r.member_name)) continue;
+        byLogin[normKey(r.gh_login)] = r.member_name;
+        byMember[r.member_name] = r.gh_login;
+      }
+      return jsonResponse(request, 200, { ok: true, memberName, ghLogin: ghUser.login, byLogin, byMember });
     }
 
     if (url.pathname === "/api/worlds" && request.method === "GET") {
@@ -707,7 +814,12 @@ export class WorldRoom extends DurableObject {
       if (existing && existing.owners_json) {
         try { existingOwners = JSON.parse(existing.owners_json); } catch (_) {}
       }
-      if (!canEditBooth(boothId, ghUser, existingOwners)) {
+      const linkedRow = this.sql
+        .exec("SELECT member_name, gh_login FROM member_links")
+        .toArray()
+        .find((r) => normKey(r.gh_login) === normKey(ghUser.login));
+      const linkedMemberName = linkedRow ? linkedRow.member_name : "";
+      if (!canEditBooth(boothId, ghUser, existingOwners, linkedMemberName)) {
         return jsonResponse(request, 403, { error: "해당 연구존 담당자 또는 관리자만 부스를 수정할 수 있습니다." });
       }
       const rawItems = Array.isArray(data.items) ? data.items : [];
@@ -1593,6 +1705,7 @@ export default {
       return stub.fetch(request);
     }
     if (
+      url.pathname === "/api/member-links" ||
       url.pathname === "/api/worlds" ||
       url.pathname === "/api/econ" ||
       url.pathname === "/api/metalab-booths"

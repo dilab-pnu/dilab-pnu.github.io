@@ -54,6 +54,7 @@
         <button type="button" class="hud-btn" id="btn-claim-room" title="현재 방 배정/반납 (C)">방 배정 (C)</button>
         <button type="button" class="hud-btn" id="btn-hud-inv" title="블록 인벤토리 (I)">블록 (I)</button>
         <button type="button" class="hud-btn" id="btn-hud-props" title="3D 가구 소환 메뉴 (Q)">가구 (Q)</button>
+        <button type="button" class="hud-btn hidden" id="btn-admin-destroy" title="관리자 기본 구조물 파괴 허용 전환" style="border-color:#f43f5e;color:#fda4af;">관리자 파괴: OFF</button>
         <button type="button" class="hud-btn hidden" id="btn-hud-mode" title="전환"></button>
         <button type="button" class="hud-btn hud-desktop-only" id="btn-hud-time" title="낮/밤 전환 (T)">TIME: DAY</button>
         <button type="button" class="hud-btn" id="btn-hud-gfx" title="그래픽 품질 전환 (실사 PBR / 가벼움)">그래픽: PBR</button>
@@ -91,7 +92,7 @@
     <div id="tab-overlay" class="hidden" aria-label="미니맵 및 접속자 명단">
       <div class="tab-panel">
         <div class="tab-map-col">
-          <div class="tab-col-hdr mono">WORLD MAP (256×256)</div>
+          <div class="tab-col-hdr mono">WORLD MAP (128×128)</div>
           <canvas id="minimap-canvas" width="240" height="360"></canvas>
           <div class="tab-legend mono">
             <span><i class="lg-dot lg-me"></i>나</span>
@@ -227,6 +228,7 @@
           <button type="button" class="menu-cta" id="btn-play">게스트로 입장</button>
           <div class="menu-row">
             <button type="button" class="menu-cta hidden" id="btn-gamemode"></button>
+            <button type="button" class="menu-cta hidden" id="btn-menu-admin-destroy" style="border-color:#f43f5e;color:#fda4af;">관리자 파괴: OFF</button>
             <button type="button" class="menu-cta" id="btn-toggle-time">TIME: DAY</button>
             <button type="button" class="menu-cta" id="btn-toggle-gfx">그래픽: 높음(PBR)</button>
             <button type="button" class="menu-cta danger" id="btn-reset-world">RESET WORLD</button>
@@ -390,6 +392,6 @@
   <script src="js/engine/yhih_avatar.js?v=20261206lab"></script>
   <script src="js/props.js?v=20261206lab"></script>
   <script src="js/engine/yhih_lab_objects.js?v=20261206lab"></script>
-  <script src="js/game.js?v=20261206mini"></script>
+  <script src="js/game.js?v=20261206park"></script>
 </body>
 </html>

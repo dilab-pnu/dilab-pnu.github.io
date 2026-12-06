@@ -1870,6 +1870,7 @@ export class WorldRoom extends DurableObject {
       const actorGh = (currentPlayer ? currentPlayer.ghLogin : String(data.ghLogin || "")).trim();
       const isGuest = currentPlayer ? Boolean(currentPlayer.isGuest) : !actorGh;
       const isAdmin = !isGuest && (Boolean(currentPlayer && currentPlayer.isHuiyeol) || isHuiyeolIdentity(actorName, actorGh));
+      const adminCanDestroy = isAdmin && Boolean(data.adminOverride);
       const key = `${bx},${by},${bz}`;
 
       if (isPersonal) {
@@ -1880,18 +1881,42 @@ export class WorldRoom extends DurableObject {
         if (!isOwner && !worldMeta.allowVisitors) {
           return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다. (주인이 방문자 건축을 켜면 건축 가능)" } };
         }
-      } else if (isRooftopTerrace(bx, by, bz)) {
-        // Rooftop terrace open to everyone in Creative Mode!
-      } else if (isLabBuildingZone(bx, by, bz)) {
-        const room = findRoomEditAt(bx, by, bz);
-        if (!room) {
-          if (!isAdmin) {
-            return { status: 403, body: { error: op === "del" ? "311동 공용 구역·골조는 부술 수 없습니다." : "311동 공용 구역에는 블록을 설치할 수 없습니다." } };
+      } else {
+        if (op === "del") {
+          const isPlayerPlaced = Boolean(this.sql.exec("SELECT 1 FROM diff_add WHERE k = ?", key).toArray()[0]);
+          if (!isPlayerPlaced && !adminCanDestroy) {
+            return {
+              status: 403,
+              body: {
+                error: isAdmin
+                  ? "안전 잠금: 상단 [관리자 파괴: OFF]를 ON으로 켜야 기본 구조물·가로등·지형을 부술 수 있습니다."
+                  : "기본 연구실·공원·주차장·가로등 구조물은 부술 수 없습니다. (직접 설치한 블록만 삭제 가능)"
+              }
+            };
           }
-        } else {
-          const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
-          if (info && info.owner_key && !matchesOwner(info.owner_key, actorName, actorGh, info.owner) && !isAdmin) {
-            return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
+        }
+        if (isRooftopTerrace(bx, by, bz)) {
+          // Rooftop terrace open to everyone in Creative Mode!
+        } else if (isLabBuildingZone(bx, by, bz)) {
+          const room = findRoomEditAt(bx, by, bz);
+          if (!room) {
+            if (!adminCanDestroy) {
+              return {
+                status: 403,
+                body: {
+                  error: isAdmin
+                    ? "안전 잠금: [관리자 파괴: ON] 상태에서만 311동 공용 골조를 편집할 수 있습니다."
+                    : op === "del"
+                    ? "311동 공용 구역·골조는 부술 수 없습니다."
+                    : "311동 공용 구역에는 블록을 설치할 수 없습니다."
+                }
+              };
+            }
+          } else {
+            const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
+            if (info && info.owner_key && !matchesOwner(info.owner_key, actorName, actorGh, info.owner) && !adminCanDestroy) {
+              return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
+            }
           }
         }
       }

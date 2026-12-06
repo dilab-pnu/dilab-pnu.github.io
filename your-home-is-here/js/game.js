@@ -207,6 +207,8 @@
   const invMenuGrid = document.getElementById("inv-menu-grid");
   const btnInvMenuClose = document.getElementById("btn-inv-menu-close");
   const btnHudMode = document.getElementById("btn-hud-mode");
+  const btnAdminDestroy = document.getElementById("btn-admin-destroy");
+  const btnMenuAdminDestroy = document.getElementById("btn-menu-admin-destroy");
   const btnHudTime = document.getElementById("btn-hud-time");
   const btnHudGfx = document.getElementById("btn-hud-gfx");
   const btnHudMap = document.getElementById("btn-hud-map");
@@ -1857,27 +1859,133 @@
     }
     setBuild(0, 7, -8, "lantern");
 
-    // 8) Compact Campus Walkways (fitted neatly inside 128x128 main world)
+    // 8) Campus Roads, East Parking Lot, West Fountain Park, South Garden & Street Lamps
     const addStreetLamp = (lx, lz) => {
-      for (let ly = 3; ly <= 6; ly++) buildingMap.set(kOf(lx, ly, lz), "dark_oak");
+      buildingMap.set(kOf(lx, 3, lz), "concrete_gray");
+      for (let ly = 4; ly <= 6; ly++) buildingMap.set(kOf(lx, ly, lz), "dark_oak");
       buildingMap.set(kOf(lx, 7, lz), "lantern");
     };
-    for (let wz = 16; wz <= 38; wz++) {
+
+    // Main South & North Walkways
+    for (let wz = 16; wz <= 40; wz++) {
       for (let wx = -2; wx <= 1; wx++) buildingMap.set(kOf(wx, 2, wz), wx === -2 || wx === 1 ? "stone" : "slate_tile");
     }
-    [22, 34].forEach((wz) => { addStreetLamp(-3, wz); addStreetLamp(2, wz); });
     for (let wz = -15; wz >= -36; wz--) {
       for (let wx = -2; wx <= 1; wx++) buildingMap.set(kOf(wx, 2, wz), wx === -2 || wx === 1 ? "stone" : "slate_tile");
     }
-    [-22, -34].forEach((wz) => { addStreetLamp(-3, wz); addStreetLamp(2, wz); });
-    for (let wx = 19; wx <= 38; wx++) {
+    for (let wx = 19; wx <= 24; wx++) {
       for (let wz = -1; wz <= 1; wz++) buildingMap.set(kOf(wx, 2, wz), wz === 0 ? "slate_tile" : "stone");
     }
-    [26, 36].forEach((wx) => { addStreetLamp(wx, -2); addStreetLamp(wx, 2); });
     for (let wx = -28; wx >= -44; wx--) {
       for (let wz = -1; wz <= 1; wz++) buildingMap.set(kOf(wx, 2, wz), wz === 0 ? "slate_tile" : "stone");
     }
-    [-34, -42].forEach((wx) => { addStreetLamp(wx, -2); addStreetLamp(wx, 2); });
+
+    // South Campus Avenue (x: -36..41, z: 20..24) with Crosswalk at x: -2..1
+    for (let rx = -36; rx <= 41; rx++) {
+      for (let rz = 20; rz <= 24; rz++) {
+        const isEdge = rz === 20 || rz === 24;
+        const isCrosswalk = rx >= -2 && rx <= 1 && rz >= 21 && rz <= 23 && (rx % 2 === 0);
+        const isCenterLine = rz === 22 && !isCrosswalk && (Math.abs(rx) % 5 < 3);
+        buildingMap.set(kOf(rx, 2, rz), isEdge ? "concrete_gray" : (isCrosswalk || isCenterLine ? "marble" : "slate_tile"));
+      }
+    }
+
+    // East Access Lane (x: 21..24, z: -18..20)
+    for (let rz = -18; rz <= 20; rz++) {
+      for (let rx = 21; rx <= 24; rx++) {
+        const isEdge = rx === 21;
+        buildingMap.set(kOf(rx, 2, rz), isEdge ? "concrete_gray" : "slate_tile");
+      }
+    }
+
+    // East 311 Campus Parking Lot (x: 25..41, z: -13..13 — 6 marked parking stalls + curb + corner lamps)
+    for (let px = 25; px <= 41; px++) {
+      for (let pz = -13; pz <= 13; pz++) {
+        const isBorder = px === 41 || pz === -13 || pz === 13;
+        const isAisle = px >= 25 && px <= 30;
+        const isStallLine = px >= 31 && px <= 40 && (pz === -12 || pz === -8 || pz === -4 || pz === 0 || pz === 4 || pz === 8 || pz === 12);
+        const isBackStop = px === 40 && !isBorder;
+        buildingMap.set(
+          kOf(px, 2, pz),
+          isBorder ? "concrete_gray" : (isStallLine ? "marble" : (isBackStop ? "stone" : (isAisle ? "slate_tile" : "slate_tile")))
+        );
+        if (isBorder && (px === 41 || pz === -13 || pz === 13) && (px % 4 === 0 || pz % 4 === 0)) {
+          buildingMap.set(kOf(px, 3, pz), "concrete_gray");
+        }
+      }
+    }
+    // Parking Lot Entrance & Corner Street Lamps
+    [[25, -13], [41, -13], [25, 13], [41, 13], [41, 0]].forEach(([lx, lz]) => addStreetLamp(lx, lz));
+
+    // West Campus Reflection Park (x: -44..-29, z: -14..14 — walkways, marble fountain pond, low hedges)
+    for (let px = -44; px <= -29; px++) {
+      for (let pz = -14; pz <= 14; pz++) {
+        const onPerim = px === -44 || px === -29 || pz === -14 || pz === 14;
+        const onWalk = px === -43 || px === -30 || pz === -13 || pz === 13 || Math.abs(px + 36.5) <= 1.2 || Math.abs(pz) <= 1;
+        const inPondRim = px >= -40 && px <= -33 && pz >= -4 && pz <= 4;
+        const inPondWater = px >= -39 && px <= -34 && pz >= -3 && pz <= 3;
+        if (inPondWater) {
+          buildingMap.set(kOf(px, 1, pz), "slate_tile");
+          buildingMap.set(kOf(px, 2, pz), "glass");
+        } else if (inPondRim) {
+          buildingMap.set(kOf(px, 2, pz), "marble");
+          buildingMap.set(kOf(px, 3, pz), "marble");
+        } else if (onWalk) {
+          buildingMap.set(kOf(px, 2, pz), onPerim ? "stone" : "marble");
+        } else {
+          buildingMap.set(kOf(px, 2, pz), "grass");
+        }
+        // Neat manicured low park hedges on outer north/south flowerbeds
+        if ((pz === -14 || pz === 14) && px >= -42 && px <= -31 && Math.abs(px + 36.5) > 2.2) {
+          buildingMap.set(kOf(px, 2, pz), "terracotta");
+          buildingMap.set(kOf(px, 3, pz), "leaves");
+        }
+      }
+    }
+    // Central Fountain Pillar inside West Reflection Pond
+    for (let fx = -37; fx <= -36; fx++) {
+      for (let fz = -1; fz <= 1; fz++) {
+        buildingMap.set(kOf(fx, 3, fz), "marble");
+      }
+    }
+    buildingMap.set(kOf(-37, 4, 0), "stone");
+    buildingMap.set(kOf(-36, 4, 0), "stone");
+    buildingMap.set(kOf(-37, 5, 0), "lantern");
+    buildingMap.set(kOf(-36, 5, 0), "lantern");
+    // West Park Corner Lamps
+    [[-44, -14], [-29, -14], [-44, 14], [-29, 14]].forEach(([lx, lz]) => addStreetLamp(lx, lz));
+
+    // South Campus Garden Plaza (x: -16..16, z: 26..40)
+    for (let gx = -16; gx <= 16; gx++) {
+      for (let gz = 26; gz <= 40; gz++) {
+        const inCenterPlaza = gx >= -6 && gx <= 5 && gz >= 30 && gz <= 36;
+        const onCross = (gz >= 32 && gz <= 34) || (gx >= -2 && gx <= 1);
+        if (inCenterPlaza) {
+          const isRim = gx === -6 || gx === 5 || gz === 30 || gz === 36;
+          buildingMap.set(kOf(gx, 2, gz), isRim ? "slate_tile" : "marble");
+        } else if (onCross) {
+          buildingMap.set(kOf(gx, 2, gz), "stone");
+        } else {
+          buildingMap.set(kOf(gx, 2, gz), "grass");
+        }
+        // Low manicured border planters at South Garden corners
+        if ((gz === 26 || gz === 40) && Math.abs(gx) >= 8 && Math.abs(gx) <= 15) {
+          buildingMap.set(kOf(gx, 2, gz), "terracotta");
+          buildingMap.set(kOf(gx, 3, gz), "leaves");
+        }
+      }
+    }
+    // South Garden & Avenue Lamps
+    [[-6, 30], [5, 30], [-6, 36], [5, 36], [-18, 25], [18, 25], [-3, 18], [2, 18]].forEach(([lx, lz]) => addStreetLamp(lx, lz));
+
+    // North Quiet Rest Plaza (x: -8..7, z: -32..-24)
+    for (let nx = -8; nx <= 7; nx++) {
+      for (let nz = -32; nz <= -24; nz++) {
+        const isRim = nx === -8 || nx === 7 || nz === -32 || nz === -24;
+        buildingMap.set(kOf(nx, 2, nz), isRim ? "stone" : "marble");
+      }
+    }
+    [[-8, -32], [7, -32], [-8, -24], [7, -24]].forEach(([lx, lz]) => addStreetLamp(lx, lz));
   }
 
   // Animated 3D Sliding Elevator Doors & 3D Floor/Door Button Panels (at x = -35.0, z = 2.06)
@@ -3003,10 +3111,12 @@
     const pMinZ = pz - r;
     const pMaxZ = pz + r;
 
-    for (let i = 0; i < staticPropColliders.length; i++) {
-      const c = staticPropColliders[i];
-      if (pMaxX > c.minX && pMinX < c.maxX && pMaxY > c.minY && pMinY < c.maxY && pMaxZ > c.minZ && pMinZ < c.maxZ) {
-        return true;
+    if (!isPersonalWorld()) {
+      for (let i = 0; i < staticPropColliders.length; i++) {
+        const c = staticPropColliders[i];
+        if (pMaxX > c.minX && pMinX < c.maxX && pMaxY > c.minY && pMinY < c.maxY && pMaxZ > c.minZ && pMinZ < c.maxZ) {
+          return true;
+        }
       }
     }
     for (let i = 0; i < placedProps.length; i++) {
@@ -3133,6 +3243,7 @@
     return Boolean(wsAuthTicket && (!authState.isGuest || authState.isGoogleVisitor));
   }
   let gameMode = "creative";
+  let adminDestroyMode = false;
   let isFlying = false;
   let multiplayerConnected = false;
   const guestPlacedBlocks = new Map();
@@ -3376,7 +3487,46 @@
         btnPlay.textContent = "로그인 후 입장하기";
       }
     }
+    if (!authState.isHuiyeol) adminDestroyMode = false;
+    syncAdminDestroyUI();
     renderMemberLinkBox();
+  }
+
+  function syncAdminDestroyUI() {
+    const show = Boolean(authState.isHuiyeol);
+    const label = adminDestroyMode ? "관리자 파괴: ON ⚠" : "관리자 파괴: OFF";
+    [btnAdminDestroy, btnMenuAdminDestroy].forEach((btn) => {
+      if (!btn) return;
+      btn.classList.toggle("hidden", !show);
+      btn.textContent = label;
+      btn.style.background = adminDestroyMode ? "rgba(225, 29, 72, 0.85)" : "";
+      btn.style.color = adminDestroyMode ? "#ffffff" : "#fda4af";
+    });
+  }
+
+  function toggleAdminDestroyMode() {
+    if (!authState.isHuiyeol) return;
+    adminDestroyMode = !adminDestroyMode;
+    syncAdminDestroyUI();
+    showToast(
+      adminDestroyMode
+        ? "관리자 파괴모드 ON — 이제 311동·공원·주차장·가로등 기본 구조물 편집이 가능합니다."
+        : "관리자 파괴모드 OFF — 기본 구조물·가로등 안전 잠금이 활성화되었습니다."
+    );
+  }
+  if (btnAdminDestroy) {
+    btnAdminDestroy.addEventListener("click", (e) => {
+      e.stopPropagation();
+      btnAdminDestroy.blur();
+      toggleAdminDestroyMode();
+    });
+  }
+  if (btnMenuAdminDestroy) {
+    btnMenuAdminDestroy.addEventListener("click", (e) => {
+      e.stopPropagation();
+      btnMenuAdminDestroy.blur();
+      toggleAdminDestroyMode();
+    });
   }
 
   function refreshGameModeUI() {
@@ -4288,6 +4438,48 @@
     }
   }
 
+  function createCampusParkedCar(colorHex) {
+    const grp = new THREE.Group();
+    const paintMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.28, metalness: 0.62 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.14, metalness: 0.45 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85, metalness: 0.1 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.8 });
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+    // Car chassis & cabin (aligned along X axis, length ~4.0m, width ~1.85m)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.68, 1.82), paintMat);
+    body.position.set(0, 0.62, 0);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.58, 1.62), paintMat);
+    cabin.position.set(0.15, 1.22, 0);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.10, 0.44, 1.54), glassMat);
+    windshield.position.set(0.15, 1.22, 0);
+    const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.42, 1.65), glassMat);
+    sideWin.position.set(0.15, 1.22, 0);
+    const headL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.34), headMat);
+    headL.position.set(-1.95, 0.68, -0.58);
+    const headR = headL.clone();
+    headR.position.z = 0.58;
+    const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.38), tailMat);
+    tailL.position.set(1.95, 0.70, -0.58);
+    const tailR = tailL.clone();
+    tailR.position.z = 0.58;
+    grp.add(body, cabin, windshield, sideWin, headL, headR, tailL, tailR);
+
+    const tireGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12);
+    tireGeo.rotateX(Math.PI * 0.5);
+    const rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.26, 10);
+    rimGeo.rotateX(Math.PI * 0.5);
+    [[-1.22, -0.86], [-1.22, 0.86], [1.22, -0.86], [1.22, 0.86]].forEach(([wx, wz]) => {
+      const tire = new THREE.Mesh(tireGeo, tireMat);
+      tire.position.set(wx, 0.34, wz);
+      const rim = new THREE.Mesh(rimGeo, rimMat);
+      rim.position.set(wx, 0.34, wz);
+      grp.add(tire, rim);
+    });
+    return grp;
+  }
+
   function buildWorldProps() {
     if (!window.YHIHProps) return;
     if (typeof window.YHIHProps.createSmokingPavilion === "function") {
@@ -4300,6 +4492,70 @@
         propLights.push(l);
       });
     }
+
+    // Indestructible Parked Cars in East 311 Parking Lot (4 of 6 stalls filled, 2 open for player karts!)
+    const parkedCars = [
+      { x: 35.8, z: -10.0, color: 0x334155 }, // Slate sedan
+      { x: 35.8, z: -6.0,  color: 0xe2e8f0 }, // Pearl white EV
+      { x: 35.8, z: 2.0,   color: 0x0f766e }, // Deep teal SUV
+      { x: 35.8, z: 10.0,  color: 0x7f1d1d }  // Burgundy sedan
+    ];
+    parkedCars.forEach((car) => {
+      const mesh = createCampusParkedCar(car.color);
+      mesh.position.set(car.x, 3.0, car.z);
+      mainWorldOnlyGroup.add(mesh);
+      staticPropColliders.push({
+        minX: car.x - 2.0,
+        maxX: car.x + 2.0,
+        minY: 3.0,
+        maxY: 4.6,
+        minZ: car.z - 0.96,
+        maxZ: car.z + 0.96
+      });
+    });
+
+    // Indestructible Campus Park Benches (West Fountain Park, South Garden Plaza, North Rest Plaza)
+    if (typeof window.YHIHProps.createCatalogProp === "function") {
+      const campusBenches = [
+        { x: -36.5, z: -7.5,  rotY: 0,               label: "서쪽 분수공원 벤치" },
+        { x: -36.5, z: 7.5,   rotY: Math.PI,         label: "서쪽 분수공원 벤치" },
+        { x: -41.5, z: 0.0,   rotY: Math.PI * 0.5,   label: "서쪽 분수공원 벤치" },
+        { x: -31.5, z: 0.0,   rotY: -Math.PI * 0.5,  label: "서쪽 분수공원 벤치" },
+        { x: -4.2,  z: 33.0,  rotY: Math.PI * 0.5,   label: "남쪽 정원 벤치" },
+        { x: 3.2,   z: 33.0,  rotY: -Math.PI * 0.5,  label: "남쪽 정원 벤치" },
+        { x: -5.5,  z: -28.0, rotY: Math.PI * 0.5,   label: "북쪽 쉼터 벤치" },
+        { x: 4.5,   z: -28.0, rotY: -Math.PI * 0.5,  label: "북쪽 쉼터 벤치" }
+      ];
+      campusBenches.forEach((b) => {
+        const built = window.YHIHProps.createCatalogProp("park_bench");
+        if (!built || !built.group) return;
+        built.group.position.set(b.x, 3.0, b.z);
+        built.group.rotation.y = b.rotY;
+        mainWorldOnlyGroup.add(built.group);
+        const c = Math.abs(Math.cos(b.rotY));
+        const s = Math.abs(Math.sin(b.rotY));
+        const hx = 0.84 * c + 0.28 * s;
+        const hz = 0.84 * s + 0.28 * c;
+        staticPropColliders.push({
+          minX: b.x - hx,
+          maxX: b.x + hx,
+          minY: 3.0,
+          maxY: 3.55,
+          minZ: b.z - hz,
+          maxZ: b.z + hz
+        });
+        staticSeats.push({
+          x: b.x,
+          y: 3.48,
+          z: b.z,
+          yaw: b.rotY,
+          label: b.label,
+          isStatic: true,
+          isSmokingSeat: false
+        });
+      });
+    }
+
     try {
       const raw = localStorage.getItem(`${PROPS_STORAGE_KEY}_${currentWorldId}`);
       if (raw) {
@@ -6216,12 +6472,25 @@
   }
 
   function canEditAt(bx, by, bz, op) {
+    const adminCanDestroy = Boolean(authState.isHuiyeol && adminDestroyMode);
     if (by <= WORLD_MIN_Y) {
       return { ok: false, reason: "최하층 기반암은 부술 수 없습니다." };
     }
     if (isPersonalWorld()) {
+      if (op === "del" && bx >= -3 && bx <= 3 && bz >= 8 && bz <= 13 && by >= 2 && by <= 3 && !adminCanDestroy) {
+        return { ok: false, reason: "귀환 포탈 광장은 부술 수 없습니다." };
+      }
       if (isMyPersonalWorld() || currentWorldMeta.allowVisitors) return { ok: true };
       return { ok: false, reason: "이 개인 월드는 현재 구경 모드입니다. (주인이 방문자 건축을 켜면 가능)" };
+    }
+    // Main World: protect ALL pre-built base structures (311 building, parks, parking lot, roads, street lamps, ground)
+    if (op === "del" && getBaseBlockAt(bx, by, bz) !== null && !adminCanDestroy) {
+      return {
+        ok: false,
+        reason: authState.isHuiyeol
+          ? "안전 잠금: 상단 [관리자 파괴: OFF]를 ON으로 켜야 기본 구조물·가로등·지형을 부술 수 있습니다."
+          : "기본 연구실·공원·주차장·가로등 구조물은 부술 수 없습니다. (직접 설치한 블록만 삭제 가능)"
+      };
     }
     if (isRooftopTerrace(bx, by, bz)) {
       return { ok: true };
@@ -6229,14 +6498,18 @@
     if (isLabBuildingZone(bx, by, bz)) {
       const room = findRoomEditAt(bx, by, bz);
       if (!room) {
-        if (authState.isHuiyeol) return { ok: true };
+        if (adminCanDestroy) return { ok: true };
         return {
           ok: false,
-          reason: op === "del" ? "311동 공용 구역·골조는 부술 수 없습니다." : "311동 공용 구역에는 블록을 설치할 수 없습니다."
+          reason: authState.isHuiyeol
+            ? "안전 잠금: [관리자 파괴: ON] 상태에서만 311동 공용 골조를 편집할 수 있습니다."
+            : op === "del"
+            ? "311동 공용 구역·골조는 부술 수 없습니다."
+            : "311동 공용 구역에는 블록을 설치할 수 없습니다."
         };
       }
       const info = roomAssignments[room.id] || { owner: "", ownerKey: "" };
-      if (info.ownerKey && !isMyOwnerKey(info.ownerKey, info.owner) && !authState.isHuiyeol) {
+      if (info.ownerKey && !isMyOwnerKey(info.ownerKey, info.owner) && !adminCanDestroy) {
         return { ok: false, reason: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` };
       }
       return { ok: true };
@@ -6278,7 +6551,7 @@
       if (authState.isGuest) {
         guestPlacedBlocks.set(key, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
       }
-      postAction({ action: "block", op: "set", x: bx, y: by, z: bz, blockId: prevId, name: authState.name, ghLogin: authState.ghLogin });
+      postAction({ action: "block", op: "set", x: bx, y: by, z: bz, blockId: prevId, name: authState.name, ghLogin: authState.ghLogin, adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode) });
     } else {
       const perm = canEditAt(bx, by, bz, "del");
       if (!perm.ok) {
@@ -6293,7 +6566,7 @@
         econState.blockPacks[nextId] = (econState.blockPacks[nextId] || 0) + 1;
         saveEconState();
       }
-      postAction({ action: "block", op: "del", x: bx, y: by, z: bz, name: authState.name, ghLogin: authState.ghLogin });
+      postAction({ action: "block", op: "del", x: bx, y: by, z: bz, name: authState.name, ghLogin: authState.ghLogin, adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode) });
     }
     playVoxelSfx("place");
     rebuildChunksAroundBlock(bx, bz);
@@ -6323,7 +6596,7 @@
     playVoxelSfx("break");
     rebuildChunksAroundBlock(bx, bz);
     saveWorldDiff(false);
-    postAction({ action: "block", op: "del", x: bx, y: by, z: bz, name: authState.name, ghLogin: authState.ghLogin });
+    postAction({ action: "block", op: "del", x: bx, y: by, z: bz, name: authState.name, ghLogin: authState.ghLogin, adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode) });
     updateTargetBlock();
   }
 
@@ -6372,7 +6645,8 @@
       z: pz,
       blockId: blk.id,
       name: authState.name,
-      ghLogin: authState.ghLogin
+      ghLogin: authState.ghLogin,
+      adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode)
     });
     updateTargetBlock();
   }
@@ -6589,6 +6863,22 @@
       ctx.font = "700 9px sans-serif";
       ctx.fillText("🌀 포탈", toMapX(0), toMapY(11));
     } else {
+      // East Parking Lot & Roads on Minimap
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(toMapX(-36), toMapY(20), toMapX(42) - toMapX(-36), toMapY(25) - toMapY(20));
+      ctx.fillRect(toMapX(24), toMapY(-13), toMapX(42) - toMapX(24), toMapY(14) - toMapY(-13));
+      // West Fountain Park & South Garden on Minimap
+      ctx.fillStyle = "#166534";
+      ctx.fillRect(toMapX(-44), toMapY(-14), toMapX(-29) - toMapX(-44), toMapY(15) - toMapY(-14));
+      ctx.fillRect(toMapX(-16), toMapY(26), toMapX(17) - toMapX(-16), toMapY(41) - toMapY(26));
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(toMapX(-39), toMapY(-3), toMapX(-33) - toMapX(-39), toMapY(4) - toMapY(-3));
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "700 8px sans-serif";
+      ctx.fillText("P 주차장", toMapX(33), toMapY(0));
+      ctx.fillText("공원", toMapX(-36.5), toMapY(-8));
+      ctx.fillText("정원", toMapX(0), toMapY(33));
+
       // Compact Plaza & 2-Story 311 Building footprint
       const px0 = toMapX(-28);
       const py0 = toMapY(-16);

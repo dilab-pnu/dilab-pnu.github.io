@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed24";
+  const ASSET_VER = "ed25";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -171,14 +171,14 @@
       const raceLiveLabel = typeof raceOnlineCount === "number"
         ? (state.lang === "ko" ? `${raceOnlineCount}명 온라인` : `${raceOnlineCount} Online`)
         : (state.lang === "ko" ? "접속 확인 중..." : "Checking...");
-      return `${likeHtml}<span class="yhih-live-online-pill" style="display:inline-flex;align-items:center;gap:5px;margin-left:8px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#047857;vertical-align:middle;"><span style="width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block;"></span><span class="race-live-online-text">${raceLiveLabel}</span></span>`;
+      return `<span class="pg-title-meta-actions" style="display:inline-flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto;"><span class="yhih-live-online-pill" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#047857;"><span style="width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block;"></span><span class="race-live-online-text">${raceLiveLabel}</span></span>${likeHtml}</span>`;
     }
     if (gameId !== "your_home_is_here") return likeHtml;
     setTimeout(refreshYhihLiveOnlineCount, 60);
     const liveLabel = typeof yhihOnlineCount === "number"
       ? (state.lang === "ko" ? `${yhihOnlineCount}명 온라인` : `${yhihOnlineCount} Online`)
       : (state.lang === "ko" ? "접속 확인 중..." : "Checking...");
-    return `${likeHtml}<span class="yhih-live-online-pill" style="display:inline-flex;align-items:center;gap:5px;margin-left:8px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#047857;vertical-align:middle;"><span style="width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block;"></span><span class="yhih-live-online-text">${liveLabel}</span></span>`;
+    return `<span class="pg-title-meta-actions" style="display:inline-flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto;"><span class="yhih-live-online-pill" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#047857;"><span style="width:7px;height:7px;border-radius:50%;background:#10b981;display:inline-block;"></span><span class="yhih-live-online-text">${liveLabel}</span></span>${likeHtml}</span>`;
   }
 
   let raceOnlineCount = null;
@@ -2272,80 +2272,80 @@
 
     const tabData = {
       gui: {
-        labelKo: "데스크탑 스튜디오 GUI",
-        labelEn: "Desktop Studio GUI",
-        code: `${pipCmd}\natmos gui\n# Or build standalone AtmosStudio.exe & ATMOS.lnk desktop shortcut:\natmos install-desktop --build-exe`,
+        labelKo: "데스크탑 GUI",
+        labelEn: "Desktop GUI",
+        code: `${pipCmd}\natmos gui\n# Windows standalone executable & desktop shortcut:\natmos install-desktop --build-exe`,
         noteKo:
-          "CIF · POSCAR · XYZ · LAMMPS data 파일을 창에 드래그 앤 드롭하면 보더리스 우측 인스펙터 5-탭(Appearance · Lighting · Selection · Render · Agent), 2D 키라이트 반구, 드래그 가능한 즐겨찾기 바·범례, 벡터화 60Hz OpenGL 3.3 뷰와 Warm Cycles 프리뷰를 실시간으로 편집할 수 있습니다.",
+          "CIF · POSCAR · XYZ · LAMMPS 파일을 창에 끌어다 놓으면 바로 3D로 돌려보며 재질·다면체·조명·심도를 조절하고, 투명 배경 고해상도 PNG나 Top+Side 2면 그림으로 저장합니다.",
         noteEn:
-          "Drag & drop CIF, VASP POSCAR, XYZ, or LAMMPS files into the borderless 5-tab right-inspector studio (Appearance · Lighting · Selection · Render · Agent) with 2D key-light hemisphere, draggable favorites toolbar & legend, vectorized 60 Hz OpenGL 3.3 viewport, and warm Cycles preview."
+          "Drag and drop CIF, POSCAR, XYZ, or LAMMPS files to inspect in 3D, adjust materials, polyhedra, lighting, and depth of field, and export high-res transparent PNGs or Top+Side panels."
       },
       agent: {
-        labelKo: "AI 스튜디오 에이전트",
-        labelEn: "AI Studio Agent",
-        code: `# Install unified skill/plugin for Antigravity, Claude Code & Codex\natmos install-skill\n# Or install directly via skills CLI:\nnpx skills add polar2251/atmos-studio\n\n# Inspect structure metadata & companion files before rendering\natmos inspect 01_li2mno3_c2m.extxyz --json`,
+        labelKo: "AI 에이전트",
+        labelEn: "AI Agent",
+        code: `# Connect with Antigravity, Claude Code & Codex\natmos install-skill\n\n# Or install via skills CLI\nnpx skills add polar2251/atmos-studio`,
         noteKo:
-          "앱 내장 Agent 탭(Google Gemini 무료 $0 권장 · ChatGPT Codex CLI · Claude Code CLI)과 외부 AI 에이전트(Antigravity · Claude Code · Codex)가 동일한 SKILL.md와 CLI를 공유하며, Ctrl+Z 한 번으로 에이전트 작업을 되돌릴 수 있습니다.",
+          "앱 내 Agent 탭(Gemini · Codex · Claude)이나 외부 AI 도구에 \"MnO₆ 다면체 켜고 배경 투명하게 저장해 줘\"처럼 말로 지시해 스타일과 렌더링을 조작하며, Ctrl+Z로 바로 되돌릴 수 있습니다.",
         noteEn:
-          "Both the embedded Agent tab (Google Gemini Free $0, ChatGPT Codex CLI, Claude Code CLI) and external agents (Antigravity, Claude Code, Codex) share one unified SKILL.md and atmos CLI with dynamic model discovery and single-step Ctrl+Z undo/redo."
+          "Describe the figure you want in plain language inside the Agent tab (Gemini, Codex, Claude) or from external AI tools—with single-step Ctrl+Z undo."
       },
       cli: {
-        labelKo: "헤드리스 배치 CLI",
-        labelEn: "Headless Batch CLI",
-        code: `# Hybrid CO/Pt(111): highlight adsorbate in Ball-and-Stick + Glossy over VdW slab\natmos render examples/co_on_pt111.vasp --atom-style vdw --atom-style-override 100,101=ball-and-stick --atom-material 100,101=glossy --out co_hybrid.png\n\n# Oxide crystal with auto transition-metal polyhedra on OptiX/CUDA\natmos render examples/04_perovskite_BaTiO3_2x2x2.cif --polyhedra auto --view iso --out batio3.png`,
+        labelKo: "CLI 일괄 렌더링",
+        labelEn: "Batch CLI",
+        code: `# Highlight adsorbate atoms over a VdW slab\natmos render examples/co_on_pt111.vasp --atom-style vdw --atom-style-override 100,101=ball-and-stick --atom-material 100,101=glossy --out co_hybrid.png\n\n# Reuse saved style & camera across multiple structures\natmos render fcc_cu_bulk.cif --style studio --view iso --out cu.png`,
         noteKo:
-          "동일한 .style.json과 .view.json, 그리고 원자별 오버라이드 플래그(--atom-color, --atom-material, --atom-style-override, --focus-element, --light-element)로 OptiX / CUDA / Metal / CPU 환경에서 고해상도 투명 RGBA PNG를 재현합니다.",
+          "저장해 둔 스타일(.style.json)과 카메라 각도(.view.json)를 명령줄에서 그대로 불러와, 여러 구조나 시뮬레이션 프레임에 완전히 동일한 구도와 색감을 일괄 적용합니다.",
         noteEn:
-          "Reproduce exact camera framing, PBR Principled BSDF finishes, per-atom overrides (--atom-color, --atom-material, --atom-style-override, --focus-element, --light-element), and AgX lighting headlessly across OptiX, CUDA, Metal, and CPU."
+          "Reuse saved style (.style.json) and camera (.view.json) files from the command line to batch-render multiple structures or trajectory frames with identical framing and lighting."
       },
       addon: {
-        labelKo: "Blender 4.x / 5.x 애드온",
-        labelEn: "Blender 4.x / 5.x Add-on",
-        code: `# Auto-install N-panel addon ('Atomic Studio') into Blender 4.x / 5.x\natmos install-addon\n\n# Or export a standalone archive for Preferences > Install from Disk\natmos install-addon --zip atmos_studio.zip`,
+        labelKo: "Blender 애드온",
+        labelEn: "Blender Add-on",
+        code: `# Install 'Atomic Studio' sidebar panel into Blender 4.x / 5.x\natmos install-addon\n\n# Or export a ZIP archive for manual installation\natmos install-addon --zip atmos_studio.zip`,
         noteKo:
-          "Blender 3D Viewport 사이드바(N)에 'Atomic Studio' 패널(atmos_studio.* 네임스페이스)로 등록되며, 기본 내장 'io_mesh_atomic' 임포터와 충돌 없이 공존합니다.",
+          "Blender 사이드바(N)에 'Atomic Studio' 패널을 추가해, 기존 Blender 작업 환경 안에서 원자구조를 바로 불러오고 편집할 수 있습니다.",
         noteEn:
-          "Registers cleanly under View3D > Sidebar (N) > Atomic Studio using the distinct atmos_studio.* operator namespace so it coexists cleanly with Blender's built-in io_mesh_atomic importer."
+          "Adds an 'Atomic Studio' panel to Blender's Sidebar (N) so you can import and style atomic structures directly inside your Blender scenes."
       }
     };
     const activeTab = tabData[state.swTab] || tabData.gui;
 
     const features = [
       {
-        kicker: "5-TAB RIGHT INSPECTOR + OPENGL 3.3",
-        titleKo: "보더리스 5-탭 스튜디오 UI & 벡터화 OpenGL 3.3",
-        titleEn: "Borderless 5-Tab Studio UI & Vectorized OpenGL 3.3",
+        kicker: "DRAG & DROP 3D STUDIO",
+        titleKo: "파일 드래그 앤 드롭 · 실시간 3D 편집 & 자동 프리뷰",
+        titleEn: "Drag-and-Drop 3D Editing & Auto Preview",
         descKo:
-          "PySide6 통합 아키텍처 위에 Appearance · Lighting · Selection · Render · Agent 5-탭 우측 인스펙터, Finish 재질 스와치, 2D 키라이트 반구, 드래그 가능한 즐겨찾기 바·범례와 다면체 셰이더를 제공합니다.",
+          "VASP(POSCAR/CONTCAR), CIF, XYZ/extxyz, LAMMPS 파일을 창에 끌어다 놓으면 바로 회전·확대·거리/각도 측정을 할 수 있고, 화면을 멈추면 논문용 고화질 프리뷰가 자동으로 업데이트됩니다.",
         descEn:
-          "Unified PySide6 studio with collapsible Appearance · Lighting · Selection · Render · Agent right inspector, material finish swatches, 2D key-light hemisphere, draggable favorites toolbar & legend, and polyhedra shader."
+          "Drop VASP (POSCAR/CONTCAR), CIF, XYZ/extxyz, or LAMMPS files to orbit, zoom, and measure bond lengths/angles interactively, with automatic publication-grade preview updates."
       },
       {
-        kicker: "WARM CYCLES DAEMON · UP TO 70× FASTER",
-        titleKo: "상주형 Blender Cycles 데몬 & O(N) 다면체 엔진",
-        titleEn: "Persistent Cycles Daemon & O(N) Polyhedra",
+        kicker: "STYLING, POLYHEDRA & LIGHTING",
+        titleKo: "원자별 재질 · 배위 다면체 · 조명 & 심도(Bokeh)",
+        titleEn: "Per-Atom Finishes, Polyhedra & Lighting",
         descKo:
-          "Blender 4.x/5.x OptiX 데몬 유지로 108원자 최종 렌더를 2,120 ms → 274 ms(7.74×), 캐시 BVH 고속 프리뷰를 30.3 ms(69.9×)로 단축하며, 13,500원자 씬 준비를 1.12초 만에 선형 처리합니다.",
+          "VdW / Ball & Stick / Licorice 전환, 선택한 원자만 색상·광택(Studio/Chalk/Flat/Metallic/Glossy) 강조, 배위 다면체 자동 표시, 원자 발광 효과와 피사계 심도(Bokeh)를 클릭 몇 번으로 설정합니다.",
         descEn:
-          "Warm Blender 4.x/5.x OptiX daemon cuts 108-atom render time from 2,120 ms cold CLI to 273.8 ms final quality (7.74×) and 30.3 ms cached-BVH fast preview (69.9×), with O(N) scene prep up to 13,500 atoms."
+          "Switch between VdW, Ball & Stick, and Licorice, highlight selected atoms with custom colors or finishes (Studio, Chalk, Flat, Metallic, Glossy), toggle coordination polyhedra, and dial in lighting and Bokeh."
       },
       {
-        kicker: "PER-ATOM OVERRIDES, HALO & BOKEH",
-        titleKo: "원자별 재질 · 발광 헤일로 · Bokeh 피사계 심도",
-        titleEn: "Per-Atom Finishes, Light Halos & Bokeh DOF",
+        kicker: "REPRODUCIBLE EXPORT & BATCH",
+        titleKo: "동일 시점·스타일 재현 & 논문 규격 출력",
+        titleEn: "Reproducible Views & Journal-Ready Export",
         descKo:
-          "Bondi VdW(Z=1–109)·Ball & Stick·Licorice, Studio/Chalk/Flat/Metallic/Glossy 재질, Wyckoff 사이트 색상, 원자 발광 포인트라이트·방사형 헤일로 및 ORTHO/PERSP Bokeh를 지원합니다.",
+          "현재 스타일(.style.json)과 카메라 시점(.view.json)을 저장해 다른 구조에도 똑같이 적용할 수 있으며, 투명 배경 고해상도 PNG(300–600 DPI), Top+Side 2면 그림, 일괄 렌더링, .blend 저장을 지원합니다.",
         descEn:
-          "Mix physical VdW (Z=1–109), Ball & Stick, and Licorice styles with Studio/Chalk/Flat/Metallic/Glossy finishes, Wyckoff site colors, per-atom light emitters + radial glow halos, and Bokeh DOF."
+          "Save .style.json and .view.json to reproduce the exact look across structures, and export transparent 300–600 DPI PNGs, Top+Side stitched panels, multi-file batches, or editable .blend files."
       },
       {
-        kicker: "UNIFIED STUDIO AGENT & SKILL.MD",
-        titleKo: "내장 AI Agent & 외부 에이전트 통합 스킬",
-        titleEn: "Embedded Studio Agent & Unified SKILL.md",
+        kicker: "NATURAL-LANGUAGE AI AGENT",
+        titleKo: "자연어 AI 제어 (내장 Agent + 외부 도구 연동)",
+        titleEn: "Natural-Language AI Control",
         descKo:
-          "Google Gemini(무료 $0 권장) · ChatGPT Codex CLI · Claude Code CLI와 연동되며, 외부 Antigravity · Claude Code · Codex가 동일한 SKILL.md와 CLI를 공유하고 Ctrl+Z로 원클릭 복원됩니다.",
+          "앱 안의 Agent 탭(Gemini · Codex · Claude)이나 외부 AI 코딩 에이전트에서 자연어 지시만으로 스타일 변경·특정 원자 강조·렌더링을 자동화하고, 마음에 들지 않으면 Ctrl+Z로 바로 되돌립니다.",
         descEn:
-          "Drive styling, lighting, Bokeh, and renders in natural language via Gemini, Codex CLI, or Claude Code CLI, sharing one SKILL.md with Antigravity, Claude Code, and Codex with single-step Ctrl+Z undo."
+          "Adjust styles, highlight active sites, tweak lighting, and export figures using natural language via the built-in Agent tab (Gemini, Codex, Claude) or external AI tools—with one-step Ctrl+Z undo."
       }
     ];
 
@@ -2565,16 +2565,16 @@
                 <div class="sw-badge-row">
                   <span class="sw-badge">v0.1.0</span>
                   <span class="sw-badge">MIT License</span>
-                  <span class="sw-badge muted">5-Tab PySide6 + OpenGL 3.3</span>
-                  <span class="sw-badge muted">Blender 4.x / 5.x Cycles</span>
+                  <span class="sw-badge muted">Desktop GUI · CLI · Blender</span>
+                  <span class="sw-badge muted">Built-in AI Agent</span>
                 </div>
               </div>
             </div>
 
             <p class="sw-hero-desc">${
               ko
-                ? "ASE 원자구조 파싱, 벡터화 60 Hz OpenGL 3.3 뷰포트, 보더리스 5-탭 우측 인스펙터(Appearance · Lighting · Selection · Render · Agent), 상주형 Blender Cycles(AgX · 최대 70× 고속 프리뷰), 그리고 통합 AI Studio Agent를 결합한 논문 출판용 원자구조 스튜디오입니다."
-                : "A scriptable atomic & crystal visualization studio combining ASE parsing, a vectorized 60 Hz OpenGL 3.3 viewport, a borderless 5-tab right inspector (Appearance · Lighting · Selection · Render · Agent), a warm Blender Cycles AgX daemon (up to 70× faster preview), and an embedded Studio Agent."
+                ? "VASP(POSCAR), CIF, XYZ, LAMMPS 파일을 끌어다 놓으면 3D 화면에서 바로 돌려보고, 재질·다면체·조명·심도(Bokeh)를 조절해 투명 배경 논문용 고해상도 PNG로 저장하는 원자구조 시각화 스튜디오입니다. 자연어 AI 제어와 CLI 일괄 렌더링도 지원합니다."
+                : "Drop VASP (POSCAR), CIF, XYZ, or LAMMPS files to inspect in 3D, tune materials, polyhedra, lighting, and depth of field, and export publication-grade transparent PNGs—via desktop GUI, natural-language AI, or batch CLI."
             }</p>
 
             <div class="sw-cmd-bar">
@@ -2588,10 +2588,10 @@
             </div>
           </div>
 
-          <div class="sw-gui-frame" data-cover-img="assets/atmos_gui.webp?v=${ASSET_VER}" data-cover-title="ATMOS — Borderless 5-Tab Right-Inspector Studio (Li2MnO3 OpenGL 3.3)" role="button" tabindex="0">
-            <img src="assets/atmos_gui.webp?v=${ASSET_VER}" alt="ATMOS Desktop Studio 5-Tab Right Inspector Screenshot">
+          <div class="sw-gui-frame" data-cover-img="assets/atmos_gui.webp?v=${ASSET_VER}" data-cover-title="ATMOS — Atomic Modeling Studio" role="button" tabindex="0">
+            <img src="assets/atmos_gui.webp?v=${ASSET_VER}" alt="ATMOS Desktop Studio Screenshot">
             <div class="sw-gui-caption">
-              <span>atmos gui · 5-Tab Studio Inspector</span>
+              <span>atmos gui · Desktop Studio</span>
               <span>${ko ? "클릭해 확대" : "Click to enlarge"}</span>
             </div>
           </div>
@@ -2599,19 +2599,19 @@
 
         <div class="sw-req-strip">
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">Package / CLI</div>
-            <div class="sw-req-val">atmos-studio · atmos</div>
+            <div class="sw-req-lbl">Input Formats</div>
+            <div class="sw-req-val">POSCAR · CIF · XYZ · LAMMPS</div>
           </div>
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">Studio UI &amp; Viewport</div>
-            <div class="sw-req-val">PySide6 5-Tab + OpenGL 3.3</div>
+            <div class="sw-req-lbl">Export Outputs</div>
+            <div class="sw-req-val">Transparent PNG · .blend · Top+Side</div>
           </div>
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">Warm Cycles Daemon</div>
-            <div class="sw-req-val">7.7× Final / 70× Preview</div>
+            <div class="sw-req-lbl">Interfaces</div>
+            <div class="sw-req-val">GUI · Batch CLI · Blender</div>
           </div>
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">AI Integration</div>
+            <div class="sw-req-lbl">AI Assistant</div>
             <div class="sw-req-val">Gemini · Codex · Claude</div>
           </div>
         </div>
@@ -2862,8 +2862,8 @@
             <div class="sw-tool-title">ATMOS <span class="sw-tool-sub">Atomic Modeling Studio</span></div>
             <p class="sw-tool-desc">${
               ko
-                ? "5-탭 PySide6 + OpenGL 3.3 뷰포트, 상주형 Blender Cycles(AgX) 및 AI Studio Agent"
-                : "5-tab PySide6 + OpenGL 3.3 viewport, warm Blender Cycles AgX daemon, and unified AI Studio Agent."
+                ? "CIF · POSCAR · XYZ 파일을 끌어다 놓으면 논문용 3D 원자구조 그림을 바로 렌더링하는 시각화 스튜디오"
+                : "Drag-and-drop 3D atomic & crystal visualization studio for publication-ready figures, with AI and CLI support."
             }</p>
           </button>
 

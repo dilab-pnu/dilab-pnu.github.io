@@ -13,6 +13,87 @@
   const PLAYER_NAME_KEY = "yhih_player_name_v1";
   const GH_TOKEN_KEY = "dilab_gh_token";
   const GFX_QUALITY_KEY = "yhih_gfx_quality_v1";
+  const MEMBER_LINKS_API = "https://yhih-multiplayer.core-deck.workers.dev/api/member-links";
+
+  const OFFICIAL_LAB_ROSTER = [
+    { nameKo: "강준희", nameEn: "Joonhee Kang", faceFile: "face_uv_01.jpg", boothId: "pi" },
+    { nameKo: "김민경", nameEn: "Minkyung Kim", faceFile: "face_uv_02.jpg", boothId: "" },
+    { nameKo: "화영식", nameEn: "Yeongsik Hwa", faceFile: "face_uv_03.jpg", boothId: "" },
+    { nameKo: "신가흔", nameEn: "Gaheun Shin", faceFile: "face_uv_06.jpg", boothId: "kg" },
+    { nameKo: "손무근", nameEn: "Mugeun Son", faceFile: "face_uv_04.jpg", boothId: "lmo" },
+    { nameKo: "신현지", nameEn: "Hyeonji Shin", faceFile: "face_uv_05.jpg", boothId: "kg" },
+    { nameKo: "이운환", nameEn: "Unhwan Lee", faceFile: "face_uv_07.jpg", boothId: "lime" },
+    { nameKo: "이소윤", nameEn: "Soyun Lee", faceFile: "face_uv_08.jpg", boothId: "sac" },
+    { nameKo: "이성호", nameEn: "Seongho Lee", faceFile: "face_uv_09.jpg", boothId: "aibat" },
+    { nameKo: "김보경", nameEn: "Bokyeong Kim", faceFile: "face_uv_10.jpg", boothId: "kg" },
+    { nameKo: "이희열", nameEn: "Huiyeol Lee", faceFile: "face_uv_11.jpg", boothId: "sac" },
+    { nameKo: "석소현", nameEn: "Sohyun Seok", faceFile: "face_uv_12.jpg", boothId: "kg" },
+    { nameKo: "서혁진", nameEn: "Hyeokjin Seo", faceFile: "face_uv_13.jpg", boothId: "kg" },
+    { nameKo: "진채윤", nameEn: "Chaeyun Jin", faceFile: "face_uv_14.jpg", boothId: "robot" }
+  ];
+
+  const memberLinkCache = {
+    loaded: false,
+    byLogin: { polar2251: "이희열" },
+    byMember: { "이희열": "polar2251" }
+  };
+
+  async function fetchMemberLinks(force) {
+    if (memberLinkCache.loaded && !force) return memberLinkCache;
+    try {
+      const res = await fetch(MEMBER_LINKS_API, { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && json.byLogin && typeof json.byLogin === "object") {
+          memberLinkCache.byLogin = json.byLogin;
+          memberLinkCache.byMember = json.byMember || {};
+          memberLinkCache.loaded = true;
+        }
+      }
+    } catch (_) {}
+    return memberLinkCache;
+  }
+
+  async function submitMemberLink(memberName, tokenOpt, actionOpt) {
+    const tok = tokenOpt || getStoredAuthToken();
+    if (!tok) return { ok: false, error: "GitHub 로그인이 필요합니다." };
+    try {
+      const res = await fetch(MEMBER_LINKS_API, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tok}`
+        },
+        body: JSON.stringify({ action: actionOpt || "link", memberName })
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json && json.ok) {
+        if (json.byLogin) memberLinkCache.byLogin = json.byLogin;
+        if (json.byMember) memberLinkCache.byMember = json.byMember;
+        memberLinkCache.loaded = true;
+        return { ok: true, data: json };
+      }
+      return { ok: false, error: (json && json.error) || `HTTP ${res.status}` };
+    } catch (_) {
+      return { ok: false, error: "네트워크 오류로 연동에 실패했습니다." };
+    }
+  }
+
+  function resolveLinkedMember(ghLogin, ghName) {
+    const lk = normKey(ghLogin || "");
+    if (lk && memberLinkCache.byLogin[lk]) {
+      const nameKo = memberLinkCache.byLogin[lk];
+      return OFFICIAL_LAB_ROSTER.find((m) => m.nameKo === nameKo) || null;
+    }
+    const nk = normKey(ghName || "");
+    if (nk) {
+      const matched = OFFICIAL_LAB_ROSTER.find(
+        (m) => normKey(m.nameKo) === nk || normKey(m.nameEn) === nk
+      );
+      if (matched) return matched;
+    }
+    return null;
+  }
 
   function getGraphicsQuality() {
     try {
@@ -218,6 +299,10 @@
   function lookupFaceUvByName(nameOrLogin) {
     const k = normKey(nameOrLogin);
     if (!k) return "";
+    if (memberLinkCache.byLogin[k]) {
+      const m = OFFICIAL_LAB_ROSTER.find((x) => x.nameKo === memberLinkCache.byLogin[k]);
+      if (m && m.faceFile) return resolveAsset(m.faceFile);
+    }
     const f = LAB_FACE_UV_FILES[k];
     return f ? resolveAsset(f) : "";
   }
@@ -1806,6 +1891,11 @@
     makeCanvasTex,
     makeBillboardSprite,
     GFX_QUALITY_KEY,
+    OFFICIAL_LAB_ROSTER,
+    memberLinkCache,
+    fetchMemberLinks,
+    submitMemberLink,
+    resolveLinkedMember,
     getGraphicsQuality,
     setGraphicsQuality,
     applyGraphicsQualityToScene,

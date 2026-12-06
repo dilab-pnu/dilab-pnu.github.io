@@ -247,6 +247,14 @@
   const btnGithubLogin = document.getElementById("btn-github-login");
   const btnGithubLogout = document.getElementById("btn-github-logout");
   const authRoleBadge = document.getElementById("auth-role-badge");
+  const memberLinkBox = document.getElementById("member-link-box");
+  const memberLinkStatus = document.getElementById("member-link-status");
+  const memberLinkForm = document.getElementById("member-link-form");
+  const memberLinkSelect = document.getElementById("member-link-select");
+  const btnMemberLink = document.getElementById("btn-member-link");
+  const memberAdminUnlinkRow = document.getElementById("member-admin-unlink-row");
+  const memberUnlinkSelect = document.getElementById("member-unlink-select");
+  const btnMemberUnlink = document.getElementById("btn-member-unlink");
   const btnPlay = document.getElementById("btn-play");
   const btnGamemode = document.getElementById("btn-gamemode");
   const btnToggleTime = document.getElementById("btn-toggle-time");
@@ -3358,7 +3366,155 @@
       const custom = localStorage.getItem(CUSTOM_FACE_UV_KEY);
       if (custom) return custom;
     } catch (_) {}
+    const core = window.YHIHCore;
+    if (core && core.memberLinkCache && core.memberLinkCache.byLogin && ghLogin) {
+      const linkedKo = core.memberLinkCache.byLogin[normKey(ghLogin)];
+      if (linkedKo && LAB_FACE_UV_BY_KEY[normKey(linkedKo)]) {
+        return LAB_FACE_UV_BY_KEY[normKey(linkedKo)];
+      }
+    }
     return LAB_FACE_UV_BY_KEY[normKey(ghLogin)] || LAB_FACE_UV_BY_KEY[normKey(name)] || "";
+  }
+
+  function renderMemberLinkBox() {
+    if (!memberLinkBox) return;
+    if (authState.isGuest || !authState.ghLogin) {
+      memberLinkBox.classList.add("hidden");
+      return;
+    }
+    const core = window.YHIHCore;
+    if (!core || !Array.isArray(core.OFFICIAL_LAB_ROSTER)) {
+      memberLinkBox.classList.add("hidden");
+      return;
+    }
+    memberLinkBox.classList.remove("hidden");
+    const byLogin = (core.memberLinkCache && core.memberLinkCache.byLogin) || {};
+    const byMember = (core.memberLinkCache && core.memberLinkCache.byMember) || {};
+    const lk = normKey(authState.ghLogin);
+    const linkedName = byLogin[lk] || "";
+
+    if (linkedName) {
+      if (memberLinkStatus) {
+        memberLinkStatus.textContent = `연구실 멤버 연동 완료: ${linkedName} (@${authState.ghLogin})`;
+        memberLinkStatus.style.color = "#5eead4";
+      }
+      if (memberLinkForm) memberLinkForm.classList.add("hidden");
+    } else {
+      if (memberLinkStatus) {
+        memberLinkStatus.textContent = "공식 연구실 명단에서 본인 이름을 선택해 1회 연동하세요 (명단 외 등록 불가)";
+        memberLinkStatus.style.color = "#fde68a";
+      }
+      if (memberLinkSelect) {
+        const prevVal = memberLinkSelect.value;
+        memberLinkSelect.innerHTML = "";
+        const ph = document.createElement("option");
+        ph.value = "";
+        ph.textContent = "본인 이름 선택 (공식 명단 14명)";
+        memberLinkSelect.appendChild(ph);
+        core.OFFICIAL_LAB_ROSTER.forEach((m) => {
+          const opt = document.createElement("option");
+          opt.value = m.nameKo;
+          const owner = byMember[m.nameKo];
+          if (owner) {
+            opt.disabled = true;
+            opt.textContent = `${m.nameKo} (연동됨 @${owner})`;
+          } else {
+            opt.textContent = `${m.nameKo} (${m.nameEn})`;
+          }
+          memberLinkSelect.appendChild(opt);
+        });
+        if (prevVal && !byMember[prevVal]) memberLinkSelect.value = prevVal;
+      }
+      if (memberLinkForm) memberLinkForm.classList.remove("hidden");
+    }
+
+    if (memberAdminUnlinkRow && memberUnlinkSelect) {
+      if (authState.isHuiyeol) {
+        const linkedEntries = Object.keys(byMember).filter((name) => normKey(byMember[name]) !== "polar2251");
+        if (linkedEntries.length > 0) {
+          memberUnlinkSelect.innerHTML = "";
+          const ph = document.createElement("option");
+          ph.value = "";
+          ph.textContent = `관리자 연동 해제 (${linkedEntries.length}명 연동됨)`;
+          memberUnlinkSelect.appendChild(ph);
+          linkedEntries.forEach((name) => {
+            const opt = document.createElement("option");
+            opt.value = name;
+            opt.textContent = `${name} ↔ @${byMember[name]}`;
+            memberUnlinkSelect.appendChild(opt);
+          });
+          memberAdminUnlinkRow.classList.remove("hidden");
+        } else {
+          memberAdminUnlinkRow.classList.add("hidden");
+        }
+      } else {
+        memberAdminUnlinkRow.classList.add("hidden");
+      }
+    }
+  }
+
+  if (btnMemberLink) {
+    btnMemberLink.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const core = window.YHIHCore;
+      if (!core || !memberLinkSelect) return;
+      const chosen = String(memberLinkSelect.value || "").trim();
+      if (!chosen) {
+        showToast("공식 명단에서 본인 이름을 먼저 선택해 주세요.");
+        return;
+      }
+      const okConfirm = window.confirm(
+        `${chosen}님으로 현재 GitHub 계정(@${authState.ghLogin})을 연동할까요?\n연동 후 오등록 해제는 관리자에게 문의해야 합니다.`
+      );
+      if (!okConfirm) return;
+      btnMemberLink.disabled = true;
+      btnMemberLink.textContent = "연동 중...";
+      let tok = "";
+      try {
+        tok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
+      } catch (_) {}
+      const res = await core.submitMemberLink(chosen, tok, "link");
+      btnMemberLink.disabled = false;
+      btnMemberLink.textContent = "본인 연동";
+      if (!res.ok) {
+        showToast(res.error || "멤버 연동에 실패했습니다.");
+        await core.fetchMemberLinks(true);
+        renderMemberLinkBox();
+        return;
+      }
+      setIdentity(chosen, authState.ghLogin, authState.avatarUrl);
+      refreshRoomSigns();
+      updateRoomHud();
+      if (multiplayerConnected) joinRoom();
+      showToast(`${chosen}님(@${authState.ghLogin}) 연구실 멤버 연동 완료!`);
+    });
+  }
+
+  if (btnMemberUnlink) {
+    btnMemberUnlink.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const core = window.YHIHCore;
+      if (!core || !authState.isHuiyeol || !memberUnlinkSelect) return;
+      const chosen = String(memberUnlinkSelect.value || "").trim();
+      if (!chosen) {
+        showToast("연동 해제할 멤버를 선택해 주세요.");
+        return;
+      }
+      if (!window.confirm(`${chosen}님의 GitHub 연동을 해제할까요?`)) return;
+      btnMemberUnlink.disabled = true;
+      let tok = "";
+      try {
+        tok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
+      } catch (_) {}
+      const res = await core.submitMemberLink(chosen, tok, "unlink");
+      btnMemberUnlink.disabled = false;
+      if (!res.ok) {
+        showToast(res.error || "연동 해제 실패");
+        return;
+      }
+      renderMemberLinkBox();
+      showToast(`${chosen}님 연동이 해제되었습니다.`);
+    });
   }
 
   if (faceSelectEl) {
@@ -3412,6 +3568,7 @@
         btnPlay.textContent = authState.isGuest ? "게스트로 입장" : "PLAY (GitHub 입장)";
       }
     }
+    renderMemberLinkBox();
   }
 
   function refreshGameModeUI() {
@@ -7406,12 +7563,20 @@
       try {
         localStorage.setItem("dilab_gh_token", token);
       } catch (_) {}
-      const displayName = normKey(u.login) === "polar2251" ? "이희열" : (u.name || u.login);
+      if (window.YHIHCore && typeof window.YHIHCore.fetchMemberLinks === "function") {
+        await window.YHIHCore.fetchMemberLinks(true);
+      }
+      const linkedKo =
+        window.YHIHCore &&
+        window.YHIHCore.memberLinkCache &&
+        window.YHIHCore.memberLinkCache.byLogin &&
+        window.YHIHCore.memberLinkCache.byLogin[normKey(u.login)];
+      const displayName = linkedKo || (normKey(u.login) === "polar2251" ? "이희열" : (u.name || u.login));
       setIdentity(displayName, u.login, u.avatar_url || "");
       refreshRoomSigns();
       updateRoomHud();
       if (multiplayerConnected) joinRoom();
-      showToast(`GitHub 로그인: ${displayName} (@${u.login})`);
+      showToast(linkedKo ? `GitHub 로그인: ${displayName} (@${u.login})` : `GitHub 로그인: @${u.login} (메뉴에서 본인 이름을 연동하세요)`);
       return true;
     } catch (_) {
       return false;

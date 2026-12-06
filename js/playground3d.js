@@ -271,6 +271,9 @@
 
     async function resolveCurrentGithubIdentity() {
       const tok = core.getStoredAuthToken();
+      if (typeof core.fetchMemberLinks === "function") {
+        await core.fetchMemberLinks(true);
+      }
       if (!tok) return;
       try {
         const res = await fetch("https://api.github.com/user", {
@@ -279,10 +282,15 @@
         if (!res.ok) return;
         const u = await res.json();
         if (u && u.login) {
+          const lk = core.normKey(u.login);
+          const linkedName = (core.memberLinkCache && core.memberLinkCache.byLogin && core.memberLinkCache.byLogin[lk]) || "";
+          const resolvedMember = typeof core.resolveLinkedMember === "function" ? core.resolveLinkedMember(u.login, u.name) : null;
           currentGhUser = {
             login: String(u.login),
             name: String(u.name || u.login),
-            isAdmin: core.normKey(u.login) === "polar2251"
+            linkedMemberName: linkedName,
+            linkedMember: resolvedMember,
+            isAdmin: lk === "polar2251"
           };
           updateBoothEditorAccessUI();
         }
@@ -298,9 +306,10 @@
         .concat(bdata && Array.isArray(bdata.owners) ? bdata.owners : []);
       const lk = core.normKey(currentGhUser.login);
       const nk = core.normKey(currentGhUser.name);
+      const mk = core.normKey(currentGhUser.linkedMemberName || (currentGhUser.linkedMember ? currentGhUser.linkedMember.nameKo : ""));
       return allowed.some((k) => {
         const ak = core.normKey(k);
-        return ak && (ak === lk || (nk && ak === nk));
+        return ak && (ak === lk || (nk && ak === nk) || (mk && ak === mk));
       });
     }
 
@@ -686,6 +695,13 @@
         <button type="button" id="pg-be-close" style="background:none;border:0;color:#cbd5e1;cursor:pointer;font-size:14px;">✕</button>
       </div>
       <div id="pg-be-status" style="color:#cbd5e1;margin-bottom:8px;line-height:1.4;"></div>
+      <div id="pg-be-link-wrap" style="display:none;margin-bottom:8px;padding:8px;border-radius:8px;background:rgba(15,118,110,0.18);border:1px solid rgba(45,212,191,0.35);">
+        <div style="font-size:11px;color:#fde68a;margin-bottom:5px;line-height:1.35;">공식 연구실 명단(14명)에서 본인 이름을 1회 연동하면 담당 부스를 바로 꾸밀 수 있습니다.</div>
+        <div style="display:flex;gap:5px;align-items:center;">
+          <select id="pg-be-link-select" style="flex:1;min-width:0;padding:5px 6px;border-radius:6px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:11.5px;"></select>
+          <button type="button" id="pg-be-link-btn" class="pg-hud-btn" style="background:#0f766e;border-color:#2dd4bf;color:#fff;white-space:nowrap;">본인 연동</button>
+        </div>
+      </div>
       <div id="pg-be-controls" style="display:none;">
         <select id="pg-be-select" style="width:100%;padding:6px 8px;border-radius:6px;background:#1e293b;color:#f8fafc;border:1px solid #334155;margin-bottom:6px;"></select>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
@@ -709,6 +725,9 @@
 
     const beTitle = editorEl.querySelector("#pg-be-title");
     const beStatus = editorEl.querySelector("#pg-be-status");
+    const beLinkWrap = editorEl.querySelector("#pg-be-link-wrap");
+    const beLinkSelect = editorEl.querySelector("#pg-be-link-select");
+    const beLinkBtn = editorEl.querySelector("#pg-be-link-btn");
     const beControls = editorEl.querySelector("#pg-be-controls");
     const beSelect = editorEl.querySelector("#pg-be-select");
     const beAddBtn = editorEl.querySelector("#pg-be-add");
@@ -755,16 +774,93 @@
       const bdata = boothDataMap.get(activeBoothId);
       const count = bdata ? bdata.items.length : 0;
 
+      const needsMemberLink = Boolean(
+        currentGhUser &&
+          !currentGhUser.linkedMemberName &&
+          Array.isArray(core.OFFICIAL_LAB_ROSTER)
+      );
+      if (beLinkWrap) {
+        if (needsMemberLink) {
+          beLinkWrap.style.display = "block";
+          if (beLinkSelect) {
+            const byMember = (core.memberLinkCache && core.memberLinkCache.byMember) || {};
+            const prevVal = beLinkSelect.value;
+            beLinkSelect.innerHTML = "";
+            const ph = document.createElement("option");
+            ph.value = "";
+            ph.textContent = "본인 이름 선택 (공식 명단)";
+            beLinkSelect.appendChild(ph);
+            core.OFFICIAL_LAB_ROSTER.forEach((m) => {
+              const opt = document.createElement("option");
+              opt.value = m.nameKo;
+              const owner = byMember[m.nameKo];
+              if (owner) {
+                opt.disabled = true;
+                opt.textContent = `${m.nameKo} (연동됨 @${owner})`;
+              } else {
+                opt.textContent = `${m.nameKo} (${m.nameEn})`;
+              }
+              beLinkSelect.appendChild(opt);
+            });
+            if (prevVal && !byMember[prevVal]) beLinkSelect.value = prevVal;
+          }
+        } else {
+          beLinkWrap.style.display = "none";
+        }
+      }
+
       if (!core.getStoredAuthToken()) {
         beStatus.textContent = "GitHub 로그인(#calendar 또는 YHIH) 후 담당 연구존 부스를 꾸밀 수 있습니다.";
         beControls.style.display = "none";
       } else if (!canEdit) {
-        beStatus.textContent = `현재 계정(${currentGhUser ? currentGhUser.login : "확인 중"})은 이 존 담당자가 아닙니다. 본인 담당 연구존에서 B키를 눌러 주세요.`;
+        const who = currentGhUser
+          ? currentGhUser.linkedMemberName
+            ? `${currentGhUser.linkedMemberName} (@${currentGhUser.login})`
+            : `@${currentGhUser.login}`
+          : "확인 중";
+        beStatus.textContent = `현재 계정(${who})은 이 존 담당자가 아닙니다. 본인 담당 연구존에서 B키를 눌러 주세요.`;
         beControls.style.display = "none";
       } else {
-        beStatus.textContent = `담당 권한 확인됨 (${currentGhUser.login}) · 배치 ${count}/24 · 회전 ${Math.round((placeRotY * 180) / Math.PI)}°`;
+        const who = currentGhUser.linkedMemberName ? `${currentGhUser.linkedMemberName} (@${currentGhUser.login})` : currentGhUser.login;
+        beStatus.textContent = `담당 권한 확인됨 (${who}) · 배치 ${count}/24 · 회전 ${Math.round((placeRotY * 180) / Math.PI)}°`;
         beControls.style.display = "block";
       }
+    }
+
+    if (beLinkBtn) {
+      beLinkBtn.addEventListener("click", async () => {
+        if (!currentGhUser || !beLinkSelect) return;
+        const chosen = String(beLinkSelect.value || "").trim();
+        if (!chosen) {
+          beStatus.textContent = "공식 명단에서 본인 이름을 먼저 선택해 주세요.";
+          return;
+        }
+        if (
+          !window.confirm(
+            `${chosen}님으로 현재 GitHub 계정(@${currentGhUser.login})을 연동할까요?\n연동 후 오등록 해제는 관리자에게 문의해야 합니다.`
+          )
+        ) {
+          return;
+        }
+        beLinkBtn.disabled = true;
+        beLinkBtn.textContent = "연동 중...";
+        const res = await core.submitMemberLink(chosen, core.getStoredAuthToken(), "link");
+        beLinkBtn.disabled = false;
+        beLinkBtn.textContent = "본인 연동";
+        if (!res.ok) {
+          beStatus.textContent = res.error || "멤버 연동에 실패했습니다.";
+          await core.fetchMemberLinks(true);
+          updateBoothEditorAccessUI();
+          return;
+        }
+        currentGhUser.linkedMemberName = chosen;
+        currentGhUser.linkedMember = core.resolveLinkedMember(currentGhUser.login, chosen);
+        try {
+          window.localStorage.setItem("yhih_player_name_v1", chosen);
+        } catch (_) {}
+        sfx.discover();
+        updateBoothEditorAccessUI();
+      });
     }
 
     function setEditorOpen(nextOpen) {

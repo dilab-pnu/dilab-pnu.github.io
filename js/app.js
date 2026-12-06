@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed9";
+  const ASSET_VER = "ed10";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -4853,7 +4853,14 @@
     coverEls.forEach((el, idx) => {
       const openItem = () => {
         const deck = el.closest(".cover-carousel");
-        if (deck && deck.dataset.justDragged === "1") return;
+        if (deck) {
+          if (deck.dataset.justDragged === "1") return;
+          const slide = el.closest(".cover-slide");
+          if (slide && !slide.classList.contains("is-active") && typeof deck._focusSlide === "function") {
+            deck._focusSlide(Number(slide.getAttribute("data-slide-idx")) || 0);
+            return;
+          }
+        }
         const curSrc = el.getAttribute("data-cover-img");
         const curVideo = el.getAttribute("data-cover-video") || "";
         const curTitle = el.getAttribute("data-cover-title") || "";
@@ -5051,17 +5058,15 @@
         }
       };
 
-      const scrollToSlide = (idx) => {
+      const scrollToSlide = (idx, instant) => {
         const wrapped = ((idx % slides.length) + slides.length) % slides.length;
         const target = slides[wrapped];
         if (!target) return;
-        const isNarrow = window.innerWidth <= 640;
-        const left = isNarrow
-          ? target.offsetLeft - (track.clientWidth - target.offsetWidth) / 2
-          : target.offsetLeft;
-        track.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+        const left = target.offsetLeft - (track.clientWidth - target.offsetWidth) / 2;
+        track.scrollTo({ left: Math.max(0, left), behavior: instant ? "instant" : "smooth" });
         setActiveUI(wrapped);
       };
+      carousel._focusSlide = (idx) => scrollToSlide(idx, false);
 
       carousel.querySelectorAll("[data-cover-nav]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -5090,18 +5095,12 @@
       let rafTick = 0;
       const syncFromScroll = () => {
         rafTick = 0;
-        const maxScroll = Math.max(1, track.scrollWidth - track.clientWidth);
-        if (track.scrollLeft >= maxScroll - 6) {
-          setActiveUI(slides.length - 1);
-          return;
-        }
-        const isNarrow = window.innerWidth <= 640;
-        const refX = isNarrow ? track.scrollLeft + track.clientWidth * 0.5 : track.scrollLeft + 24;
+        const refX = track.scrollLeft + track.clientWidth * 0.5;
         let bestIdx = 0;
         let bestDist = Infinity;
         for (let i = 0; i < slides.length; i++) {
           const s = slides[i];
-          const pos = isNarrow ? s.offsetLeft + s.offsetWidth * 0.5 : s.offsetLeft;
+          const pos = s.offsetLeft + s.offsetWidth * 0.5;
           const dist = Math.abs(pos - refX);
           if (dist < bestDist) {
             bestDist = dist;
@@ -5117,6 +5116,7 @@
         },
         { passive: true }
       );
+      window.requestAnimationFrame(() => scrollToSlide(0, true));
 
       // Desktop mouse drag-to-flip scoped to track (zero global listener leaks)
       let dragging = false;

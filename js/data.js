@@ -2256,5 +2256,190 @@ window.LAB_DATA = {
         "googleMapUrl": "https://www.google.com/maps/search/?api=1&query=35.2328327,129.078178"
       }
     ]
+  },
+  "siteCopy": {
+    "brandName": "Data Intelligence Lab",
+    "brandSubHeader": "Kang Group · Pusan National University",
+    "brandSubFooter": "Kang Research Group · Pusan National University",
+    "footerDept": "Department of Nanoenergy Engineering, Pusan National University",
+    "footerRooms": "Lab: Rm 410B, Joint Research Bldg. (311) · PI Office: Rm 101, Samsung Coop. Bldg. (508)",
+    "footerAddress": "2 Busandaehak-ro 63beon-gil, Geumjeong-gu, Busan 46241, Korea",
+    "footerCopyright": "© 2026 Kang Group @ PNU.",
+    "heroTitleKo": "양자역학적 정밀도와\n데이터 지능의 결합",
+    "heroTitleEn": "Atomistic Physics Meets\nData Intelligence.",
+    "heroSubline": "Data Intelligence Lab · Prof. Joonhee Kang",
+    "awardVal": "Grand Prize",
+    "awardLabel": "2026 AI Co-Scientist Korea",
+    "awardSubKo": "과기정통부 장관상 · 1위",
+    "awardSubEn": "MSIT Minister's Award · 1st",
+    "pages": {
+      "members": {
+        "ko": "부산대학교 나노에너지공학과 Data Intelligence Lab 연구진입니다. 각 연구원의 사진이나 카드를 클릭하면 학력·이력, 참여 논문, 수상 실적을 확인하실 수 있습니다.",
+        "en": "Principal Investigator, graduate and undergraduate researchers, and alumni of Data Intelligence Lab. Select any profile to view full career, publications, and awards."
+      },
+      "research": {
+        "ko": "문헌 데이터 구조화, 로봇 자동화·디지털 트윈 기반 가상 자율실험실, 범용 머신러닝 포텐셜(MLIP) 다중스케일 시뮬레이션, 제1원리 DFT 메커니즘 규명을 통합 수행합니다.",
+        "en": "Integrating LLM-enabled data structuring, virtual self-driving laboratory automation, machine learning interatomic potentials, and first-principles DFT analysis."
+      },
+      "publications": {
+        "ko": "2014년부터 현재까지 발표된 전체 {count}편의 SCI 학술 논문(#1–#{count}) 및 선정 저널 표지 목록입니다. 연도 필터와 검색으로 빠르게 찾아보실 수 있습니다.",
+        "en": "Complete list of all {count} peer-reviewed journal articles (#1–#{count}, 2014–2026) and selected journal cover artworks."
+      },
+      "software": {
+        "ko": "Data Intelligence Lab에서 개발·공개하는 원자구조 시각화 스튜디오(ATMOS)와 초고속 GPU DFT-D3 엔진(KANG-D3)입니다.",
+        "en": "Open-source computational materials software developed at DI Lab @ PNU — atomistic visualization (ATMOS) and GPU-accelerated dispersion corrections (KANG-D3)."
+      },
+      "news": {
+        "ko": "수상 실적, 국책 및 산학 연구과제 수주, 주요 언론 보도 소식을 전합니다.",
+        "en": "Recent awards, national and industry R&D grants, and media coverage (2022–2026)."
+      },
+      "photo": {
+        "ko": "국내외 학술대회, 워크숍, 학위수여식 및 연구실 행사 전체 사진입니다. 카드 내 화살표(‹ ›) 또는 사진을 클릭해 행사별 모든 사진을 크게 볼 수 있습니다.",
+        "en": "Complete archive of conferences, workshops, graduation ceremonies, and lab events. Use card arrows or click any event to browse all slides in high resolution."
+      },
+      "location": {
+        "ko": "부산대학교 나노에너지공학과 Data Intelligence Lab(공동연구기기동 410B호) 및 교수님 사무실(삼성산학협력관 101호) 위치 안내입니다.",
+        "en": "Visit Data Intelligence Lab (Joint Research Bldg. 410B) or the PI Office (Samsung Coop. Bldg. 101) at Pusan National University."
+      },
+      "playground": {
+        "ko": "Data Intelligence Lab의 연구 세계를 직접 체험해 볼 수 있는 인터랙티브 게임 허브입니다. 플레이할 게임을 클릭해 입장하세요.",
+        "en": "Select an interactive experience below to launch into Data Intelligence Lab's virtual worlds and mini-games."
+      }
+    }
+  },
+  "quotes": [
+    {
+      "en": "Nature isn’t classical, dammit, and if you want to make a simulation of nature, you’d better make it quantum mechanical.",
+      "ko": "자연은 고전역학적이지 않다. 자연을 시뮬레이션하고 싶다면, 양자역학적으로 만들어야 한다.",
+      "author": "Richard P. Feynman"
+    },
+    {
+      "en": "What I cannot create, I do not understand.",
+      "ko": "스스로 만들어낼 수 없다면, 그것을 진정으로 이해한 것이 아니다.",
+      "author": "Richard P. Feynman"
+    },
+    {
+      "en": "There’s plenty of room at the bottom.",
+      "ko": "바닥(원자의 세계)에는 아직도 무궁무진한 공간이 남아 있다.",
+      "author": "Richard P. Feynman"
+    },
+    {
+      "en": "Any sufficiently advanced technology is indistinguishable from magic.",
+      "ko": "충분히 발달한 기술은 마법과 구별할 수 없다.",
+      "author": "Arthur C. Clarke"
+    },
+    {
+      "en": "The only way of discovering the limits of the possible is to venture a little way past them into the impossible.",
+      "ko": "가능성의 한계를 발견하는 유일한 방법은, 그것을 살짝 넘어 불가능의 영역으로 발을 디뎌보는 것이다.",
+      "author": "Arthur C. Clarke"
+    },
+    {
+      "en": "When a distinguished but elderly scientist states that something is possible, he is almost certainly right. When he states that something is impossible, he is very probably wrong.",
+      "ko": "저명하지만 연륜 있는 과학자가 어떤 일이 가능하다고 말한다면 거의 틀림없이 옳다. 반대로 불가능하다고 말한다면 십중팔구 틀렸을 것이다.",
+      "author": "Arthur C. Clarke"
+    },
+    {
+      "en": "I don’t pretend we have all the answers. But the questions are certainly worth thinking about.",
+      "ko": "우리가 모든 해답을 가지고 있다고는 생각하지 않는다. 하지만 그 질문들은 분명히 깊이 사유할 가치가 있다.",
+      "author": "Arthur C. Clarke"
+    }
+  ],
+  "software": {
+    "atmos": {
+      "name": "ATMOS",
+      "subtitle": "Atomic Modeling Studio",
+      "version": "v0.1.0",
+      "license": "MIT License",
+      "badge3": "Desktop GUI · CLI · Blender",
+      "badge4": "Built-in AI Agent",
+      "switcherDescKo": "CIF · POSCAR · XYZ 파일을 끌어다 놓으면 논문용 3D 원자구조 그림을 바로 렌더링하는 시각화 스튜디오",
+      "switcherDescEn": "Drag-and-drop 3D atomic & crystal visualization studio for publication-ready figures, with AI and CLI support.",
+      "heroDescKo": "VASP(POSCAR), CIF, XYZ, LAMMPS 파일을 끌어다 놓으면 3D 화면에서 바로 돌려보고, 재질·다면체·조명·심도(Bokeh)를 조절해 투명 배경 논문용 고해상도 PNG로 저장하는 원자구조 시각화 스튜디오입니다. 자연어 AI 제어와 CLI 일괄 렌더링도 지원합니다.",
+      "heroDescEn": "Drop VASP (POSCAR), CIF, XYZ, or LAMMPS files to inspect in 3D, tune materials, polyhedra, lighting, and depth of field, and export publication-grade transparent PNGs—via desktop GUI, natural-language AI, or batch CLI.",
+      "pipCmd": "pip install git+https://github.com/dilab-pnu/atmos.git",
+      "repoUrl": "https://github.com/dilab-pnu/atmos",
+      "secondaryUrl": "https://github.com/polar2251/atmos-studio",
+      "secondaryLabel": "Author Repo (polar2251/atmos-studio)",
+      "citeSentence": "H. Lee and J. Kang, ATMOS: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization, Data Intelligence Lab, Pusan National University (2026), https://github.com/polar2251/atmos-studio",
+      "citeBibtex": "@software{lee2026atmos,\n  author       = {Lee, Huiyeol and Kang, Joonhee},\n  title        = {{ATMOS}: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization},\n  year         = {2026},\n  organization = {Data Intelligence Lab, Pusan National University},\n  url          = {https://github.com/polar2251/atmos-studio},\n  note         = {Organization mirror: https://github.com/dilab-pnu/atmos}\n}",
+      "features": [
+        {
+          "kicker": "DRAG & DROP 3D STUDIO",
+          "titleKo": "파일 드래그 앤 드롭 · 실시간 3D 편집 & 자동 프리뷰",
+          "titleEn": "Drag-and-Drop 3D Editing & Auto Preview",
+          "descKo": "VASP(POSCAR/CONTCAR), CIF, XYZ/extxyz, LAMMPS 파일을 창에 끌어다 놓으면 바로 회전·확대·거리/각도 측정을 할 수 있고, 화면을 멈추면 논문용 고화질 프리뷰가 자동으로 업데이트됩니다.",
+          "descEn": "Drop VASP (POSCAR/CONTCAR), CIF, XYZ/extxyz, or LAMMPS files to orbit, zoom, and measure bond lengths/angles interactively, with automatic publication-grade preview updates."
+        },
+        {
+          "kicker": "STYLING, POLYHEDRA & LIGHTING",
+          "titleKo": "원자별 재질 · 배위 다면체 · 조명 & 심도(Bokeh)",
+          "titleEn": "Per-Atom Finishes, Polyhedra & Lighting",
+          "descKo": "VdW / Ball & Stick / Licorice 전환, 선택한 원자만 색상·광택(Studio/Chalk/Flat/Metallic/Glossy) 강조, 배위 다면체 자동 표시, 원자 발광 효과와 피사계 심도(Bokeh)를 클릭 몇 번으로 설정합니다.",
+          "descEn": "Switch between VdW, Ball & Stick, and Licorice, highlight selected atoms with custom colors or finishes (Studio, Chalk, Flat, Metallic, Glossy), toggle coordination polyhedra, and dial in lighting and Bokeh."
+        },
+        {
+          "kicker": "REPRODUCIBLE EXPORT & BATCH",
+          "titleKo": "동일 시점·스타일 재현 & 논문 규격 출력",
+          "titleEn": "Reproducible Views & Journal-Ready Export",
+          "descKo": "현재 스타일(.style.json)과 카메라 시점(.view.json)을 저장해 다른 구조에도 똑같이 적용할 수 있으며, 투명 배경 고해상도 PNG(300–600 DPI), Top+Side 2면 그림, 일괄 렌더링, .blend 저장을 지원합니다.",
+          "descEn": "Save .style.json and .view.json to reproduce the exact look across structures, and export transparent 300–600 DPI PNGs, Top+Side stitched panels, multi-file batches, or editable .blend files."
+        },
+        {
+          "kicker": "NATURAL-LANGUAGE AI AGENT",
+          "titleKo": "자연어 AI 제어 (내장 Agent + 외부 도구 연동)",
+          "titleEn": "Natural-Language AI Control",
+          "descKo": "앱 안의 Agent 탭(Gemini · Codex · Claude)이나 외부 AI 코딩 에이전트에서 자연어 지시만으로 스타일 변경·특정 원자 강조·렌더링을 자동화하고, 마음에 들지 않으면 Ctrl+Z로 바로 되돌립니다.",
+          "descEn": "Adjust styles, highlight active sites, tweak lighting, and export figures using natural language via the built-in Agent tab (Gemini, Codex, Claude) or external AI tools—with one-step Ctrl+Z undo."
+        }
+      ]
+    },
+    "kangd3": {
+      "name": "KANG-D3",
+      "subtitle": "GPU DFT-D3 Engine",
+      "version": "v0.1.0",
+      "license": "GPL-2.0",
+      "badge3": "LAMMPS · Python / ASE · C",
+      "badge4": "Zenodo DOI",
+      "switcherDescKo": "대규모 분자동역학·MLIP 계산에 바로 붙이는 초고속 GPU DFT-D3 분산 보정 엔진 (LAMMPS · Python/ASE)",
+      "switcherDescEn": "Fast, low-memory GPU DFT-D3 dispersion correction for large-scale MD and MLIP simulations (LAMMPS & Python/ASE).",
+      "heroDescKo": "LAMMPS와 Python/ASE에서 수십만~100만 원자 이상 규모의 분자동역학에 DFT-D3 반데르발스 분산 보정을 바로 적용할 수 있는 GPU 엔진입니다. 메모리 사용량이 매우 적어(100만 원자 기준 700 MiB 미만) MACE·SevenNet 같은 머신러닝 포텐셜(MLIP)과 함께 쓰기 좋습니다.",
+      "heroDescEn": "A GPU-accelerated DFT-D3 dispersion correction engine for LAMMPS and Python/ASE. Designed for large-scale MD and machine-learning potentials (MACE, SevenNet, Symmetrix), it scales past one million atoms in under 700 MiB of GPU memory with reference-level accuracy.",
+      "pipCmd": "pip install \"git+https://github.com/dilab-pnu/KANG-D3.git\"",
+      "repoUrl": "https://github.com/dilab-pnu/KANG-D3",
+      "secondaryUrl": "https://doi.org/10.5281/zenodo.24855089",
+      "secondaryLabel": "Zenodo Archive (v0.1.0 DOI)",
+      "citeSentence": "H. Lee, U. H. Lee, and J. Kang, KANG-D3: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python (v0.1.0), Zenodo (2026), https://doi.org/10.5281/zenodo.24855089",
+      "citeBibtex": "@software{lee2026kangd3,\n  author       = {Lee, Huiyeol and Lee, Un Hwan and Kang, Joonhee},\n  title        = {{KANG-D3}: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python},\n  version      = {0.1.0},\n  year         = {2026},\n  publisher    = {Zenodo},\n  doi          = {10.5281/zenodo.24855089},\n  url          = {https://github.com/dilab-pnu/KANG-D3}\n}",
+      "features": [
+        {
+          "kicker": "MILLION-ATOM SCALE",
+          "titleKo": "100만 원자 이상도 가볍게 도는 저메모리 GPU 계산",
+          "titleEn": "Million-Atom Scale Under 700 MiB VRAM",
+          "descKo": "기존 GPU D3 코드들이 메모리 부족(OOM)으로 멈추는 수십만~100만 원자 이상 대형 시스템도 단일 GPU 메모리 700 MiB 미만으로 빠르고 안정적으로 계산합니다.",
+          "descEn": "Run systems beyond one million atoms on a single GPU in under 700 MiB of VRAM—avoiding the out-of-memory ceiling of conventional GPU D3 implementations."
+        },
+        {
+          "kicker": "PLUG-AND-PLAY WITH MLIP",
+          "titleKo": "MACE · SevenNet 등 MLIP와 간편한 결합",
+          "titleEn": "Drop-In Dispersion for MLIP Simulations",
+          "descKo": "LAMMPS hybrid/overlay 한 줄로 MACE·Symmetrix·SevenNet 같은 범용 머신러닝 포텐셜에 분산 보정을 추가할 수 있으며, 10만 원자급 MD에서도 시간·메모리 부담이 작습니다.",
+          "descEn": "Pair seamlessly with MACE, Symmetrix, or SevenNet via LAMMPS hybrid/overlay, adding dispersion corrections with low runtime and memory overhead."
+        },
+        {
+          "kicker": "STANDARD D3 ACCURACY & OPTIONS",
+          "titleKo": "표준 DFT-D3 정확도 · 전체 댐핑 & 삼체(ATM) 지원",
+          "titleEn": "Reference D3 Accuracy, All Dampings & 3-Body ATM",
+          "descKo": "표준 simple-dftd3와 동일한 수준의 에너지·힘 정확도를 유지하며, BJ · Zero · BJM · ZeroM 댐핑, 주요 DFT 범함수, 선택적 삼체(ATM) 분산, 주기/비주기 경계 조건을 모두 지원합니다.",
+          "descEn": "Matches reference simple-dftd3 energies and forces while supporting BJ, Zero, BJM, and ZeroM dampings, major DFT functionals, optional 3-body ATM, and general periodic/non-periodic boxes."
+        },
+        {
+          "kicker": "ZERO-TUNING SETUP",
+          "titleKo": "별도 설정 없는 자동 실행 & 다양한 인터페이스",
+          "titleEn": "Zero-Tuning Setup Across Interfaces",
+          "descKo": "사용 중인 NVIDIA GPU(RTX · A6000 · H100 · Blackwell 등)에 맞춰 실행 설정을 자동으로 잡아 주며, LAMMPS · Python · ASE · C 라이브러리 중 원하는 환경에서 바로 쓸 수 있습니다.",
+          "descEn": "Automatically adapts to your NVIDIA GPU without manual parameter tuning, and works across LAMMPS, Python, ASE, and C."
+        }
+      ]
+    }
   }
 };

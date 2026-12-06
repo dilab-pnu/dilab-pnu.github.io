@@ -9885,3 +9885,96 @@ body {
     transform: scale(1.03);
   }
 }
+
+
+/* ==========================================================================
+   Unified Admin CMS Sub-tabs & Structured Editor Cards (#admin)
+   ========================================================================== */
+.admin-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-subtab-btn {
+  padding: 7px 13px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.admin-subtab-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--navy);
+  background: var(--bg-subtle);
+}
+
+.admin-subtab-btn.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.admin-cms-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-cms-box {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.admin-cms-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.admin-cover-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.admin-cover-thumb {
+  width: 52px;
+  height: 70px;
+  object-fit: contain;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .admin-cover-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .admin-cover-thumb {
+    width: 72px;
+    height: 96px;
+  }
+}

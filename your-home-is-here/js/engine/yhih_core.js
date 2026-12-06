@@ -17,8 +17,6 @@
 
   const OFFICIAL_LAB_ROSTER = [
     { nameKo: "강준희", nameEn: "Joonhee Kang", faceFile: "face_uv_01.jpg", boothId: "pi" },
-    { nameKo: "김민경", nameEn: "Minkyung Kim", faceFile: "face_uv_02.jpg", boothId: "" },
-    { nameKo: "화영식", nameEn: "Yeongsik Hwa", faceFile: "face_uv_03.jpg", boothId: "" },
     { nameKo: "신가흔", nameEn: "Gaheun Shin", faceFile: "face_uv_06.jpg", boothId: "kg" },
     { nameKo: "손무근", nameEn: "Mugeun Son", faceFile: "face_uv_04.jpg", boothId: "lmo" },
     { nameKo: "신현지", nameEn: "Hyeonji Shin", faceFile: "face_uv_05.jpg", boothId: "kg" },
@@ -184,14 +182,6 @@
     "kangjunhee": "face_uv_01.jpg",
     "kangjoonhee": "face_uv_01.jpg",
     "joonheekang": "face_uv_01.jpg",
-    "김민경": "face_uv_02.jpg",
-    "minkyung": "face_uv_02.jpg",
-    "minkyungkim": "face_uv_02.jpg",
-    "kimminkyung": "face_uv_02.jpg",
-    "화영식": "face_uv_03.jpg",
-    "yeongsik": "face_uv_03.jpg",
-    "yeongsikhwa": "face_uv_03.jpg",
-    "hwayeongsik": "face_uv_03.jpg",
     "손무근": "face_uv_04.jpg",
     "mugeun": "face_uv_04.jpg",
     "mugeunson": "face_uv_04.jpg",

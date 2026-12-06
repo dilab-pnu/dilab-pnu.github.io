@@ -65,6 +65,7 @@
       gfxBtn.textContent = isLow ? (ko ? "그래픽: 가벼움" : "GFX: Light") : (ko ? "그래픽: PBR" : "GFX: PBR");
     };
     const onGfxToggle = () => {
+      if (gfxBtn && typeof gfxBtn.blur === "function") gfxBtn.blur();
       if (!kit.applyQuality || !core.getGraphicsQuality) return;
       const next = core.getGraphicsQuality() === "low" ? "high" : "low";
       kit.applyQuality(next);
@@ -995,13 +996,17 @@
       }
     }
 
-    editorToggleBtn.addEventListener("click", () => setEditorOpen(!editorOpen));
+    editorToggleBtn.addEventListener("click", () => {
+      editorToggleBtn.blur();
+      setEditorOpen(!editorOpen);
+    });
     if (beCloseBtn) beCloseBtn.addEventListener("click", () => setEditorOpen(false));
     if (beSelect) {
       beSelect.addEventListener("change", () => {
         const [kind, id] = String(beSelect.value || "prop:samtanbyme").split(":");
         selectedPaletteEntry = { kind: kind === "object" ? "object" : "prop", id: id || "samtanbyme" };
         syncScreenEditorVisibility();
+        beSelect.blur();
       });
     }
     if (beSFile) {
@@ -1192,7 +1197,12 @@
 
     const onCanvasPointerDown = (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
-      if (editorOpen && !overviewMode) return;
+
+      // Blur any focused editor select/input when interacting with the 3D canvas so WASD works immediately
+      const ae = document.activeElement;
+      if (ae && ae !== canvas && typeof ae.blur === "function") {
+        try { ae.blur(); } catch (_) {}
+      }
 
       // Clear any accidental mobile text selection so OS selection handles can never hijack touch drags
       if (window.getSelection) {
@@ -1202,13 +1212,16 @@
         } catch (_) {}
       }
 
-      if (e.pointerType === "mouse" && !overviewMode) {
+      if (e.pointerType === "mouse" && !overviewMode && !editorOpen) {
         if (pointerLocked) {
           triggerCenterInteract();
           return;
         }
         if (canvas.requestPointerLock) {
-          try { canvas.requestPointerLock(); } catch (_) {}
+          try {
+            const p = canvas.requestPointerLock();
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          } catch (_) {}
         }
       }
 
@@ -1292,6 +1305,11 @@
     const onKeyUp = (e) => {
       keys[e.code] = false;
     };
+    const onWindowBlur = () => {
+      Object.keys(keys).forEach((k) => { keys[k] = false; });
+      dpadVec.x = 0;
+      dpadVec.z = 0;
+    };
 
     const onPreventSelect = (e) => {
       const t = e.target;
@@ -1312,6 +1330,7 @@
     canvas.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onWindowBlur);
 
     // Wire HUD action buttons (Whistle / Throw / Drop / D-Pad)
     const whistleBtn = document.getElementById("pg-whistle-btn");
@@ -1585,6 +1604,7 @@
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onWindowBlur);
       if (dreamYesBtn) dreamYesBtn.removeEventListener("click", onDreamYes);
       if (dreamNoBtn) dreamNoBtn.removeEventListener("click", onDreamNo);
       if (fpToggleBtn) fpToggleBtn.removeEventListener("click", onFpReenter);

@@ -1730,10 +1730,9 @@
       }
     }
 
-    // 3) Player Kart + Energy Shield Dome
+    // 3) Player Kart + Energy Shield Dome (all vehicles share identical balanced racing stats!)
     const selectedVeh = raceState.arcadeVehicle || "kart";
-    const vehDef = reg.getVehicle(selectedVeh);
-    const baseTopSpeed = vehDef ? (21.0 + (vehDef.speedMult || 2.0) * 3.2) : 27.5;
+    const baseTopSpeed = 28.0;
 
     const playerName = core.getStoredPlayerName() || "ME";
     const playerAv = avatarApi.createAvatar({
@@ -3025,12 +3024,12 @@
               <strong style="color:#2dd4bf;font-size:13px;">카트 선택 & 실시간 멀티 방</strong>
               <button type="button" id="arcade-settings-close" style="background:none;border:0;color:#cbd5e1;cursor:pointer;font-size:15px;">✕</button>
             </div>
-            <label for="arcade-vehicle-sel">카트 / 탈것 (YHIH 공유)</label>
+            <label for="arcade-vehicle-sel">카트 / 탈것 (전 기종 성능 동일 · 외형 선택)</label>
             <select id="arcade-vehicle-sel">
               ${kartList
                 .map(
                   (v) =>
-                    `<option value="${esc(v.id)}" ${(raceState.arcadeVehicle || "kart") === v.id ? "selected" : ""}>${esc(v.name)} (${v.speedMult || 2.0}x)</option>`
+                    `<option value="${esc(v.id)}" ${(raceState.arcadeVehicle || "kart") === v.id ? "selected" : ""}>${esc(v.name)}</option>`
                 )
                 .join("")}
             </select>

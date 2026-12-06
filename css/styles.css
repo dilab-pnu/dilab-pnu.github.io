@@ -9536,3 +9536,323 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==========================================================================
+   Horizontal Journal Cover Card Carousel (#home dark & #publications light)
+   ========================================================================== */
+.cover-carousel {
+  position: relative;
+  outline: none;
+  margin-bottom: 12px;
+}
+
+.cover-carousel-light {
+  margin-bottom: 34px;
+}
+
+.cover-carousel-viewport {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cover-carousel-track {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 4px 2px 10px;
+  width: 100%;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cover-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+.cover-carousel-track.is-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+  scroll-behavior: auto;
+}
+
+.cover-slide {
+  flex: 0 0 232px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  padding: 11px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, opacity 0.16s ease;
+}
+
+.cover-carousel-dark .cover-slide {
+  background: var(--obsidian-card);
+  border: 1px solid var(--obsidian-border);
+}
+
+.cover-carousel-dark .cover-slide:hover,
+.cover-carousel-dark .cover-slide.is-active {
+  background: var(--obsidian-hover);
+  border-color: rgba(107, 164, 217, 0.44);
+}
+
+.cover-carousel-light .cover-slide {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.cover-carousel-light .cover-slide:hover,
+.cover-carousel-light .cover-slide.is-active {
+  border-color: var(--accent);
+}
+
+.cover-slide-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 11px;
+  margin-bottom: 8px;
+}
+
+.cover-carousel-dark .cover-slide-idx {
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.cover-carousel-dark .cover-slide-year {
+  color: #8b9bb0;
+}
+
+.cover-carousel-light .cover-slide-idx {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.cover-carousel-light .cover-slide-year {
+  color: var(--ink-muted);
+}
+
+.cover-slide-media {
+  width: 100%;
+  aspect-ratio: 0.735;
+  background: #ffffff;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cover-carousel-light .cover-slide-media {
+  border: 1px solid var(--border);
+}
+
+.cover-slide-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cover-slide-meta {
+  margin-top: 10px;
+}
+
+.cover-slide-journal {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.cover-carousel-dark .cover-slide-journal {
+  color: #f1f5f9;
+}
+
+.cover-carousel-light .cover-slide-journal {
+  color: var(--navy);
+}
+
+/* Edge Prev/Next flip arrows */
+.cover-edge-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cover-edge-btn.prev {
+  left: -14px;
+}
+
+.cover-edge-btn.next {
+  right: -14px;
+}
+
+.cover-carousel-dark .cover-edge-btn {
+  background: rgba(11, 17, 26, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  color: #e2e8f0;
+}
+
+.cover-carousel-dark .cover-edge-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.cover-carousel-light .cover-edge-btn {
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--border-strong);
+  color: var(--navy);
+}
+
+.cover-carousel-light .cover-edge-btn:hover {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #ffffff;
+}
+
+/* Bottom indicator bar & compact controls */
+.cover-carousel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.cover-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cover-dot {
+  width: 16px;
+  height: 4px;
+  border: none;
+  border-radius: 2px;
+  padding: 0;
+  cursor: pointer;
+  transition: width 0.18s ease, background 0.18s ease;
+}
+
+.cover-carousel-dark .cover-dot {
+  background: rgba(148, 163, 184, 0.28);
+}
+
+.cover-carousel-dark .cover-dot.active {
+  width: 30px;
+  background: var(--accent-dark);
+}
+
+.cover-carousel-light .cover-dot {
+  background: var(--border-strong);
+}
+
+.cover-carousel-light .cover-dot.active {
+  width: 30px;
+  background: var(--accent);
+}
+
+.cover-foot-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.cover-counter {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.cover-carousel-dark .cover-counter {
+  color: #94a3b8;
+}
+
+.cover-carousel-light .cover-counter {
+  color: var(--ink-muted);
+}
+
+.cover-mini-nav {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.cover-mini-btn {
+  width: 30px;
+  height: 28px;
+  border-radius: var(--radius-xs);
+  font-family: var(--mono);
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cover-carousel-dark .cover-mini-btn {
+  background: var(--obsidian-card);
+  border: 1px solid var(--obsidian-border);
+  color: #cbd5e1;
+}
+
+.cover-carousel-dark .cover-mini-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.cover-carousel-light .cover-mini-btn {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--navy);
+}
+
+.cover-carousel-light .cover-mini-btn:hover {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #ffffff;
+}
+
+@media (max-width: 920px) {
+  .cover-edge-btn {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .cover-carousel-track {
+    gap: 12px;
+    padding: 4px 12vw 10px;
+  }
+  .cover-slide {
+    flex: 0 0 72vw;
+    max-width: 268px;
+    scroll-snap-align: center;
+  }
+}

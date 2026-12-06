@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed8";
+  const ASSET_VER = "ed9";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -1506,6 +1506,64 @@
       }
     });
   }
+  function renderCoverCarouselHtml(isDark) {
+    const ko = state.lang === "ko";
+    const total = D.covers.length;
+    const totalStr = String(total).padStart(2, "0");
+    return `
+      <div class="cover-carousel ${isDark ? "cover-carousel-dark" : "cover-carousel-light"}" tabindex="0" aria-label="${
+        ko ? "선정 저널 표지 가로 카드 캐러셀" : "Selected Journal Covers Carousel"
+      }">
+        <div class="cover-carousel-viewport">
+          <button type="button" class="cover-edge-btn prev" data-cover-nav="-1" aria-label="${ko ? "이전 표지" : "Previous cover"}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <div class="cover-carousel-track">
+            ${D.covers
+              .map(
+                (c, i) => `
+              <article class="cover-slide ${i === 0 ? "is-active" : ""}" data-slide-idx="${i}" data-cover-img="${escapeHtml(resolveAsset(c.image))}" data-cover-title="${escapeHtml(c.journal)} (${escapeHtml(c.year)})" role="button" tabindex="0">
+                <div class="cover-slide-top">
+                  <span class="cover-slide-idx">${String(i + 1).padStart(2, "0")}</span>
+                  <span class="cover-slide-year">${escapeHtml(c.year)}</span>
+                </div>
+                <div class="cover-slide-media">
+                  <img src="${escapeHtml(resolveAsset(c.image))}" alt="${escapeHtml(c.journal)}" referrerpolicy="no-referrer" draggable="false" loading="${i < 4 ? "eager" : "lazy"}" decoding="async">
+                </div>
+                <div class="cover-slide-meta">
+                  <div class="cover-slide-journal">${escapeHtml(c.journal)}</div>
+                </div>
+              </article>
+            `
+              )
+              .join("")}
+          </div>
+          <button type="button" class="cover-edge-btn next" data-cover-nav="1" aria-label="${ko ? "다음 표지" : "Next cover"}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+        </div>
+        <div class="cover-carousel-foot">
+          <div class="cover-dots" role="tablist" aria-label="${ko ? "표지 선택" : "Select cover"}">
+            ${D.covers
+              .map(
+                (c, i) => `
+              <button type="button" class="cover-dot ${i === 0 ? "active" : ""}" data-cover-dot="${i}" aria-label="${escapeHtml(c.journal)} (${escapeHtml(c.year)})" aria-selected="${i === 0}"></button>
+            `
+              )
+              .join("")}
+          </div>
+          <div class="cover-foot-controls">
+            <span class="cover-counter" data-cover-counter>01 / ${totalStr}</span>
+            <div class="cover-mini-nav">
+              <button type="button" class="cover-mini-btn" data-cover-nav="-1" aria-label="${ko ? "이전 표지" : "Previous cover"}">&larr;</button>
+              <button type="button" class="cover-mini-btn" data-cover-nav="1" aria-label="${ko ? "다음 표지" : "Next cover"}">&rarr;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderHome() {
     const ko = state.lang === "ko";
     const latestNews = D.news.slice(0, 4);
@@ -1711,21 +1769,7 @@
             <a href="#publications" class="obsidian-more">${ko ? `전체 ${state.scholarMetrics.works}편 논문 보기` : "All Publications"} &rarr;</a>
           </div>
 
-          <div class="cover-strip">
-            ${D.covers
-              .map(
-                (c) => `
-              <div class="cover-plate" data-cover-img="${escapeHtml(resolveAsset(c.image))}" data-cover-title="${escapeHtml(c.journal)} (${escapeHtml(c.year)})" role="button" tabindex="0">
-                <img src="${escapeHtml(resolveAsset(c.image))}" alt="${escapeHtml(c.journal)}" loading="lazy" decoding="async">
-                <div class="cover-plate-meta">
-                  <div class="cover-plate-journal">${escapeHtml(c.journal)}</div>
-                  <div class="cover-plate-year">${escapeHtml(c.year)}</div>
-                </div>
-              </div>
-            `
-              )
-              .join("")}
-          </div>
+          ${renderCoverCarouselHtml(true)}
         </div>
       </section>
 
@@ -2145,21 +2189,7 @@
         </div>
 
         <h2 class="group-heading">${ko ? "표지 선정 논문 (Journal Covers)" : "Selected Journal Covers"}</h2>
-        <div class="cover-gallery-grid">
-          ${D.covers
-            .map(
-              (c) => `
-            <div class="cover-card" style="flex:none;" data-cover-img="${escapeHtml(resolveAsset(c.image))}" data-cover-title="${escapeHtml(c.journal)} (${escapeHtml(c.year)})" role="button" tabindex="0">
-              <img src="${escapeHtml(resolveAsset(c.image))}" alt="${escapeHtml(c.journal)}" referrerpolicy="no-referrer" loading="lazy">
-              <div class="cover-info">
-                <div class="cover-journal">${escapeHtml(c.journal)}</div>
-                <div class="cover-year">${escapeHtml(c.year)}</div>
-              </div>
-            </div>
-          `
-            )
-            .join("")}
-        </div>
+        ${renderCoverCarouselHtml(false)}
 
         <div class="filter-bar">
           <div class="year-tabs">
@@ -4822,6 +4852,8 @@
     }));
     coverEls.forEach((el, idx) => {
       const openItem = () => {
+        const deck = el.closest(".cover-carousel");
+        if (deck && deck.dataset.justDragged === "1") return;
         const curSrc = el.getAttribute("data-cover-img");
         const curVideo = el.getAttribute("data-cover-video") || "";
         const curTitle = el.getAttribute("data-cover-title") || "";
@@ -4993,6 +5025,152 @@
           btn.classList.remove("copied");
           btn.textContent = state.lang === "ko" ? "복사" : "Copy";
         }, 1600);
+      });
+    });
+
+    // Journal cover horizontal card carousels (swipe, drag, arrow buttons, dots, keyboard)
+    document.querySelectorAll(".cover-carousel").forEach((carousel) => {
+      const track = carousel.querySelector(".cover-carousel-track");
+      const slides = Array.from(carousel.querySelectorAll(".cover-slide"));
+      const dots = Array.from(carousel.querySelectorAll("[data-cover-dot]"));
+      const counterEl = carousel.querySelector("[data-cover-counter]");
+      if (!track || !slides.length) return;
+
+      let activeIdx = 0;
+      const totalStr = String(slides.length).padStart(2, "0");
+
+      const setActiveUI = (idx) => {
+        activeIdx = Math.max(0, Math.min(slides.length - 1, idx));
+        slides.forEach((s, i) => s.classList.toggle("is-active", i === activeIdx));
+        dots.forEach((d, i) => {
+          d.classList.toggle("active", i === activeIdx);
+          d.setAttribute("aria-selected", String(i === activeIdx));
+        });
+        if (counterEl) {
+          counterEl.textContent = `${String(activeIdx + 1).padStart(2, "0")} / ${totalStr}`;
+        }
+      };
+
+      const scrollToSlide = (idx) => {
+        const wrapped = ((idx % slides.length) + slides.length) % slides.length;
+        const target = slides[wrapped];
+        if (!target) return;
+        const isNarrow = window.innerWidth <= 640;
+        const left = isNarrow
+          ? target.offsetLeft - (track.clientWidth - target.offsetWidth) / 2
+          : target.offsetLeft;
+        track.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+        setActiveUI(wrapped);
+      };
+
+      carousel.querySelectorAll("[data-cover-nav]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const delta = Number(btn.getAttribute("data-cover-nav")) || 0;
+          scrollToSlide(activeIdx + delta);
+        });
+      });
+
+      dots.forEach((dot) => {
+        dot.addEventListener("click", () => {
+          const idx = Number(dot.getAttribute("data-cover-dot")) || 0;
+          scrollToSlide(idx);
+        });
+      });
+
+      carousel.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          scrollToSlide(activeIdx + 1);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          scrollToSlide(activeIdx - 1);
+        }
+      });
+
+      let rafTick = 0;
+      const syncFromScroll = () => {
+        rafTick = 0;
+        const maxScroll = Math.max(1, track.scrollWidth - track.clientWidth);
+        if (track.scrollLeft >= maxScroll - 6) {
+          setActiveUI(slides.length - 1);
+          return;
+        }
+        const isNarrow = window.innerWidth <= 640;
+        const refX = isNarrow ? track.scrollLeft + track.clientWidth * 0.5 : track.scrollLeft + 24;
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < slides.length; i++) {
+          const s = slides[i];
+          const pos = isNarrow ? s.offsetLeft + s.offsetWidth * 0.5 : s.offsetLeft;
+          const dist = Math.abs(pos - refX);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = i;
+          }
+        }
+        setActiveUI(bestIdx);
+      };
+      track.addEventListener(
+        "scroll",
+        () => {
+          if (!rafTick) rafTick = window.requestAnimationFrame(syncFromScroll);
+        },
+        { passive: true }
+      );
+
+      // Desktop mouse drag-to-flip scoped to track (zero global listener leaks)
+      let dragging = false;
+      let startX = 0;
+      let startScroll = 0;
+      let moved = false;
+      let capturedId = null;
+      let dragClearTimer = 0;
+
+      track.addEventListener("pointerdown", (e) => {
+        if (e.pointerType !== "mouse" || e.button !== 0) return;
+        dragging = true;
+        moved = false;
+        capturedId = null;
+        startX = e.clientX;
+        startScroll = track.scrollLeft;
+        track.classList.add("is-dragging");
+      });
+
+      track.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        if (!moved && Math.abs(dx) > 6) {
+          moved = true;
+          try {
+            track.setPointerCapture(e.pointerId);
+            capturedId = e.pointerId;
+          } catch (_) {}
+        }
+        if (moved) track.scrollLeft = startScroll - dx;
+      });
+
+      const endDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        track.classList.remove("is-dragging");
+        if (capturedId !== null) {
+          try {
+            if (track.hasPointerCapture(capturedId)) track.releasePointerCapture(capturedId);
+          } catch (_) {}
+          capturedId = null;
+        }
+        if (moved) {
+          carousel.dataset.justDragged = "1";
+          if (dragClearTimer) clearTimeout(dragClearTimer);
+          dragClearTimer = setTimeout(() => {
+            delete carousel.dataset.justDragged;
+          }, 220);
+        }
+      };
+      track.addEventListener("pointerup", endDrag);
+      track.addEventListener("pointercancel", endDrag);
+      track.addEventListener("pointerleave", (e) => {
+        if (dragging && capturedId === null) endDrag();
       });
     });
 

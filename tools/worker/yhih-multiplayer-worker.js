@@ -206,6 +206,67 @@ const METALAB_BOOTH_OWNERS = {
   pi: ["강준희", "profkang", "kangjunhee", "joonheekang"]
 };
 
+const GOOGLE_CLIENT_ID = "716572557778-cmtqb2o2krrsru78lcfvfeg07ldii14m.apps.googleusercontent.com";
+const GUEST_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const GH_TICKET_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_WS_PER_TOKEN = 2;
+const MAX_WS_PER_IP = 20;
+
+async function hashIpAddr(ip) {
+  const clean = String(ip || "").trim();
+  if (!clean) return "unknown";
+  try {
+    const data = new TextEncoder().encode("yhih-ip-v1:" + clean);
+    const buf = await crypto.subtle.digest("SHA-256", data);
+    const bytes = new Uint8Array(buf);
+    let hex = "";
+    for (let i = 0; i < 6; i++) hex += bytes[i].toString(16).padStart(2, "0");
+    return hex;
+  } catch (_) {
+    return "ip_" + String(clean.length);
+  }
+}
+
+function generateSessionToken(prefix) {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, "0");
+  return `${prefix}${hex}`;
+}
+
+function isValidEmail(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (s.length < 5 || s.length > 120) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
+}
+
+function maskEmail(email) {
+  const parts = String(email || "").split("@");
+  if (parts.length !== 2) return "";
+  const local = parts[0];
+  const shown = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${shown}***@${parts[1]}`;
+}
+
+function detectDeviceLabel(ua) {
+  const s = String(ua || "");
+  if (/iPhone|iPad|iPod/i.test(s)) return "Mobile (iOS)";
+  if (/Android/i.test(s)) return "Mobile (Android)";
+  if (/Windows/i.test(s)) return "PC (Windows)";
+  if (/Macintosh|Mac OS/i.test(s)) return "PC (Mac)";
+  if (/Linux/i.test(s)) return "PC (Linux)";
+  return "Other";
+}
+
+function sanitizeVisitorText(raw, maxLen) {
+  return String(raw || "")
+    .replace(/[\r\n\t\x00-\x1f\x7f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
 async function verifyGithubBearer(request) {
   const auth = request.headers.get("Authorization") || "";
   const m = auth.match(/^Bearer\s+(.+)$/i);
@@ -357,6 +418,37 @@ export class WorldRoom extends DurableObject {
           member_name TEXT PRIMARY KEY,
           gh_login TEXT UNIQUE NOT NULL,
           linked_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS guest_sessions (
+          token TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          email TEXT NOT NULL,
+          affiliation TEXT NOT NULL DEFAULT '',
+          ip_hash TEXT NOT NULL DEFAULT '',
+          device TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL DEFAULT 0,
+          expires_at INTEGER NOT NULL DEFAULT 0,
+          revoked INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS visitor_logs (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          email TEXT NOT NULL UNIQUE,
+          name TEXT NOT NULL,
+          affiliation TEXT NOT NULL DEFAULT '',
+          ip_hash TEXT NOT NULL DEFAULT '',
+          device TEXT NOT NULL DEFAULT '',
+          world_id TEXT NOT NULL DEFAULT 'main',
+          first_seen_at INTEGER NOT NULL DEFAULT 0,
+          last_seen_at INTEGER NOT NULL DEFAULT 0,
+          visit_count INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE IF NOT EXISTS gh_ws_tickets (
+          token TEXT PRIMARY KEY,
+          gh_login TEXT NOT NULL,
+          gh_name TEXT NOT NULL DEFAULT '',
+          is_admin INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL DEFAULT 0,
+          expires_at INTEGER NOT NULL DEFAULT 0
         );
       `);
       this.sql.exec(
@@ -538,6 +630,287 @@ export class WorldRoom extends DurableObject {
       }
     }
 
+    if (url.pathname === "/api/auth-config" && request.method === "GET") {
+      return jsonResponse(request, 200, {
+        ok: true,
+        googleClientId: GOOGLE_CLIENT_ID
+      });
+    }
+
+    if (url.pathname === "/api/google-login" && request.method === "POST") {
+      const ipHash = request.headers.get("X-YHIH-IP-Hash") || (await hashIpAddr(request.headers.get("CF-Connecting-IP") || ""));
+      if (!this.checkRateLimit(`ip:${ipHash}`, "google_login", 30, 600000)) {
+        return jsonResponse(request, 429, { error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." });
+      }
+      if (!GOOGLE_CLIENT_ID) {
+        return jsonResponse(request, 503, { error: "Google 로그인이 아직 설정되지 않았습니다." });
+      }
+      let data = null;
+      try {
+        data = await request.json();
+      } catch (_) {
+        return jsonResponse(request, 400, { error: "Invalid JSON" });
+      }
+      const credential = String((data && data.credential) || "").trim();
+      if (!credential || credential.length < 40) {
+        return jsonResponse(request, 400, { error: "유효한 Google 인증 토큰이 없습니다." });
+      }
+
+      let gInfo = null;
+      try {
+        const gRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+        if (!gRes.ok) {
+          return jsonResponse(request, 401, { error: "Google 인증 검증에 실패했습니다. 다시 시도해 주세요." });
+        }
+        gInfo = await gRes.json();
+      } catch (_) {
+        return jsonResponse(request, 502, { error: "Google 인증 서버 연결 실패" });
+      }
+
+      const aud = String((gInfo && gInfo.aud) || "").trim();
+      const email = String((gInfo && gInfo.email) || "").trim().toLowerCase();
+      const emailVerified = gInfo && (gInfo.email_verified === true || gInfo.email_verified === "true");
+      const expMs = Number((gInfo && gInfo.exp) || 0) * 1000;
+      if (aud !== GOOGLE_CLIENT_ID) {
+        return jsonResponse(request, 401, { error: "잘못된 Google 클라이언트 토큰입니다." });
+      }
+      if (!emailVerified || !isValidEmail(email)) {
+        return jsonResponse(request, 401, { error: "이메일 인증이 완료된 Google 계정만 입장할 수 있습니다." });
+      }
+      if (!Number.isFinite(expMs) || expMs <= Date.now()) {
+        return jsonResponse(request, 401, { error: "Google 인증 토큰이 만료되었습니다. 다시 로그인해 주세요." });
+      }
+
+      const fallbackName = email.split("@")[0] || "Visitor";
+      const name = sanitizeVisitorText((gInfo && gInfo.name) || fallbackName, 24) || fallbackName.slice(0, 24);
+      const affiliation = sanitizeVisitorText((gInfo && gInfo.hd) || "", 40);
+      const picture = sanitizeVisitorText((gInfo && gInfo.picture) || "", 300);
+      const nowMs = Date.now();
+      const expiresAt = nowMs + GUEST_SESSION_TTL_MS;
+      const device = detectDeviceLabel(request.headers.get("User-Agent") || "");
+      const token = generateSessionToken("gst_");
+
+      // Purge expired sessions periodically to keep SQLite tiny
+      this.sql.exec("DELETE FROM guest_sessions WHERE expires_at < ?", nowMs - 86400000);
+      this.sql.exec(
+        "INSERT INTO guest_sessions (token, name, email, affiliation, ip_hash, device, created_at, expires_at, revoked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+        token,
+        name,
+        email,
+        affiliation,
+        ipHash,
+        device,
+        nowMs,
+        expiresAt
+      );
+      const existingLog = this.sql.exec("SELECT id, visit_count FROM visitor_logs WHERE email = ?", email).toArray()[0];
+      if (existingLog) {
+        this.sql.exec(
+          "UPDATE visitor_logs SET name = ?, affiliation = ?, ip_hash = ?, device = ?, last_seen_at = ?, visit_count = ? WHERE id = ?",
+          name,
+          affiliation,
+          ipHash,
+          device,
+          nowMs,
+          (existingLog.visit_count || 1) + 1,
+          existingLog.id
+        );
+      } else {
+        this.sql.exec(
+          "INSERT INTO visitor_logs (email, name, affiliation, ip_hash, device, world_id, first_seen_at, last_seen_at, visit_count) VALUES (?, ?, ?, ?, ?, 'main', ?, ?, 1)",
+          email,
+          name,
+          affiliation,
+          ipHash,
+          device,
+          nowMs,
+          nowMs
+        );
+      }
+      const displayName = name.slice(0, 24);
+      return jsonResponse(request, 200, {
+        ok: true,
+        token,
+        guest: {
+          name,
+          affiliation,
+          displayName,
+          emailMasked: maskEmail(email),
+          picture,
+          expiresAt
+        }
+      });
+    }
+
+    if (url.pathname === "/api/guest-session" && request.method === "GET") {
+      const auth = request.headers.get("Authorization") || "";
+      const m = auth.match(/^Bearer\s+(.+)$/i);
+      const token = (m && m[1] ? m[1].trim() : String(url.searchParams.get("token") || "").trim());
+      if (!token || !token.startsWith("gst_")) {
+        return jsonResponse(request, 401, { ok: false, error: "방문자 임시 세션이 없습니다." });
+      }
+      const row = this.sql
+        .exec("SELECT token, name, email, affiliation, expires_at, revoked FROM guest_sessions WHERE token = ?", token)
+        .toArray()[0];
+      const nowMs = Date.now();
+      if (!row || row.revoked || row.expires_at <= nowMs) {
+        return jsonResponse(request, 401, { ok: false, error: "방문자 임시 세션이 만료되었습니다. 다시 입력해 주세요." });
+      }
+      const displayName = row.affiliation ? `${row.name} (${row.affiliation})` : row.name;
+      return jsonResponse(request, 200, {
+        ok: true,
+        guest: {
+          name: row.name,
+          affiliation: row.affiliation || "",
+          displayName: displayName.slice(0, 24),
+          emailMasked: maskEmail(row.email),
+          expiresAt: row.expires_at
+        }
+      });
+    }
+
+    if (url.pathname === "/api/ws-ticket" && request.method === "POST") {
+      const ghUser = await verifyGithubBearer(request);
+      if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
+      const nowMs = Date.now();
+      const expiresAt = nowMs + GH_TICKET_TTL_MS;
+      const ticket = generateSessionToken("ghs_");
+      this.sql.exec("DELETE FROM gh_ws_tickets WHERE expires_at < ?", nowMs);
+      this.sql.exec(
+        "INSERT INTO gh_ws_tickets (token, gh_login, gh_name, is_admin, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ticket,
+        ghUser.login,
+        ghUser.name || ghUser.login,
+        ghUser.isAdmin ? 1 : 0,
+        nowMs,
+        expiresAt
+      );
+      return jsonResponse(request, 200, { ok: true, ticket, ghLogin: ghUser.login, expiresAt });
+    }
+
+    if (url.pathname === "/internal/verify-ws-token" && request.method === "GET") {
+      const token = String(url.searchParams.get("gt") || "").trim();
+      const wid = sanitizeWorldId(url.searchParams.get("world") || "main");
+      const nowMs = Date.now();
+      if (token.startsWith("gst_")) {
+        const row = this.sql
+          .exec("SELECT name, email, affiliation, expires_at, revoked FROM guest_sessions WHERE token = ?", token)
+          .toArray()[0];
+        if (!row || row.revoked || row.expires_at <= nowMs) {
+          return jsonResponse(request, 401, { ok: false, error: "방문자 임시 세션이 만료되었거나 차단되었습니다." });
+        }
+        this.sql.exec(
+          "UPDATE visitor_logs SET last_seen_at = ?, world_id = ? WHERE email = ?",
+          nowMs,
+          wid,
+          row.email
+        );
+        const displayName = row.affiliation ? `${row.name} (${row.affiliation})` : row.name;
+        return jsonResponse(request, 200, {
+          ok: true,
+          kind: "guest",
+          name: displayName.slice(0, 24),
+          ghLogin: "",
+          isAdmin: false
+        });
+      }
+      if (token.startsWith("ghs_")) {
+        const row = this.sql
+          .exec("SELECT gh_login, gh_name, is_admin, expires_at FROM gh_ws_tickets WHERE token = ?", token)
+          .toArray()[0];
+        if (!row || row.expires_at <= nowMs) {
+          return jsonResponse(request, 401, { ok: false, error: "GitHub 접속 티켓이 만료되었습니다. 새로고침해 주세요." });
+        }
+        return jsonResponse(request, 200, {
+          ok: true,
+          kind: "github",
+          name: row.gh_name || row.gh_login,
+          ghLogin: row.gh_login,
+          isAdmin: Boolean(row.is_admin)
+        });
+      }
+      return jsonResponse(request, 401, { ok: false, error: "GitHub 로그인 또는 방문자 임시 로그인 후 입장할 수 있습니다." });
+    }
+
+    if (url.pathname === "/api/guest-logs" && request.method === "GET") {
+      const ghUser = await verifyGithubBearer(request);
+      if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
+      if (!ghUser.isAdmin) {
+        return jsonResponse(request, 403, { error: "방문자 기록은 관리자(이희열)만 조회할 수 있습니다." });
+      }
+      const nowMs = Date.now();
+      const rows = this.sql
+        .exec(
+          "SELECT id, email, name, affiliation, ip_hash, device, world_id, first_seen_at, last_seen_at, visit_count FROM visitor_logs ORDER BY last_seen_at DESC LIMIT 200"
+        )
+        .toArray();
+      const activeSessions = this.sql
+        .exec("SELECT email, COUNT(*) AS cnt FROM guest_sessions WHERE revoked = 0 AND expires_at > ? GROUP BY email", nowMs)
+        .toArray();
+      const activeByEmail = {};
+      for (const a of activeSessions) activeByEmail[a.email] = a.cnt;
+      return jsonResponse(request, 200, {
+        ok: true,
+        totalVisitors: rows.length,
+        totalVisits: rows.reduce((acc, r) => acc + (r.visit_count || 1), 0),
+        logs: rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          affiliation: r.affiliation || "",
+          email: r.email,
+          device: r.device || "",
+          worldId: r.world_id || "main",
+          ipHash: r.ip_hash || "",
+          firstSeenAt: r.first_seen_at || 0,
+          lastSeenAt: r.last_seen_at || 0,
+          visitCount: r.visit_count || 1,
+          activeSessions: activeByEmail[r.email] || 0
+        }))
+      });
+    }
+
+    if (url.pathname === "/api/guest-logs" && request.method === "POST") {
+      const ghUser = await verifyGithubBearer(request);
+      if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
+      if (!ghUser.isAdmin) {
+        return jsonResponse(request, 403, { error: "관리자만 방문자 기록을 관리할 수 있습니다." });
+      }
+      let data = null;
+      try {
+        data = await request.json();
+      } catch (_) {
+        return jsonResponse(request, 400, { error: "Invalid JSON" });
+      }
+      const act = String((data && data.action) || "").trim();
+      if (act === "revoke") {
+        const email = String((data && data.email) || "").trim().toLowerCase();
+        if (!email) return jsonResponse(request, 400, { error: "Missing email" });
+        const tokens = this.sql.exec("SELECT token FROM guest_sessions WHERE email = ?", email).toArray().map((r) => r.token);
+        this.sql.exec("UPDATE guest_sessions SET revoked = 1 WHERE email = ?", email);
+        const tokSet = new Set(tokens);
+        for (const ws of this.ctx.getWebSockets()) {
+          let att = null;
+          try { att = ws.deserializeAttachment(); } catch (_) {}
+          if (att && att.authToken && tokSet.has(att.authToken)) {
+            this.handleDisconnect(ws);
+            try { ws.close(4003, "revoked"); } catch (_) {}
+          }
+        }
+        return jsonResponse(request, 200, { ok: true, revoked: tokens.length });
+      }
+      if (act === "delete") {
+        const id = Number.parseInt(data && data.id, 10);
+        if (!Number.isFinite(id)) return jsonResponse(request, 400, { error: "Invalid id" });
+        this.sql.exec("DELETE FROM visitor_logs WHERE id = ?", id);
+        return jsonResponse(request, 200, { ok: true });
+      }
+      if (act === "clear") {
+        this.sql.exec("DELETE FROM visitor_logs");
+        return jsonResponse(request, 200, { ok: true });
+      }
+      return jsonResponse(request, 400, { error: "Unknown action" });
+    }
+
     if (url.pathname === "/api/member-links" && request.method === "GET") {
       const rows = this.sql.exec("SELECT member_name, gh_login, linked_at FROM member_links").toArray();
       const byLogin = {};
@@ -692,10 +1065,36 @@ export class WorldRoom extends DurableObject {
       await this.reapExpiredGuestBlocks();
       this.ensureDailyMineReset();
 
-      const openCount = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length;
-      if (openCount >= MAX_CONCURRENT_PLAYERS) {
+      const openSockets = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN);
+      if (openSockets.length >= MAX_CONCURRENT_PLAYERS) {
         return jsonResponse(request, 503, {
           error: "현재 동시 접속 인원이 가득 찼습니다 (최대 40명). 잠시 후 다시 접속해 주세요."
+        });
+      }
+
+      const authKind = request.headers.get("X-YHIH-Auth-Kind") || "";
+      const authToken = request.headers.get("X-YHIH-Auth-Token") || "";
+      const verifiedGhLogin = request.headers.get("X-YHIH-Auth-Gh") || "";
+      const verifiedName = decodeURIComponent(request.headers.get("X-YHIH-Auth-Name") || "");
+      const ipHash = request.headers.get("X-YHIH-IP-Hash") || "unknown";
+
+      let sameTokenCount = 0;
+      let sameIpCount = 0;
+      for (const w of openSockets) {
+        let a = null;
+        try { a = w.deserializeAttachment(); } catch (_) {}
+        if (!a || a.cid === cid) continue;
+        if (authToken && a.authToken === authToken) sameTokenCount++;
+        if (ipHash !== "unknown" && a.ipHash === ipHash) sameIpCount++;
+      }
+      if (authToken && sameTokenCount >= MAX_WS_PER_TOKEN) {
+        return jsonResponse(request, 429, {
+          error: "동일 계정으로 동시에 접속할 수 있는 창 개수(최대 2개)를 초과했습니다."
+        });
+      }
+      if (sameIpCount >= MAX_WS_PER_IP) {
+        return jsonResponse(request, 429, {
+          error: "현재 네트워크의 동시 접속 한도를 초과했습니다. 잠시 후 다시 시도해 주세요."
         });
       }
 
@@ -703,7 +1102,15 @@ export class WorldRoom extends DurableObject {
       const client = pair[0];
       const server = pair[1];
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ cid, player: null });
+      server.serializeAttachment({
+        cid,
+        player: null,
+        authKind,
+        authToken,
+        verifiedGhLogin,
+        verifiedName,
+        ipHash
+      });
 
       const delRows = this.sql.exec("SELECT k FROM diff_del").toArray().map((r) => r.k);
       const addRows = this.sql
@@ -1144,9 +1551,14 @@ export class WorldRoom extends DurableObject {
     const nowSec = Date.now() / 1000;
 
     if (action === "join") {
-      const rawName = String(data.name || "Guest").trim().slice(0, 24) || "Guest";
-      const ghLogin = String(data.ghLogin || "").trim().slice(0, 40);
-      const isGuest = !ghLogin;
+      const verifiedKind = targetAtt && targetAtt.authKind ? targetAtt.authKind : "";
+      const verifiedGh = targetAtt && targetAtt.verifiedGhLogin ? targetAtt.verifiedGhLogin : "";
+      const verifiedGuestName = targetAtt && targetAtt.verifiedName ? targetAtt.verifiedName : "";
+      const isGuest = verifiedKind ? verifiedKind !== "github" : !String(data.ghLogin || "").trim();
+      const ghLogin = isGuest ? "" : (verifiedGh || String(data.ghLogin || "").trim().slice(0, 40));
+      const rawName = isGuest
+        ? (verifiedGuestName || String(data.name || "Guest").trim().slice(0, 24) || "Guest")
+        : (String(data.name || ghLogin || "Member").trim().slice(0, 24) || ghLogin);
       const canGm = !isGuest && isHuiyeolIdentity(rawName, ghLogin);
       const color = PLAYER_COLORS[hashColorIndex(cid)];
       const px = Number(data.x ?? 0.5);
@@ -1164,8 +1576,8 @@ export class WorldRoom extends DurableObject {
         name: rawName,
         ghLogin,
         isGuest,
-        avatarUrl: String(data.avatarUrl || "").trim().slice(0, 300),
-        faceUv: String(data.faceUv || "").trim().slice(0, 120),
+        avatarUrl: isGuest ? "" : String(data.avatarUrl || "").trim().slice(0, 300),
+        faceUv: isGuest ? "" : String(data.faceUv || "").trim().slice(0, 120),
         isHuiyeol: canGm,
         color,
         x: px,
@@ -1181,7 +1593,11 @@ export class WorldRoom extends DurableObject {
         vitaTier: vt
       };
       if (targetWs) {
-        targetWs.serializeAttachment({ cid, player: playerObj });
+        targetWs.serializeAttachment({
+          ...(targetAtt || {}),
+          cid,
+          player: playerObj
+        });
       }
       const pub = publicPlayer(playerObj);
       this.broadcast({ type: "player_join", player: pub }, cid);
@@ -1223,7 +1639,7 @@ export class WorldRoom extends DurableObject {
         vitaTier: vt
       };
       if (targetWs) {
-        targetWs.serializeAttachment({ cid, player: updated });
+        targetWs.serializeAttachment({ ...(targetAtt || {}), cid, player: updated });
       }
       this.broadcast({ type: "player_move", player: publicPlayer(updated) }, cid);
       return { status: 200, body: { ok: true } };
@@ -1705,16 +2121,54 @@ export default {
       return stub.fetch(request);
     }
     if (
+      url.pathname === "/api/auth-config" ||
+      url.pathname === "/api/google-login" ||
+      url.pathname === "/api/guest-session" ||
+      url.pathname === "/api/ws-ticket" ||
+      url.pathname === "/api/guest-logs" ||
       url.pathname === "/api/member-links" ||
       url.pathname === "/api/worlds" ||
       url.pathname === "/api/econ" ||
       url.pathname === "/api/metalab-booths"
     ) {
       const stub = env.WORLD_ROOM.getByName("main-311");
+      if (url.pathname === "/api/google-login") {
+        const ipHash = await hashIpAddr(request.headers.get("CF-Connecting-IP") || "");
+        const fwdHeaders = new Headers(request.headers);
+        fwdHeaders.set("X-YHIH-IP-Hash", ipHash);
+        return stub.fetch(new Request(request, { headers: fwdHeaders }));
+      }
       return stub.fetch(request);
     }
+    if (url.pathname === "/ws") {
+      const wid = sanitizeWorldId(url.searchParams.get("world") || "main");
+      const gt = String(url.searchParams.get("gt") || "").trim();
+      if (!gt || !(gt.startsWith("gst_") || gt.startsWith("ghs_"))) {
+        return jsonResponse(request, 401, {
+          error: "GitHub 로그인 또는 Google 방문자 로그인 후 접속할 수 있습니다."
+        });
+      }
+      const mainStub = env.WORLD_ROOM.getByName("main-311");
+      const verifyRes = await mainStub.fetch(
+        `https://internal/internal/verify-ws-token?gt=${encodeURIComponent(gt)}&world=${encodeURIComponent(wid)}`
+      );
+      if (!verifyRes.ok) {
+        const errBody = await verifyRes.json().catch(() => ({ error: "세션이 만료되었습니다." }));
+        return jsonResponse(request, 401, errBody);
+      }
+      const verified = await verifyRes.json();
+      const ipHash = await hashIpAddr(request.headers.get("CF-Connecting-IP") || "");
+      const fwdHeaders = new Headers(request.headers);
+      fwdHeaders.set("X-YHIH-Auth-Kind", String(verified.kind || "guest"));
+      fwdHeaders.set("X-YHIH-Auth-Token", gt);
+      fwdHeaders.set("X-YHIH-Auth-Gh", String(verified.ghLogin || ""));
+      fwdHeaders.set("X-YHIH-Auth-Name", encodeURIComponent(String(verified.name || "Guest")));
+      fwdHeaders.set("X-YHIH-IP-Hash", ipHash);
+      const doName = wid === "main" ? "main-311" : wid;
+      const stub = env.WORLD_ROOM.getByName(doName);
+      return stub.fetch(new Request(request, { headers: fwdHeaders }));
+    }
     if (
-      url.pathname === "/ws" ||
       url.pathname === "/api/action" ||
       url.pathname === "/api/state"
     ) {

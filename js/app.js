@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed28";
+  const ASSET_VER = "ed29";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -5627,7 +5627,13 @@
     const isImmersivePg =
       state.route === "playground" &&
       (state.pgActiveGame === "superliminal" || state.pgActiveGame === "proctor_race" || state.pgActiveGame === "your_home_is_here");
+    const isMembersApp = state.route === "calendar" || state.route === "board";
     document.body.classList.toggle("pg-immersive-active", isImmersivePg);
+    document.body.classList.toggle("members-app-mode", isMembersApp);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute("content", isMembersApp ? "#ffffff" : "#0b111a");
+    }
     setImmersiveViewportLock(isImmersivePg);
     if (!isImmersivePg && document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {});

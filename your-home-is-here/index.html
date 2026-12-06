@@ -167,7 +167,7 @@
       <div class="menu-panel">
         <div class="menu-eyebrow mono">311 공동연구기기동 · MULTIVERSE LAB</div>
         <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono" style="font-size:13px;opacity:.75;font-weight:600;vertical-align:middle;">v0.4.0</span></h1>
-        <p class="menu-sub">128×128 311동 메인 월드 + 나만의 64×64 개인 월드! 전원 크리에이티브 모드로 모든 블록·가구·탈것을 자유롭게 사용하고, 포탈(P)로 서로의 개인 월드에 놀러가 보세요.</p>
+        <p class="menu-sub">128×128 311동 메인 월드 + 나만의 32×32 개인 월드! 전원 크리에이티브 모드로 모든 블록·가구·탈것을 자유롭게 사용하고, 포탈(P)로 서로의 개인 월드에 놀러가 보세요.</p>
 
         <div class="gh-auth-card">
           <div id="gh-user-chip">
@@ -246,7 +246,7 @@
           <div class="ctrl-item"><kbd>Enter / Tab</kbd><span>채팅 · 미니맵/접속자</span></div>
           <div class="ctrl-item"><kbd>1-9, 0 / 휠</kbd><span>핫바 선택</span></div>
         </div>
-        <p class="menu-note">메인 월드 128×128 (2층 8실 311동) · 개인 월드 64×64 · PC 및 모바일 지원</p>
+        <p class="menu-note">메인 월드 128×128 (2층 8실 311동) · 개인 월드 32×32 · PC 및 모바일 지원</p>
         <p class="menu-note">모바일 전체화면: 브라우저의 공유 → 홈 화면에 추가를 이용하면 주소창 없는 전체화면으로 실행됩니다.</p>
       </div>
     </div>
@@ -287,7 +287,7 @@
       </div>
     </div>
 
-    <!-- World Portal Modal (Main 311 World <-> Personal 64x64 Worlds) -->
+    <!-- World Portal Modal (Main 311 World <-> Personal 32x32 Worlds) -->
     <div id="portal-modal" class="modal-backdrop hidden" style="z-index:215;" role="dialog" aria-label="월드 포탈">
       <div class="modal-card shop-card">
         <div class="modal-hdr">
@@ -295,7 +295,7 @@
           <button type="button" class="hud-btn" id="btn-portal-close">닫기</button>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-          <button type="button" class="menu-cta primary" id="btn-portal-my-home" style="flex:1;min-width:150px;">🏠 내 개인 월드 가기 (64×64)</button>
+          <button type="button" class="menu-cta primary" id="btn-portal-my-home" style="flex:1;min-width:150px;">🏠 내 개인 월드 가기 (32×32)</button>
           <button type="button" class="menu-cta" id="btn-portal-main" style="flex:1;min-width:150px;">🏛️ 311 메인 월드 (128×128)</button>
         </div>
         <div id="portal-owner-controls" class="hidden" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding:10px;border-radius:10px;background:rgba(15,118,110,0.16);border:1px solid rgba(45,212,191,0.35);">
@@ -390,6 +390,6 @@
   <script src="js/engine/yhih_avatar.js?v=20261206lab"></script>
   <script src="js/props.js?v=20261206lab"></script>
   <script src="js/engine/yhih_lab_objects.js?v=20261206lab"></script>
-  <script src="js/game.js?v=20261206fix"></script>
+  <script src="js/game.js?v=20261206mini"></script>
 </body>
 </html>

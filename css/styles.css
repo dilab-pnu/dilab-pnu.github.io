@@ -9559,13 +9559,14 @@ body {
 
 .cover-carousel-track {
   display: flex;
-  gap: 16px;
+  align-items: center;
+  gap: 20px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-  padding: 4px 2px 10px;
+  padding: 24px calc(50% - 145px) 26px;
   width: 100%;
   cursor: grab;
   user-select: none;
@@ -9583,14 +9584,31 @@ body {
 }
 
 .cover-slide {
-  flex: 0 0 232px;
-  scroll-snap-align: start;
+  flex: 0 0 290px;
+  scroll-snap-align: center;
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-md);
-  padding: 11px;
+  padding: 13px;
   cursor: pointer;
-  transition: border-color 0.16s ease, background 0.16s ease, opacity 0.16s ease;
+  transform: scale(0.86);
+  opacity: 0.48;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s ease,
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.cover-slide:hover {
+  opacity: 0.78;
+}
+
+.cover-slide.is-active {
+  transform: scale(1.06);
+  opacity: 1;
+  z-index: 2;
+  cursor: zoom-in;
 }
 
 .cover-carousel-dark .cover-slide {
@@ -9598,10 +9616,9 @@ body {
   border: 1px solid var(--obsidian-border);
 }
 
-.cover-carousel-dark .cover-slide:hover,
 .cover-carousel-dark .cover-slide.is-active {
   background: var(--obsidian-hover);
-  border-color: rgba(107, 164, 217, 0.44);
+  border-color: rgba(107, 164, 217, 0.56);
 }
 
 .cover-carousel-light .cover-slide {
@@ -9609,7 +9626,6 @@ body {
   border: 1px solid var(--border);
 }
 
-.cover-carousel-light .cover-slide:hover,
 .cover-carousel-light .cover-slide.is-active {
   border-color: var(--accent);
 }
@@ -9700,11 +9716,11 @@ body {
 }
 
 .cover-edge-btn.prev {
-  left: -14px;
+  left: 8px;
 }
 
 .cover-edge-btn.next {
-  right: -14px;
+  right: 8px;
 }
 
 .cover-carousel-dark .cover-edge-btn {
@@ -9847,12 +9863,16 @@ body {
 
 @media (max-width: 640px) {
   .cover-carousel-track {
-    gap: 12px;
-    padding: 4px 12vw 10px;
+    gap: 10px;
+    padding: 20px calc(50% - 37vw) 22px;
   }
   .cover-slide {
-    flex: 0 0 72vw;
-    max-width: 268px;
+    flex: 0 0 74vw;
+    max-width: 290px;
     scroll-snap-align: center;
+    transform: scale(0.88);
+  }
+  .cover-slide.is-active {
+    transform: scale(1.03);
   }
 }

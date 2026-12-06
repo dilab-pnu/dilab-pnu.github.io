@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed21";
+  const ASSET_VER = "ed22";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3331,7 +3331,7 @@
     },
     {
       id: "your_home_is_here",
-      thumb: "assets/pg_game_yhih.webp?v=yhih3",
+      thumb: "assets/pg_game_yhih.webp?v=yhih4",
       badgeEn: "Open Multiplayer · 311 Research Lab Voxel",
       badgeKo: "실시간 멀티플레이 · 311 공동연구기기동 복셀",
       tagsEn: ["Voxel Sandbox", "Housing", "Multiplayer"],

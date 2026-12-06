@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed1";
+  const ASSET_VER = "ed2";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -28,12 +28,12 @@
   const OPENALEX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
   const headerCalLink = document.getElementById("header-cal-link");
   const OFFICIAL_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-    <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#11161c"/>
-    <rect x="86" y="24" width="14" height="72" rx="7" fill="#2e5678"/>
+    <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#0f2537"/>
+    <rect x="86" y="24" width="14" height="72" rx="7" fill="#005bac"/>
   </svg>`;
   const OFFICIAL_LOGO_DARK_BG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
-    <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#eaecef"/>
-    <rect x="86" y="24" width="14" height="72" rx="7" fill="#7fa6c4"/>
+    <path d="M22 24 H44 C64 24 78 39 78 60 C78 81 64 96 44 96 H22 V24 Z" fill="#f8fafc"/>
+    <rect x="86" y="24" width="14" height="72" rx="7" fill="#5b9bd5"/>
   </svg>`;
 
   const scriptPromiseCache = {};
@@ -4361,10 +4361,10 @@
         nodes.push({
           x: Math.random() * width,
           y: Math.random() * height,
-          vx: (Math.random() - 0.5) * 0.22,
-          vy: (Math.random() - 0.5) * 0.22,
-          r: 1.2 + Math.random() * 1.4,
-          tone: i % 5 === 0 ? "#2e5678" : i % 3 === 0 ? "#47525e" : "#8b95a1"
+          vx: (Math.random() - 0.5) * 0.24,
+          vy: (Math.random() - 0.5) * 0.24,
+          r: 1.3 + Math.random() * 1.5,
+          tone: i % 5 === 0 ? "#5b9bd5" : i % 3 === 0 ? "#8da9c4" : "#4b6482"
         });
       }
     };
@@ -4392,9 +4392,9 @@
           const dy = a.y - b.y;
           const d2 = dx * dx + dy * dy;
           if (d2 < maxDist * maxDist) {
-            const alpha = (1 - Math.sqrt(d2) / maxDist) * 0.105;
-            ctx.strokeStyle = `rgba(17, 22, 28, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 0.75;
+            const alpha = (1 - Math.sqrt(d2) / maxDist) * 0.16;
+            ctx.strokeStyle = `rgba(148, 178, 212, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 0.85;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(b.x, b.y);
@@ -4407,9 +4407,9 @@
           const dist = Math.hypot(dx, dy);
           if (dist < 190) {
             const ratio = 1 - dist / 190;
-            const alpha = ratio * 0.30;
-            ctx.strokeStyle = `rgba(46, 86, 120, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 1;
+            const alpha = ratio * 0.36;
+            ctx.strokeStyle = `rgba(91, 155, 213, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 1.05;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(pointer.x, pointer.y);
@@ -4421,8 +4421,8 @@
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
         const nearCursor = pointer.active && Math.hypot(n.x - pointer.x, n.y - pointer.y) < 190;
-        ctx.fillStyle = nearCursor ? "#2e5678" : n.tone;
-        ctx.globalAlpha = nearCursor ? 0.68 : 0.36;
+        ctx.fillStyle = nearCursor ? "#7eb3e0" : n.tone;
+        ctx.globalAlpha = nearCursor ? 0.82 : 0.48;
         ctx.beginPath();
         ctx.arc(n.x, n.y, nearCursor ? n.r + 0.55 : n.r, 0, Math.PI * 2);
         ctx.fill();

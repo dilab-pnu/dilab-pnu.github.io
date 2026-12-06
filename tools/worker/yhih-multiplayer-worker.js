@@ -178,9 +178,59 @@ function buildCorsHeaders(request) {
   return {
     "Access-Control-Allow-Origin": allow,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Vary": "Origin"
   };
+}
+
+const METALAB_BOOTH_IDS = new Set(["kg", "robot", "aibat", "lime", "lmo", "sac", "pi"]);
+const METALAB_BOOTH_OWNERS = {
+  kg: ["신가흔", "gaheun", "shingaheun", "김보경", "bokyeong", "bbok", "신현지", "hyeonji", "서혁진", "hyeokjin", "석소현", "sohyun"],
+  robot: ["진채윤", "chaeyun", "jinchaeyun"],
+  aibat: ["이성호", "seongho", "leeseongho"],
+  lime: ["이운환", "unhwan", "leeunhwan"],
+  lmo: ["손무근", "mugeun", "mugy", "sonmugeun"],
+  sac: ["이희열", "huiyeol", "polar2251", "이소윤", "soyun"],
+  pi: ["강준희", "profkang", "kangjunhee", "joonheekang"]
+};
+
+async function verifyGithubBearer(request) {
+  const auth = request.headers.get("Authorization") || "";
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  if (!m) return { ok: false, status: 401, error: "GitHub 로그인이 필요합니다." };
+  const token = m[1].trim();
+  if (!token) return { ok: false, status: 401, error: "유효한 토큰이 없습니다." };
+  try {
+    const res = await fetch("https://api.github.com/user", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "User-Agent": "yhih-multiplayer-worker"
+      }
+    });
+    if (!res.ok) return { ok: false, status: 401, error: "GitHub 인증이 만료되었습니다." };
+    const u = await res.json();
+    const login = String((u && u.login) || "").trim();
+    const name = String((u && u.name) || "").trim();
+    if (!login) return { ok: false, status: 401, error: "GitHub 계정을 확인할 수 없습니다." };
+    return { ok: true, login, name, isAdmin: normKey(login) === "polar2251" };
+  } catch (_) {
+    return { ok: false, status: 502, error: "GitHub 인증 서버 연결 실패" };
+  }
+}
+
+function canEditBooth(boothId, ghUser, customOwners) {
+  if (!ghUser || !ghUser.ok) return false;
+  if (ghUser.isAdmin) return true;
+  const loginK = normKey(ghUser.login);
+  const nameK = normKey(ghUser.name);
+  const allowed = []
+    .concat(METALAB_BOOTH_OWNERS[boothId] || [])
+    .concat(Array.isArray(customOwners) ? customOwners : []);
+  return allowed.some((k) => {
+    const nk = normKey(k);
+    return nk && (nk === loginK || (nameK && nk === nameK));
+  });
 }
 
 function jsonResponse(request, status, data) {
@@ -273,6 +323,14 @@ export class WorldRoom extends DurableObject {
         CREATE TABLE IF NOT EXISTS meta (
           k TEXT PRIMARY KEY,
           v TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS metalab_booths (
+          booth_id TEXT PRIMARY KEY,
+          items_json TEXT NOT NULL DEFAULT '[]',
+          note TEXT NOT NULL DEFAULT '',
+          owners_json TEXT NOT NULL DEFAULT '[]',
+          updated_by TEXT NOT NULL DEFAULT '',
+          updated_at INTEGER NOT NULL DEFAULT 0
         );
       `);
     });
@@ -522,6 +580,121 @@ export class WorldRoom extends DurableObject {
       return new Response(null, { status: 101, webSocket: client });
     }
 
+    if (url.pathname === "/ws-race") {
+      if ((request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") {
+        return jsonResponse(request, 426, { error: "Expected WebSocket upgrade" });
+      }
+      const cid = String(url.searchParams.get("cid") || "").slice(0, 64);
+      if (!cid) return jsonResponse(request, 400, { error: "Missing cid" });
+      const activeRaceSockets = this.ctx.getWebSockets("race");
+      if (activeRaceSockets.length >= 16) {
+        return jsonResponse(request, 503, { error: "레이스 방 정원이 가득 찼습니다 (최대 16명)." });
+      }
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.ctx.acceptWebSocket(server, ["race", `rcid:${cid}`]);
+      server.serializeAttachment({
+        isRace: true,
+        cid,
+        name: "Racer",
+        color: PLAYER_COLORS[hashColorIndex(cid)],
+        faceUv: "",
+        vehicle: "",
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        speed: 0,
+        state: "ready",
+        finishMs: 0
+      });
+      const peers = this.ctx.getWebSockets("race").map((ws) => ws.deserializeAttachment()).filter(Boolean);
+      server.send(JSON.stringify({ type: "race_init", cid, players: peers, serverTimeMs: Date.now() }));
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (url.pathname === "/api/metalab-booths" && request.method === "GET") {
+      const rows = this.sql
+        .exec("SELECT booth_id, items_json, note, owners_json, updated_by, updated_at FROM metalab_booths")
+        .toArray();
+      const booths = {};
+      for (const r of rows) {
+        let items = [];
+        let owners = [];
+        try { items = JSON.parse(r.items_json || "[]"); } catch (_) {}
+        try { owners = JSON.parse(r.owners_json || "[]"); } catch (_) {}
+        booths[r.booth_id] = {
+          boothId: r.booth_id,
+          items: Array.isArray(items) ? items : [],
+          note: r.note || "",
+          owners: Array.isArray(owners) ? owners : [],
+          updatedBy: r.updated_by || "",
+          updatedAt: r.updated_at || 0
+        };
+      }
+      return jsonResponse(request, 200, { ok: true, booths, defaultOwners: METALAB_BOOTH_OWNERS });
+    }
+
+    if (url.pathname === "/api/metalab-booths" && request.method === "POST") {
+      const ghUser = await verifyGithubBearer(request);
+      if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
+      let data = null;
+      try {
+        data = await request.json();
+      } catch (_) {
+        return jsonResponse(request, 400, { error: "Invalid JSON" });
+      }
+      const boothId = String((data && data.boothId) || "").trim().toLowerCase();
+      if (!METALAB_BOOTH_IDS.has(boothId)) {
+        return jsonResponse(request, 400, { error: "유효하지 않은 부스 ID입니다." });
+      }
+      const existing = this.sql
+        .exec("SELECT owners_json FROM metalab_booths WHERE booth_id = ?", boothId)
+        .toArray()[0];
+      let existingOwners = [];
+      if (existing && existing.owners_json) {
+        try { existingOwners = JSON.parse(existing.owners_json); } catch (_) {}
+      }
+      if (!canEditBooth(boothId, ghUser, existingOwners)) {
+        return jsonResponse(request, 403, { error: "해당 연구존 담당자 또는 관리자만 부스를 수정할 수 있습니다." });
+      }
+      const rawItems = Array.isArray(data.items) ? data.items : [];
+      const cleanItems = rawItems.slice(0, 24).map((it) => ({
+        kind: it && it.kind === "object" ? "object" : "prop",
+        id: String((it && it.id) || "").slice(0, 40),
+        x: Math.max(-3.6, Math.min(3.6, Number(it && it.x) || 0)),
+        y: Math.max(0, Math.min(3.0, Number(it && it.y) || 0)),
+        z: Math.max(-3.2, Math.min(3.2, Number(it && it.z) || 0)),
+        rotY: Number.isFinite(Number(it && it.rotY)) ? Number(it.rotY) : 0
+      })).filter((it) => it.id);
+      const cleanNote = String((data && data.note) || "").trim().slice(0, 200);
+      let nextOwners = existingOwners;
+      if (ghUser.isAdmin && Array.isArray(data.owners)) {
+        nextOwners = data.owners.map((s) => String(s || "").trim().slice(0, 40)).filter(Boolean).slice(0, 12);
+      }
+      const nowMs = Date.now();
+      this.sql.exec(
+        "INSERT OR REPLACE INTO metalab_booths (booth_id, items_json, note, owners_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        boothId,
+        JSON.stringify(cleanItems),
+        cleanNote,
+        JSON.stringify(nextOwners),
+        ghUser.login,
+        nowMs
+      );
+      return jsonResponse(request, 200, {
+        ok: true,
+        booth: {
+          boothId,
+          items: cleanItems,
+          note: cleanNote,
+          owners: nextOwners,
+          updatedBy: ghUser.login,
+          updatedAt: nowMs
+        }
+      });
+    }
+
     if (url.pathname === "/api/econ" && request.method === "GET") {
       const gh = normKey(url.searchParams.get("ghLogin") || "");
       if (!gh) return jsonResponse(request, 400, { error: "Missing ghLogin" });
@@ -592,6 +765,16 @@ export class WorldRoom extends DurableObject {
     return jsonResponse(request, 404, { error: "Not found" });
   }
 
+  broadcastRace(payload, excludeWs = null) {
+    const raw = JSON.stringify(payload);
+    for (const ws of this.ctx.getWebSockets("race")) {
+      if (ws === excludeWs) continue;
+      try {
+        ws.send(raw);
+      } catch (_) {}
+    }
+  }
+
   async webSocketMessage(ws, message) {
     if (typeof message !== "string") return;
     if (message === "ping") {
@@ -608,6 +791,59 @@ export class WorldRoom extends DurableObject {
       return;
     }
     if (!data || typeof data !== "object") return;
+
+    const att = ws.deserializeAttachment();
+    if (att && att.isRace) {
+      const act = String(data.action || "");
+      if (act === "race_join") {
+        att.name = String(data.name || "Racer").trim().slice(0, 24) || "Racer";
+        att.faceUv = String(data.faceUv || "").slice(0, 160);
+        att.vehicle = ALLOWED_VEHICLES.has(data.vehicle) ? data.vehicle : "";
+        att.color = typeof data.color === "string" && data.color.length <= 16 ? data.color : att.color;
+        att.state = "ready";
+        att.finishMs = 0;
+        ws.serializeAttachment(att);
+        this.broadcastRace({ type: "race_join", player: att }, ws);
+      } else if (act === "race_start") {
+        const startAtMs = Date.now() + 3200;
+        for (const s of this.ctx.getWebSockets("race")) {
+          const a = s.deserializeAttachment();
+          if (a) {
+            a.state = "racing";
+            a.finishMs = 0;
+            a.x = 0;
+            a.z = 0;
+            s.serializeAttachment(a);
+          }
+        }
+        this.broadcastRace({ type: "race_start", startAtMs, by: att.name });
+      } else if (act === "race_state") {
+        att.x = Number(data.x) || 0;
+        att.y = Number(data.y) || 0;
+        att.z = Number(data.z) || 0;
+        att.yaw = Number(data.yaw) || 0;
+        att.speed = Number(data.speed) || 0;
+        att.state = String(data.state || "racing").slice(0, 16);
+        att.vehicle = ALLOWED_VEHICLES.has(data.vehicle) ? data.vehicle : att.vehicle;
+        ws.serializeAttachment(att);
+        this.broadcastRace({ type: "race_state", player: att }, ws);
+      } else if (act === "race_item") {
+        this.broadcastRace({
+          type: "race_item",
+          cid: att.cid,
+          name: att.name,
+          kind: String(data.kind || "boost").slice(0, 24)
+        }, ws);
+      } else if (act === "race_finish") {
+        if (!att.finishMs) {
+          att.finishMs = Math.max(1000, Number(data.finishMs) || 0);
+          att.state = "finished";
+          ws.serializeAttachment(att);
+          this.broadcastRace({ type: "race_finish", cid: att.cid, name: att.name, finishMs: att.finishMs });
+        }
+      }
+      return;
+    }
 
     const reqId = typeof data.reqId === "string" || typeof data.reqId === "number" ? data.reqId : null;
     const { status, body } = await this.handleAction(data, ws);
@@ -647,6 +883,10 @@ export class WorldRoom extends DurableObject {
     try {
       att = ws.deserializeAttachment();
     } catch (_) {}
+    if (att && att.isRace && att.cid) {
+      this.broadcastRace({ type: "race_leave", cid: att.cid }, ws);
+      return;
+    }
     if (att && att.cid) {
       const hasPlayer = Boolean(att.player);
       try {
@@ -1244,7 +1484,18 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       return jsonResponse(request, 200, { ok: true, service: "yhih-multiplayer" });
     }
-    if (url.pathname === "/ws" || url.pathname === "/api/action" || url.pathname === "/api/state" || url.pathname === "/api/econ") {
+    if (url.pathname === "/ws-race") {
+      const roomRaw = String(url.searchParams.get("room") || "lobby").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lobby";
+      const stub = env.WORLD_ROOM.getByName(`race-${roomRaw}`);
+      return stub.fetch(request);
+    }
+    if (
+      url.pathname === "/ws" ||
+      url.pathname === "/api/action" ||
+      url.pathname === "/api/state" ||
+      url.pathname === "/api/econ" ||
+      url.pathname === "/api/metalab-booths"
+    ) {
       const stub = env.WORLD_ROOM.getByName("main-311");
       return stub.fetch(request);
     }

@@ -10,7 +10,7 @@
   const WORLD_MAX_Z = 127;
   const WORLD_MIN_Y = -15;
   const WORLD_MAX_Y = 31;
-  const CLIENT_VERSION = "0.4.0";
+  const CLIENT_VERSION = "0.5.0";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
   let idleKicked = false;
@@ -5538,6 +5538,10 @@
           });
         }
       }
+      if (bodyObj.action === "move") {
+        // Never fall back to HTTP POST for high-frequency move packets (protects Worker daily request quota)
+        return null;
+      }
       try {
         const res = await fetch(`${MP_WORKER_ORIGIN}/api/action`, {
           method: "POST",
@@ -8070,6 +8074,9 @@
     { id: "scooter", name: "전동 킥보드", price: 10000, speedMult: 2.0, desc: "2배 속도 · 캠퍼스 고속 이동" },
     { id: "rocket_chair", name: "로켓 연구실 바퀴 의자", price: 30000, speedMult: 3.0, desc: "뒤에 로켓엔진 장착 · 3배 초고속 + 불꽃" }
   ];
+  if (window.YHIHRegistry && typeof window.YHIHRegistry.registerVehicle === "function") {
+    VEHICLES.forEach((v) => window.YHIHRegistry.registerVehicle(v));
+  }
   const SHOP_BLOCK_PACKS = BLOCKS.filter((b) => !BASIC_BLOCK_IDS.has(b.id) && !b.isOre).map((b) => ({
     id: b.id,
     name: `${b.name} 100개`,

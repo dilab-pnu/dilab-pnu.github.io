@@ -834,4 +834,30 @@
     createStreetLamp,
     createSmokingPavilion
   };
+
+  // Auto-register all YHIH furniture & outdoor structures into YHIHRegistry
+  // so Superliminal MetaLab, Run for Free!, and future games can spawn any prop by ID.
+  if (window.YHIHRegistry && typeof window.YHIHRegistry.registerProp === "function") {
+    PROP_CATALOG.forEach((def) => {
+      const tags = ["prop", "furniture"];
+      if (def.isBasic) tags.push("basic", "lab");
+      if (def.worldUnique) tags.push("unique", "premium");
+      if (def.sittable) tags.push("sittable");
+      window.YHIHRegistry.registerProp(
+        Object.assign({ tags, games: ["all"] }, def),
+        () => createCatalogProp(def.id)
+      );
+    });
+    const extraOutdoor = [
+      { id: "ashtray_bin", name: "재떨이 쓰레기통", cat: "야외", halfX: 0.25, halfZ: 0.25, height: 0.9, fn: createAshtrayBin },
+      { id: "street_lamp", name: "가로등", cat: "야외", halfX: 0.22, halfZ: 0.22, height: 4.0, fn: createStreetLamp },
+      { id: "smoking_pavilion", name: "흡연 부스", cat: "야외", halfX: 2.2, halfZ: 1.5, height: 2.8, fn: createSmokingPavilion }
+    ];
+    extraOutdoor.forEach((ex) => {
+      window.YHIHRegistry.registerProp(
+        { id: ex.id, name: ex.name, cat: ex.cat, halfX: ex.halfX, halfZ: ex.halfZ, height: ex.height, tags: ["prop", "outdoor"], games: ["all"] },
+        () => ({ group: ex.fn(getSharedMats()), def: ex, light: null })
+      );
+    });
+  }
 })();

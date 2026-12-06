@@ -1,2475 +1,1336 @@
-// Realistic PBR + Blender-Baked GI + Smooth Organic 3D Playground for Data Intelligence Lab (Room 101 @ PNU)
-// Combines Cycles-baked Global Illumination floor lightmap, PMREM studio reflections, soft directional shadows,
-// beveled ergonomic furniture, and smooth capsule/ovoid 3D characters at 60 FPS.
+// DI Lab @ PNU — Superliminal Meta Laboratory (Unified YHIH Voxel Engine · Phase 1 Lightweight Skeleton)
+// - 1st-Person Pointer Lock (identical to Your Home Is Here); 3rd-Person Overview unlocked via Prof. Kang's Dream Exit
+// - Bright windowed voxel Room 101 corridor + 6 modular research zone booths + PI Office
+// - Shared YHIHRegistry props/objects + server-persisted booth editor (/api/metalab-booths) for assigned members & admin
+// - Preserves Hangar Door, Pikmin Companion Squad (R/F/Q), Lab HUD sync, Radar Minimap, and Dream Wake sequence
 
 (function () {
+  const WORKER_ORIGIN = "https://yhih-multiplayer.core-deck.workers.dev";
+  const BOOTH_COORDS = {
+    kg:    { x:  4.2, z:  8.5, side:  1, accent: "#005a9c", objId: "zone_kg" },
+    robot: { x: -4.2, z:  4.5, side: -1, accent: "#ea580c", objId: "zone_robot" },
+    aibat: { x:  4.2, z:  1.0, side:  1, accent: "#b45309", objId: "zone_aibat" },
+    lime:  { x: -4.2, z: -3.0, side: -1, accent: "#0284c7", objId: "zone_lime" },
+    lmo:   { x:  4.2, z: -6.8, side:  1, accent: "#9b148e", objId: "zone_lmo" },
+    sac:   { x: -4.2, z: -10.8, side: -1, accent: "#0f766e", objId: "zone_sac" },
+    pi:    { x:  0.0, z: -18.5, side:  0, accent: "#eab308", objId: "" }
+  };
+
+  const DEFAULT_BOOTH_ITEMS = {
+    kg:    [{ kind: "object", id: "zone_kg", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "lab_desk", x: 1.5, y: 0, z: -1.6, rotY: 0 }, { kind: "prop", id: "pc_setup", x: 1.5, y: 0.76, z: -1.6, rotY: 0 }],
+    robot: [{ kind: "object", id: "zone_robot", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "office_chair", x: -1.4, y: 0, z: 1.4, rotY: 0.5 }],
+    aibat: [{ kind: "object", id: "zone_aibat", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "hpc_rack", x: 1.8, y: 0, z: -1.4, rotY: -Math.PI * 0.5 }],
+    lime:  [{ kind: "object", id: "zone_lime", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "potted_plant", x: -1.8, y: 0, z: -1.5, rotY: 0 }],
+    lmo:   [{ kind: "object", id: "zone_lmo", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "lab_desk", x: 1.5, y: 0, z: 1.5, rotY: Math.PI }],
+    sac:   [{ kind: "object", id: "zone_sac", x: 0, y: 0, z: 0, rotY: 0 }, { kind: "prop", id: "potted_plant", x: -1.8, y: 0, z: 1.5, rotY: 0 }],
+    pi:    [
+      { kind: "prop", id: "lab_desk", x: 0, y: 0, z: -0.6, rotY: 0 },
+      { kind: "prop", id: "pc_setup", x: 0, y: 0.76, z: -0.6, rotY: 0 },
+      { kind: "prop", id: "office_chair", x: 0, y: 0, z: -1.55, rotY: 0 },
+      { kind: "prop", id: "nature_trophy", x: 1.65, y: 0, z: -0.6, rotY: 0 },
+      { kind: "prop", id: "potted_plant", x: -1.85, y: 0, z: -0.6, rotY: 0 }
+    ]
+  };
+
+  function getBoothCenter(id) {
+    return BOOTH_COORDS[id] || BOOTH_COORDS.kg;
+  }
 
   window.initDILabPlayground3D = function initDILabPlayground3D(opts) {
     const { canvas, getState, stations, npcs, onSelectStation, onExploreZone } = opts;
-    if (!canvas || typeof THREE === "undefined") return () => {};
+    const core = window.YHIHCore;
+    const avatarApi = window.YHIHAvatar;
+    const reg = window.YHIHRegistry;
+    if (!canvas || typeof THREE === "undefined" || !core || !avatarApi || !reg) {
+      return () => {};
+    }
 
-    const isTouchDevice =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(max-width: 900px), (pointer: coarse)").matches;
-
-    // Zero-byte procedural Web Audio synthesizer for game-feel sound effects
-    const SoundFX = (() => {
-      let ctx = null;
-      let disposed = false;
-      const pendingTimers = new Set();
-      function getCtx() {
-        if (disposed || getState().pgMuted) return null;
-        if (!ctx) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (!AC) return null;
-          try {
-            ctx = new AC();
-          } catch (_) {
-            return null;
-          }
-        }
-        if (ctx.state === "suspended") ctx.resume().catch(() => {});
-        return ctx;
-      }
-      function later(fn, ms) {
-        if (disposed) return;
-        const id = setTimeout(() => {
-          pendingTimers.delete(id);
-          if (!disposed) fn();
-        }, ms);
-        pendingTimers.add(id);
-      }
-      function tone(freq0, freq1, dur, type, vol) {
-        const c = getCtx();
-        if (!c) return;
-        const now = c.currentTime;
-        const osc = c.createOscillator();
-        const gain = c.createGain();
-        osc.type = type || "sine";
-        osc.frequency.setValueAtTime(freq0, now);
-        if (freq1 && freq1 !== freq0) {
-          osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq1), now + dur);
-        }
-        gain.gain.setValueAtTime(vol || 0.06, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-        osc.connect(gain);
-        gain.connect(c.destination);
-        osc.start(now);
-        osc.stop(now + dur + 0.02);
-      }
-      return {
-        doorOpen: () => {
-          tone(140, 260, 0.24, "triangle", 0.08);
-          later(() => tone(392, 523, 0.16, "sine", 0.05), 110);
-        },
-        pickUp: () => tone(360, 680, 0.11, "sine", 0.06),
-        throwWhoosh: () => tone(520, 210, 0.16, "triangle", 0.06),
-        whistle: () => {
-          tone(780, 1040, 0.11, "sine", 0.06);
-          later(() => tone(980, 1320, 0.14, "sine", 0.055), 95);
-        },
-        discover: () => {
-          tone(523, 659, 0.11, "sine", 0.055);
-          later(() => tone(659, 784, 0.16, "sine", 0.055), 90);
-        },
-        wakePrompt: () => tone(330, 440, 0.18, "triangle", 0.05),
-        wakeSuccess: () => {
-          tone(392, 523, 0.18, "sine", 0.06);
-          later(() => tone(523, 784, 0.28, "sine", 0.06), 120);
-        },
-        dispose: () => {
-          disposed = true;
-          pendingTimers.forEach(clearTimeout);
-          pendingTimers.clear();
-          if (ctx) {
-            try {
-              ctx.close().catch(() => {});
-            } catch (_) {}
-            ctx = null;
-          }
-        }
-      };
-    })();
-
-    const disposables = [];
-    const track = (obj) => {
-      if (obj) disposables.push(obj);
-      return obj;
-    };
-
-    const renderer = new THREE.WebGLRenderer({
+    const kit = core.createSceneKit({
       canvas,
-      antialias: true,
-      alpha: false,
-      powerPreference: "high-performance"
+      mode: "outdoor",
+      bgHex: 0x8bc4f9,
+      fogNear: 36,
+      fogFar: 120,
+      fov: 68,
+      shadows: false,
+      celestialFaces: false
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.35 : 1.75));
-    if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
-    if (THREE.ACESFilmicToneMapping) {
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 0.96;
-    }
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.setClearColor(0xe6edf5, 1);
+    if (!kit) return () => {};
 
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0xe6edf5, 52, 112);
+    const { renderer, scene, camera, track } = kit;
+    camera.rotation.order = "YXZ";
+    const sfx = core.createSfxEngine(() => Boolean(getState().pgMuted));
+    const fx = core.createFxSystem(scene, track);
+    const vb = core.createVoxelBuilder(scene, track);
 
-    // Build smooth Equirectangular Studio & Sky PMREM Environment Map for crisp PBR clearcoat reflections
-    let envRT = null;
-    if (THREE.PMREMGenerator && THREE.EquirectangularReflectionMapping) {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      pmrem.compileEquirectangularShader?.();
-      const envCv = document.createElement("canvas");
-      envCv.width = 512;
-      envCv.height = 256;
-      const ectx = envCv.getContext("2d");
-      const grad = ectx.createLinearGradient(0, 0, 0, 256);
-      grad.addColorStop(0.0, "#f8fafc");
-      grad.addColorStop(0.32, "#e0f2fe");
-      grad.addColorStop(0.50, "#fff7ed");
-      grad.addColorStop(0.56, "#cbd5e1");
-      grad.addColorStop(1.0, "#475569");
-      ectx.fillStyle = grad;
-      ectx.fillRect(0, 0, 512, 256);
-      // Warm skylight softbox + cool studio highlight blobs
-      const rgWarm = ectx.createRadialGradient(130, 88, 12, 130, 88, 95);
-      rgWarm.addColorStop(0, "rgba(255, 243, 214, 0.95)");
-      rgWarm.addColorStop(1, "rgba(255, 243, 214, 0)");
-      ectx.fillStyle = rgWarm;
-      ectx.fillRect(0, 0, 512, 256);
-      const rgCool = ectx.createRadialGradient(380, 96, 10, 380, 96, 95);
-      rgCool.addColorStop(0, "rgba(186, 230, 253, 0.9)");
-      rgCool.addColorStop(1, "rgba(186, 230, 253, 0)");
-      ectx.fillStyle = rgCool;
-      ectx.fillRect(0, 0, 512, 256);
-      const eqTex = new THREE.CanvasTexture(envCv);
-      eqTex.mapping = THREE.EquirectangularReflectionMapping;
-      if (THREE.sRGBEncoding) eqTex.encoding = THREE.sRGBEncoding;
-      envRT = pmrem.fromEquirectangular(eqTex);
-      scene.environment = envRT.texture;
-      eqTex.dispose();
-      pmrem.dispose();
-    }
-
-    // Natural Architectural 3-Point Lighting + Player-Tracking Crisp Shadows across 48m Corridor
-    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x94a3b8, 0.56);
-    hemiLight.position.set(0, 14, 0);
-    scene.add(hemiLight);
-
-    const sunLight = new THREE.DirectionalLight(0xfff7e6, 0.86);
-    sunLight.position.set(-10, 22, 10);
-    sunLight.castShadow = true;
-    const shadowRes = isTouchDevice ? 1024 : 2048;
-    sunLight.shadow.mapSize.width = shadowRes;
-    sunLight.shadow.mapSize.height = shadowRes;
-    sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 68;
-    sunLight.shadow.camera.left = -13;
-    sunLight.shadow.camera.right = 13;
-    sunLight.shadow.camera.top = 13;
-    sunLight.shadow.camera.bottom = -13;
-    sunLight.shadow.bias = -0.0004;
-    scene.add(sunLight);
-    scene.add(sunLight.target);
-
-    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.26);
-    fillLight.position.set(12, 12, -10);
-    scene.add(fillLight);
-
-    const camera = new THREE.PerspectiveCamera(44, 1.6, 0.2, 155);
-
-    function syncSize() {
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width < 20 || rect.height < 20) return;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.35 : 1.75));
-      renderer.setSize(rect.width, rect.height, false);
-      camera.aspect = rect.width / rect.height;
-      camera.updateProjectionMatrix();
-    }
-    syncSize();
-
-    let resizeObs = null;
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObs = new ResizeObserver(() => syncSize());
-      resizeObs.observe(canvas);
-    }
-
-    // Two-Room Corridor Architecture: 14.4m wide x 48.0m deep
-    // Room A (South +24.0 to +14.2): Separated Alumni Hall of Fame Foyer
-    // Partition Wall at z = +14.2: Giant Hangar-Style Double Steel Sliding Lab Door
-    // Room B (+14.2 to -24.0): Main DI Lab Research Corridor culminating at 06 PI Office
+    // Room 101 Voxel Architecture (Bright windowed 2-room corridor: 14.4m x 46m)
     const ROOM_W = 14.4;
-    const ROOM_D = 48.0;
-    const WALL_H = 5.15;
-    const PARTITION_Z = 14.2;
-    const gxToX = (gx) => (gx - 6.0) * 1.0;
-    const gyToZ = (gy) => (gy - 10.0) * 2.0;
+    const HALF_W = ROOM_W * 0.5;
+    const WALL_H = 4.6;
+    const Z_SOUTH = 22.0;
+    const Z_NORTH = -22.0;
+    const PARTITION_Z = 13.5;
 
-    const texLoader = new THREE.TextureLoader();
-    function loadImgTex(url, repX, repY) {
-      const t = texLoader.load(url);
-      if (THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding;
-      if (repX || repY) {
-        t.wrapS = THREE.RepeatWrapping;
-        t.wrapT = THREE.RepeatWrapping;
-        t.repeat.set(repX || 1, repY || 1);
+    // Exterior voxel grass lawn visible through windows
+    vb.addFloorPlane(0, -0.06, 0, 96, 110, "grass", { repU: 48, repV: 55 });
+
+    // Main Lab Floor (slate_tile corridor + marble foyer + cream carpet PI office)
+    vb.addFloorPlane(0, 0, (PARTITION_Z + Z_SOUTH) * 0.5, ROOM_W, Z_SOUTH - PARTITION_Z, "marble", { repU: 7, repV: 5 });
+    vb.addFloorPlane(0, 0, (Z_NORTH + PARTITION_Z) * 0.5, ROOM_W, PARTITION_Z - Z_NORTH, "slate_tile", { repU: 7, repV: 18 });
+    vb.addFloorPlane(0, 0.015, -18.5, 7.6, 5.2, "carpet_cream", { repU: 4, repV: 3 });
+    vb.addFloorPlane(0, 0.012, -2.0, 2.6, 29.0, "carpet_teal", { repU: 2, repV: 14 });
+
+    // East & West windowed voxel walls (lower wainscot + glass windows + upper header + pillars)
+    const wallLen = Z_SOUTH - Z_NORTH;
+    const wallMidZ = (Z_SOUTH + Z_NORTH) * 0.5;
+    [-1, 1].forEach((side) => {
+      const wx = side * (HALF_W + 0.25);
+      vb.addBox(wx, 0.55, wallMidZ, 0.5, 1.1, wallLen, "plaster", { repU: wallLen, repV: 1 });
+      vb.addBox(wx, 2.35, wallMidZ, 0.22, 2.5, wallLen, "glass", { repU: wallLen * 0.5, repV: 2 });
+      vb.addBox(wx, 4.10, wallMidZ, 0.5, 1.0, wallLen, "plaster", { repU: wallLen, repV: 1 });
+      for (let z = Z_NORTH; z <= Z_SOUTH; z += 5.5) {
+        vb.addBox(wx, WALL_H * 0.5, z, 0.56, WALL_H, 0.56, "concrete_gray", { repU: 1, repV: 4 });
       }
-      t.anisotropy = 4;
-      return track(t);
-    }
-
-
-    const {
-      addFloorShadow,
-      formatNpcLabel,
-      floorMesh,
-      wallGroups,
-      wallOccluderMeshes,
-      ceilingGroup,
-      leftDoorLeaf,
-      rightDoorLeaf,
-      doorLedMat,
-      doorDomeMat,
-      doorPromptSprite,
-      doorHitMeshes,
-      roboTurret,
-      roboShoulder,
-      roboElbow,
-      roboWrist,
-      clawL,
-      clawR,
-      stationRings,
-      stationHitMeshes,
-      stationSigns,
-      holoOrbs,
-      sacSpinGrp,
-      kgGraphGrp,
-      limeLiquidMat,
-      limeIonMeshes,
-      npcObjs,
-      npcHitMeshes,
-      alumniObjs,
-      alumniHitMeshes,
-      playerAv,
-      playerRingMat,
-      targetRing,
-      pikminAimRing,
-      whistleRing,
-      whistleRingMat
-    } = window.DILabMetaLabObjects.buildLabWorld({
-      THREE,
-      scene,
-      track,
-      loadImgTex,
-      getState,
-      stations,
-      npcs,
-      assetVer: "orb72",
-      ROOM_W,
-      ROOM_D,
-      WALL_H,
-      PARTITION_Z,
-      gxToX,
-      gyToZ
     });
 
-    let lastLang = getState().lang;
-    let whistleAnim = 0;
+    // North & South End Walls
+    vb.addBox(0, WALL_H * 0.5, Z_SOUTH + 0.25, ROOM_W + 1.0, WALL_H, 0.5, "plaster", { repU: 14, repV: 4 });
+    vb.addBox(0, WALL_H * 0.5, Z_NORTH - 0.25, ROOM_W + 1.0, WALL_H, 0.5, "wood_panel", { repU: 14, repV: 4 });
 
+    // Ceiling beams + voxel ceiling lanterns (kept lightweight & hidden in overview wake mode)
+    const ceilingGroup = new THREE.Group();
+    scene.add(ceilingGroup);
+    vb.addBox(0, WALL_H + 0.2, wallMidZ, ROOM_W + 1.0, 0.4, wallLen + 1.0, "plaster", { parent: ceilingGroup, repU: 14, repV: 44 });
+    for (let z = Z_NORTH + 4; z <= Z_SOUTH - 3; z += 6) {
+      vb.addBox(0, WALL_H - 0.08, z, 1.2, 0.16, 0.6, "lantern", { parent: ceilingGroup, repU: 1, repV: 1 });
+    }
 
-    // =========================================================================
-    // 5. mugy Grab/Carry/Squad/Throw + 3rd-Person Orbit + WASD / Click Controls
-    // =========================================================================
-    // Spawn 'me' inside the separated Alumni Hall of Fame Starting Foyer (z = +22.8), facing the Hangar Lab Door!
-    // Spawn 'me' inside the separated Alumni Hall of Fame Starting Foyer (z = +19.6) with 4.4m clearance behind for GTA chase cam
-    const pPos = { x: 0.0, y: 0.0, vy: 0.0, z: 19.6, tx: 0.0, tz: 19.6, facing: Math.PI };
-    const overviewFocus = { x: 0.0, z: -0.5 };
-    let camYaw = 0.0;
-    let camPitch = 0.88;
-    let fpPitch = 0.16;
-    let camDist = 39.5;
-    let camMode = "chase"; // "chase" (GTA 3rd-person) | "fp" (1st-person) | "aerial" (Overview)
-    let overviewMode = false;
-    let firstPersonMode = true;
-    let tourCleared = false;
-    let labDoorOpen = false;
-    let doorSlide = 0.0;
-    let queuedStationAfterDoor = null;
-    let matrixTransitioning = false;
-    const matrixTimers = [];
+    // Partition Wall + Hangar Sliding Door at PARTITION_Z
+    vb.addBox(-4.8, WALL_H * 0.5, PARTITION_Z, 4.8, WALL_H, 0.48, "concrete_gray", { repU: 5, repV: 4 });
+    vb.addBox(4.8, WALL_H * 0.5, PARTITION_Z, 4.8, WALL_H, 0.48, "concrete_gray", { repU: 5, repV: 4 });
+    vb.addBox(0, 4.2, PARTITION_Z, 4.8, 0.8, 0.48, "concrete_gray", { repU: 5, repV: 1 });
 
-    camera.fov = 56;
-    camera.updateProjectionMatrix();
-    playerAv.root.visible = true;
+    const hangarDoor = reg.createObject("hangar_door", { doorWidth: 4.8, doorHeight: 3.8 });
+    if (hangarDoor) {
+      hangarDoor.group.position.set(0, 0, PARTITION_Z);
+      scene.add(hangarDoor.group);
+    }
 
-    function openLabHangarDoor(stepInside) {
-      if (!labDoorOpen) {
-        labDoorOpen = true;
-        SoundFX.doorOpen();
-        doorPromptSprite.visible = false;
-        doorLedMat.color.setHex(0x22c55e);
-        doorLedMat.emissive.setHex(0x22c55e);
-        doorDomeMat.color.setHex(0x86efac);
-        doorDomeMat.emissive.setHex(0x22c55e);
+    // Static Foyer Lounge Props pulled from shared YHIHRegistry
+    const staticProps = [];
+    function spawnStaticProp(id, x, y, z, rotY) {
+      const p = reg.createProp(id);
+      if (!p || !p.group) return;
+      p.group.position.set(x, y, z);
+      p.group.rotation.y = rotY || 0;
+      scene.add(p.group);
+      staticProps.push(p);
+    }
+    spawnStaticProp("sofa", -5.2, 0, 18.2, Math.PI * 0.5);
+    spawnStaticProp("vending_machine", 5.8, 0, 18.5, -Math.PI * 0.5);
+    spawnStaticProp("potted_plant", -5.6, 0, 15.2, 0);
+    spawnStaticProp("potted_plant", 5.6, 0, 15.2, 0);
+
+    // Modular Booth Frames (6 Research Zones + PI Office)
+    const boothDataMap = new Map(); // boothId -> { items: [], note, owners, updatedBy }
+    const boothRuntimeGroups = new Map(); // boothId -> { group, updatables[], disposables[] }
+    const stationHitMeshes = [];
+    const updatables = [];
+    if (hangarDoor) updatables.push(hangarDoor);
+
+    const stationList = Array.isArray(stations) && stations.length > 0 ? stations : [];
+    const allBoothIds = ["kg", "robot", "aibat", "lime", "lmo", "sac", "pi"];
+
+    allBoothIds.forEach((bid) => {
+      const bc = getBoothCenter(bid);
+      const st = stationList.find((s) => s.id === bid);
+      const accent = (st && st.accent) || bc.accent;
+
+      if (bid !== "pi") {
+        // Modular booth bay floor pad + subtle low dividers
+        vb.addFloorPlane(bc.x, 0.018, bc.z, 5.2, 3.6, "marble", { repU: 3, repV: 2 });
+        vb.addBox(bc.x, 0.55, bc.z - 1.85, 5.2, 1.1, 0.14, "wood_panel", { repU: 5, repV: 1 });
+        vb.addBox(bc.x, 0.55, bc.z + 1.85, 5.2, 1.1, 0.14, "wood_panel", { repU: 5, repV: 1 });
+        const baySign = core.makeBillboardSprite(
+          st ? (getState().lang === "ko" ? st.shortKo : st.shortEn) : bid.toUpperCase(),
+          { border: accent, worldHeight: 0.34 }
+        );
+        baySign.position.set(bc.x, 3.1, bc.z);
+        scene.add(baySign);
+        track(baySign.material);
+        if (baySign.userData.tex) track(baySign.userData.tex);
       }
-      if (stepInside && pPos.z > PARTITION_Z) {
-        pPos.tx = 0.0;
-        pPos.tz = PARTITION_Z - 2.4;
-        targetRing.position.set(0.0, 0.018, PARTITION_Z - 2.4);
-        targetRing.visible = true;
+
+      boothDataMap.set(bid, {
+        items: (DEFAULT_BOOTH_ITEMS[bid] || []).map((x) => Object.assign({}, x)),
+        note: "",
+        owners: [],
+        updatedBy: ""
+      });
+
+      const rtGrp = new THREE.Group();
+      rtGrp.position.set(bc.x, 0, bc.z);
+      scene.add(rtGrp);
+      boothRuntimeGroups.set(bid, { group: rtGrp, entries: [] });
+    });
+
+    function clearBoothRuntime(bid) {
+      const rt = boothRuntimeGroups.get(bid);
+      if (!rt) return;
+      rt.entries.forEach((en) => {
+        if (en.obj && typeof en.obj.dispose === "function") en.obj.dispose();
+        if (en.group && en.group.parent) en.group.parent.remove(en.group);
+      });
+      rt.entries.length = 0;
+      // Remove stale station hit meshes for this booth
+      for (let i = stationHitMeshes.length - 1; i >= 0; i--) {
+        if (stationHitMeshes[i].userData && stationHitMeshes[i].userData.boothId === bid) {
+          stationHitMeshes.splice(i, 1);
+        }
       }
     }
 
-    // Direct conversation with Prof. Kang ("정말 꿈에서 깨고 싶어?") — no floor portal ring!
-    let queuedTalkToPI = false;
+    function rebuildBoothVisuals(bid) {
+      clearBoothRuntime(bid);
+      const rt = boothRuntimeGroups.get(bid);
+      const bdata = boothDataMap.get(bid);
+      if (!rt || !bdata) return;
+      const st = stationList.find((s) => s.id === bid);
+      const ko = getState().lang === "ko";
+
+      bdata.items.forEach((item, idx) => {
+        let built = null;
+        if (item.kind === "object") {
+          built = reg.createObject(item.id, {
+            accent: (st && st.accent) || getBoothCenter(bid).accent,
+            label: st ? (ko ? st.shortKo : st.shortEn) : item.id
+          });
+        } else {
+          built = reg.createProp(item.id);
+        }
+        if (!built || !built.group) return;
+        built.group.position.set(item.x || 0, item.y || 0, item.z || 0);
+        built.group.rotation.y = item.rotY || 0;
+        built.group.traverse((m) => {
+          if (m.isMesh) {
+            m.userData.boothId = bid;
+            m.userData.boothItemIndex = idx;
+            stationHitMeshes.push(m);
+          }
+        });
+        rt.group.add(built.group);
+        rt.entries.push({ group: built.group, obj: built });
+      });
+    }
+
+    allBoothIds.forEach(rebuildBoothVisuals);
+
+    // Fetch server-persisted booth layouts from yhih-multiplayer (/api/metalab-booths)
+    let serverDefaultOwners = {};
+    let currentGhUser = null;
+
+    async function loadServerBooths() {
+      try {
+        const res = await fetch(`${WORKER_ORIGIN}/api/metalab-booths`, { cache: "no-store" });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json && json.defaultOwners) serverDefaultOwners = json.defaultOwners;
+        if (json && json.booths) {
+          Object.keys(json.booths).forEach((bid) => {
+            if (!boothDataMap.has(bid)) return;
+            const sb = json.booths[bid];
+            if (Array.isArray(sb.items) && sb.items.length > 0) {
+              boothDataMap.set(bid, {
+                items: sb.items,
+                note: sb.note || "",
+                owners: Array.isArray(sb.owners) ? sb.owners : [],
+                updatedBy: sb.updatedBy || ""
+              });
+              rebuildBoothVisuals(bid);
+            }
+          });
+        }
+      } catch (_) {}
+    }
+
+    async function resolveCurrentGithubIdentity() {
+      const tok = core.getStoredAuthToken();
+      if (!tok) return;
+      try {
+        const res = await fetch("https://api.github.com/user", {
+          headers: { Authorization: `Bearer ${tok}`, Accept: "application/vnd.github+json" }
+        });
+        if (!res.ok) return;
+        const u = await res.json();
+        if (u && u.login) {
+          currentGhUser = {
+            login: String(u.login),
+            name: String(u.name || u.login),
+            isAdmin: core.normKey(u.login) === "polar2251"
+          };
+          updateBoothEditorAccessUI();
+        }
+      } catch (_) {}
+    }
+
+    function canCurrentUserEditBooth(bid) {
+      if (!currentGhUser) return false;
+      if (currentGhUser.isAdmin) return true;
+      const bdata = boothDataMap.get(bid);
+      const allowed = []
+        .concat(serverDefaultOwners[bid] || [])
+        .concat(bdata && Array.isArray(bdata.owners) ? bdata.owners : []);
+      const lk = core.normKey(currentGhUser.login);
+      const nk = core.normKey(currentGhUser.name);
+      return allowed.some((k) => {
+        const ak = core.normKey(k);
+        return ak && (ak === lk || (nk && ak === nk));
+      });
+    }
+
+    loadServerBooths();
+    resolveCurrentGithubIdentity();
+
+    // Spawn Lab Members as Unified YHIH Avatars (with Pikmin Sprout & Shared FaceUV)
+    const npcObjs = [];
+    const npcHitMeshes = [];
+    const npcList = Array.isArray(npcs) ? npcs : [];
+
+    npcList.forEach((n, idx) => {
+      const isPI = Boolean(n.role === "PI" || /강준희|junhee kang/i.test(`${n.nameKo || ""} ${n.name || ""}`));
+      const bid = isPI ? "pi" : (n.stationId && BOOTH_COORDS[n.stationId] ? n.stationId : allBoothIds[idx % 6]);
+      const bc = getBoothCenter(bid);
+      const offsetAngle = (idx * 2.1) % (Math.PI * 2);
+      const wx = isPI ? 0.0 : bc.x + Math.cos(offsetAngle) * 1.25 - bc.side * 0.6;
+      const wz = isPI ? -17.2 : bc.z + Math.sin(offsetAngle) * 0.9;
+
+      const av = avatarApi.createAvatar({
+        scene,
+        shirtHex: n.color || "#0d9488",
+        label: getState().lang === "ko" ? (n.nameKo || n.name) : (n.name || n.nameKo),
+        name: n.nameKo || n.name,
+        isPI,
+        faceUrl: n.face || "",
+        memberPhoto: n.memberPhoto || "",
+        withPikminSprout: !isPI,
+        scale: 0.92
+      });
+      av.root.position.set(wx, 0, wz);
+      av.bodyPivot.rotation.y = isPI ? 0 : (bc.side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+
+      const entry = {
+        data: n,
+        isPI,
+        boothId: bid,
+        av,
+        homeX: wx,
+        homeZ: wz,
+        wx,
+        wy: 0,
+        wz,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        phase: idx * 0.7,
+        squadState: "idle", // idle | follow | carried | thrown
+        bubbleTimer: 0
+      };
+      av.hitMeshes.forEach((m) => {
+        m.userData.npcEntry = entry;
+        npcHitMeshes.push(m);
+      });
+      npcObjs.push(entry);
+    });
+
+    // Player Avatar (visible only in 3rd-person overview wake mode; uses shared custom FaceUV!)
+    const playerAv = avatarApi.createAvatar({
+      scene,
+      shirtHex: "#0284c7",
+      label: core.getStoredPlayerName() || "ME",
+      name: core.getStoredPlayerName() || "",
+      preferCustomForSelf: true,
+      scale: 0.94
+    });
+    playerAv.root.visible = false;
+
+    // 1st-Person Player Physics & Camera State (YHIH-identical Pointer Lock)
+    const player = {
+      x: 0.0,
+      y: 0.0,
+      z: 19.2,
+      vy: 0.0,
+      yaw: 0.0, // 0 faces -Z (toward Hangar Door & Lab Corridor)
+      pitch: 0.0,
+      onGround: true,
+      eyeHeight: 1.62
+    };
+    let labDoorOpen = false;
+    let overviewMode = false; // Unlocked ONLY via Prof. Kang's "정말 꿈에서 깨고 싶어?" Dream Exit
+    let overviewYaw = 0.35;
+    let overviewPitch = 0.85;
+    let overviewDist = 36.0;
+    let pointerLocked = false;
+    let draggingLook = false;
+    let lastDragX = 0;
+    let lastDragY = 0;
+
+    // Pikmin Squad State
+    const squad = [];
+    let carriedNpc = null;
+    const pikminBadgeEl = document.getElementById("pg-pikmin-badge");
+    const interactPromptEl = document.getElementById("pg-interact-prompt");
+
+    function syncPikminBadge() {
+      if (!pikminBadgeEl) return;
+      const ko = getState().lang === "ko";
+      const total = squad.length + (carriedNpc ? 1 : 0);
+      pikminBadgeEl.textContent = ko ? `동료 ${total}명` : `Squad: ${total}`;
+    }
+    syncPikminBadge();
+
+    function openHangarDoor() {
+      if (labDoorOpen) return;
+      labDoorOpen = true;
+      sfx.doorOpen();
+      if (hangarDoor) hangarDoor.setOpen(true);
+    }
+
+    function whistleGather() {
+      sfx.whistle();
+      npcObjs.forEach((no) => {
+        if (no.isPI || no === carriedNpc) return;
+        const d = Math.hypot(no.wx - player.x, no.wz - player.z);
+        if (d <= 9.5 && !squad.includes(no)) {
+          no.squadState = "follow";
+          squad.push(no);
+          no.av.setBubble(getState().lang === "ko" ? "합류!" : "Joining!", "#22c55e");
+          no.bubbleTimer = 2.4;
+        }
+      });
+      syncPikminBadge();
+    }
+
+    function throwSquadMember() {
+      let target = carriedNpc;
+      if (!target && squad.length > 0) target = squad.shift();
+      if (!target) return;
+      if (target === carriedNpc) carriedNpc = null;
+      sfx.throwWhoosh();
+      const fwdX = -Math.sin(player.yaw);
+      const fwdZ = -Math.cos(player.yaw);
+      target.squadState = "thrown";
+      target.wx = player.x + fwdX * 0.9;
+      target.wy = 1.25;
+      target.wz = player.z + fwdZ * 0.9;
+      target.vx = fwdX * 9.5;
+      target.vy = 4.8;
+      target.vz = fwdZ * 9.5;
+      target.av.setBubble("🚀", "#38bdf8");
+      target.bubbleTimer = 2.0;
+      syncPikminBadge();
+    }
+
+    function releaseAllSquad() {
+      if (carriedNpc) {
+        carriedNpc.squadState = "idle";
+        carriedNpc.wy = 0;
+        carriedNpc = null;
+      }
+      squad.forEach((no) => {
+        no.squadState = "idle";
+      });
+      squad.length = 0;
+      syncPikminBadge();
+    }
+
+    // Prof. Kang Dream Wake Modal & Matrix Sync
     const dreamModalEl = document.getElementById("pg-dream-modal");
-    const dreamSpeakerEl = document.getElementById("pg-dream-speaker");
-    const dreamQuestionEl = document.getElementById("pg-dream-question");
     const dreamYesBtn = document.getElementById("pg-dream-yes");
     const dreamNoBtn = document.getElementById("pg-dream-no");
-    const dreamSubEl = document.getElementById("pg-dream-sub");
+    const fpToggleBtn = document.getElementById("pg-fp-toggle");
+    const camModeBtn = document.getElementById("pg-cam-mode-btn");
+    const matrixOverlay = document.getElementById("pg-matrix-overlay");
+    const matrixLogEl = document.getElementById("pg-matrix-log");
 
-    function openDreamWakeModal() {
-      queuedTalkToPI = false;
-      SoundFX.wakePrompt();
-      const piObj = npcObjs.find((n) => n.data.role === "PI");
+    function unlockPointer() {
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+    }
+
+    function syncCameraButtons() {
       const ko = getState().lang === "ko";
-      if (piObj) {
-        piObj.av.bodyPivot.rotation.y = Math.atan2(pPos.x - piObj.wx, pPos.z - piObj.wz);
-        piObj.setBubble(
-          ko ? "정말 꿈에서 깨고 싶어?" : "Do you really want to wake up from the dream?",
-          "#eab308"
-        );
-        piObj.bubbleTimer = 8.0;
+      if (camModeBtn) {
+        camModeBtn.textContent = overviewMode ? (ko ? "시점: 전체뷰" : "CAM: OVERVIEW") : (ko ? "시점: 1인칭" : "CAM: 1ST PERSON");
+        camModeBtn.title = ko ? "교수님과 대화하면 전체뷰로 전환됩니다" : "Talk to Prof. Kang to unlock overview";
       }
-      onSelectStation("pi");
-      if (dreamSpeakerEl) {
-        dreamSpeakerEl.textContent = ko ? "강준희 교수님" : "Prof. Joonhee Kang";
+      if (fpToggleBtn) {
+        fpToggleBtn.style.display = overviewMode ? "" : "none";
+        fpToggleBtn.textContent = ko ? "꿈속 재접속" : "Re-enter 1P";
       }
-      if (dreamQuestionEl) {
-        dreamQuestionEl.textContent = ko
-          ? "“정말 꿈에서 깨고 싶어?”"
-          : "“Do you really want to wake up from the dream?”";
-      }
-      if (dreamSubEl) {
-        dreamSubEl.textContent = ko
-          ? "‘네’를 선택하면 1인칭 꿈속 시점을 종료하고 3인칭 상공 전체뷰로 깨어납니다."
-          : "Choose ‘Yes’ to exit the 1st-person dream and wake up into the 3rd-person whole-lab view.";
-      }
-      if (dreamYesBtn) dreamYesBtn.textContent = ko ? "네" : "Yes";
-      if (dreamNoBtn) dreamNoBtn.textContent = ko ? "아니오" : "No";
+    }
+    syncCameraButtons();
+
+    function enterOverviewWake() {
+      overviewMode = true;
+      ceilingGroup.visible = false;
+      playerAv.root.visible = true;
+      playerAv.root.position.set(player.x, 0, player.z);
+      unlockPointer();
+      syncCameraButtons();
+    }
+
+    function reenterFirstPerson() {
+      overviewMode = false;
+      ceilingGroup.visible = true;
+      playerAv.root.visible = false;
+      syncCameraButtons();
+    }
+
+    function openDreamModal() {
+      unlockPointer();
+      sfx.wakePrompt();
+      if (typeof onSelectStation === "function") onSelectStation("pi", false);
       if (dreamModalEl) {
         dreamModalEl.classList.add("open");
         dreamModalEl.setAttribute("aria-hidden", "false");
       }
     }
 
-    function closeDreamWakeModal() {
+    function closeDreamModal() {
       if (dreamModalEl) {
         dreamModalEl.classList.remove("open");
         dreamModalEl.setAttribute("aria-hidden", "true");
       }
     }
 
-    function requestTalkToProfKang() {
-      if (!firstPersonMode) return;
-      const piObj = npcObjs.find((n) => n.data.role === "PI");
-      if (!piObj || !labDoorOpen || pPos.z >= PARTITION_Z) return;
-      const dist = Math.hypot(pPos.x - piObj.wx, pPos.z - piObj.wz);
-      if (dist <= 5.2) {
-        openDreamWakeModal();
-      } else {
-        // Walk directly up in front of Prof. Kang to talk face-to-face
-        const c = clampRoom(piObj.wx - 1.2, piObj.wz + 2.0);
-        pPos.tx = c.x;
-        pPos.tz = c.z;
-        targetRing.position.set(c.x, 0.018, c.z);
-        targetRing.visible = true;
-        queuedTalkToPI = true;
-      }
+    const activeTimers = new Set();
+    function scheduleTimer(fn, ms) {
+      const id = setTimeout(() => {
+        activeTimers.delete(id);
+        fn();
+      }, ms);
+      activeTimers.add(id);
+      return id;
     }
 
-    if (dreamYesBtn) {
-      dreamYesBtn.addEventListener("click", () => {
-        closeDreamWakeModal();
-        SoundFX.wakeSuccess();
-        tourCleared = true;
-        const piObj = npcObjs.find((n) => n.data.role === "PI");
-        if (piObj) {
-          piObj.setBubble(
-            getState().lang === "ko" ? "좋은 꿈이었길 바란다! 현실에서 또 보자" : "Hope it was a great dream! Welcome back",
-            "#eab308"
-          );
-          piObj.bubbleTimer = 6.5;
-        }
-        runMatrixSequence("clear_3p");
+    // Entry & Exit Terminal Sequence with "Double press to skip" (touch, click, or keyboard)
+    let terminalActive = false;
+    let terminalTimers = [];
+    let terminalOnDone = null;
+    let lastSkipPressAt = 0;
+
+    function finishTerminalImmediately() {
+      if (!terminalActive) return;
+      terminalActive = false;
+      terminalTimers.forEach((id) => {
+        clearTimeout(id);
+        activeTimers.delete(id);
       });
+      terminalTimers = [];
+      if (matrixOverlay) {
+        matrixOverlay.classList.remove("active");
+        matrixOverlay.setAttribute("aria-hidden", "true");
+      }
+      const cb = terminalOnDone;
+      terminalOnDone = null;
+      if (typeof cb === "function") cb();
     }
 
-    if (dreamNoBtn) {
-      dreamNoBtn.addEventListener("click", () => {
-        closeDreamWakeModal();
-        const piObj = npcObjs.find((n) => n.data.role === "PI");
-        if (piObj) {
-          piObj.setBubble(
-            getState().lang === "ko" ? "그래, 연구실 체험존들을 더 둘러보고 오렴!" : "Sure, explore the lab experience zones more!",
-            "#0284c7"
-          );
-          piObj.bubbleTimer = 5.0;
-        }
-        canvas.focus();
-      });
-    }
-
-    // Terminal Sync Sequence
-    const matrixOverlay = document.getElementById("pg-matrix-overlay");
-    const matrixLogEl = document.getElementById("pg-matrix-log");
-    const fpCrosshairEl = document.getElementById("pg-fp-crosshair");
-    const fpToggleBtn = document.getElementById("pg-fp-toggle");
-
-    function syncFpHudButton() {
-      const ko = getState().lang === "ko";
-      const camBtn = document.getElementById("pg-cam-toggle");
-      const modeBtn = document.getElementById("pg-cam-mode-btn");
-      if (fpToggleBtn) {
-        fpToggleBtn.style.display = camMode === "aerial" ? "" : "none";
-        fpToggleBtn.classList.toggle("active", camMode === "aerial");
-        fpToggleBtn.textContent = ko ? "꿈속 재접속" : "Re-enter Lab";
+    function handleTerminalSkipPress(ev) {
+      if (!terminalActive) return;
+      if (ev && ev.type === "keydown") {
+        if (!["Space", "Enter", "Escape"].includes(ev.code)) return;
+        ev.preventDefault();
       }
-      if (camBtn) {
-        camBtn.style.display = camMode === "aerial" ? "" : "none";
-      }
-      if (modeBtn) {
-        modeBtn.textContent =
-          camMode === "chase"
-            ? (ko ? "시점: 3인칭 GTA" : "CAM: CHASE")
-            : camMode === "fp"
-            ? (ko ? "시점: 1인칭" : "CAM: FP")
-            : (ko ? "시점: 전체뷰" : "CAM: OVERVIEW");
-      }
-      if (fpCrosshairEl) {
-        fpCrosshairEl.classList.toggle("active", camMode === "fp");
-      }
-    }
-
-    function cycleCameraMode() {
-      if (matrixTransitioning) return;
-      if (camMode === "chase") {
-        camMode = "fp";
-        firstPersonMode = true;
-        overviewMode = false;
-        fpPitch = -0.02;
-        camera.fov = 60;
-        camera.updateProjectionMatrix();
-        playerAv.root.visible = false;
-      } else if (camMode === "fp") {
-        camMode = "aerial";
-        firstPersonMode = false;
-        overviewMode = true;
-        overviewFocus.x = 0.0;
-        overviewFocus.z = -0.5;
-        camYaw = 0.48;
-        camPitch = 0.88;
-        camDist = 39.5;
-        camera.fov = 45;
-        camera.updateProjectionMatrix();
-        playerAv.root.visible = false;
-        targetRing.visible = false;
+      const now = performance.now();
+      if (now - lastSkipPressAt <= 450) {
+        lastSkipPressAt = 0;
+        finishTerminalImmediately();
       } else {
-        camMode = "chase";
-        firstPersonMode = true;
-        overviewMode = false;
-        fpPitch = 0.14;
-        camera.fov = 56;
-        camera.updateProjectionMatrix();
-        playerAv.root.visible = true;
-      }
-      syncFpHudButton();
-      canvas.focus();
-    }
-
-    function runMatrixSequence(mode) {
-      // mode: "intro_fp" | "enter_fp" | "exit_3p" | "clear_3p"
-      if (matrixTransitioning) return;
-      matrixTransitioning = true;
-      matrixTimers.forEach(clearTimeout);
-      matrixTimers.length = 0;
-
-      const targetFP = mode === "intro_fp" || mode === "enter_fp";
-      const ko = getState().lang === "ko";
-      let seqLines = [];
-      if (mode === "intro_fp") {
-        seqLines = ko
-          ? [
-              { text: "C:\\DI_LAB> connect room101 --view=chase-3d", cls: "dim" },
-              { text: "Room 101 가상 연구실 HD 렌더링 동기화 중...", cls: "" },
-              { text: "연결 완료. 3인칭 자유 시점으로 탐사를 시작합니다.", cls: "highlight" }
-            ]
-          : [
-              { text: "C:\\DI_LAB> connect room101 --view=chase-3d", cls: "dim" },
-              { text: "Syncing Room 101 high-craft 3D laboratory...", cls: "" },
-              { text: "Sync complete. Entering 3rd-person chase camera.", cls: "highlight" }
-            ];
-      } else if (mode === "clear_3p") {
-        seqLines = ko
-          ? [
-              { text: "C:\\DI_LAB> wake --confirm=yes", cls: "dim" },
-              { text: "1인칭 동기화 해제 중...", cls: "" },
-              { text: "꿈에서 깨어났습니다. 3인칭 전체뷰로 전환합니다.", cls: "highlight" }
-            ]
-          : [
-              { text: "C:\\DI_LAB> wake --confirm=yes", cls: "dim" },
-              { text: "Releasing first-person sync...", cls: "" },
-              { text: "Awake. Switching to overhead third-person view.", cls: "highlight" }
-            ];
-      } else if (mode === "enter_fp") {
-        seqLines = ko
-          ? [
-              { text: "C:\\DI_LAB> reconnect room101 --view=1p", cls: "dim" },
-              { text: "Room 101 1인칭 시점 복원 중...", cls: "" },
-              { text: "재접속 완료.", cls: "highlight" }
-            ]
-          : [
-              { text: "C:\\DI_LAB> reconnect room101 --view=1p", cls: "dim" },
-              { text: "Restoring Room 101 first-person link...", cls: "" },
-              { text: "Reconnected.", cls: "highlight" }
-            ];
-      } else {
-        seqLines = ko
-          ? [
-              { text: "C:\\DI_LAB> disconnect --view=3p", cls: "dim" },
-              { text: "연결 종료 중...", cls: "" },
-              { text: "3인칭 시점으로 복귀합니다.", cls: "highlight" }
-            ]
-          : [
-              { text: "C:\\DI_LAB> disconnect --view=3p", cls: "dim" },
-              { text: "Closing session...", cls: "" },
-              { text: "Returned to third-person view.", cls: "highlight" }
-            ];
-      }
-
-      if (matrixLogEl) matrixLogEl.innerHTML = '<div class="matrix-line"><span class="matrix-cursor"></span></div>';
-      if (matrixOverlay) matrixOverlay.classList.add("active");
-
-      const escapeTxt = (s) =>
-        String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-      const CHAR_MS = 38;
-      const LINE_PAUSE_MS = 320;
-      let cursorMs = 220;
-      const completedHtml = [];
-
-      seqLines.forEach((ln) => {
-        const chars = Array.from(ln.text);
-        const startMs = cursorMs;
-        chars.forEach((_, ci) => {
-          const tid = setTimeout(() => {
-            if (!matrixLogEl) return;
-            const partial = escapeTxt(chars.slice(0, ci + 1).join(""));
-            matrixLogEl.innerHTML =
-              completedHtml.join("") +
-              `<div class="matrix-line ${ln.cls}">${partial}<span class="matrix-cursor"></span></div>`;
-          }, startMs + ci * CHAR_MS);
-          matrixTimers.push(tid);
-        });
-        const lineEndMs = startMs + chars.length * CHAR_MS;
-        const finTid = setTimeout(() => {
-          completedHtml.push(`<div class="matrix-line ${ln.cls}">${escapeTxt(ln.text)}</div>`);
-        }, lineEndMs + 10);
-        matrixTimers.push(finTid);
-        cursorMs = lineEndMs + LINE_PAUSE_MS;
-      });
-
-      const switchTid = setTimeout(() => {
-        firstPersonMode = targetFP;
-        if (firstPersonMode) {
-          camMode = "chase";
-          overviewMode = false;
-          if (mode === "intro_fp") {
-            camYaw = 0.0;
-            fpPitch = 0.14;
-          } else {
-            camYaw = pPos.facing + Math.PI;
-            fpPitch = 0.14;
-          }
-          camera.fov = 56;
-          camera.updateProjectionMatrix();
-          playerAv.root.visible = true;
-        } else {
-          camMode = "aerial";
-          // 3rd-Person Overview Mode: hide 'me' avatar & rise to a panoramic bird's-eye view over the entire lab
-          overviewMode = true;
-          overviewFocus.x = 0.0;
-          overviewFocus.z = -0.5;
-          pPos.facing = Math.PI;
-          camYaw = 0.48;
-          camPitch = 0.88;
-          camDist = 39.5;
-          camera.fov = 45;
-          camera.updateProjectionMatrix();
-          playerAv.root.visible = false;
-          targetRing.visible = false;
-        }
-        syncFpHudButton();
-      }, cursorMs + 80);
-      matrixTimers.push(switchTid);
-
-      const closeTid = setTimeout(() => {
-        if (matrixOverlay) matrixOverlay.classList.remove("active");
-        matrixTransitioning = false;
-        canvas.focus();
-      }, cursorMs + 420);
-      matrixTimers.push(closeTid);
-    }
-
-    function triggerMatrixFpToggle() {
-      // Only re-enter 1st-person from 3rd-person; exiting 1st-person requires directly talking to Prof. Kang!
-      if (!firstPersonMode) {
-        runMatrixSequence("enter_fp");
+        lastSkipPressAt = now;
+        const hint = matrixLogEl ? matrixLogEl.querySelector(".matrix-skip-hint") : null;
+        if (hint) hint.textContent = "Press once more to skip · Double press to skip";
       }
     }
 
-    let heldNpc = null;
-    const squadList = [];
-    let pointerDownNpc = null;
-    let pointerDownAlum = null;
-    let cursorDraggingNpc = false;
-    const dragFloorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    const dragHitVec = new THREE.Vector3();
-
-    const PLUCK_LINES_KO = [
-      "으악! 손에 잡혔다!",
-      "어디로 배치하시나요?!",
-      "잠깐만요 계산 확인만요!",
-      "둥실둥실~ 출동합니다!",
-      "연구실 투어 출발~!"
-    ];
-    const PLUCK_LINES_EN = [
-      "Whoa! Picked up!",
-      "Where are you deploying me?!",
-      "Hold on, my job is running!",
-      "Wheee! Ready to go!",
-      "Ready for lab deployment!"
-    ];
-    const STATION_LAND_KO = {
-      pi: "교수님께 연구 결과 보고합니다!",
-      kg: "지식그래프 온톨로지 트리플 연결 시작!",
-      robot: "6축 자동합성 로봇팔 바이알 투입!",
-      aibat: "AI 배터리 수명 예측 모델 가동!",
-      lime: "리튬메탈 LHCE 용매화 분석 시작!",
-      lmo: "LMO 격자 변형 확산 시뮬레이션 가동!",
-      sac: "SAC 단일원자 스핀 상태 계산 시작!",
-      hpc: "SLURM 클러스터에 VASP · MLIP 잡 제출!"
-    };
-    const STATION_LAND_EN = {
-      pi: "Reporting latest results to Prof. Kang!",
-      kg: "Linking Knowledge Graph triples!",
-      robot: "Loading precursor vials on Cobot!",
-      aibat: "Running AI battery SoH predictor!",
-      lime: "Analyzing Li+ LHCE solvation!",
-      lmo: "Running C2/m Li2MnO3 NEB hops!",
-      sac: "Computing Co–N4 SAC spin state!",
-      hpc: "Submitting VASP & MLIP jobs via sbatch!"
-    };
-
-    function syncPikminHudBadge() {
-      const badge = document.getElementById("pg-pikmin-badge");
-      if (!badge) return;
-      const total = (heldNpc ? 1 : 0) + squadList.length;
-      const ko = getState().lang === "ko";
-      badge.textContent = ko ? `동료 ${total}명` : `Squad: ${total}`;
-      badge.classList.toggle("active", total > 0);
+    if (matrixOverlay) {
+      matrixOverlay.addEventListener("pointerdown", handleTerminalSkipPress);
     }
 
-    function triggerGrabQuote(no) {
-      const ko = getState().lang === "ko";
-      if (no.data.role === "PI") {
-        no.setBubble(ko ? "허허, 연구실 투어 시켜주나요?" : "Haha, giving me a lab tour?", "#eab308");
-      } else {
-        const pool = ko ? PLUCK_LINES_KO : PLUCK_LINES_EN;
-        no.setBubble(pool[(no.idx + Math.floor(performance.now() * 0.01)) % pool.length], "#16a34a");
-      }
-      no.bubbleTimer = 2.8;
-    }
-
-    function removeFromPikminGroup(no) {
-      if (heldNpc === no) heldNpc = null;
-      const sIdx = squadList.indexOf(no);
-      if (sIdx !== -1) squadList.splice(sIdx, 1);
-    }
-
-    function pickUpToPlayerHands(no) {
-      if (heldNpc === no) {
-        const dropPos = clampRoom(
-          pPos.x + Math.cos(pPos.facing) * 1.1,
-          pPos.z - Math.sin(pPos.facing) * 1.1
-        );
-        no.sx = no.av.root.position.x;
-        no.sy = no.av.root.position.y;
-        no.sz = no.av.root.position.z;
-        no.tx = dropPos.x;
-        no.tz = dropPos.z;
-        no.arcT = 0;
-        no.arcDur = 0.26;
-        no.peakH = 0.55;
-        no.mode = "thrown";
-        heldNpc = squadList.length > 0 ? squadList.shift() : null;
-        if (heldNpc) heldNpc.mode = "held";
-        syncPikminHudBadge();
+    function runTerminalSequence(kind, onDone) {
+      if (!matrixOverlay || !matrixLogEl) {
+        if (typeof onDone === "function") onDone();
         return;
       }
-
-      removeFromPikminGroup(no);
-      no.summonTarget = null;
-      if (heldNpc) {
-        heldNpc.mode = "squad";
-        squadList.unshift(heldNpc);
-      }
-      heldNpc = no;
-      SoundFX.pickUp();
-      no.sx = no.av.root.position.x;
-      no.sy = no.av.root.position.y;
-      no.sz = no.av.root.position.z;
-      no.arcT = 0;
-      no.arcDur = 0.28;
-      no.mode = "hop_to_hand";
-      triggerGrabQuote(no);
-      syncPikminHudBadge();
-    }
-
-    function throwPikminTo(targetX, targetZ) {
-      let thrower = heldNpc;
-      if (!thrower && squadList.length > 0) {
-        thrower = squadList.shift();
-      }
-      if (!thrower) return false;
-
-      if (heldNpc === thrower) {
-        heldNpc = squadList.length > 0 ? squadList.shift() : null;
-        if (heldNpc) {
-          heldNpc.sx = heldNpc.av.root.position.x;
-          heldNpc.sy = heldNpc.av.root.position.y;
-          heldNpc.sz = heldNpc.av.root.position.z;
-          heldNpc.arcT = 0;
-          heldNpc.arcDur = 0.22;
-          heldNpc.mode = "hop_to_hand";
-        }
-      }
-
-      const c = clampRoom(targetX, targetZ);
-      pPos.facing = Math.atan2(c.x - pPos.x, c.z - pPos.z);
-      thrower.sx = thrower.av.root.position.x;
-      thrower.sy = Math.max(0.9, thrower.av.root.position.y);
-      thrower.sz = thrower.av.root.position.z;
-      thrower.tx = c.x;
-      thrower.tz = c.z;
-      thrower.arcT = 0;
-      const dist = Math.hypot(c.x - thrower.sx, c.z - thrower.sz);
-      thrower.arcDur = Math.max(0.34, Math.min(0.68, 0.30 + dist * 0.045));
-      thrower.peakH = Math.max(1.45, Math.min(2.9, 1.2 + dist * 0.22));
-      thrower.mode = "thrown";
-      SoundFX.throwWhoosh();
+      finishTerminalImmediately();
+      terminalActive = true;
+      terminalOnDone = onDone || null;
+      lastSkipPressAt = 0;
 
       const ko = getState().lang === "ko";
-      thrower.setBubble(ko ? "야호~! 날아간다!" : "Wheee~! Flying!", "#0284c7");
-      thrower.bubbleTimer = 2.2;
-      syncPikminHudBadge();
-      return true;
+      const scripts = {
+        enter: ko
+          ? [
+              "> CONNECTING TO DI LAB · ROOM 101...",
+              "> LOADING YHIH VOXEL ENGINE & SHARED REGISTRY...",
+              "> SYNCING 6 RESEARCH BOOTHS...",
+              "> NEURAL LINK READY."
+            ]
+          : [
+              "> CONNECTING TO DI LAB · ROOM 101...",
+              "> LOADING YHIH VOXEL ENGINE & SHARED REGISTRY...",
+              "> SYNCING 6 RESEARCH BOOTHS...",
+              "> NEURAL LINK READY."
+            ],
+        wake: [
+          "> PROF. KANG OVERRIDE CONFIRMED.",
+          "> DISCONNECTING 1ST-PERSON DREAM VIEW...",
+          "> SWITCHING TO 3RD-PERSON LAB OVERVIEW."
+        ],
+        reenter: [
+          "> RE-ESTABLISHING NEURAL LINK...",
+          "> ENTERING 1ST-PERSON LAB VIEW."
+        ],
+        exit: [
+          "> CLOSING ROOM 101 SESSION...",
+          "> SAVING EXPLORATION STATE...",
+          "> RETURNING TO DI LAB PLAYGROUND HUB."
+        ]
+      };
+
+      const lines = scripts[kind] || scripts.enter;
+      matrixOverlay.classList.add("active");
+      matrixOverlay.setAttribute("aria-hidden", "false");
+      matrixLogEl.innerHTML = `<div class="matrix-lines"></div><div class="matrix-skip-hint">Double press to skip</div>`;
+      const linesWrap = matrixLogEl.querySelector(".matrix-lines");
+
+      let delay = 80;
+      lines.forEach((line, idx) => {
+        const tid = scheduleTimer(() => {
+          if (!terminalActive || !linesWrap) return;
+          const div = document.createElement("div");
+          div.className = idx === lines.length - 1 ? "matrix-line highlight" : "matrix-line";
+          div.textContent = line;
+          linesWrap.appendChild(div);
+        }, delay);
+        terminalTimers.push(tid);
+        delay += 320;
+      });
+
+      const endTid = scheduleTimer(() => {
+        finishTerminalImmediately();
+      }, delay + 340);
+      terminalTimers.push(endTid);
     }
 
-    function throwForward() {
-      const dist = 3.8;
-      if (firstPersonMode) {
-        pPos.facing = camYaw - Math.PI;
+    const onDreamYes = () => {
+      closeDreamModal();
+      sfx.wakeSuccess();
+      runTerminalSequence("wake", () => enterOverviewWake());
+    };
+    const onDreamNo = () => {
+      closeDreamModal();
+      const piObj = npcObjs.find((n) => n.isPI);
+      if (piObj) {
+        piObj.av.setBubble(getState().lang === "ko" ? "연구실 부스들을 더 둘러보렴!" : "Explore the booths more!", "#0284c7");
+        piObj.bubbleTimer = 4.0;
       }
-      const tx = pPos.x + Math.sin(pPos.facing) * dist;
-      const tz = pPos.z + Math.cos(pPos.facing) * dist;
-      throwPikminTo(tx, tz);
-    }
+    };
+    const onFpReenter = () => {
+      runTerminalSequence("reenter", () => reenterFirstPerson());
+    };
 
-    function isBlockedByClosedPartition(wx, wz) {
-      if (labDoorOpen && doorSlide > 0.45) return false;
-      return (pPos.z >= PARTITION_Z) !== (wz >= PARTITION_Z);
-    }
+    window.__pgRunExitTerminal = (onDone) => {
+      unlockPointer();
+      runTerminalSequence("exit", onDone);
+    };
 
-    function whistleGather() {
-      SoundFX.whistle();
-      whistleAnim = 0.48;
-      whistleRing.position.set(pPos.x, 0.024, pPos.z);
-      whistleRing.visible = true;
-      let gathered = 0;
-      npcObjs.forEach((no) => {
-        if (no.mode === "held" || no.mode === "squad" || no.mode === "hop_to_hand") return;
-        if (firstPersonMode && isBlockedByClosedPartition(no.wx, no.wz)) return;
-        const d = Math.hypot(no.wx - pPos.x, no.wz - pPos.z);
-        if (d < 6.8) {
-          no.summonTarget = null;
-          if (!heldNpc) {
-            heldNpc = no;
-            no.sx = no.av.root.position.x;
-            no.sy = no.av.root.position.y;
-            no.sz = no.av.root.position.z;
-            no.arcT = 0;
-            no.arcDur = 0.28;
-            no.mode = "hop_to_hand";
-          } else if (!squadList.includes(no)) {
-            no.mode = "squad";
-            squadList.push(no);
-          }
-          const ko = getState().lang === "ko";
-          no.setBubble(ko ? "집합!" : "Reporting!", "#16a34a");
-          no.bubbleTimer = 2.0;
-          gathered++;
+    // Play entry terminal animation on launch (skippable via Double press to skip)
+    runTerminalSequence("enter", null);
+
+    if (dreamYesBtn) dreamYesBtn.addEventListener("click", onDreamYes);
+    if (dreamNoBtn) dreamNoBtn.addEventListener("click", onDreamNo);
+    if (fpToggleBtn) fpToggleBtn.addEventListener("click", onFpReenter);
+
+    // Lightweight Modular Booth Editor Overlay (injected inside viewport; cleaned up on exit)
+    let activeBoothId = "kg";
+    let editorOpen = false;
+    let selectedPaletteEntry = { kind: "prop", id: "lab_desk" };
+    let placeRotY = 0;
+
+    const viewportEl = canvas.parentElement;
+    const editorEl = document.createElement("div");
+    editorEl.id = "pg-booth-editor";
+    editorEl.style.cssText =
+      "position:absolute;left:14px;bottom:84px;z-index:24;background:rgba(15,23,42,0.92);color:#f8fafc;border:1px solid rgba(45,212,191,0.45);border-radius:12px;padding:10px 12px;width:290px;max-width:calc(100vw - 28px);font-size:12px;backdrop-filter:blur(8px);display:none;";
+    editorEl.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+        <strong id="pg-be-title" style="color:#2dd4bf;">부스 꾸미기</strong>
+        <button type="button" id="pg-be-close" style="background:none;border:0;color:#cbd5e1;cursor:pointer;font-size:14px;">✕</button>
+      </div>
+      <div id="pg-be-status" style="color:#cbd5e1;margin-bottom:8px;line-height:1.4;"></div>
+      <div id="pg-be-controls" style="display:none;">
+        <select id="pg-be-select" style="width:100%;padding:6px 8px;border-radius:6px;background:#1e293b;color:#f8fafc;border:1px solid #334155;margin-bottom:6px;"></select>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <button type="button" id="pg-be-add" class="pg-hud-btn" style="flex:1;">+ 현재 위치 배치</button>
+          <button type="button" id="pg-be-rot" class="pg-hud-btn">회전 90°</button>
+          <button type="button" id="pg-be-undo" class="pg-hud-btn">마지막 삭제</button>
+        </div>
+        <button type="button" id="pg-be-save" class="pg-hud-btn" style="width:100%;background:#0f766e;border-color:#2dd4bf;color:#fff;font-weight:700;">서버에 영구 저장</button>
+      </div>
+    `;
+    if (viewportEl) viewportEl.appendChild(editorEl);
+
+    // Add quick "부스 꾸미기 (B)" button to top-left HUD
+    const hudTopLeft = viewportEl ? viewportEl.querySelector(".pg-hud-topleft") : null;
+    const editorToggleBtn = document.createElement("button");
+    editorToggleBtn.type = "button";
+    editorToggleBtn.className = "pg-hud-btn";
+    editorToggleBtn.id = "pg-booth-edit-btn";
+    editorToggleBtn.textContent = getState().lang === "ko" ? "부스 꾸미기(B)" : "Decorate(B)";
+    if (hudTopLeft) hudTopLeft.appendChild(editorToggleBtn);
+
+    const beTitle = editorEl.querySelector("#pg-be-title");
+    const beStatus = editorEl.querySelector("#pg-be-status");
+    const beControls = editorEl.querySelector("#pg-be-controls");
+    const beSelect = editorEl.querySelector("#pg-be-select");
+    const beAddBtn = editorEl.querySelector("#pg-be-add");
+    const beRotBtn = editorEl.querySelector("#pg-be-rot");
+    const beUndoBtn = editorEl.querySelector("#pg-be-undo");
+    const beSaveBtn = editorEl.querySelector("#pg-be-save");
+    const beCloseBtn = editorEl.querySelector("#pg-be-close");
+
+    // Populate palette dynamically from shared YHIHRegistry!
+    function populateEditorPalette() {
+      if (!beSelect) return;
+      const props = reg.listProps({ tag: "prop" });
+      const objs = reg.listObjects({ tag: "lab" }).filter((o) => o.id !== "hangar_door");
+      beSelect.innerHTML =
+        `<optgroup label="공유 YHIH 가구 (${props.length})">` +
+        props.map((p) => `<option value="prop:${p.id}">${p.name} (${p.id})</option>`).join("") +
+        `</optgroup><optgroup label="연구실 특수 오브젝트 (${objs.length})">` +
+        objs.map((o) => `<option value="object:${o.id}">${o.name} (${o.id})</option>`).join("") +
+        `</optgroup>`;
+      beSelect.value = `${selectedPaletteEntry.kind}:${selectedPaletteEntry.id}`;
+    }
+    populateEditorPalette();
+
+    function detectNearestBoothId() {
+      let bestId = "kg";
+      let bestDist = Infinity;
+      allBoothIds.forEach((bid) => {
+        const bc = getBoothCenter(bid);
+        const d = Math.hypot(player.x - bc.x, player.z - bc.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = bid;
         }
       });
-      if (gathered === 0) {
-        let best = null;
-        let bestD = Infinity;
-        npcObjs.forEach((no) => {
-          if (no.mode === "idle") {
-            if (firstPersonMode && isBlockedByClosedPartition(no.wx, no.wz)) return;
-            const d = Math.hypot(no.wx - pPos.x, no.wz - pPos.z);
-            if (d < bestD && (!firstPersonMode || d < 8.5)) {
-              bestD = d;
-              best = no;
-            }
-          }
+      return bestId;
+    }
+
+    function updateBoothEditorAccessUI() {
+      if (!editorOpen) return;
+      const st = stationList.find((s) => s.id === activeBoothId);
+      const label = st ? st.shortKo : activeBoothId.toUpperCase();
+      if (beTitle) beTitle.textContent = `부스 꾸미기 · ${label}`;
+      const canEdit = canCurrentUserEditBooth(activeBoothId);
+      const bdata = boothDataMap.get(activeBoothId);
+      const count = bdata ? bdata.items.length : 0;
+
+      if (!core.getStoredAuthToken()) {
+        beStatus.textContent = "GitHub 로그인(#calendar 또는 YHIH) 후 담당 연구존 부스를 꾸밀 수 있습니다.";
+        beControls.style.display = "none";
+      } else if (!canEdit) {
+        beStatus.textContent = `현재 계정(${currentGhUser ? currentGhUser.login : "확인 중"})은 이 존 담당자가 아닙니다. 본인 담당 연구존에서 B키를 눌러 주세요.`;
+        beControls.style.display = "none";
+      } else {
+        beStatus.textContent = `담당 권한 확인됨 (${currentGhUser.login}) · 배치 ${count}/24 · 회전 ${Math.round((placeRotY * 180) / Math.PI)}°`;
+        beControls.style.display = "block";
+      }
+    }
+
+    function setEditorOpen(nextOpen) {
+      editorOpen = Boolean(nextOpen);
+      if (editorOpen) {
+        unlockPointer();
+        activeBoothId = detectNearestBoothId();
+        populateEditorPalette();
+        editorEl.style.display = "block";
+        updateBoothEditorAccessUI();
+      } else {
+        editorEl.style.display = "none";
+      }
+    }
+
+    editorToggleBtn.addEventListener("click", () => setEditorOpen(!editorOpen));
+    if (beCloseBtn) beCloseBtn.addEventListener("click", () => setEditorOpen(false));
+    if (beSelect) {
+      beSelect.addEventListener("change", () => {
+        const [kind, id] = String(beSelect.value || "prop:lab_desk").split(":");
+        selectedPaletteEntry = { kind: kind === "object" ? "object" : "prop", id: id || "lab_desk" };
+      });
+    }
+    if (beRotBtn) {
+      beRotBtn.addEventListener("click", () => {
+        placeRotY = (placeRotY + Math.PI * 0.5) % (Math.PI * 2);
+        updateBoothEditorAccessUI();
+      });
+    }
+    if (beAddBtn) {
+      beAddBtn.addEventListener("click", () => {
+        if (!canCurrentUserEditBooth(activeBoothId)) return;
+        const bdata = boothDataMap.get(activeBoothId);
+        if (!bdata || bdata.items.length >= 24) return;
+        const bc = getBoothCenter(activeBoothId);
+        const relX = Math.max(-2.3, Math.min(2.3, Number((player.x - bc.x).toFixed(2))));
+        const relZ = Math.max(-1.5, Math.min(1.5, Number((player.z - bc.z).toFixed(2))));
+        bdata.items.push({
+          kind: selectedPaletteEntry.kind,
+          id: selectedPaletteEntry.id,
+          x: relX,
+          y: 0,
+          z: relZ,
+          rotY: Number(placeRotY.toFixed(3))
         });
-        if (best) pickUpToPlayerHands(best);
-      }
-      syncPikminHudBadge();
+        rebuildBoothVisuals(activeBoothId);
+        sfx.pickUp();
+        updateBoothEditorAccessUI();
+      });
+    }
+    if (beUndoBtn) {
+      beUndoBtn.addEventListener("click", () => {
+        if (!canCurrentUserEditBooth(activeBoothId)) return;
+        const bdata = boothDataMap.get(activeBoothId);
+        if (!bdata || bdata.items.length === 0) return;
+        bdata.items.pop();
+        rebuildBoothVisuals(activeBoothId);
+        updateBoothEditorAccessUI();
+      });
+    }
+    if (beSaveBtn) {
+      beSaveBtn.addEventListener("click", async () => {
+        const tok = core.getStoredAuthToken();
+        if (!tok || !canCurrentUserEditBooth(activeBoothId)) return;
+        const bdata = boothDataMap.get(activeBoothId);
+        beStatus.textContent = "서버에 저장 중...";
+        try {
+          const res = await fetch(`${WORKER_ORIGIN}/api/metalab-booths`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tok}`
+            },
+            body: JSON.stringify({
+              boothId: activeBoothId,
+              items: bdata.items,
+              note: bdata.note || ""
+            })
+          });
+          const json = await res.json().catch(() => null);
+          if (res.ok && json && json.ok) {
+            beStatus.textContent = "저장 완료! 이제 모든 방문자에게 반영됩니다.";
+            sfx.discover();
+          } else {
+            beStatus.textContent = (json && json.error) || `저장 실패 (HTTP ${res.status})`;
+          }
+        } catch (_) {
+          beStatus.textContent = "네트워크 오류로 저장하지 못했습니다.";
+        }
+      });
     }
 
-    function releaseAllPikmin() {
-      if (heldNpc) {
-        const c = clampRoom(pPos.x + Math.sin(pPos.facing) * 1.15, pPos.z + Math.cos(pPos.facing) * 1.15);
-        heldNpc.sx = heldNpc.av.root.position.x;
-        heldNpc.sy = heldNpc.av.root.position.y;
-        heldNpc.sz = heldNpc.av.root.position.z;
-        heldNpc.tx = c.x;
-        heldNpc.tz = c.z;
-        heldNpc.arcT = 0;
-        heldNpc.arcDur = 0.25;
-        heldNpc.peakH = 0.5;
-        heldNpc.mode = "thrown";
-        heldNpc = null;
-      }
-      while (squadList.length > 0) {
-        const s = squadList.shift();
-        s.mode = "idle";
-        s.wy = 0;
-        s.av.root.position.y = 0;
-      }
-      syncPikminHudBadge();
-    }
-
-    const camLookCurrent = new THREE.Vector3(pPos.x, 1.05, pPos.z);
-    const keysDown = new Set();
-    let dragging = false;
-    let dragDist = 0;
-    let lastMX = 0;
-    let lastMY = 0;
+    // Center Crosshair Interaction (E key or Left Click while pointer-locked)
     const raycaster = new THREE.Raycaster();
-    const ndc = new THREE.Vector2();
+    const centerNdc = new THREE.Vector2(0, 0);
 
-    function updateNdc(clientX, clientY) {
-      const rect = canvas.getBoundingClientRect();
-      ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(ndc, camera);
-    }
+    function triggerCenterInteract() {
+      if (overviewMode) return;
+      raycaster.setFromCamera(centerNdc, camera);
 
-    function clampRoom(x, z) {
-      let cx = Math.max(-ROOM_W * 0.5 + 0.9, Math.min(ROOM_W * 0.5 - 0.9, x));
-      let cz = Math.max(-ROOM_D * 0.5 + 0.9, Math.min(ROOM_D * 0.5 - 0.9, z));
-
-      // Solid Partition Wall & Hangar Door Collision at z = PARTITION_Z (+14.2)
-      const doorPassable = labDoorOpen && doorSlide > 0.45 && Math.abs(cx) <= 1.92;
-      if (!doorPassable) {
-        if (pPos.z >= PARTITION_Z && cz < PARTITION_Z + 0.72) {
-          cz = PARTITION_Z + 0.72;
-        } else if (pPos.z < PARTITION_Z && cz > PARTITION_Z - 0.72) {
-          cz = PARTITION_Z - 0.72;
-        }
-      } else if (cz > PARTITION_Z - 0.68 && cz < PARTITION_Z + 0.68) {
-        cx = Math.max(-1.88, Math.min(1.88, cx));
-      }
-      return { x: cx, z: cz };
-    }
-
-    function summonTopicAvatars(stationId) {
-      const st = stations.find((s) => s.id === stationId);
-      if (!st) return;
-      const list = npcObjs.filter((no) => no.mode === "idle" && no.data.topic === stationId);
-      if (list.length === 0) return;
-      const stX = gxToX(st.gx);
-      const stZ = gyToZ(st.gy);
-      const standX = stationId === "pi" ? 1.6 : stX > 0 ? stX - 1.55 : stX + 1.55;
-      const baseZ = stationId === "pi" ? stZ + 1.8 : stZ;
-      const ko = getState().lang === "ko";
-      list.forEach((no, k) => {
-        const spreadZ = (k - (list.length - 1) / 2) * 0.92;
-        const tz = stationId === "pi" ? Math.max(-21.5, Math.min(12.5, baseZ + spreadZ)) : Math.max(-16.5, Math.min(12.5, baseZ + spreadZ));
-        no.summonTarget = { x: standX, z: tz };
-        no.summonTimer = 14.0;
-        const pool = ko && no.data.quotesKo ? no.data.quotesKo : no.data.quotes;
-        if (pool && pool.length > 0 && k === 0) {
-          no.setBubble(pool[0], no.data.color || "#0284c7");
-          no.bubbleTimer = 5.0;
-        }
-      });
-    }
-
-    function teleportToStation(stId) {
-      summonTopicAvatars(stId);
-      const st = stations.find((s) => s.id === stId);
-      if (!st) return;
-      if (!labDoorOpen) {
-        openLabHangarDoor(false);
-        queuedStationAfterDoor = stId;
-        pPos.tx = 0.0;
-        pPos.tz = PARTITION_Z + 0.8;
-        return;
-      }
-      const sx = gxToX(st.gx);
-      const sz = gyToZ(st.gy);
-      let destX = 0.0;
-      let destZ = sz;
-      if (stId === "pi") {
-        destX = 0.0;
-        destZ = sz + 2.5;
-      } else if (sx < -1.5) {
-        destX = -1.45;
-        destZ = sz;
-      } else {
-        destX = 1.45;
-        destZ = sz;
-      }
-      // If still inside Foyer, pass straight through center doorway first
-      if (pPos.z > PARTITION_Z) {
-        queuedStationAfterDoor = stId;
-        pPos.tx = 0.0;
-        pPos.tz = PARTITION_Z - 1.2;
-        targetRing.position.set(destX, 0.018, destZ);
-        targetRing.visible = true;
-        return;
-      }
-      const c = clampRoom(destX, destZ);
-      pPos.tx = c.x;
-      pPos.tz = c.z;
-      pPos.facing = Math.atan2(sx - c.x, sz - c.z);
-      targetRing.position.set(c.x, 0.018, c.z);
-      targetRing.visible = true;
-    }
-
-    function triggerAlumniQuote(ao) {
-      const ko = getState().lang === "ko";
-      const pool = ko ? ao.data.quotesKo : ao.data.quotesEn;
-      const line = pool[ao.quoteCursor % pool.length];
-      ao.quoteCursor++;
-      ao.setBubble(line, "#eab308");
-      ao.bubbleTimer = 4.0;
-      ao.wiggleTimer = 0.85;
-    }
-
-    function getWallOcclusionDist() {
-      // In 3rd-person whole-lab bird's-eye view, allow unobstructed overhead inspection & picking;
-      // in 1st-person view, strictly block raycasts at partition walls & closed Hangar Door leaves!
-      if (!firstPersonMode) return Infinity;
-      const occHits = raycaster.intersectObjects(wallOccluderMeshes, false);
-      return occHits.length > 0 ? occHits[0].distance : Infinity;
-    }
-
-    function filterValidNpcHits(rawHits, occDist) {
-      return rawHits.filter((h) => {
-        if (h.distance >= occDist) return false;
-        const no = npcObjs[h.object.userData.npcIdx];
-        if (!no) return false;
-        if (firstPersonMode && isBlockedByClosedPartition(no.wx, no.wz)) return false;
-        return true;
-      });
-    }
-
-    let activePointerId = null;
-    const pendingHover = { x: 0, y: 0, dirty: false };
-
-    function runCoalescedHoverRaycast() {
-      if (!pendingHover.dirty || dragging) return;
-      pendingHover.dirty = false;
-      const rect = canvas.getBoundingClientRect();
-      const promptEl = document.getElementById("pg-interact-prompt");
-      if (
-        pendingHover.x >= rect.left &&
-        pendingHover.x <= rect.right &&
-        pendingHover.y >= rect.top &&
-        pendingHover.y <= rect.bottom
-      ) {
-        updateNdc(pendingHover.x, pendingHover.y);
-        const occDist = getWallOcclusionDist();
-        const hoverHits = filterValidNpcHits(raycaster.intersectObjects(npcHitMeshes, false), occDist);
-        const alumHover = raycaster
-          .intersectObjects(alumniHitMeshes, false)
-          .filter(
-            (h) =>
-              h.distance < occDist &&
-              (!h.object.userData.parentWallGroup || h.object.userData.parentWallGroup.visible)
-          );
-        const doorHover = !labDoorOpen ? raycaster.intersectObjects(doorHitMeshes, false) : [];
-        const hasHit = hoverHits.length > 0 || alumHover.length > 0 || doorHover.length > 0;
-        canvas.style.cursor = hasHit ? "pointer" : "grab";
-
-        if (promptEl) {
-          const ko = getState().lang === "ko";
-          let msg = "";
-          if (doorHover.length > 0) {
-            msg = ko ? "[클릭] 격납고 문 열기" : "[Click] Open Hangar Door";
-          } else if (hoverHits.length > 0) {
-            const no = npcObjs[hoverHits[0].object.userData.npcIdx];
-            if (no) {
-              const nm = formatNpcLabel(no.data, ko);
-              if (firstPersonMode && no.data.role === "PI") {
-                msg = ko ? `[클릭] ${nm}께 말 걸기` : `[Click] Talk to ${nm}`;
-              } else {
-                msg = ko ? `[클릭] ${nm} 들기` : `[Click] Pick Up ${nm}`;
-              }
-            }
-          } else if (alumHover.length > 0) {
-            const ao = alumniObjs[alumHover[0].object.userData.alumIdx];
-            if (ao) {
-              msg = ko ? `[클릭] ${ao.data.nameKo} 선배 이야기` : `[Click] ${ao.data.nameEn} Story`;
-            }
-          }
-          promptEl.textContent = msg;
-          promptEl.classList.toggle("visible", Boolean(msg));
-        }
-      } else if (promptEl) {
-        promptEl.classList.remove("visible");
-      }
-    }
-
-    function onPointerDown(e) {
-      if (e.button === 2) return;
-      if (activePointerId !== null && activePointerId !== e.pointerId) return;
-      activePointerId = e.pointerId;
-      dragging = true;
-      dragDist = 0;
-      lastMX = e.clientX;
-      lastMY = e.clientY;
-      pointerDownNpc = null;
-      pointerDownAlum = null;
-      cursorDraggingNpc = false;
-
-      try {
-        canvas.setPointerCapture?.(e.pointerId);
-      } catch (_) {}
-
-      updateNdc(e.clientX, e.clientY);
-      const occDist = getWallOcclusionDist();
-      const npcHits = filterValidNpcHits(raycaster.intersectObjects(npcHitMeshes, false), occDist);
-      if (npcHits.length > 0) {
-        pointerDownNpc = npcObjs[npcHits[0].object.userData.npcIdx] || null;
-      } else {
-        const alumHits = raycaster
-          .intersectObjects(alumniHitMeshes, false)
-          .filter(
-            (h) =>
-              h.distance < occDist &&
-              (!h.object.userData.parentWallGroup || h.object.userData.parentWallGroup.visible)
-          );
-        if (alumHits.length > 0) {
-          pointerDownAlum = alumniObjs[alumHits[0].object.userData.alumIdx] || null;
-        }
-      }
-      canvas.focus();
-    }
-
-    function onPointerMove(e) {
-      if (!dragging) {
-        pendingHover.x = e.clientX;
-        pendingHover.y = e.clientY;
-        pendingHover.dirty = true;
-        return;
-      }
-      if (activePointerId !== null && e.pointerId !== activePointerId) return;
-
-      const dx = e.clientX - lastMX;
-      const dy = e.clientY - lastMY;
-      dragDist += Math.hypot(dx, dy);
-      lastMX = e.clientX;
-      lastMY = e.clientY;
-
-      if (pointerDownNpc && !(firstPersonMode && pointerDownNpc.data.role === "PI")) {
-        if (dragDist >= 6) {
-          if (!cursorDraggingNpc) {
-            cursorDraggingNpc = true;
-            removeFromPikminGroup(pointerDownNpc);
-            pointerDownNpc.mode = "dragged";
-            triggerGrabQuote(pointerDownNpc);
-            syncPikminHudBadge();
-          }
-          updateNdc(e.clientX, e.clientY);
-          if (raycaster.ray.intersectPlane(dragFloorPlane, dragHitVec)) {
-            let c;
-            if (firstPersonMode) {
-              c = clampRoom(dragHitVec.x, dragHitVec.z);
-            } else {
-              c = {
-                x: Math.max(-ROOM_W * 0.5 + 0.9, Math.min(ROOM_W * 0.5 - 0.9, dragHitVec.x)),
-                z: Math.max(-ROOM_D * 0.5 + 0.9, Math.min(ROOM_D * 0.5 - 0.9, dragHitVec.z))
-              };
-            }
-            pointerDownNpc.wx = c.x;
-            pointerDownNpc.wz = c.z;
-            pointerDownNpc.wy = 1.42;
-            pikminAimRing.position.set(c.x, 0.022, c.z);
-            pikminAimRing.visible = true;
-          }
-          canvas.style.cursor = "grabbing";
-        }
-        return;
-      }
-
-      if (camMode === "chase") {
-        camYaw -= dx * 0.0058;
-        fpPitch = Math.max(-0.22, Math.min(0.58, fpPitch + dy * 0.0046));
-      } else if (firstPersonMode) {
-        camYaw -= dx * 0.0055;
-        fpPitch = Math.max(-0.82, Math.min(0.82, fpPitch - dy * 0.0050));
-      } else {
-        camYaw -= dx * 0.0072;
-        camPitch = Math.max(0.32, Math.min(1.38, camPitch + dy * 0.0062));
-      }
-    }
-
-    function checkStationWorkReaction(no) {
-      let hitSt = null;
-      let bestD = 2.8;
-      stations.forEach((s) => {
-        const sx = gxToX(s.gx);
-        const sz = gyToZ(s.gy);
-        const d = Math.hypot(no.wx - sx, no.wz - sz);
-        if (d < bestD) {
-          bestD = d;
-          hitSt = s;
-        }
-      });
-      if (hitSt) {
-        const sx = gxToX(hitSt.gx);
-        const sz = gyToZ(hitSt.gy);
-        no.av.bodyPivot.rotation.y = Math.atan2(sx - no.wx, sz - no.wz);
-        const ko = getState().lang === "ko";
-        const line = (ko ? STATION_LAND_KO : STATION_LAND_EN)[hitSt.id];
-        if (line) {
-          no.setBubble(line, hitSt.accent);
-          no.bubbleTimer = 3.5;
-        }
-      }
-    }
-
-    function onPointerCancel(e) {
-      if (activePointerId !== null && e.pointerId !== activePointerId) return;
-      activePointerId = null;
-      dragging = false;
-      if (cursorDraggingNpc && pointerDownNpc) {
-        pointerDownNpc.mode = "idle";
-        pikminAimRing.visible = false;
-      }
-      cursorDraggingNpc = false;
-      pointerDownNpc = null;
-      pointerDownAlum = null;
-      canvas.style.cursor = "grab";
-    }
-
-    function onWindowBlur() {
-      keysDown.clear();
-      dpadHold.x = 0;
-      dpadHold.y = 0;
-      dragging = false;
-      activePointerId = null;
-    }
-
-    function onPointerUp(e) {
-      if (!dragging) return;
-      if (activePointerId !== null && e.pointerId !== activePointerId) return;
-      try {
-        canvas.releasePointerCapture?.(e.pointerId);
-      } catch (_) {}
-      activePointerId = null;
-      dragging = false;
-
-      if (cursorDraggingNpc && pointerDownNpc) {
-        pointerDownNpc.sx = pointerDownNpc.wx;
-        pointerDownNpc.sy = pointerDownNpc.wy;
-        pointerDownNpc.sz = pointerDownNpc.wz;
-        pointerDownNpc.tx = pointerDownNpc.wx;
-        pointerDownNpc.tz = pointerDownNpc.wz;
-        pointerDownNpc.arcT = 0;
-        pointerDownNpc.arcDur = 0.22;
-        pointerDownNpc.peakH = 0.35;
-        pointerDownNpc.mode = "thrown";
-        pikminAimRing.visible = false;
-        pointerDownNpc = null;
-        cursorDraggingNpc = false;
-        canvas.style.cursor = "grab";
-        return;
-      }
-
-      if (dragDist < 6) {
-        if (pointerDownAlum) {
-          triggerAlumniQuote(pointerDownAlum);
-          pointerDownAlum = null;
+      // 1) Hangar door check
+      if (!labDoorOpen && hangarDoor && hangarDoor.hitMeshes.length > 0) {
+        const doorHits = raycaster.intersectObjects(hangarDoor.hitMeshes, false);
+        if (doorHits.length > 0 && doorHits[0].distance <= 6.5) {
+          openHangarDoor();
           return;
         }
+      }
 
-        if (pointerDownNpc) {
-          if (firstPersonMode && pointerDownNpc.data.role === "PI") {
-            pointerDownNpc = null;
-            requestTalkToProfKang();
+      // 2) NPC / Prof. Kang check
+      const nHits = raycaster.intersectObjects(npcHitMeshes, false);
+      if (nHits.length > 0 && nHits[0].distance <= 5.5) {
+        const entry = nHits[0].object.userData.npcEntry;
+        if (entry) {
+          if (entry.isPI) {
+            openDreamModal();
             return;
           }
-          pickUpToPlayerHands(pointerDownNpc);
-          pointerDownNpc = null;
-          return;
-        }
-
-        updateNdc(e.clientX, e.clientY);
-
-        if (!labDoorOpen) {
-          const dHits = raycaster.intersectObjects(doorHitMeshes, false);
-          if (dHits.length > 0) {
-            openLabHangarDoor(true);
+          if (!carriedNpc) {
+            carriedNpc = entry;
+            entry.squadState = "carried";
+            const idx = squad.indexOf(entry);
+            if (idx >= 0) squad.splice(idx, 1);
+            sfx.pickUp();
+            entry.av.setBubble(getState().lang === "ko" ? "어디로 던지려고요?!" : "Where are we going?!", "#0284c7");
+            entry.bubbleTimer = 2.6;
+            syncPikminBadge();
             return;
           }
         }
+      }
 
-        const occDist = getWallOcclusionDist();
-        const stHits = raycaster.intersectObjects(stationHitMeshes, false).filter((h) => h.distance < occDist);
-        if (stHits.length > 0) {
-          const hitId = stHits[0].object.userData.stationId;
-          summonTopicAvatars(hitId);
-          if (firstPersonMode) {
-            teleportToStation(hitId);
-          } else {
-            const stObj = stations.find((s) => s.id === hitId);
-            if (stObj) {
-              overviewFocus.x = gxToX(stObj.gx) * 0.35;
-              overviewFocus.z = gyToZ(stObj.gy);
-            }
+      // 3) Research Zone Booth click -> open HUD drawer for that zone
+      const sHits = raycaster.intersectObjects(stationHitMeshes, false);
+      if (sHits.length > 0 && sHits[0].distance <= 7.5) {
+        const bid = sHits[0].object.userData.boothId;
+        if (bid) {
+          if (bid === "pi") {
+            openDreamModal();
+          } else if (typeof onSelectStation === "function") {
+            unlockPointer();
+            onSelectStation(bid, true);
+            sfx.discover();
           }
-          onSelectStation(hitId, true);
+        }
+      }
+    }
+
+    // Input Listeners (YHIH-identical WASD + Pointer Lock + Mobile Multi-Touch Pointer Drag & D-pad)
+    const keys = Object.create(null);
+    const dpadVec = { x: 0, z: 0 };
+    let activeLookPointerId = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragMovedDist = 0;
+
+    const onPointerLockChange = () => {
+      pointerLocked = document.pointerLockElement === canvas;
+    };
+    document.addEventListener("pointerlockchange", onPointerLockChange);
+
+    const onCanvasPointerDown = (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (editorOpen && !overviewMode) return;
+
+      // Clear any accidental mobile text selection so OS selection handles can never hijack touch drags
+      if (window.getSelection) {
+        try {
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount > 0) sel.removeAllRanges();
+        } catch (_) {}
+      }
+
+      if (e.pointerType === "mouse" && !overviewMode) {
+        if (pointerLocked) {
+          triggerCenterInteract();
           return;
         }
-
-        const flHits = raycaster.intersectObject(floorMesh, false).filter((h) => h.distance < occDist);
-        if (flHits.length > 0) {
-          const pt = flHits[0].point;
-          if (firstPersonMode) {
-            const c = clampRoom(pt.x, pt.z);
-            pPos.tx = c.x;
-            pPos.tz = c.z;
-            targetRing.position.set(c.x, 0.018, c.z);
-            targetRing.visible = true;
-          } else {
-            overviewFocus.x = Math.max(-5.5, Math.min(5.5, pt.x));
-            overviewFocus.z = Math.max(-22.0, Math.min(22.0, pt.z));
-          }
+        if (canvas.requestPointerLock) {
+          try { canvas.requestPointerLock(); } catch (_) {}
         }
       }
-      pointerDownNpc = null;
-      pointerDownAlum = null;
-    }
 
-    function onContextMenu(e) {
-      if (heldNpc || squadList.length > 0) {
-        e.preventDefault();
-        updateNdc(e.clientX, e.clientY);
-        const occDist = getWallOcclusionDist();
-        const stHits = raycaster.intersectObjects(stationHitMeshes, false).filter((h) => h.distance < occDist);
-        if (stHits.length > 0) {
-          const hitId = stHits[0].object.userData.stationId;
-          const st = stations.find((s) => s.id === hitId);
-          if (st) {
-            throwPikminTo(gxToX(st.gx), gyToZ(st.gy) + (gyToZ(st.gy) < 0 ? 1.4 : -1.8));
-            return;
-          }
-        }
-        const flHits = raycaster.intersectObject(floorMesh, false).filter((h) => h.distance < occDist);
-        if (flHits.length > 0) {
-          throwPikminTo(flHits[0].point.x, flHits[0].point.z);
+      if (activeLookPointerId === null) {
+        activeLookPointerId = e.pointerId;
+        draggingLook = true;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        lastDragX = e.clientX;
+        lastDragY = e.clientY;
+        dragMovedDist = 0;
+        if (typeof canvas.setPointerCapture === "function") {
+          try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
         }
       }
-    }
+    };
 
-    function onWheel(e) {
+    const onCanvasPointerMove = (e) => {
+      if (e.pointerId !== activeLookPointerId || !draggingLook) return;
+      const dx = e.clientX - lastDragX;
+      const dy = e.clientY - lastDragY;
+      lastDragX = e.clientX;
+      lastDragY = e.clientY;
+      dragMovedDist += Math.hypot(dx, dy);
+
+      if (overviewMode) {
+        overviewYaw -= dx * 0.006;
+        overviewPitch = Math.max(0.35, Math.min(1.42, overviewPitch + dy * 0.005));
+      } else if (!pointerLocked) {
+        const sens = e.pointerType === "touch" ? 0.0055 : 0.0045;
+        player.yaw -= dx * sens;
+        player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - dy * sens));
+      }
+    };
+
+    const onCanvasPointerUp = (e) => {
+      if (e.pointerId !== activeLookPointerId) return;
+      const wasTap = e.pointerType === "touch" && dragMovedDist < 10 && !overviewMode && !editorOpen;
+      activeLookPointerId = null;
+      draggingLook = false;
+      if (typeof canvas.releasePointerCapture === "function") {
+        try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+      if (wasTap) {
+        triggerCenterInteract();
+      }
+    };
+
+    const onWindowMouseMove = (e) => {
+      if (!pointerLocked || overviewMode) return;
+      player.yaw -= (e.movementX || 0) * 0.0024;
+      player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - (e.movementY || 0) * 0.0024));
+    };
+
+    const onWheel = (e) => {
+      if (!overviewMode) return;
       e.preventDefault();
-      camDist = Math.max(6.5, Math.min(54.0, camDist + e.deltaY * 0.012));
-    }
+      overviewDist = Math.max(16, Math.min(56, overviewDist + e.deltaY * 0.03));
+    };
 
-    function onKeyDown(e) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const ae = document.activeElement;
-      if (ae && ["INPUT", "SELECT", "TEXTAREA"].includes(ae.tagName)) return;
-      const onInteractiveControl = Boolean(ae && ["BUTTON", "A"].includes(ae.tagName));
-      const k = e.key.toLowerCase();
-      if (["w", "a", "s", "d", "shift", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
-        keysDown.add(k);
-        if (k.startsWith("arrow")) e.preventDefault();
-      } else if (k === "f") {
-        if (heldNpc || squadList.length > 0) {
-          e.preventDefault();
-          throwForward();
-        }
-      } else if (k === " ") {
-        if (onInteractiveControl) return;
-        e.preventDefault();
-        if (heldNpc || squadList.length > 0) {
-          throwForward();
-        } else if (firstPersonMode && pPos.y <= 0.02) {
-          pPos.vy = 6.2;
-        }
-      } else if (k === "e") {
-        if (!labDoorOpen) {
-          openLabHangarDoor(true);
-        } else if (firstPersonMode) {
-          const piObj = npcObjs.find((n) => n.data.role === "PI");
-          if (piObj && Math.hypot(pPos.x - piObj.wx, pPos.z - piObj.wz) <= 5.8) {
-            openDreamWakeModal();
-          }
-        }
-      } else if (k === "escape") {
-        closeDreamWakeModal();
-      } else if (k === "v") {
-        e.preventDefault();
-        cycleCameraMode();
-      } else if (k === "r") {
-        whistleGather();
-      } else if (k === "q") {
-        releaseAllPikmin();
+    const onKeyDown = (e) => {
+      if (terminalActive) {
+        handleTerminalSkipPress(e);
+        return;
       }
+      const ae = document.activeElement;
+      if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) return;
+      keys[e.code] = true;
+      if (e.code === "KeyE") triggerCenterInteract();
+      else if (e.code === "KeyR") whistleGather();
+      else if (e.code === "KeyF") throwSquadMember();
+      else if (e.code === "KeyQ") releaseAllSquad();
+      else if (e.code === "KeyB") setEditorOpen(!editorOpen);
+      else if (e.code === "Space" && !overviewMode && player.onGround) {
+        e.preventDefault();
+        player.vy = 6.2;
+        player.onGround = false;
+      }
+    };
+
+    const onKeyUp = (e) => {
+      keys[e.code] = false;
+    };
+
+    const onPreventSelect = (e) => {
+      const t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+      e.preventDefault();
+    };
+    if (viewportEl) {
+      viewportEl.addEventListener("selectstart", onPreventSelect);
+      viewportEl.addEventListener("contextmenu", onPreventSelect);
     }
 
-    function onKeyUp(e) {
-      keysDown.delete(e.key.toLowerCase());
-    }
-
-    canvas.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerCancel);
-    window.addEventListener("blur", onWindowBlur);
-    canvas.addEventListener("contextmenu", onContextMenu);
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("pointerdown", onCanvasPointerDown);
+    window.addEventListener("pointermove", onCanvasPointerMove);
+    window.addEventListener("pointerup", onCanvasPointerUp);
+    window.addEventListener("pointercancel", onCanvasPointerUp);
+    window.addEventListener("mousemove", onWindowMouseMove);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
 
-    if (fpToggleBtn) fpToggleBtn.addEventListener("click", triggerMatrixFpToggle);
+    // Wire HUD action buttons (Whistle / Throw / Drop / D-Pad)
     const whistleBtn = document.getElementById("pg-whistle-btn");
-    if (whistleBtn) whistleBtn.addEventListener("click", whistleGather);
     const throwBtn = document.getElementById("pg-throw-btn");
-    if (throwBtn) throwBtn.addEventListener("click", throwForward);
     const dropBtn = document.getElementById("pg-drop-btn");
-    if (dropBtn) dropBtn.addEventListener("click", releaseAllPikmin);
-    syncPikminHudBadge();
-    syncFpHudButton();
-    // Kick off automatic Matrix 1st-person neural connection screen right on launch!
-    runMatrixSequence("intro_fp");
+    if (whistleBtn) whistleBtn.addEventListener("click", whistleGather);
+    if (throwBtn) throwBtn.addEventListener("click", throwSquadMember);
+    if (dropBtn) dropBtn.addEventListener("click", releaseAllSquad);
 
-    const dpadHold = { x: 0, y: 0 };
-    document.querySelectorAll("[data-dpad]").forEach((btn) => {
-      const [dx, dy] = btn.getAttribute("data-dpad").split(",").map(Number);
-      const startHold = (ev) => {
-        ev.preventDefault();
-        dpadHold.x = dx;
-        dpadHold.y = dy;
-        btn.classList.add("pressed");
-      };
-      const stopHold = () => {
-        if (dpadHold.x === dx && dpadHold.y === dy) {
-          dpadHold.x = 0;
-          dpadHold.y = 0;
-        }
-        btn.classList.remove("pressed");
-      };
-      btn.addEventListener("pointerdown", startHold);
-      btn.addEventListener("pointerup", stopHold);
-      btn.addEventListener("pointerleave", stopHold);
-      btn.addEventListener("pointercancel", stopHold);
-      btn.addEventListener("click", () => {
-        const fwdX = -Math.sin(camYaw);
-        const fwdZ = -Math.cos(camYaw);
-        const rightX = Math.cos(camYaw);
-        const rightZ = -Math.sin(camYaw);
-        const stepX = (rightX * dx + fwdX * -dy) * 2.1;
-        const stepZ = (rightZ * dx + fwdZ * -dy) * 2.1;
-        if (firstPersonMode) {
-          const c = clampRoom(pPos.x + stepX, pPos.z + stepZ);
-          pPos.tx = c.x;
-          pPos.tz = c.z;
-          targetRing.position.set(c.x, 0.018, c.z);
-          targetRing.visible = true;
-        } else {
-          overviewFocus.x = Math.max(-5.5, Math.min(5.5, overviewFocus.x + stepX * 1.4));
-          overviewFocus.z = Math.max(-22.0, Math.min(22.0, overviewFocus.z + stepZ * 1.4));
-        }
-      });
+    const dpadBtns = Array.from(document.querySelectorAll("[data-dpad]"));
+    const dpadHandlers = [];
+    dpadBtns.forEach((btn) => {
+      const [dx, dz] = String(btn.getAttribute("data-dpad") || "0,0").split(",").map(Number);
+      const down = (ev) => { ev.preventDefault(); ev.stopPropagation(); dpadVec.x = dx; dpadVec.z = dz; };
+      const up = () => { dpadVec.x = 0; dpadVec.z = 0; };
+      btn.addEventListener("pointerdown", down);
+      btn.addEventListener("pointerup", up);
+      btn.addEventListener("pointercancel", up);
+      btn.addEventListener("pointerleave", up);
+      dpadHandlers.push({ btn, down, up });
     });
 
-    const camToggleBtn = document.getElementById("pg-cam-toggle");
-    if (camToggleBtn) {
-      camToggleBtn.addEventListener("click", () => {
-        if (firstPersonMode) {
-          triggerMatrixFpToggle();
-          return;
-        }
-        overviewMode = true;
-        overviewFocus.x = 0.0;
-        overviewFocus.z = -0.5;
-        camDist = camDist > 30 ? 22.0 : 39.5;
-        camPitch = camDist > 30 ? 0.88 : 0.80;
-        camYaw = 0.48;
-      });
-    }
-
-    window.__pgTeleport3D = teleportToStation;
-    window.__pgTalkToPI = requestTalkToProfKang;
-    window.__pgCycleCam = cycleCameraMode;
-    window.__pgNotifyJobSubmit = (job) => {
-      SoundFX.discover();
-      const hpcNpc = npcObjs.find((n) => n.data.topic === "hpc");
-      if (hpcNpc && job) {
+    // Expose Teleport API for app.js zone chips
+    window.__pgTeleport3D = (stationId) => {
+      const bc = getBoothCenter(stationId);
+      if (!labDoorOpen) openHangarDoor();
+      player.x = bc.side === 0 ? 0 : bc.x - bc.side * 2.4;
+      player.z = bc.side === 0 ? bc.z + 3.2 : bc.z;
+      player.y = 0;
+      player.vy = 0;
+      player.onGround = true;
+      player.yaw = bc.side === 0 ? 0 : (bc.side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+      player.pitch = 0;
+      if (typeof onExploreZone === "function") onExploreZone(stationId);
+    };
+    window.__pgCycleCam = () => {
+      if (overviewMode) reenterFirstPerson();
+      else {
         const ko = getState().lang === "ko";
-        hpcNpc.setBubble(
-          ko ? `잡 #${job.id} (${job.name}) 제출 완료!` : `Submitted Job #${job.id} (${job.name})!`,
-          "#0369a1"
-        );
-        hpcNpc.bubbleTimer = 4.5;
+        if (interactPromptEl) {
+          interactPromptEl.textContent = ko
+            ? "1인칭 전용 모드 · 안쪽 강준희 교수님과 대화하면 전체뷰로 전환됩니다"
+            : "1st-Person Mode · Talk to Prof. Kang inside to unlock Overview";
+          interactPromptEl.classList.add("visible");
+          scheduleTimer(() => interactPromptEl.classList.remove("visible"), 2600);
+        }
       }
     };
 
-    // =========================================================================
-    // 6. Main 60 FPS Render Loop
-    // =========================================================================
-    let rafId = 0;
-    let lastTs = performance.now();
-    let walkClock = 0;
-    let rackTick = 0;
-    let minimapTick = 0;
-    const walkVel = { x: 0, z: 0 };
-    const minimapEl = document.getElementById("pg-minimap");
-    const minimapCtx = minimapEl ? minimapEl.getContext("2d") : null;
-
-    let minimapGrad = null;
-    let minimapGradSize = 0;
-    let lastShadowX = -9999;
-    let lastShadowZ = -9999;
-    let lastRackJobsLen = -1;
-
-    function drawMinimap(stNow) {
-      if (!minimapCtx || !minimapEl) return;
-      const w = minimapEl.width;
-      const h = minimapEl.height;
+    // Lightweight Circular Radar Minimap
+    const miniCv = document.getElementById("pg-minimap");
+    const miniCtx = miniCv ? miniCv.getContext("2d") : null;
+    function drawMinimap() {
+      if (!miniCtx || !miniCv) return;
+      const w = miniCv.width;
+      const h = miniCv.height;
       const cx = w * 0.5;
       const cy = h * 0.5;
-      const r = Math.min(cx, cy) - 4;
-      const ctx = minimapCtx;
-      ctx.clearRect(0, 0, w, h);
+      miniCtx.clearRect(0, 0, w, h);
+      miniCtx.save();
+      miniCtx.beginPath();
+      miniCtx.arc(cx, cy, cx - 2, 0, Math.PI * 2);
+      miniCtx.clip();
+      miniCtx.fillStyle = "rgba(15, 23, 42, 0.86)";
+      miniCtx.fillRect(0, 0, w, h);
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.clip();
-
-      // Cache radial radar dial gradient unless size changes
-      if (!minimapGrad || minimapGradSize !== w) {
-        minimapGradSize = w;
-        minimapGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
-        minimapGrad.addColorStop(0, "rgba(15, 23, 42, 0.90)");
-        minimapGrad.addColorStop(1, "rgba(5, 10, 20, 0.96)");
-      }
-      ctx.fillStyle = minimapGrad;
-      ctx.fillRect(0, 0, w, h);
-
-      const scalePx = 5.4;
-      const refX = firstPersonMode ? pPos.x : overviewFocus.x;
-      const refZ = firstPersonMode ? pPos.z : overviewFocus.z;
-
-      ctx.save();
-      ctx.translate(cx, cy);
-      if (firstPersonMode) {
-        ctx.rotate(-camYaw);
-      }
-
-      const toRX = (wx) => (wx - refX) * scalePx;
-      const toRY = (wz) => (wz - refZ) * scalePx;
-
-      // Subtle radar range rings
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
-      ctx.lineWidth = 1;
-      [30, 56].forEach((rr) => {
-        ctx.beginPath();
-        ctx.arc(0, 0, rr, 0, Math.PI * 2);
-        ctx.stroke();
+      const scale = 2.6;
+      allBoothIds.forEach((bid) => {
+        const bc = getBoothCenter(bid);
+        const rx = cx + (bc.x - player.x) * scale;
+        const ry = cy + (bc.z - player.z) * scale;
+        miniCtx.fillStyle = bc.accent;
+        miniCtx.beginPath();
+        miniCtx.arc(rx, ry, 4.5, 0, Math.PI * 2);
+        miniCtx.fill();
       });
 
-      // Corridor & Foyer boundary
-      const xL = toRX(-ROOM_W * 0.5);
-      const xR = toRX(ROOM_W * 0.5);
-      const zN = toRY(-ROOM_D * 0.5);
-      const zS = toRY(ROOM_D * 0.5);
-      ctx.fillStyle = "rgba(30, 58, 95, 0.36)";
-      ctx.fillRect(xL, zN, xR - xL, zS - zN);
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.65)";
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(xL, zN, xR - xL, zS - zN);
-
-      // Partition & Hangar Door at z = PARTITION_Z
-      const py = toRY(PARTITION_Z);
-      ctx.strokeStyle = "#94a3b8";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(xL, py);
-      ctx.lineTo(toRX(-2.1), py);
-      ctx.moveTo(toRX(2.1), py);
-      ctx.lineTo(xR, py);
-      ctx.stroke();
-
-      ctx.strokeStyle = labDoorOpen ? "#22c55e" : "#ef4444";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(toRX(-2.05), py);
-      ctx.lineTo(toRX(2.05), py);
-      ctx.stroke();
-
-      // Research Station Blips
-      const visitedList = stNow.pgVisitedZones || [];
-      stations.forEach((s) => {
-        const sx = toRX(gxToX(s.gx));
-        const sy = toRY(gyToZ(s.gy));
-        const isActive = stNow.pgStation === s.id;
-        const isVisited = visitedList.includes(s.id);
-        ctx.beginPath();
-        ctx.arc(sx, sy, isActive ? 4.8 : isVisited ? 3.5 : 3.0, 0, Math.PI * 2);
-        ctx.fillStyle = s.id === "pi" ? "#facc15" : isVisited ? "#4ade80" : s.accent || "#38bdf8";
-        ctx.fill();
-        if (isActive) {
-          ctx.strokeStyle = "#ffffff";
-          ctx.lineWidth = 1.4;
-          ctx.stroke();
-        }
-      });
-
-      // NPC Dots
-      npcObjs.forEach((no) => {
-        if (no.mode === "held") return;
-        ctx.beginPath();
-        ctx.arc(toRX(no.wx), toRY(no.wz), no.data.role === "PI" ? 3.2 : 2.1, 0, Math.PI * 2);
-        ctx.fillStyle = no.data.role === "PI" ? "#fde047" : no.mode === "squad" ? "#22c55e" : "rgba(226, 232, 240, 0.78)";
-        ctx.fill();
-      });
-
-      ctx.restore();
-
-      // Forward View Cone & Player Center Chevron (always points UP relative to radar orientation)
-      if (firstPersonMode) {
-        ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.arc(cx, cy, r * 0.65, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.fillStyle = "#38bdf8";
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 7);
-      ctx.lineTo(cx + 5.2, cy + 5.5);
-      ctx.lineTo(cx, cy + 2.6);
-      ctx.lineTo(cx - 5.2, cy + 5.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.restore();
-
-      // Crisp outer ring & orbiting North marker
-      ctx.strokeStyle = "rgba(125, 211, 252, 0.55)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-
-      const northAng = (firstPersonMode ? -camYaw : 0) - Math.PI / 2;
-      const nx = cx + Math.cos(northAng) * (r - 2);
-      const ny = cy + Math.sin(northAng) * (r - 2);
-      ctx.fillStyle = "#050a14";
-      ctx.beginPath();
-      ctx.arc(nx, ny, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.fillStyle = "#f8fafc";
-      ctx.font = "800 8px JetBrains Mono, monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("N", nx, ny + 0.5);
+      // Player triangle
+      miniCtx.translate(cx, cy);
+      miniCtx.rotate(-player.yaw);
+      miniCtx.fillStyle = "#38bdf8";
+      miniCtx.beginPath();
+      miniCtx.moveTo(0, -7);
+      miniCtx.lineTo(-5, 6);
+      miniCtx.lineTo(5, 6);
+      miniCtx.closePath();
+      miniCtx.fill();
+      miniCtx.restore();
     }
 
+    // Main Animation Loop
+    let disposed = false;
+    let rafId = null;
+    let lastTs = performance.now();
+    let minimapAccum = 0;
+    const visitedLocal = new Set();
+
     function animate(now) {
-      if (document.hidden) {
-        rafId = 0;
-        return;
-      }
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      if (disposed) return;
+      rafId = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001));
       lastTs = now;
-      const tSec = now * 0.001;
-      const st = getState();
+      const nowSec = now * 0.001;
 
-      runCoalescedHoverRaycast();
-
-      if (st.lang !== lastLang) {
-        lastLang = st.lang;
-        const koNow = st.lang === "ko";
-        syncPikminHudBadge();
-        syncFpHudButton();
-        if (doorPromptSprite.userData.setLabel) {
-          doorPromptSprite.userData.setLabel(koNow ? "문을 클릭해 연구실 입장" : "CLICK DOOR TO OPEN");
+      // 1) Player Movement (1st-person)
+      if (!overviewMode) {
+        let moveF = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - dpadVec.z;
+        let moveR = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + dpadVec.x;
+        const mag = Math.hypot(moveF, moveR);
+        if (mag > 0.01) {
+          moveF /= mag;
+          moveR /= mag;
+          const spd = keys.ShiftLeft || keys.ShiftRight ? 8.2 : 5.2;
+          const sinY = Math.sin(player.yaw);
+          const cosY = Math.cos(player.yaw);
+          const nx = player.x + (-sinY * moveF + cosY * moveR) * spd * dt;
+          const nz = player.z + (-cosY * moveF - sinY * moveR) * spd * dt;
+          player.x = Math.max(-HALF_W + 0.65, Math.min(HALF_W - 0.65, nx));
+          const minZ = (!labDoorOpen && player.z >= PARTITION_Z) ? PARTITION_Z + 0.65 : Z_NORTH + 0.7;
+          player.z = Math.max(minZ, Math.min(Z_SOUTH - 0.7, nz));
         }
-        npcObjs.forEach((no) => {
-          if (no.av.nameSprite.userData.setLabel) {
-            no.av.nameSprite.userData.setLabel(formatNpcLabel(no.data, koNow));
+
+        // Gravity & Jump
+        if (!player.onGround || player.y > 0) {
+          player.vy -= 17.5 * dt;
+          player.y += player.vy * dt;
+          if (player.y <= 0) {
+            player.y = 0;
+            player.vy = 0;
+            player.onGround = true;
           }
-          no.lastAutoQuoteIdx = -1;
-          const lines = koNow && no.data.quotesKo ? no.data.quotesKo : no.data.quotes;
-          no.setBubble(lines[0], no.data.color || "#0284c7");
-        });
-        alumniObjs.forEach((ao) => {
-          ao.plaqueMat.map = koNow ? ao.plaqueTexKo : ao.plaqueTexEn;
-          ao.plaqueMat.needsUpdate = true;
-          ao.setBubble((koNow ? ao.data.quotesKo : ao.data.quotesEn)[0], "#eab308");
-        });
-        stationSigns.forEach(({ sprite, st: stDef }) => {
-          if (sprite.userData.setLabel) {
-            sprite.userData.setLabel(koNow ? stDef.shortKo : stDef.shortEn);
+        }
+
+        // Auto-open Hangar Door when walking right up to it
+        if (!labDoorOpen && Math.abs(player.x) < 2.5 && Math.abs(player.z - PARTITION_Z) < 2.2) {
+          openHangarDoor();
+        }
+
+        // Zone proximity discovery
+        allBoothIds.forEach((bid) => {
+          const bc = getBoothCenter(bid);
+          if (Math.hypot(player.x - bc.x, player.z - bc.z) < 3.2 && !visitedLocal.has(bid)) {
+            visitedLocal.add(bid);
+            if (typeof onExploreZone === "function") onExploreZone(bid);
           }
         });
-      }
 
-      playerRingMat.color.setHex(st.pgCoffeeBoost ? 0xf59e0b : 0x005a9c);
+        // Update 1st-person camera
+        camera.position.set(player.x, player.y + player.eyeHeight, player.z);
+        camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
 
-      let inFwd = -dpadHold.y;
-      let inRight = dpadHold.x;
-      if (keysDown.has("w") || keysDown.has("arrowup")) inFwd += 1;
-      if (keysDown.has("s") || keysDown.has("arrowdown")) inFwd -= 1;
-      if (keysDown.has("d") || keysDown.has("arrowright")) inRight += 1;
-      if (keysDown.has("a") || keysDown.has("arrowleft")) inRight -= 1;
-
-      const isSprinting = Boolean((keysDown.has("shift") || st.pgCoffeeBoost) && (inFwd !== 0 || inRight !== 0));
-      const speed = keysDown.has("shift") ? 7.8 : st.pgCoffeeBoost ? 7.2 : 4.6;
-      let moving = false;
-
-      if (pPos.y > 0 || pPos.vy !== 0) {
-        pPos.y += pPos.vy * dt;
-        pPos.vy -= 18.5 * dt;
-        if (pPos.y <= 0) {
-          pPos.y = 0;
-          pPos.vy = 0;
+        // Context interact prompt
+        if (interactPromptEl && !editorOpen) {
+          const ko = getState().lang === "ko";
+          let promptText = "";
+          if (!pointerLocked && !kit.isTouch) {
+            promptText = ko ? "화면을 클릭하여 1인칭 탐험 시작 · [B] 부스 꾸미기 · [Tab] 연구실 HUD" : "Click to lock mouse (1st-Person) · [B] Decorate · [Tab] Lab HUD";
+          } else if (!labDoorOpen && Math.abs(player.z - PARTITION_Z) < 4.5) {
+            promptText = ko ? "[E / 클릭] 격납고 연구실 문 열기" : "[E / Click] Open Lab Hangar Door";
+          } else if (Math.hypot(player.x, player.z - (-17.2)) < 4.2) {
+            promptText = ko ? "[E / 클릭] 강준희 교수님과 대화하기" : "[E / Click] Talk to Prof. Kang";
+          }
+          interactPromptEl.textContent = promptText;
+          interactPromptEl.classList.toggle("visible", Boolean(promptText));
         }
-      }
-
-      // Smooth Hydraulic Hangar Double Steel Sliding Door Animation!
-      if (labDoorOpen && doorSlide < 1.0) {
-        doorSlide = Math.min(1.0, doorSlide + dt * 1.15);
-        const ease = 1 - Math.pow(1 - doorSlide, 3);
-        leftDoorLeaf.position.x = -1.155 - ease * 2.26;
-        rightDoorLeaf.position.x = 1.155 + ease * 2.26;
-        if (queuedStationAfterDoor && doorSlide > 0.55) {
-          const nextId = queuedStationAfterDoor;
-          queuedStationAfterDoor = null;
-          teleportToStation(nextId);
-        }
-      } else if (!labDoorOpen && doorPromptSprite.visible) {
-        doorPromptSprite.position.y = 3.40 + Math.sin(tSec * 3.4) * 0.05;
-      }
-
-      if (!firstPersonMode) {
-        walkVel.x = 0;
-        walkVel.z = 0;
-        // In 3rd-person overhead whole-lab mode, keep 'me' hidden and let directional input pan the overhead camera!
-        playerAv.root.visible = false;
-        targetRing.visible = false;
-        if (inFwd !== 0 || inRight !== 0) {
-          const fwdX = -Math.sin(camYaw);
-          const fwdZ = -Math.cos(camYaw);
-          const rightX = Math.cos(camYaw);
-          const rightZ = -Math.sin(camYaw);
-          let vx = fwdX * inFwd + rightX * inRight;
-          let vz = fwdZ * inFwd + rightZ * inRight;
-          const len = Math.hypot(vx, vz) || 1;
-          vx /= len;
-          vz /= len;
-          const panSpeed = 12.5;
-          overviewFocus.x = Math.max(-5.5, Math.min(5.5, overviewFocus.x + vx * panSpeed * dt));
-          overviewFocus.z = Math.max(-22.0, Math.min(22.0, overviewFocus.z + vz * panSpeed * dt));
-        }
-      } else if (inFwd !== 0 || inRight !== 0) {
-        queuedStationAfterDoor = null;
-        const fwdX = -Math.sin(camYaw);
-        const fwdZ = -Math.cos(camYaw);
-        const rightX = Math.cos(camYaw);
-        const rightZ = -Math.sin(camYaw);
-        let vx = fwdX * inFwd + rightX * inRight;
-        let vz = fwdZ * inFwd + rightZ * inRight;
-        const len = Math.hypot(vx, vz) || 1;
-        vx = (vx / len) * speed;
-        vz = (vz / len) * speed;
-        const blend = Math.min(1, dt * 14);
-        walkVel.x += (vx - walkVel.x) * blend;
-        walkVel.z += (vz - walkVel.z) * blend;
-        const c = clampRoom(pPos.x + walkVel.x * dt, pPos.z + walkVel.z * dt);
-        pPos.x = c.x;
-        pPos.z = c.z;
-        pPos.tx = c.x;
-        pPos.tz = c.z;
-        pPos.facing = Math.atan2(walkVel.x, walkVel.z);
-        targetRing.visible = false;
-        moving = true;
       } else {
-        const dx = pPos.tx - pPos.x;
-        const dz = pPos.tz - pPos.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0.06) {
-          walkVel.x = 0;
-          walkVel.z = 0;
-          const step = Math.min(dist, speed * dt);
-          const c = clampRoom(pPos.x + (dx / dist) * step, pPos.z + (dz / dist) * step);
-          pPos.x = c.x;
-          pPos.z = c.z;
-          pPos.facing = Math.atan2(dx, dz);
-          moving = true;
-          if (queuedStationAfterDoor && pPos.z < PARTITION_Z - 0.6) {
-            const nextId = queuedStationAfterDoor;
-            queuedStationAfterDoor = null;
-            teleportToStation(nextId);
-          }
-        } else {
-          targetRing.visible = false;
-          // Smooth inertia coast-down when releasing WASD / D-pad
-          const damp = Math.max(0, 1 - dt * 11);
-          walkVel.x *= damp;
-          walkVel.z *= damp;
-          if (Math.hypot(walkVel.x, walkVel.z) > 0.12) {
-            const c = clampRoom(pPos.x + walkVel.x * dt, pPos.z + walkVel.z * dt);
-            pPos.x = c.x;
-            pPos.z = c.z;
-            pPos.tx = c.x;
-            pPos.tz = c.z;
-            moving = true;
-          } else {
-            walkVel.x = 0;
-            walkVel.z = 0;
-          }
-        }
-      }
-
-      playerAv.root.visible = camMode === "chase";
-      playerAv.root.position.set(pPos.x, pPos.y, pPos.z);
-      playerAv.nameSprite.position.set(0, heldNpc ? 0.34 : 1.78, heldNpc ? 0.38 : 0);
-      let diffAng = pPos.facing - playerAv.bodyPivot.rotation.y;
-      while (diffAng > Math.PI) diffAng -= Math.PI * 2;
-      while (diffAng < -Math.PI) diffAng += Math.PI * 2;
-      playerAv.bodyPivot.rotation.y += diffAng * Math.min(1, dt * 12);
-      const bankTarget = moving ? Math.max(-0.18, Math.min(0.18, -diffAng * 0.25)) : 0;
-      playerAv.bodyPivot.rotation.z += (bankTarget - playerAv.bodyPivot.rotation.z) * Math.min(1, dt * 10);
-      const leanTarget = isSprinting ? 0.09 : moving ? 0.035 : 0;
-      playerAv.bodyPivot.rotation.x += (leanTarget - playerAv.bodyPivot.rotation.x) * Math.min(1, dt * 10);
-
-      if (moving) {
-        walkClock += dt * (isSprinting ? 15.5 : 10.5);
-        const sw = Math.sin(walkClock) * (isSprinting ? 0.64 : 0.52);
-        playerAv.legL.rotation.x = sw;
-        playerAv.legR.rotation.x = -sw;
-        if (heldNpc) {
-          playerAv.armL.rotation.x = -2.85;
-          playerAv.armR.rotation.x = -2.85;
-        } else {
-          playerAv.armL.rotation.x = -sw * 0.78;
-          playerAv.armR.rotation.x = sw * 0.78;
-        }
-        playerAv.bodyPivot.position.y = pPos.y > 0.02 ? 0 : Math.abs(Math.cos(walkClock)) * 0.045;
-      } else {
-        playerAv.legL.rotation.x *= 0.85;
-        playerAv.legR.rotation.x *= 0.85;
-        if (heldNpc) {
-          playerAv.armL.rotation.x += (-2.85 - playerAv.armL.rotation.x) * Math.min(1, dt * 14);
-          playerAv.armR.rotation.x += (-2.85 - playerAv.armR.rotation.x) * Math.min(1, dt * 14);
-        } else {
-          playerAv.armL.rotation.x *= 0.85;
-          playerAv.armR.rotation.x *= 0.85;
-        }
-        playerAv.bodyPivot.position.y = 0;
-      }
-
-      // Dynamic shadow frustum following active focus (update only when focus shifts)
-      const shadowRefX = camMode === "aerial" ? overviewFocus.x : pPos.x;
-      const shadowRefZ = camMode === "aerial" ? overviewFocus.z : pPos.z;
-      if (Math.hypot(shadowRefX - lastShadowX, shadowRefZ - lastShadowZ) > 0.05) {
-        lastShadowX = shadowRefX;
-        lastShadowZ = shadowRefZ;
-        sunLight.target.position.set(shadowRefX, 0, shadowRefZ);
-        sunLight.position.set(shadowRefX - 10, 22, shadowRefZ + 10);
-        sunLight.target.updateMatrixWorld();
-      }
-
-      if (whistleAnim > 0) {
-        whistleAnim = Math.max(0, whistleAnim - dt);
-        const prog = 1 - whistleAnim / 0.48;
-        const rad = 0.5 + prog * 5.8;
-        whistleRing.position.set(pPos.x, 0.024, pPos.z);
-        whistleRing.scale.set(rad, rad, 1);
-        whistleRingMat.opacity = (1 - prog) * 0.72;
-        if (whistleAnim <= 0) whistleRing.visible = false;
-      }
-
-      let nearId = null;
-      let nearD = 3.8;
-      stations.forEach((s) => {
-        const d = Math.hypot(pPos.x - gxToX(s.gx), pPos.z - gyToZ(s.gy));
-        const r = stationRings[s.id];
-        if (r) {
-          const active = st.pgStation === s.id;
-          r.material.opacity = active ? 0.74 + Math.sin(tSec * 4) * 0.14 : 0.24;
-          const sc = active ? 1.05 + Math.sin(tSec * 3) * 0.025 : 1.0;
-          r.scale.set(sc, sc, 1);
-        }
-        if (d < nearD) {
-          nearD = d;
-          nearId = s.id;
-        }
-      });
-      if (nearId && nearId !== st.pgStation && moving) {
-        if (onExploreZone && onExploreZone(nearId)) {
-          SoundFX.discover();
-        }
-        onSelectStation(nearId);
-      }
-
-      // Queued face-to-face walk-up talk when user directly clicked Prof. Kang from further back in the room
-      if (queuedTalkToPI && firstPersonMode && !matrixTransitioning && labDoorOpen && pPos.z < PARTITION_Z) {
-        const piObj = npcObjs.find((n) => n.data.role === "PI");
-        if (piObj && Math.hypot(pPos.x - piObj.wx, pPos.z - piObj.wz) <= 4.2) {
-          openDreamWakeModal();
-        }
-      }
-
-      if (kgGraphGrp) {
-        kgGraphGrp.rotation.y = tSec * 0.55;
-        kgGraphGrp.position.y = 1.66 + Math.sin(tSec * 2.1) * 0.06;
-      }
-
-      if (stationRings._holoCard) {
-        const strainScale = st.pgLmoStrain === "+2" ? 1.12 : st.pgLmoStrain === "-2" ? 0.90 : 1.0;
-        stationRings._holoCard.scale.set(strainScale, 1.0, strainScale);
-        stationRings._holoCard.rotation.y = tSec * 0.55;
-        stationRings._holoCard.position.y = 1.60 + Math.sin(tSec * 2.2) * 0.05;
-      }
-      const lmoHopSpeed = st.pgDiffusion
-        ? st.pgLmoStrain === "+2"
-          ? 2.8
-          : st.pgLmoStrain === "-2"
-          ? 1.25
-          : 2.05
-        : 0.2;
-      holoOrbs.forEach((o) => {
-        const ang = tSec * lmoHopSpeed + (o.idx * Math.PI * 2) / 6;
-        o.mesh.position.set(
-          o.cx + Math.cos(ang) * 0.84,
-          1.54 + Math.sin(ang * 2.0 + o.idx) * 0.22,
-          o.cz + Math.sin(ang) * 0.84
-        );
-      });
-
-      if (sacSpinGrp) {
-        sacSpinGrp.rotation.y = tSec * 0.48;
-        sacSpinGrp.position.y = 1.56 + Math.sin(tSec * 2.4 + 1.0) * 0.05;
-        const spinRate = st.pgSacSpinAnim ? (st.pgSacSite === "mnn4_spin" ? 2.6 : 1.7) : 0.15;
-        if (sacSpinGrp.userData.sr1) sacSpinGrp.userData.sr1.rotation.z = tSec * spinRate;
-        if (sacSpinGrp.userData.sr2) sacSpinGrp.userData.sr2.rotation.x = tSec * spinRate * 1.2;
-      }
-
-      if (limeLiquidMat) {
-        const wantCol = st.pgLimeSystem === "carbonate" ? 0xf59e0b : st.pgLimeSystem === "dielectric" ? 0x818cf8 : 0x38bdf8;
-        limeLiquidMat.color.setHex(wantCol);
-        limeLiquidMat.emissive.setHex(wantCol);
-      }
-      limeIonMeshes.forEach(({ mesh, idx }) => {
-        const a = tSec * (st.pgLimeSystem === "lhce" ? 2.2 : 1.3) + idx * 0.9;
-        mesh.position.set(
-          0.52 + Math.cos(a) * 0.14,
-          0.95 + ((Math.sin(a * 1.3 + idx) + 1) * 0.5) * 0.44,
-          0.02 + Math.sin(a) * 0.14
-        );
-      });
-
-      const curJobsLen = (st.pgSlurmJobs && st.pgSlurmJobs.length) || 0;
-      const camDistToHpc = Math.hypot(camera.position.x + 6.12, camera.position.z + 10.0);
-      const rackVisible = (!firstPersonMode || labDoorOpen) && camDistToHpc < 24.0;
-      if (stationRings._drawRackSkin && ((rackVisible && now - rackTick > 150) || curJobsLen !== lastRackJobsLen)) {
-        rackTick = now;
-        lastRackJobsLen = curJobsLen;
-        stationRings._drawRackSkin(tSec * (0.6 + curJobsLen * 0.25));
-      }
-
-      // Smooth 6-Axis Cobot Robotic Arm Animation (reacts live to Zone 02 controls!)
-      const roboRate = (st.pgRobotTurbo ? 2.2 : 1.0) * (st.pgRobotMode === "mix" ? 1.45 : 1.0);
-      const armSweep = Math.sin(tSec * 1.15 * roboRate);
-      const armDip = Math.sin(tSec * 2.3 * roboRate);
-      roboTurret.rotation.y = -0.55 + armSweep * (st.pgRobotMode === "dispense" ? 0.38 : 0.68);
-      roboShoulder.rotation.z = -0.22 + armDip * 0.22;
-      roboElbow.rotation.z = -0.28 - armDip * 0.28;
-      roboWrist.rotation.z = -(roboShoulder.rotation.z + roboElbow.rotation.z);
-      const gripOffset = 0.075 + Math.max(0, Math.cos(tSec * 2.3 * roboRate)) * 0.025;
-      clawL.position.z = -gripOffset;
-      clawR.position.z = gripOffset;
-
-      // Find the SINGLE closest idle visible NPC so nearby researchers' speech bubbles NEVER overlap!
-      const refX = firstPersonMode ? pPos.x : overviewFocus.x;
-      const refZ = firstPersonMode ? pPos.z : overviewFocus.z;
-      const trigDist = firstPersonMode ? 5.6 : 7.8;
-      let closestIdleNpc = null;
-      let closestIdleDist = trigDist;
-      npcObjs.forEach((no) => {
-        if (no.mode !== "idle" || no.bubbleTimer > 0) return;
-        if (firstPersonMode && isBlockedByClosedPartition(no.wx, no.wz)) return;
-        const d = Math.hypot(refX - no.wx, refZ - no.wz);
-        if (d < closestIdleDist) {
-          closestIdleDist = d;
-          closestIdleNpc = no;
-        }
-      });
-
-      // Update all Smooth 3D NPCs
-      npcObjs.forEach((no) => {
-        const isPikminActive = no.mode !== "idle";
-        const targetSp = isPikminActive ? 1.0 : 0.0;
-        no.sproutScale += (targetSp - no.sproutScale) * Math.min(1, dt * 14);
-        no.sprout.visible = no.sproutScale > 0.03;
-        if (no.sprout.visible) {
-          const sp = no.sproutScale;
-          no.sprout.scale.set(sp, sp * (no.sxScale / no.syScale), sp);
-          no.sprout.rotation.z = Math.sin(tSec * 5.5 + no.idx) * 0.14;
-        }
-        const sy = no.syScale || 1.5;
-        const isPI = no.data.role === "PI";
-        const distToCam = Math.hypot(camera.position.x - no.wx, camera.position.z - no.wz);
-        const labelMult = firstPersonMode ? Math.min(1.0, Math.max(0.42, distToCam / 5.2)) : 1.52;
-        const bubbleMult = firstPersonMode ? Math.min(1.0, Math.max(0.38, distToCam / 5.5)) : 1.48;
-        if (no.av.nameSprite.userData.baseSX) {
-          no.av.nameSprite.scale.set(
-            no.av.nameSprite.userData.baseSX * labelMult,
-            no.av.nameSprite.userData.baseSY * labelMult,
-            1
-          );
-        }
-        if (no.bubble.userData.baseSX) {
-          no.bubble.scale.set(
-            no.bubble.userData.baseSX * bubbleMult,
-            no.bubble.userData.baseSY * bubbleMult,
-            1
-          );
-        }
-        no.av.nameSprite.position.y = isPI
-          ? 2.24 + no.sproutScale * 0.28
-          : (1.30 + (firstPersonMode ? 0 : 0.14) + no.sproutScale * 0.26) * sy;
-        no.bubble.position.y = isPI
-          ? 2.86 + no.sproutScale * 0.30
-          : (1.76 + (firstPersonMode ? 0 : 0.30) + no.sproutScale * 0.28) * sy;
-
-        if (no.bubbleTimer > 0) {
-          no.bubbleTimer = Math.max(0, no.bubbleTimer - dt);
-        }
-
-        if (no.mode !== "idle") {
-          no.av.bodyPivot.rotation.z *= 0.82;
-          if (no.av.headGroup) {
-            no.av.headGroup.rotation.x *= 0.82;
-            no.av.headGroup.rotation.y *= 0.82;
-            no.av.headGroup.rotation.z *= 0.82;
-          }
-        }
-        if (no.mode === "dragged") {
-          no.av.root.position.set(no.wx, no.wy + Math.sin(tSec * 9) * 0.05, no.wz);
-          no.av.bodyPivot.position.y = 0;
-          no.av.bodyPivot.rotation.y += dt * 2.2;
-          const kick = Math.sin(tSec * 20 + no.idx) * 0.58;
-          no.av.legL.rotation.x = kick;
-          no.av.legR.rotation.x = -kick;
-          no.av.armL.rotation.x = -2.6;
-          no.av.armR.rotation.x = -2.6;
-          no.bubble.visible = true;
-        } else if (no.mode === "hop_to_hand") {
-          no.arcT += dt;
-          const u = Math.min(1, no.arcT / no.arcDur);
-          const fpFwdX = -Math.sin(camYaw);
-          const fpFwdZ = -Math.cos(camYaw);
-          const fpRightX = Math.cos(camYaw);
-          const fpRightZ = -Math.sin(camYaw);
-          const handX = firstPersonMode
-            ? pPos.x + fpFwdX * 0.95 + fpRightX * 0.44
-            : pPos.x + Math.sin(pPos.facing) * 0.10;
-          const handZ = firstPersonMode
-            ? pPos.z + fpFwdZ * 0.95 + fpRightZ * 0.44
-            : pPos.z + Math.cos(pPos.facing) * 0.10;
-          const handY = firstPersonMode ? 0.56 : 1.58;
-          no.wx = no.sx + (handX - no.sx) * u;
-          no.wz = no.sz + (handZ - no.sz) * u;
-          no.wy = no.sy + (handY - no.sy) * u + 4 * 0.90 * u * (1 - u);
-          no.av.root.position.set(no.wx, no.wy, no.wz);
-          no.av.bodyPivot.rotation.y = firstPersonMode ? camYaw - 0.35 : pPos.facing;
-          const kick = Math.sin(tSec * 18) * 0.52;
-          no.av.legL.rotation.x = kick;
-          no.av.legR.rotation.x = -kick;
-          no.av.armL.rotation.x = -2.3;
-          no.av.armR.rotation.x = -2.3;
-          no.bubble.visible = no.bubbleTimer > 0;
-          if (u >= 1) {
-            no.mode = "held";
-          }
-        } else if (no.mode === "held") {
-          const bob = moving ? Math.abs(Math.cos(walkClock)) * 0.05 : Math.sin(tSec * 3.2) * 0.025;
-          if (firstPersonMode) {
-            const fpFwdX = -Math.sin(camYaw);
-            const fpFwdZ = -Math.cos(camYaw);
-            const fpRightX = Math.cos(camYaw);
-            const fpRightZ = -Math.sin(camYaw);
-            no.wx = pPos.x + fpFwdX * 0.95 + fpRightX * 0.44;
-            no.wz = pPos.z + fpFwdZ * 0.95 + fpRightZ * 0.44;
-            no.wy = 0.56 + bob;
-            no.av.bodyPivot.rotation.y = camYaw - 0.35;
-          } else {
-            no.wx = pPos.x + Math.sin(pPos.facing) * 0.10;
-            no.wz = pPos.z + Math.cos(pPos.facing) * 0.10;
-            no.wy = 1.58 + bob;
-            no.av.bodyPivot.rotation.y = playerAv.bodyPivot.rotation.y;
-          }
-          no.av.root.position.set(no.wx, no.wy, no.wz);
-          no.av.bodyPivot.position.y = 0;
-          const kick = Math.sin(tSec * 14 + no.idx) * 0.42;
-          no.av.legL.rotation.x = kick;
-          no.av.legR.rotation.x = -kick;
-          no.av.armL.rotation.x = -0.5 + Math.sin(tSec * 6) * 0.22;
-          no.av.armR.rotation.x = -0.5 - Math.sin(tSec * 6) * 0.22;
-          no.bubble.visible = no.bubbleTimer > 0;
-        } else if (no.mode === "squad") {
-          const sqIdx = squadList.indexOf(no);
-          const leaderX = sqIdx <= 0 ? pPos.x : squadList[sqIdx - 1].wx;
-          const leaderZ = sqIdx <= 0 ? pPos.z : squadList[sqIdx - 1].wz;
-          const spacing = sqIdx <= 0 ? 1.55 : 1.22;
-          const dx = leaderX - no.wx;
-          const dz = leaderZ - no.wz;
-          const dist = Math.hypot(dx, dz);
-          if (dist > spacing) {
-            const moveStep = Math.min(dist - spacing, (st.pgCoffeeBoost ? 7.8 : 5.4) * dt);
-            no.wx += (dx / dist) * moveStep;
-            no.wz += (dz / dist) * moveStep;
-            no.av.bodyPivot.rotation.y = Math.atan2(dx, dz);
-            no.walkPhase += dt * 15;
-            const sw = Math.sin(no.walkPhase) * 0.55;
-            no.av.legL.rotation.x = sw;
-            no.av.legR.rotation.x = -sw;
-            no.av.armL.rotation.x = -sw * 0.7;
-            no.av.armR.rotation.x = sw * 0.7;
-            no.av.bodyPivot.position.y = Math.abs(Math.cos(no.walkPhase)) * 0.045;
-          } else {
-            no.av.legL.rotation.x *= 0.82;
-            no.av.legR.rotation.x *= 0.82;
-            no.av.armL.rotation.x *= 0.82;
-            no.av.armR.rotation.x *= 0.82;
-            no.av.bodyPivot.position.y = Math.sin(tSec * 3.2 + no.idx) * 0.012;
-          }
-          no.wy = 0;
-          no.av.root.position.set(no.wx, 0, no.wz);
-          no.bubble.visible = no.bubbleTimer > 0;
-        } else if (no.mode === "thrown") {
-          no.arcT += dt;
-          const u = Math.min(1, no.arcT / no.arcDur);
-          no.wx = no.sx + (no.tx - no.sx) * u;
-          no.wz = no.sz + (no.tz - no.sz) * u;
-          no.wy = no.sy * (1 - u) + 4 * no.peakH * u * (1 - u);
-          no.av.root.position.set(no.wx, Math.max(0, no.wy), no.wz);
-          no.av.bodyPivot.rotation.y += dt * 10.0;
-          no.av.legL.rotation.x = 0.55;
-          no.av.legR.rotation.x = -0.55;
-          no.av.armL.rotation.x = -2.5;
-          no.av.armR.rotation.x = -2.5;
-          no.bubble.visible = true;
-          if (u >= 1) {
-            no.wy = 0;
-            no.av.root.position.set(no.wx, 0, no.wz);
-            no.av.legL.rotation.x = 0;
-            no.av.legR.rotation.x = 0;
-            no.av.armL.rotation.x = 0;
-            no.av.armR.rotation.x = 0;
-            no.mode = "idle";
-            checkStationWorkReaction(no);
-          }
-        } else {
-          if (no.bubbleTimer > 0) {
-            no.bubble.visible = true;
-          } else {
-            const showNear = no === closestIdleNpc;
-            if (showNear) {
-              const quotePool =
-                st.lang === "ko" && no.data.quotesKo ? no.data.quotesKo : no.data.quotes;
-              const qIdx = Math.floor(tSec * 0.22 + no.idx) % quotePool.length;
-              if (no.lastAutoQuoteIdx !== qIdx) {
-                no.lastAutoQuoteIdx = qIdx;
-                no.setBubble(quotePool[qIdx], no.data.color || "#0284c7");
-              }
-            }
-            no.bubble.visible = showNear;
-          }
-          const seed = no.motionSeed || 0;
-          const style = no.motionStyle || 0;
-          const armLerp = Math.min(1, dt * 7);
-          const turnToward = (targetYaw, rate) => {
-            let diff = targetYaw - no.av.bodyPivot.rotation.y;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            no.av.bodyPivot.rotation.y += diff * Math.min(1, dt * rate);
-          };
-
-          if (no.summonTarget) {
-            no.summonTimer = Math.max(0, no.summonTimer - dt);
-            const sdx = no.summonTarget.x - no.wx;
-            const sdz = no.summonTarget.z - no.wz;
-            const sdist = Math.hypot(sdx, sdz);
-            const distPlayer = Math.hypot(pPos.x - no.wx, pPos.z - no.wz);
-
-            if (sdist > 0.24) {
-              const runStep = Math.min(sdist, 4.9 * dt);
-              no.wx += (sdx / sdist) * runStep;
-              no.wz += (sdz / sdist) * runStep;
-              no.av.root.position.set(no.wx, 0, no.wz);
-              turnToward(Math.atan2(sdx, sdz), 9.5);
-              no.walkPhase += dt * 15;
-              const sw = Math.sin(no.walkPhase) * 0.62;
-              no.av.legL.rotation.x = sw;
-              no.av.legR.rotation.x = -sw;
-              no.av.armL.rotation.x = -sw * 0.78;
-              no.av.armR.rotation.x = sw * 0.78;
-              no.av.armL.rotation.z += (0.24 - no.av.armL.rotation.z) * armLerp;
-              no.av.armR.rotation.z += (-0.24 - no.av.armR.rotation.z) * armLerp;
-              no.av.bodyPivot.position.y = Math.abs(Math.cos(no.walkPhase)) * 0.05;
-              no.av.bodyPivot.rotation.z *= 0.85;
-              if (no.av.headGroup) {
-                no.av.headGroup.rotation.y *= 0.85;
-                no.av.headGroup.rotation.x += (0.08 - no.av.headGroup.rotation.x) * armLerp;
-                no.av.headGroup.rotation.z *= 0.85;
-              }
-            } else {
-              // Arrived beside clicked topic station -> face the player and greet!
-              turnToward(Math.atan2(pPos.x - no.wx, pPos.z - no.wz), 8.0);
-              no.av.legL.rotation.x *= 0.82;
-              no.av.legR.rotation.x *= 0.82;
-              no.av.bodyPivot.position.y = Math.abs(Math.sin(tSec * 3.8 + seed)) * 0.026;
-              no.av.bodyPivot.rotation.z = Math.sin(tSec * 1.8 + seed) * 0.032;
-              if (no.av.headGroup) {
-                no.av.headGroup.rotation.y += (Math.sin(tSec * 1.5 + seed) * 0.08 - no.av.headGroup.rotation.y) * armLerp;
-                no.av.headGroup.rotation.x += (Math.sin(tSec * 4.5 + seed) * 0.10 - no.av.headGroup.rotation.x) * armLerp;
-                no.av.headGroup.rotation.z += (Math.sin(tSec * 1.2 + seed) * 0.05 - no.av.headGroup.rotation.z) * armLerp;
-              }
-              no.av.armR.rotation.x += (-2.25 - no.av.armR.rotation.x) * armLerp;
-              no.av.armR.rotation.z += ((-0.35 + Math.sin(tSec * 8.5 + seed) * 0.28) - no.av.armR.rotation.z) * armLerp;
-              no.av.armL.rotation.x += (Math.sin(tSec * 2.4 + seed) * 0.14 - no.av.armL.rotation.x) * armLerp;
-              no.av.armL.rotation.z += (0.24 - no.av.armL.rotation.z) * armLerp;
-              if (no.summonTimer <= 0 && distPlayer >= 4.2) {
-                no.summonTarget = null;
-              }
-            }
-          } else if (no.patrolPoints && no.patrolPoints.length > 0) {
-            const distPlayer = Math.hypot(pPos.x - no.wx, pPos.z - no.wz);
-            const nearPlayer = firstPersonMode && distPlayer < 3.8;
-            if (no.patrolPause > 0 || nearPlayer) {
-              if (!nearPlayer) no.patrolPause = Math.max(0, no.patrolPause - dt);
-              const targetYaw = nearPlayer
-                ? Math.atan2(pPos.x - no.wx, pPos.z - no.wz)
-                : no.baseYaw + Math.sin(tSec * 0.65 + seed) * 0.24;
-              turnToward(targetYaw, 4.5);
-
-              const isSpeaking = no.bubble.visible;
-              const bounceAmp = isSpeaking ? 0.032 : nearPlayer ? 0.024 : 0.018;
-              const bounceSpd = isSpeaking ? 4.4 : 2.5 + style * 0.25;
-              no.av.bodyPivot.position.y = Math.abs(Math.sin(tSec * bounceSpd + seed)) * bounceAmp;
-              no.av.bodyPivot.rotation.z = Math.sin(tSec * 1.45 + seed) * 0.04;
-              const stepShift = Math.sin(tSec * 1.45 + seed) * 0.09;
-              no.av.legL.rotation.x += (stepShift - no.av.legL.rotation.x) * armLerp;
-              no.av.legR.rotation.x += (-stepShift - no.av.legR.rotation.x) * armLerp;
-
-              if (no.av.headGroup) {
-                const headY = nearPlayer ? Math.sin(tSec * 1.6 + seed) * 0.09 : Math.sin(tSec * 0.95 + seed * 1.4) * 0.25;
-                const headX = isSpeaking ? Math.sin(tSec * 5.2 + seed) * 0.11 : Math.sin(tSec * 1.8 + seed) * 0.06;
-                const headZ = Math.sin(tSec * 1.15 + seed * 0.7) * 0.07;
-                no.av.headGroup.rotation.y += (headY - no.av.headGroup.rotation.y) * armLerp;
-                no.av.headGroup.rotation.x += (headX - no.av.headGroup.rotation.x) * armLerp;
-                no.av.headGroup.rotation.z += (headZ - no.av.headGroup.rotation.z) * armLerp;
-              }
-
-              let tLX = 0;
-              let tRX = 0;
-              let tLZ = 0.24;
-              let tRZ = -0.24;
-              if (nearPlayer) {
-                tRX = -2.25;
-                tRZ = -0.35 + Math.sin(tSec * 8.5 + seed) * 0.28;
-                tLX = Math.sin(tSec * 2.4 + seed) * 0.14;
-              } else if (isSpeaking) {
-                tLX = -0.45 + Math.sin(tSec * 5.0 + seed) * 0.24;
-                tRX = -0.45 + Math.cos(tSec * 4.8 + seed) * 0.24;
-              } else if (style === 0) {
-                tLX = -0.58 + Math.sin(tSec * 4.2 + seed) * 0.14;
-                tRX = -0.58 + Math.cos(tSec * 4.5 + seed) * 0.14;
-              } else if (style === 1) {
-                tLX = Math.sin(tSec * 2.1 + seed) * 0.26;
-                tRX = -Math.sin(tSec * 2.1 + seed) * 0.26;
-              } else if (style === 2) {
-                tRX = -0.82 + Math.sin(tSec * 2.4 + seed) * 0.10;
-                tLX = 0.12 + Math.sin(tSec * 1.6 + seed) * 0.08;
-              } else {
-                const waveBurst = Math.sin(tSec * 0.8 + seed) > 0.74;
-                tRX = waveBurst ? -1.95 : Math.sin(tSec * 2.6 + seed) * 0.22;
-                tRZ = waveBurst ? -0.32 + Math.sin(tSec * 8.0) * 0.22 : -0.24;
-                tLX = -Math.sin(tSec * 2.6 + seed) * 0.20;
-              }
-              no.av.armL.rotation.x += (tLX - no.av.armL.rotation.x) * armLerp;
-              no.av.armR.rotation.x += (tRX - no.av.armR.rotation.x) * armLerp;
-              no.av.armL.rotation.z += (tLZ - no.av.armL.rotation.z) * armLerp;
-              no.av.armR.rotation.z += (tRZ - no.av.armR.rotation.z) * armLerp;
-            } else {
-              const wp = no.patrolPoints[no.patrolIdx];
-              const pdx = wp.x - no.wx;
-              const pdz = wp.z - no.wz;
-              const pdist = Math.hypot(pdx, pdz);
-              if (pdist > 0.18) {
-                const walkStep = Math.min(pdist, 1.65 * dt);
-                no.wx += (pdx / pdist) * walkStep;
-                no.wz += (pdz / pdist) * walkStep;
-                no.av.root.position.set(no.wx, 0, no.wz);
-                turnToward(Math.atan2(pdx, pdz), 5.5);
-                no.walkPhase += dt * 9.5;
-                const sw = Math.sin(no.walkPhase) * 0.44;
-                no.av.legL.rotation.x = sw;
-                no.av.legR.rotation.x = -sw;
-                no.av.armL.rotation.x = -sw * 0.65;
-                no.av.armR.rotation.x = sw * 0.65;
-                no.av.armL.rotation.z += (0.24 - no.av.armL.rotation.z) * armLerp;
-                no.av.armR.rotation.z += (-0.24 - no.av.armR.rotation.z) * armLerp;
-                no.av.bodyPivot.position.y = Math.abs(Math.cos(no.walkPhase)) * 0.032;
-                no.av.bodyPivot.rotation.z *= 0.85;
-                if (no.av.headGroup) {
-                  no.av.headGroup.rotation.y += (Math.sin(tSec * 0.9 + seed) * 0.14 - no.av.headGroup.rotation.y) * armLerp;
-                  no.av.headGroup.rotation.x += (Math.sin(tSec * 2.2 + seed) * 0.04 - no.av.headGroup.rotation.x) * armLerp;
-                  no.av.headGroup.rotation.z *= 0.85;
-                }
-              } else {
-                no.patrolIdx = (no.patrolIdx + 1) % no.patrolPoints.length;
-                no.patrolPause = 2.0 + ((no.idx * 7 + no.patrolIdx * 3) % 5) * 0.55;
-              }
-            }
-          } else {
-            // PI Office: stays reliably at PI desk with dignified breathing, nodding & welcoming hand gesture
-            const distPlayer = Math.hypot(pPos.x - no.wx, pPos.z - no.wz);
-            const nearPlayer = firstPersonMode && distPlayer < 5.2;
-            const isSpeaking = no.bubble.visible;
-            const targetYaw = nearPlayer
-              ? Math.atan2(pPos.x - no.wx, pPos.z - no.wz)
-              : no.baseYaw + Math.sin(tSec * 0.55 + seed) * 0.14;
-            turnToward(targetYaw, 4.0);
-            no.av.legL.rotation.x *= 0.85;
-            no.av.legR.rotation.x *= 0.85;
-            no.av.bodyPivot.position.y = Math.abs(Math.sin(tSec * 2.2 + seed)) * 0.016;
-            no.av.bodyPivot.rotation.z = Math.sin(tSec * 1.2 + seed) * 0.022;
-            if (no.av.headGroup) {
-              no.av.headGroup.rotation.y += (Math.sin(tSec * 0.9 + seed) * 0.12 - no.av.headGroup.rotation.y) * armLerp;
-              no.av.headGroup.rotation.x += ((isSpeaking ? Math.sin(tSec * 4.2 + seed) * 0.10 : Math.sin(tSec * 1.6 + seed) * 0.05) - no.av.headGroup.rotation.x) * armLerp;
-              no.av.headGroup.rotation.z *= 0.85;
-            }
-            const piRX = nearPlayer || isSpeaking ? -0.68 + Math.sin(tSec * 3.4 + seed) * 0.16 : Math.sin(tSec * 1.6 + seed) * 0.08;
-            const piLX = nearPlayer || isSpeaking ? -0.28 + Math.cos(tSec * 2.6 + seed) * 0.10 : -Math.sin(tSec * 1.6 + seed) * 0.08;
-            const piRZ = nearPlayer || isSpeaking ? -0.36 : -0.24;
-            no.av.armR.rotation.x += (piRX - no.av.armR.rotation.x) * armLerp;
-            no.av.armL.rotation.x += (piLX - no.av.armL.rotation.x) * armLerp;
-            no.av.armR.rotation.z += (piRZ - no.av.armR.rotation.z) * armLerp;
-            no.av.armL.rotation.z += (0.24 - no.av.armL.rotation.z) * armLerp;
-          }
-        }
-      });
-
-      // Wall-Mounted Alumni Hall of Fame animation (show only 1 closest idle plaque bubble to avoid overlap!)
-      let closestAlum = null;
-      let closestAlumDist = 2.9;
-      if (firstPersonMode && pPos.z >= PARTITION_Z) {
-        alumniObjs.forEach((ao) => {
-          if (ao.bubbleTimer > 0) return;
-          const d = Math.hypot(pPos.x - ao.worldX, pPos.z - ao.worldZ);
-          if (d < closestAlumDist) {
-            closestAlumDist = d;
-            closestAlum = ao;
-          }
-        });
-      }
-      alumniObjs.forEach((ao, idx) => {
-        if (ao.bubbleTimer > 0) {
-          ao.bubbleTimer = Math.max(0, ao.bubbleTimer - dt);
-        }
-        const showAlumNear = ao === closestAlum;
-        if (showAlumNear && !ao.bubble.visible) {
-          const ko = st.lang === "ko";
-          ao.setBubble((ko ? ao.data.quotesKo : ao.data.quotesEn)[0], "#eab308");
-        }
-        ao.bubble.visible = ao.bubbleTimer > 0 || showAlumNear;
-
-        if (ao.wiggleTimer > 0) {
-          ao.wiggleTimer = Math.max(0, ao.wiggleTimer - dt);
-          ao.figPivot.rotation.z = Math.sin(tSec * 22) * 0.08;
-          ao.armR.rotation.z = -2.4 + Math.sin(tSec * 20) * 0.35;
-          ao.tasselPivot.rotation.z = Math.sin(tSec * 24) * 0.45;
-        } else {
-          ao.figPivot.rotation.z *= 0.85;
-          ao.armR.rotation.z += (-0.25 - ao.armR.rotation.z) * Math.min(1, dt * 10);
-          ao.tasselPivot.rotation.z = Math.sin(tSec * 2.4 + idx) * 0.08;
-        }
-      });
-
-      if (camMode === "chase") {
-        const targetFov = isSprinting ? 61 : 56;
-        if (Math.abs(camera.fov - targetFov) > 0.05) {
-          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
-          camera.updateProjectionMatrix();
-        }
-        const fwdX = -Math.sin(camYaw);
-        const fwdZ = -Math.cos(camYaw);
-        const rightX = Math.cos(camYaw);
-        const rightZ = -Math.sin(camYaw);
-        const pitchClamped = Math.max(-0.22, Math.min(0.58, fpPitch));
-        const chaseDist = 3.25;
-        const shoulderRight = 0.28;
-        const focusX = pPos.x + rightX * shoulderRight;
-        const focusZ = pPos.z + rightZ * shoulderRight;
-        const focusY = 1.32 + pPos.y;
-        const horizBack = chaseDist * Math.cos(pitchClamped);
-        let desiredCamX = focusX - fwdX * horizBack;
-        let desiredCamZ = focusZ - fwdZ * horizBack;
-        const desiredCamY = Math.max(0.45, Math.min(WALL_H - 0.35, focusY + chaseDist * Math.sin(pitchClamped) + 0.32));
-
-        desiredCamX = Math.max(-ROOM_W * 0.5 + 0.48, Math.min(ROOM_W * 0.5 - 0.48, desiredCamX));
-        desiredCamZ = Math.max(-ROOM_D * 0.5 + 0.48, Math.min(ROOM_D * 0.5 - 0.48, desiredCamZ));
-        if (!(labDoorOpen && doorSlide > 0.45)) {
-          if (pPos.z >= PARTITION_Z && desiredCamZ < PARTITION_Z + 0.42) desiredCamZ = PARTITION_Z + 0.42;
-          else if (pPos.z < PARTITION_Z && desiredCamZ > PARTITION_Z - 0.42) desiredCamZ = PARTITION_Z - 0.42;
-        }
-        camera.position.set(desiredCamX, desiredCamY, desiredCamZ);
-        camera.lookAt(focusX + fwdX * 1.4, focusY - Math.sin(pitchClamped) * 0.45, focusZ + fwdZ * 1.4);
-        ceilingGroup.visible = true;
-        wallGroups.forEach((wg) => {
-          wg.group.visible = true;
-        });
-      } else if (firstPersonMode) {
-        const headBob = moving && pPos.y <= 0.02 ? Math.sin(walkClock * 2.0) * 0.032 : 0;
-        const eyeY = 1.28 + pPos.y + headBob;
-        const fwdX = -Math.sin(camYaw);
-        const fwdZ = -Math.cos(camYaw);
-        camera.position.set(pPos.x, eyeY, pPos.z);
-        camera.lookAt(
-          pPos.x + fwdX * Math.cos(fpPitch) * 6.0,
-          eyeY + Math.sin(fpPitch) * 6.0,
-          pPos.z + fwdZ * Math.cos(fpPitch) * 6.0
-        );
-        ceilingGroup.visible = true;
-        wallGroups.forEach((wg) => {
-          wg.group.visible = true;
-        });
-      } else {
-        ceilingGroup.visible = false;
-        playerAv.root.visible = false;
-        const targetLookX = overviewFocus.x;
-        const targetLookZ = overviewFocus.z;
-        const targetLookY = 0.9;
-        camLookCurrent.x += (targetLookX - camLookCurrent.x) * Math.min(1, dt * 8);
-        camLookCurrent.y += (targetLookY - camLookCurrent.y) * Math.min(1, dt * 8);
-        camLookCurrent.z += (targetLookZ - camLookCurrent.z) * Math.min(1, dt * 8);
-
-        const horizR = camDist * Math.cos(camPitch);
+        // 3rd-Person Overview Camera (unlocked via Dream Exit)
         camera.position.set(
-          camLookCurrent.x + Math.sin(camYaw) * horizR,
-          camLookCurrent.y + camDist * Math.sin(camPitch),
-          camLookCurrent.z + Math.cos(camYaw) * horizR
+          Math.sin(overviewYaw) * Math.cos(overviewPitch) * overviewDist,
+          Math.sin(overviewPitch) * overviewDist,
+          Math.cos(overviewYaw) * Math.cos(overviewPitch) * overviewDist
         );
-        camera.lookAt(camLookCurrent);
-
-        wallGroups.forEach((wg) => {
-          const toCamX = camera.position.x - wg.center.x;
-          const toCamZ = camera.position.z - wg.center.z;
-          const dotInward = toCamX * wg.normal.x + toCamZ * wg.normal.z;
-          wg.group.visible = dotInward > 0.8;
-        });
+        camera.lookAt(0, 1.0, -2.0);
       }
 
-      if (now - minimapTick > 66) {
-        minimapTick = now;
-        drawMinimap(st);
+      // 2) Update dynamic booth objects & Hangar door
+      updatables.forEach((u) => u.update(dt, nowSec));
+      boothRuntimeGroups.forEach((rt) => {
+        rt.entries.forEach((en) => {
+          if (en.obj && typeof en.obj.update === "function") en.obj.update(dt, nowSec);
+        });
+      });
+
+      // 3) Update NPCs & Pikmin Squad
+      npcObjs.forEach((no, idx) => {
+        if (no.bubbleTimer > 0) {
+          no.bubbleTimer -= dt;
+          if (no.bubbleTimer <= 0) no.av.setBubble("");
+        }
+        if (no.squadState === "carried") {
+          const fwdX = -Math.sin(player.yaw);
+          const fwdZ = -Math.cos(player.yaw);
+          no.wx = player.x + fwdX * 1.15;
+          no.wy = player.y + 0.55;
+          no.wz = player.z + fwdZ * 1.15;
+          no.av.root.position.set(no.wx, no.wy, no.wz);
+          avatarApi.updateAvatarPose(no.av, { mode: "idle" }, dt, nowSec);
+        } else if (no.squadState === "thrown") {
+          no.vy -= 14.0 * dt;
+          no.wx = Math.max(-HALF_W + 0.7, Math.min(HALF_W - 0.7, no.wx + no.vx * dt));
+          no.wz = Math.max(Z_NORTH + 0.8, Math.min(Z_SOUTH - 0.8, no.wz + no.vz * dt));
+          no.wy += no.vy * dt;
+          if (no.wy <= 0) {
+            no.wy = 0;
+            no.vx = 0;
+            no.vy = 0;
+            no.vz = 0;
+            no.squadState = "idle";
+            fx.spawnSmokePuff(new THREE.Vector3(no.wx, 0.25, no.wz), 0, 0.4, 0, 0.3, 0.6, 0.5);
+          }
+          no.av.root.position.set(no.wx, no.wy, no.wz);
+        } else if (no.squadState === "follow") {
+          const slot = squad.indexOf(no);
+          const ang = player.yaw + Math.PI + (slot - (squad.length - 1) * 0.5) * 0.55;
+          const tx = player.x + Math.sin(ang) * 1.9;
+          const tz = player.z + Math.cos(ang) * 1.9;
+          const dx = tx - no.wx;
+          const dz = tz - no.wz;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.25) {
+            const step = Math.min(dist, 5.4 * dt);
+            no.wx += (dx / dist) * step;
+            no.wz += (dz / dist) * step;
+            no.av.bodyPivot.rotation.y = Math.atan2(dx, dz);
+            no.phase += dt * 11;
+            avatarApi.updateAvatarPose(no.av, { mode: "walk", phase: no.phase }, dt, nowSec);
+          } else {
+            avatarApi.updateAvatarPose(no.av, { mode: "idle" }, dt, nowSec);
+          }
+          no.av.root.position.set(no.wx, 0, no.wz);
+        } else {
+          no.av.root.position.set(no.wx, 0, no.wz);
+          avatarApi.updateAvatarPose(no.av, { mode: "idle", phase: nowSec + idx }, dt, nowSec);
+        }
+      });
+
+      fx.update(dt);
+      if (kit.cloudMesh) {
+        kit.cloudMesh.material.map.offset.x = (nowSec * 0.004) % 1;
+      }
+
+      minimapAccum += dt;
+      if (minimapAccum >= 0.12) {
+        minimapAccum = 0;
+        drawMinimap();
       }
 
       renderer.render(scene, camera);
-      rafId = requestAnimationFrame(animate);
     }
-
-    function handleVisibilityChange() {
-      if (!document.hidden && rafId === 0) {
-        lastTs = performance.now();
-        rafId = requestAnimationFrame(animate);
-      }
-    }
-    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     rafId = requestAnimationFrame(animate);
 
     return function cleanup3D() {
+      disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
-      rafId = 0;
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      matrixTimers.forEach(clearTimeout);
-      if (resizeObs) resizeObs.disconnect();
-      canvas.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerCancel);
-      window.removeEventListener("blur", onWindowBlur);
-      canvas.removeEventListener("contextmenu", onContextMenu);
+      activeTimers.forEach(clearTimeout);
+      activeTimers.clear();
+      unlockPointer();
+
+      if (matrixOverlay) matrixOverlay.removeEventListener("pointerdown", handleTerminalSkipPress);
+      if (viewportEl) {
+        viewportEl.removeEventListener("selectstart", onPreventSelect);
+        viewportEl.removeEventListener("contextmenu", onPreventSelect);
+      }
+      document.removeEventListener("pointerlockchange", onPointerLockChange);
+      canvas.removeEventListener("pointerdown", onCanvasPointerDown);
+      window.removeEventListener("pointermove", onCanvasPointerMove);
+      window.removeEventListener("pointerup", onCanvasPointerUp);
+      window.removeEventListener("pointercancel", onCanvasPointerUp);
+      window.removeEventListener("mousemove", onWindowMouseMove);
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
-      delete window.__pgTeleport3D;
-      delete window.__pgTalkToPI;
-      delete window.__pgCycleCam;
-      delete window.__pgNotifyJobSubmit;
-      SoundFX.dispose();
-      if (sunLight.shadow && typeof sunLight.shadow.dispose === "function") {
-        sunLight.shadow.dispose();
-      } else if (sunLight.shadow && sunLight.shadow.map) {
-        sunLight.shadow.map.dispose();
-      }
-      if (envRT) envRT.dispose();
-      disposables.forEach((d) => {
-        if (d && typeof d.dispose === "function") d.dispose();
+      if (dreamYesBtn) dreamYesBtn.removeEventListener("click", onDreamYes);
+      if (dreamNoBtn) dreamNoBtn.removeEventListener("click", onDreamNo);
+      if (fpToggleBtn) fpToggleBtn.removeEventListener("click", onFpReenter);
+      if (whistleBtn) whistleBtn.removeEventListener("click", whistleGather);
+      if (throwBtn) throwBtn.removeEventListener("click", throwSquadMember);
+      if (dropBtn) dropBtn.removeEventListener("click", releaseAllSquad);
+      dpadHandlers.forEach(({ btn, down, up }) => {
+        btn.removeEventListener("pointerdown", down);
+        btn.removeEventListener("pointerup", up);
+        btn.removeEventListener("pointercancel", up);
+        btn.removeEventListener("pointerleave", up);
       });
-      renderer.dispose();
-      try {
-        renderer.forceContextLoss?.();
-      } catch (_) {}
+
+      if (editorEl.parentNode) editorEl.parentNode.removeChild(editorEl);
+      if (editorToggleBtn.parentNode) editorToggleBtn.parentNode.removeChild(editorToggleBtn);
+
+      allBoothIds.forEach(clearBoothRuntime);
+      if (hangarDoor) hangarDoor.dispose();
+      npcObjs.forEach((no) => avatarApi.disposeAvatar(no.av, scene));
+      avatarApi.disposeAvatar(playerAv, scene);
+      fx.dispose();
+      sfx.dispose();
+      kit.dispose();
+      delete window.__pgTeleport3D;
+      delete window.__pgCycleCam;
+      delete window.__pgRunExitTerminal;
     };
   };
 })();

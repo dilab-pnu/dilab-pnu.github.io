@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "orb91";
+  const ASSET_VER = "yhih1";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -893,8 +893,8 @@
     const hints = document.querySelector(".pg-key-hints");
     if (hints) {
       hints.innerHTML = ko
-        ? "<kbd>WASD</kbd> 이동 · <kbd>Shift</kbd> 질주 · <kbd>Space</kbd> 점프 · <kbd>V</kbd> 시점 · <kbd>Tab</kbd> HUD · <kbd>Click</kbd> 상호작용"
-        : "<kbd>WASD</kbd> Move · <kbd>Shift</kbd> Sprint · <kbd>Space</kbd> Jump · <kbd>V</kbd> View · <kbd>Tab</kbd> HUD · <kbd>Click</kbd> Interact";
+        ? "<kbd>WASD</kbd> 이동 · <kbd>Shift</kbd> 질주 · <kbd>Space</kbd> 점프 · <kbd>E</kbd>/<kbd>Click</kbd> 상호작용 · <kbd>B</kbd> 부스 꾸미기 · <kbd>Tab</kbd> HUD"
+        : "<kbd>WASD</kbd> Move · <kbd>Shift</kbd> Sprint · <kbd>Space</kbd> Jump · <kbd>E</kbd>/<kbd>Click</kbd> Interact · <kbd>B</kbd> Decorate · <kbd>Tab</kbd> HUD";
     }
     setTxt("pg-dream-speaker", ko ? "강준희 교수님" : "Prof. Joonhee Kang");
     setTxt("pg-dream-question", ko ? "“정말 꿈에서 깨고 싶어?”" : "“Do you really want to wake up from the dream?”");
@@ -3774,12 +3774,18 @@
     }
 
     return `
+      <div class="pg-drawer-zones" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+        ${PG_STATIONS.map((s) => {
+          const visited = state.pgVisitedZones.includes(s.id);
+          return `<button type="button" class="station-chip ${state.pgStation === s.id ? "active" : ""} ${visited ? "visited" : ""}" data-pg-tp="${s.id}" style="font-size:11.5px;padding:4px 9px;">${ko ? s.shortKo : s.shortEn}</button>`;
+        }).join("")}
+      </div>
       <div class="panel-station-eyebrow">${ko ? st.eyebrowKo : st.eyebrowEn}</div>
       <h2 class="panel-station-title">${ko ? st.titleKo : st.titleEn}</h2>
       <p class="panel-station-desc">${ko ? st.descKo : st.descEn}</p>
       ${bodyHtml}
       <div style="font-size:12px;color:var(--ink-muted);">
-        ${ko ? "팁: 캔버스 바닥을 클릭하거나 WASD/방향키로 연구실 안을 자유롭게 걸어다닐 수 있습니다." : "Tip: Click anywhere on the lab floor or use WASD / Arrow keys to walk between benches."}
+        ${ko ? "팁: 화면 클릭으로 1인칭 탐험 · WASD 이동 · E/클릭 상호작용 · B 부스 꾸미기" : "Tip: Click screen for 1st-person look · WASD move · E/Click interact · B decorate booth"}
       </div>
     `;
   }
@@ -3880,39 +3886,17 @@
         <div class="metaverse-viewport">
           <canvas id="metaverse-canvas" tabindex="0" aria-label="DI Lab 3D Playground Canvas"></canvas>
 
-          <!-- Floating Top-Left Status & Controls -->
+          <!-- Floating Top-Left Minimal Status & Controls -->
           <div class="pg-hud-topleft">
             <button type="button" class="pg-hud-btn pg-exit-btn" id="pg-back-to-hub">
               &larr; ${ko ? "나가기" : "Exit"}
             </button>
-            <div class="pg-hud-brand">
-              <span class="pg-hud-title">${escapeHtml(
-                ((g) => (g ? (ko ? g.titleKo : g.titleEn) : "Superliminal Meta Laboratory"))(
-                  PG_GAMES.find((x) => x.id === state.pgActiveGame)
-                )
-              )}</span>
-              ${renderLikeButtonHtml(state.pgActiveGame)}
-            </div>
             <span class="pg-explore-pill ${state.pgVisitedZones.length >= 7 ? "complete" : ""}" id="pg-explore-pill">
               ${ko ? `탐험 ${state.pgVisitedZones.length}/7` : `Explored ${state.pgVisitedZones.length}/7`}
             </span>
-            <button type="button" class="pg-hud-btn" id="pg-cam-mode-btn" title="Switch Camera View (V)">CAM: CHASE</button>
             <button type="button" class="pg-hud-btn" id="pg-fp-toggle" style="display:none;" title="Re-enter Dream View">${ko ? "꿈속 재접속" : "Dream"}</button>
-            <button type="button" class="pg-hud-btn" id="pg-cam-toggle" style="display:none;" title="Overview Camera">${ko ? "전체뷰" : "Overview"}</button>
             <button type="button" class="pg-hud-btn" id="pg-fs-btn" title="Toggle Browser Fullscreen">${ko ? "전체화면" : "Fullscreen"}</button>
             <button type="button" class="pg-hud-btn sfx-btn" id="pg-sfx-toggle" title="Toggle Sound FX">${state.pgMuted ? "SFX Off" : "SFX On"}</button>
-          </div>
-
-          <!-- Floating Top Zone Navigation Pills -->
-          <div class="pg-hud-zones" role="navigation" aria-label="Virtual Lab Zones">
-            ${PG_STATIONS.map((s) => {
-              const visited = state.pgVisitedZones.includes(s.id);
-              return `
-                <button type="button" class="station-chip ${state.pgStation === s.id ? "active" : ""} ${visited ? "visited" : ""}" data-pg-tp="${s.id}">
-                  ${ko ? s.shortKo : s.shortEn}
-                </button>
-              `;
-            }).join("")}
           </div>
 
           <!-- Circular GTA-Style Rotating Radar -->
@@ -3968,8 +3952,8 @@
             </div>
             <div class="pg-key-hints">${
               ko
-                ? "<kbd>WASD</kbd> 이동 · <kbd>Shift</kbd> 질주 · <kbd>Space</kbd> 점프 · <kbd>V</kbd> 시점 · <kbd>Tab</kbd> HUD · <kbd>Click</kbd> 상호작용"
-                : "<kbd>WASD</kbd> Move · <kbd>Shift</kbd> Sprint · <kbd>Space</kbd> Jump · <kbd>V</kbd> View · <kbd>Tab</kbd> HUD · <kbd>Click</kbd> Interact"
+                ? "<kbd>WASD</kbd> 이동 · <kbd>Shift</kbd> 질주 · <kbd>Space</kbd> 점프 · <kbd>E</kbd>/<kbd>Click</kbd> 상호작용 · <kbd>B</kbd> 부스 꾸미기 · <kbd>Tab</kbd> HUD"
+                : "<kbd>WASD</kbd> Move · <kbd>Shift</kbd> Sprint · <kbd>Space</kbd> Jump · <kbd>E</kbd>/<kbd>Click</kbd> Interact · <kbd>B</kbd> Decorate · <kbd>Tab</kbd> HUD"
             }</div>
             <div class="metaverse-arrow-pad pg-touch-pad" role="group" aria-label="Directional Controls">
               <button type="button" class="dpad-btn dpad-arrow dpad-up" data-dpad="0,-1" title="Forward">&uarr;</button>
@@ -3994,6 +3978,20 @@
   }
 
   function bindPlaygroundPanelControls() {
+    document.querySelectorAll("[data-pg-tp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-pg-tp");
+        const st = PG_STATIONS.find((s) => s.id === id);
+        if (st) {
+          state.pgStation = id;
+          markZoneVisited(id);
+          if (typeof window.__pgTeleport3D === "function") {
+            window.__pgTeleport3D(id);
+          }
+          refreshPlaygroundPanelOnly();
+        }
+      });
+    });
     document.querySelectorAll("[data-pg-kg]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.pgKgTopic = btn.getAttribute("data-pg-kg");
@@ -4110,6 +4108,33 @@
     });
   }
 
+  async function ensureYHIHEngineLoaded() {
+    if (typeof window.DILabFaceCrop !== "object") {
+      await loadScriptOnce(`js/face_crop.js?v=${ASSET_VER}`);
+    }
+    if (typeof THREE === "undefined") {
+      await loadScriptOnce(`js/three.min.js?v=${ASSET_VER}`);
+    }
+    if (typeof window.YHIHRegistry !== "object") {
+      await loadScriptOnce(`your-home-is-here/js/engine/yhih_registry.js?v=${ASSET_VER}`);
+    }
+    if (typeof window.YHIHCore !== "object") {
+      await loadScriptOnce(`your-home-is-here/js/engine/yhih_core.js?v=${ASSET_VER}`);
+    }
+    if (window.YHIHCore && typeof window.YHIHCore.configure === "function") {
+      window.YHIHCore.configure({ assetBase: "assets/" });
+    }
+    if (typeof window.YHIHAvatar !== "object") {
+      await loadScriptOnce(`your-home-is-here/js/engine/yhih_avatar.js?v=${ASSET_VER}`);
+    }
+    if (typeof window.YHIHProps !== "object") {
+      await loadScriptOnce(`your-home-is-here/js/props.js?v=${ASSET_VER}`);
+    }
+    if (typeof window.YHIHLabObjects !== "object") {
+      await loadScriptOnce(`your-home-is-here/js/engine/yhih_lab_objects.js?v=${ASSET_VER}`);
+    }
+  }
+
   async function initPlaygroundCanvas() {
     if (pgCleanupFn) {
       pgCleanupFn();
@@ -4132,24 +4157,6 @@
     if (drawerBtn) {
       drawerBtn.addEventListener("click", () => toggleDrawer());
     }
-
-    document.querySelectorAll("[data-pg-tp]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-pg-tp");
-        const st = PG_STATIONS.find((s) => s.id === id);
-        if (st) {
-          state.pgStation = id;
-          markZoneVisited(id);
-          if (typeof window.__pgTeleport3D === "function") {
-            window.__pgTeleport3D(id);
-          }
-          if (id !== "pi") {
-            toggleDrawer(true);
-          }
-          refreshPlaygroundPanelOnly();
-        }
-      });
-    });
 
     const camModeBtn = document.getElementById("pg-cam-mode-btn");
     if (camModeBtn) {
@@ -4209,15 +4216,7 @@
 
     const loadingEl = document.getElementById("pg-loading-overlay");
     try {
-      if (typeof window.DILabFaceCrop !== "object") {
-        await loadScriptOnce(`js/face_crop.js?v=${ASSET_VER}`);
-      }
-      if (typeof THREE === "undefined") {
-        await loadScriptOnce(`js/three.min.js?v=${ASSET_VER}`);
-      }
-      if (typeof window.DILabMetaLabObjects !== "object") {
-        await loadScriptOnce(`js/metalab_objects.js?v=${ASSET_VER}`);
-      }
+      await ensureYHIHEngineLoaded();
       if (typeof window.initDILabPlayground3D !== "function") {
         await loadScriptOnce(`js/playground3d.js?v=${ASSET_VER}`);
       }
@@ -4771,27 +4770,19 @@
         };
         const depsReady =
           typeof THREE !== "undefined" &&
-          typeof window.DILabMetaLabObjects === "object" &&
-          typeof window.DILabMetaLabObjects.createAvatarFactory === "function" &&
+          typeof window.YHIHRegistry === "object" &&
+          typeof window.YHIHCore === "object" &&
+          typeof window.YHIHAvatar === "object" &&
+          typeof window.YHIHLabObjects === "object" &&
           typeof window.initDILabProctorRace === "function";
 
         if (depsReady) {
+          if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "assets/" });
           launchRace();
         } else {
           const tokenAtStart = asyncMountToken;
           (async () => {
-            if (typeof window.DILabFaceCrop !== "object") {
-              await loadScriptOnce(`js/face_crop.js?v=${ASSET_VER}`);
-            }
-            if (typeof THREE === "undefined") {
-              await loadScriptOnce(`js/three.min.js?v=${ASSET_VER}`);
-            }
-            if (
-              typeof window.DILabMetaLabObjects !== "object" ||
-              typeof window.DILabMetaLabObjects.createAvatarFactory !== "function"
-            ) {
-              await loadScriptOnce(`js/metalab_objects.js?v=${ASSET_VER}`);
-            }
+            await ensureYHIHEngineLoaded();
             if (typeof window.initDILabProctorRace !== "function") {
               await loadScriptOnce(`js/race.js?v=${ASSET_VER}`);
             }
@@ -4925,9 +4916,16 @@
     const backToHubBtn = document.getElementById("pg-back-to-hub");
     if (backToHubBtn) {
       backToHubBtn.addEventListener("click", () => {
-        state.pgActiveGame = null;
-        render();
-        window.scrollTo({ top: 0, behavior: "instant" });
+        const leaveNow = () => {
+          state.pgActiveGame = null;
+          render();
+          window.scrollTo({ top: 0, behavior: "instant" });
+        };
+        if (state.pgActiveGame === "superliminal" && typeof window.__pgRunExitTerminal === "function") {
+          window.__pgRunExitTerminal(leaveNow);
+        } else {
+          leaveNow();
+        }
       });
     }
   }

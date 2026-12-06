@@ -1821,6 +1821,7 @@
     const hudRankEl = document.getElementById("arcade-hud-rank");
     const hudLapEl = document.getElementById("arcade-hud-lap");
     const hudTimerEl = document.getElementById("arcade-hud-timer");
+    const hudOnlineEl = document.getElementById("arcade-hud-online");
     const hudItemBtn = document.getElementById("arcade-item-btn");
     const overlayEl = document.getElementById("arcade-overlay-msg");
     const miniCv = document.getElementById("arcade-minimap");
@@ -1858,6 +1859,18 @@
       const total = list.length;
       const readyCount = list.filter((p) => Boolean(p.ready)).length;
 
+      if (hudOnlineEl) {
+        if (online) {
+          hudOnlineEl.textContent = `● ${total}명 온라인`;
+          hudOnlineEl.style.color = "#34d399";
+        } else if (connecting) {
+          hudOnlineEl.textContent = "연결 중...";
+          hudOnlineEl.style.color = "#94a3b8";
+        } else {
+          hudOnlineEl.textContent = "오프라인 (AI)";
+          hudOnlineEl.style.color = "#94a3b8";
+        }
+      }
       if (lobbySubEl) {
         if (!online) {
           lobbySubEl.textContent = "실시간 대기룸 연결 중...";
@@ -3019,6 +3032,8 @@
             </div>
             <div class="race-fs-hud-group">
               <div class="race-fs-telemetry mono">
+                <span id="arcade-hud-online" style="color:#34d399;font-weight:700;">연결 중...</span>
+                <span style="opacity:0.35;">|</span>
                 <span id="arcade-hud-lap" style="color:#2dd4bf;font-weight:700;">LAP 1/2</span>
                 <span style="opacity:0.35;">|</span>
                 <span id="arcade-hud-rank" style="color:#fde047;font-weight:700;">1 / 6위</span>

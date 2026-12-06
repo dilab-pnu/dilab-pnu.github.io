@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed19";
+  const ASSET_VER = "ed20";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -3331,7 +3331,7 @@
     },
     {
       id: "your_home_is_here",
-      thumb: "assets/pg_game_yhih.webp?v=ac4",
+      thumb: "assets/pg_game_yhih.webp?v=yhih2",
       badgeEn: "Open Multiplayer · 311 Research Lab Voxel",
       badgeKo: "실시간 멀티플레이 · 311 공동연구기기동 복셀",
       tagsEn: ["Voxel Sandbox", "Housing", "Multiplayer"],
@@ -4104,7 +4104,6 @@
                 <article class="pg-game-card playable" data-launch-game="${g.id}" tabindex="0" role="button" aria-label="${escapeHtml(ko ? g.titleKo : g.titleEn)}">
                   <div class="pg-game-thumb">
                     <img src="${g.thumb}" alt="${escapeHtml(ko ? g.titleKo : g.titleEn)}">
-                    <span class="pg-thumb-overlay-pill">${ko ? "클릭하여 입장 ▶" : "Click to Enter ▶"}</span>
                   </div>
                   <div class="pg-game-body">
                     <div class="pg-game-badge">${escapeHtml(ko ? g.badgeKo : g.badgeEn)}</div>

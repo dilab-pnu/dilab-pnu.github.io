@@ -57,6 +57,7 @@
         <button type="button" class="hud-btn hidden" id="btn-admin-destroy" title="관리자 기본 구조물 파괴 허용 전환" style="border-color:#f43f5e;color:#fda4af;">관리자 파괴: OFF</button>
         <button type="button" class="hud-btn hidden" id="btn-hud-mode" title="전환"></button>
         <button type="button" class="hud-btn hud-desktop-only" id="btn-hud-time" title="낮/밤 전환 (T)">TIME: DAY</button>
+        <button type="button" class="hud-btn" id="btn-hud-cam" title="시점 전환 (F5 / K): 1인칭 · 3인칭 뒷모습 · 3인칭 앞모습">시점: 1인칭</button>
         <button type="button" class="hud-btn" id="btn-hud-gfx" title="그래픽 품질 전환 (실사 PBR / 가벼움)">그래픽: PBR</button>
         <button type="button" class="hud-btn" id="btn-hud-map" title="미니맵 및 접속자 명단 (Tab)">MAP</button>
         <button type="button" class="hud-btn" id="btn-hud-fullscreen" title="전체화면 전환">⛶</button>
@@ -244,7 +245,7 @@
           <div class="ctrl-item"><kbd>F / V / R / X</kbd><span>앉기/포탈 · 배치 · 회전 · 삭제</span></div>
           <div class="ctrl-item"><kbd>C / B</kbd><span>방 배정 · 탈것(카트/로켓의자 등)</span></div>
           <div class="ctrl-item"><kbd>좌 / 우클릭</kbd><span>블록 캐기 / 놓기 · 투척</span></div>
-          <div class="ctrl-item"><kbd>T</kbd><span>낮/밤 전환</span></div>
+          <div class="ctrl-item"><kbd>T / F5 / K</kbd><span>낮/밤 · 1인칭/3인칭(앞·뒤) 시점</span></div>
           <div class="ctrl-item"><kbd>Enter / Tab</kbd><span>채팅 · 미니맵/접속자</span></div>
           <div class="ctrl-item"><kbd>1-9, 0 / 휠</kbd><span>핫바 선택</span></div>
         </div>
@@ -392,6 +393,6 @@
   <script src="js/engine/yhih_avatar.js?v=20261206lab"></script>
   <script src="js/props.js?v=20261206smoke"></script>
   <script src="js/engine/yhih_lab_objects.js?v=20261206lab"></script>
-  <script src="js/game.js?v=20261206smoke"></script>
+  <script src="js/game.js?v=20261206cam"></script>
 </body>
 </html>

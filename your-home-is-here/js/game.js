@@ -210,6 +210,7 @@
   const btnAdminDestroy = document.getElementById("btn-admin-destroy");
   const btnMenuAdminDestroy = document.getElementById("btn-menu-admin-destroy");
   const btnHudTime = document.getElementById("btn-hud-time");
+  const btnHudCam = document.getElementById("btn-hud-cam");
   const btnHudGfx = document.getElementById("btn-hud-gfx");
   const btnHudMap = document.getElementById("btn-hud-map");
   const btnHudFullscreen = document.getElementById("btn-hud-fullscreen");
@@ -4054,7 +4055,7 @@
 
   function setRemoteAvatarVehicle(entry, vehId) {
     if (!entry || !entry.vehicleMount) return;
-    const nextId = (vehId === "bike" || vehId === "scooter" || vehId === "rocket_chair") ? vehId : "";
+    const nextId = (vehId === "kart" || vehId === "bike" || vehId === "scooter" || vehId === "rocket_chair") ? vehId : "";
     if (entry.vehicleId === nextId) return;
     while (entry.vehicleMount.children.length > 0) {
       const child = entry.vehicleMount.children[0];
@@ -4065,9 +4066,182 @@
       });
     }
     entry.vehicleId = nextId;
-    if (nextId) {
+    if (nextId === "kart" && window.YHIHAvatar && typeof window.YHIHAvatar.buildVehicleMesh === "function") {
+      const kg = window.YHIHAvatar.buildVehicleMesh("kart");
+      kg.rotation.y = Math.PI;
+      entry.vehicleMount.add(kg);
+    } else if (nextId) {
       entry.vehicleMount.add(buildRemoteVehicleGroup(nextId));
     }
+  }
+
+  // Local Player 3rd-Person Camera (0: 1st-person, 1: 3rd-person back, 2: 3rd-person front selfie)
+  let cameraViewMode = 0;
+  let localPlayerAvatar = null;
+  let localAvatarSig = "";
+  let localWalkPhase = 0;
+
+  function disposeLocalPlayerAvatar() {
+    if (!localPlayerAvatar) return;
+    scene.remove(localPlayerAvatar.grp);
+    if (localPlayerAvatar.headTex && typeof localPlayerAvatar.headTex.dispose === "function") localPlayerAvatar.headTex.dispose();
+    if (localPlayerAvatar.headMat && typeof localPlayerAvatar.headMat.dispose === "function") localPlayerAvatar.headMat.dispose();
+    if (localPlayerAvatar.tag && localPlayerAvatar.tag.material) {
+      if (localPlayerAvatar.tag.material.map) localPlayerAvatar.tag.material.map.dispose();
+      localPlayerAvatar.tag.material.dispose();
+    }
+    localPlayerAvatar = null;
+    localAvatarSig = "";
+  }
+
+  function ensureLocalPlayerAvatar() {
+    const sig = `${authState.name}|${authState.ghLogin}|${authState.avatarUrl}|${authState.faceUv}|${authState.isHuiyeol ? 1 : 0}`;
+    if (localPlayerAvatar && localAvatarSig === sig) return localPlayerAvatar;
+    disposeLocalPlayerAvatar();
+    localPlayerAvatar = createRemoteAvatar({
+      cid: clientId,
+      name: authState.name || "Guest",
+      ghLogin: authState.ghLogin || "",
+      avatarUrl: authState.avatarUrl || "",
+      faceUv: authState.faceUv || "",
+      isHuiyeol: authState.isHuiyeol,
+      color: "#0d9488",
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      yaw: player.yaw
+    });
+    localPlayerAvatar.grp.visible = cameraViewMode !== 0;
+    localAvatarSig = sig;
+    return localPlayerAvatar;
+  }
+
+  function syncCameraModeButton() {
+    if (!btnHudCam) return;
+    const labels = ["시점: 1인칭", "시점: 3인칭(뒤)", "시점: 3인칭(앞)"];
+    btnHudCam.textContent = labels[cameraViewMode] || labels[0];
+    btnHudCam.classList.toggle("active", cameraViewMode !== 0);
+  }
+
+  function cycleCameraViewMode() {
+    cameraViewMode = (cameraViewMode + 1) % 3;
+    if (cameraViewMode !== 0) ensureLocalPlayerAvatar();
+    if (localPlayerAvatar) localPlayerAvatar.grp.visible = cameraViewMode !== 0;
+    if (heldMesh) heldMesh.visible = cameraViewMode === 0;
+    syncCameraModeButton();
+    const names = ["1인칭 시점", "3인칭 뒷모습 시점", "3인칭 앞모습 시점 (내 얼굴 보기)"];
+    showToast(`${names[cameraViewMode]} (F5 / K 전환)`);
+  }
+
+  if (btnHudCam) {
+    btnHudCam.addEventListener("click", (e) => {
+      e.stopPropagation();
+      btnHudCam.blur();
+      cycleCameraViewMode();
+    });
+  }
+
+  function applyLocalCameraAndAvatar(bobY, dt, isMoving, sprint) {
+    if (cameraViewMode === 0) {
+      if (localPlayerAvatar) localPlayerAvatar.grp.visible = false;
+      if (heldMesh) heldMesh.visible = true;
+      camera.position.set(player.x, player.y + player.eyeHeight + bobY, player.z);
+      camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+      return;
+    }
+
+    const av = ensureLocalPlayerAvatar();
+    av.grp.visible = true;
+    if (heldMesh) heldMesh.visible = false;
+
+    av.grp.position.set(player.x, player.y, player.z);
+    av.bodyPivot.rotation.y = player.yaw;
+
+    const actVeh = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
+    setRemoteAvatarVehicle(av, actVeh);
+    const isSit = Boolean(sittingSeat);
+    const isSmoke = Boolean(sittingSeat && sittingSeat.isSmokingSeat);
+    if (av.cigGroup) av.cigGroup.visible = isSmoke;
+
+    if (actVeh === "rocket_chair" || actVeh === "kart") {
+      av.bodyPivot.position.y = actVeh === "kart" ? 0.10 : 0.22;
+      av.legL.rotation.x = -1.25;
+      av.legR.rotation.x = -1.25;
+      av.armL.rotation.x = -0.55;
+      av.armR.rotation.x = -0.55;
+    } else if (actVeh === "scooter") {
+      av.bodyPivot.position.y = 0.14;
+      av.legL.rotation.x = 0;
+      av.legR.rotation.x = 0;
+      av.armL.rotation.x = -0.85;
+      av.armR.rotation.x = -0.85;
+    } else if (actVeh === "bike") {
+      av.bodyPivot.position.y = 0.24;
+      av.armL.rotation.x = -0.75;
+      av.armR.rotation.x = -0.75;
+      if (isMoving) {
+        localWalkPhase += dt * 14;
+        const sw = Math.sin(localWalkPhase) * 0.45;
+        av.legL.rotation.x = -0.85 + sw;
+        av.legR.rotation.x = -0.85 - sw;
+      } else {
+        av.legL.rotation.x = -0.85;
+        av.legR.rotation.x = -0.85;
+      }
+    } else if (isSit) {
+      av.bodyPivot.position.y = 0;
+      av.legL.rotation.x = -1.25;
+      av.legR.rotation.x = -1.25;
+      av.armL.rotation.x = 0;
+      av.armR.rotation.x = isSmoke ? 0.65 : 0;
+    } else if (isMoving) {
+      av.bodyPivot.position.y = 0;
+      localWalkPhase += dt * (sprint ? 14 : 11);
+      const sw = Math.sin(localWalkPhase) * 0.6;
+      av.legL.rotation.x = sw;
+      av.legR.rotation.x = -sw;
+      av.armL.rotation.x = -sw * 0.7;
+      av.armR.rotation.x = sw * 0.7;
+    } else {
+      av.bodyPivot.position.y = 0;
+      av.legL.rotation.x *= 0.82;
+      av.legR.rotation.x *= 0.82;
+      av.armL.rotation.x *= 0.82;
+      av.armR.rotation.x *= 0.82;
+    }
+
+    // Wall-safe spring-arm raymarch so camera never clips inside walls
+    const pivotX = player.x;
+    const pivotY = player.y + 1.50;
+    const pivotZ = player.z;
+    const isFront = cameraViewMode === 2;
+    const maxDist = isFront ? 3.1 : 3.5;
+    const sinY = Math.sin(player.yaw);
+    const cosY = Math.cos(player.yaw);
+    const cosP = Math.cos(player.pitch);
+    const sinP = Math.sin(player.pitch);
+
+    const dirX = isFront ? -sinY * cosP : sinY * cosP;
+    const dirY = isFront ? Math.max(-0.45, Math.min(0.65, sinP * 0.65 + 0.08)) : Math.max(-0.35, Math.min(0.85, -sinP + 0.14));
+    const dirZ = isFront ? -cosY * cosP : cosY * cosP;
+    const dLen = Math.hypot(dirX, dirY, dirZ) || 1;
+    const ux = dirX / dLen;
+    const uy = dirY / dLen;
+    const uz = dirZ / dLen;
+
+    let safeDist = maxDist;
+    for (let t = 0.45; t <= maxDist; t += 0.16) {
+      const tx = pivotX + ux * t;
+      const ty = pivotY + uy * t;
+      const tz = pivotZ + uz * t;
+      if (getBlockAt(Math.floor(tx), Math.floor(ty), Math.floor(tz)) !== null) {
+        safeDist = Math.max(0.55, t - 0.34);
+        break;
+      }
+    }
+
+    camera.position.set(pivotX + ux * safeDist, pivotY + uy * safeDist, pivotZ + uz * safeDist);
+    camera.lookAt(pivotX, player.y + 1.44, pivotZ);
   }
 
   function removeRemoteAvatar(cid) {
@@ -7559,6 +7733,11 @@
       claimOrReleaseRoom();
       return;
     }
+    if ((e.code === "F5" || e.code === "KeyK") && isPlaying && !e.repeat) {
+      e.preventDefault();
+      cycleCameraViewMode();
+      return;
+    }
     if (e.code === "KeyT" && !e.repeat) {
       advanceTimePhase();
       return;
@@ -8446,8 +8625,7 @@
         if (jumpPressed) {
           toggleSit();
         } else {
-          camera.position.set(player.x, player.y + player.eyeHeight, player.z);
-          camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+          applyLocalCameraAndAvatar(0, dt, false, false);
           camera.updateMatrixWorld();
           if (ts - lastTargetRaycastTs >= 48) {
             lastTargetRaycastTs = ts;
@@ -8574,8 +8752,7 @@
       const bobY = moving ? Math.sin(bobClock) * 0.032 : 0;
       heldMesh.position.y = -0.34 + (moving ? Math.abs(Math.cos(bobClock)) * 0.025 : 0);
 
-      camera.position.set(player.x, player.y + player.eyeHeight + bobY, player.z);
-      camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+      applyLocalCameraAndAvatar(bobY, dt, moving, sprint);
 
       updateVisibleChunks(false);
       updatePooledLanternLights(false);
@@ -8590,8 +8767,7 @@
       sendMove(false);
       }
     } else {
-      camera.position.set(player.x, player.y + player.eyeHeight, player.z);
-      camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+      applyLocalCameraAndAvatar(0, dt, false, false);
     }
 
     updateSmokingAnimation(dt);

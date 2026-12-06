@@ -18,9 +18,9 @@
   --accent-dark: #6ba4d9;
   --border: #e2e8f0;
   --border-strong: #cbd5e1;
-  --radius-xs: 2px;
-  --radius-sm: 3px;
-  --radius-md: 4px;
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
   --display: "Inter", "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --serif: var(--display);
   --sans: "Inter", "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -8404,8 +8404,8 @@ body {
   max-width: 410px;
   background: var(--obsidian-card);
   border: 1px solid var(--obsidian-border);
-  border-radius: var(--radius-sm);
-  padding: 14px;
+  border-radius: var(--radius-md);
+  padding: 15px;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -8441,7 +8441,7 @@ body {
 }
 
 .hero-specimen-stage {
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   background: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.12);
   overflow: hidden;
@@ -8500,11 +8500,11 @@ body {
 .hero-spec-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--obsidian-border);
-  border: 1px solid var(--obsidian-border);
-  border-radius: var(--radius-xs);
-  overflow: hidden;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
 }
 
 .hero-spec-tab {
@@ -8512,24 +8512,26 @@ body {
   align-items: center;
   gap: 5px;
   padding: 7px 8px;
-  border: none;
-  border-radius: 0;
+  border: 1px solid var(--obsidian-border);
+  border-radius: var(--radius-xs);
   background: var(--obsidian);
   color: #8b9bb0;
   font-family: var(--mono);
   font-size: 10px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .hero-spec-tab:hover {
   background: var(--obsidian-hover);
+  border-color: rgba(148, 163, 184, 0.32);
   color: #f1f5f9;
 }
 
 .hero-spec-tab.active {
   background: var(--accent);
+  border-color: var(--accent);
   color: #ffffff;
 }
 
@@ -8620,24 +8622,25 @@ body {
 .pillars-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--border);
-  border: 1px solid var(--border);
+  gap: 18px;
+  background: transparent;
+  border: none;
 }
 
 .pillar-card {
   background: var(--bg-elevated);
-  border: none;
-  border-radius: 0;
-  padding: 30px 30px 26px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 28px 28px 24px;
   box-shadow: none;
-  transition: background 0.16s ease;
+  transition: background 0.16s ease, border-color 0.16s ease;
 }
 
 .pillar-card:hover {
   transform: none;
   box-shadow: none;
-  background: var(--bg);
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
 }
 
 .pillar-idx {
@@ -8664,7 +8667,7 @@ body {
 }
 
 .pillar-fig {
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: #ffffff;
   padding: 6px;
@@ -8721,7 +8724,7 @@ body {
 .cover-plate {
   background: var(--obsidian-card);
   border: 1px solid var(--obsidian-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   padding: 10px;
   transition: background 0.16s ease, border-color 0.16s ease;
 }
@@ -8863,28 +8866,28 @@ body {
 .interactive-callout-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--border);
-  border: 1px solid var(--border);
+  gap: 18px;
+  background: transparent;
+  border: none;
 }
 
 .callout-card,
 .callout-card.light {
   padding: 26px 28px;
-  border: none;
-  border-radius: 0;
-  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
   color: var(--ink);
   box-shadow: none;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .callout-card:hover,
 .callout-card.light:hover {
   transform: none;
   box-shadow: none;
-  background: var(--bg-subtle);
-  border-color: transparent;
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
 }
 
 .callout-eyebrow,
@@ -8967,7 +8970,7 @@ body {
   background: var(--bg-subtle);
   border: 1px solid var(--border);
   border-top: 2px solid var(--ink);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   padding: 26px;
 }
 
@@ -8989,7 +8992,7 @@ body {
 .member-card {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   box-shadow: none;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
@@ -9056,7 +9059,7 @@ body {
 .orbital-stage-card {
   background: var(--obsidian);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   box-shadow: none;
 }
 
@@ -9074,7 +9077,7 @@ body {
 .orbital-detail-card {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   box-shadow: none;
 }
 
@@ -9265,7 +9268,7 @@ body {
 
 /* Playground Hub Shell & Calendar/Board/Admin Outer Shells */
 .pg-game-card {
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--bg-elevated);
   box-shadow: none;

@@ -239,44 +239,50 @@
       ctx.fillRect(0, 0, w, h);
     });
 
+    const core = window.YHIHCore;
+    const pbr = (preset, opts) =>
+      core && typeof core.createPbrMaterial === "function"
+        ? core.createPbrMaterial(preset, Object.assign({ unique: true }, opts || {}))
+        : null;
+
     return {
-      timberMat: new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.68, metalness: 0.03 }),
-      darkTimberMat: new THREE.MeshStandardMaterial({ map: darkWoodTex, roughness: 0.64, metalness: 0.03 }),
-      plinthMat: new THREE.MeshStandardMaterial({ map: plinthTex, roughness: 0.88, metalness: 0.04 }),
-      padMat: new THREE.MeshStandardMaterial({ map: padTex, roughness: 0.86, metalness: 0.02 }),
-      benchSlatMat: new THREE.MeshStandardMaterial({ map: benchSlatTex, roughness: 0.62, metalness: 0.04 }),
-      ironMat: new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.42, metalness: 0.72, envMapIntensity: 1.15 }),
-      roofMat: new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.80, metalness: 0.05 }),
-      soffitMat: new THREE.MeshStandardMaterial({ map: darkWoodTex, roughness: 0.72, metalness: 0.02, side: THREE.DoubleSide }),
-      steelMat: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.82, envMapIntensity: 1.25 }),
-      darkSteelMat: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.36, metalness: 0.75, envMapIntensity: 1.15 }),
+      timberMat: pbr("wood_panel", { color: 0xb07c56 }) || new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.68, metalness: 0.03 }),
+      darkTimberMat: pbr("dark_oak") || new THREE.MeshStandardMaterial({ map: darkWoodTex, roughness: 0.64, metalness: 0.03 }),
+      plinthMat: pbr("concrete_gray", { color: 0xe2e8f0 }) || new THREE.MeshStandardMaterial({ map: plinthTex, roughness: 0.88, metalness: 0.04 }),
+      padMat: pbr("concrete_gray", { color: 0xd9cbb4, repU: 4, repV: 2 }) || new THREE.MeshStandardMaterial({ map: padTex, roughness: 0.86, metalness: 0.02 }),
+      benchSlatMat: pbr("planks", { color: 0xdbe2ea }) || new THREE.MeshStandardMaterial({ map: benchSlatTex, roughness: 0.62, metalness: 0.04 }),
+      ironMat: pbr("dark_steel", { color: 0x3b4452, metalness: 0.78 }) || new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.42, metalness: 0.72, envMapIntensity: 1.15 }),
+      roofMat: pbr("corrugated_roof", { repU: 5, repV: 2 }) || new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.80, metalness: 0.05 }),
+      soffitMat: pbr("dark_oak", { side: THREE.DoubleSide }) || new THREE.MeshStandardMaterial({ map: darkWoodTex, roughness: 0.72, metalness: 0.02, side: THREE.DoubleSide }),
+      steelMat: pbr("brushed_steel") || new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.82, envMapIntensity: 1.25 }),
+      darkSteelMat: pbr("dark_steel") || new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.36, metalness: 0.75, envMapIntensity: 1.15 }),
       lampGlowMat: new THREE.MeshBasicMaterial({ color: 0xfef3c7 }),
-      vendingFrontMat: new THREE.MeshStandardMaterial({ map: vendingFrontTex, roughness: 0.28, metalness: 0.35, envMapIntensity: 1.2 }),
-      vendingSideMat: new THREE.MeshStandardMaterial({ map: vendingSideTex, roughness: 0.30, metalness: 0.35, envMapIntensity: 1.15 }),
+      vendingFrontMat: new THREE.MeshStandardMaterial({ map: vendingFrontTex, roughness: 0.26, metalness: 0.38, envMapIntensity: 1.3 }),
+      vendingSideMat: new THREE.MeshStandardMaterial({ map: vendingSideTex, roughness: 0.28, metalness: 0.38, envMapIntensity: 1.25 }),
       plaqueMat: new THREE.MeshBasicMaterial({ map: plaqueTex }),
-      oakMat: new THREE.MeshStandardMaterial({ color: 0xc9a374, roughness: 0.56, metalness: 0.04, envMapIntensity: 0.9 }),
-      cushionMat: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.5 }),
-      sofaFabricMat: new THREE.MeshStandardMaterial({ color: 0x2b5060, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.5 }),
-      sofaCushionMat: new THREE.MeshStandardMaterial({ color: 0x3b6e80, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.5 }),
-      potMat: new THREE.MeshStandardMaterial({ color: 0xb45339, roughness: 0.84, metalness: 0.02 }),
-      leafMat: new THREE.MeshStandardMaterial({ color: 0x2d7a47, roughness: 0.88, metalness: 0.0 }),
+      oakMat: pbr("planks", { color: 0xdfc198 }) || new THREE.MeshStandardMaterial({ color: 0xc9a374, roughness: 0.56, metalness: 0.04, envMapIntensity: 0.9 }),
+      cushionMat: pbr("fabric_woven", { color: 0x475569 }) || new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.5 }),
+      sofaFabricMat: pbr("fabric_woven", { color: 0x6495a8 }) || new THREE.MeshStandardMaterial({ color: 0x2b5060, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.5 }),
+      sofaCushionMat: pbr("fabric_woven", { color: 0x7cb0c4 }) || new THREE.MeshStandardMaterial({ color: 0x3b6e80, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.5 }),
+      potMat: pbr("terracotta") || new THREE.MeshStandardMaterial({ color: 0xb45339, roughness: 0.84, metalness: 0.02 }),
+      leafMat: pbr("leaves") || new THREE.MeshStandardMaterial({ color: 0x2d7a47, roughness: 0.88, metalness: 0.0 }),
       shadeMat: new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.55, roughness: 0.75, metalness: 0.0 }),
       pcScreenMat: new THREE.MeshBasicMaterial({ map: pcScreenTex }),
       blobShadowMat: new THREE.MeshBasicMaterial({ map: blobShadowTex, transparent: true, opacity: 0.72, depthWrite: false }),
-      rgbDarkMat: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.35 }),
+      rgbDarkMat: pbr("dark_steel", { color: 0x283548 }) || new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.35 }),
       rgbGlowMat: new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x06b6d4, emissiveIntensity: 0.9, roughness: 0.2 }),
-      arcadeBodyMat: new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.45, metalness: 0.25 }),
+      arcadeBodyMat: pbr("dark_steel", { color: 0x3730a3, metalness: 0.45 }) || new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.45, metalness: 0.25 }),
       arcadeNeonMat: new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.95, roughness: 0.2 }),
       arcadeScrMat: new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85, roughness: 0.15 }),
-      aquaStandMat: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }),
-      aquaWaterMat: new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.45, transparent: true, opacity: 0.32, depthWrite: false, roughness: 0.12 }),
+      aquaStandMat: pbr("dark_oak") || new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }),
+      aquaWaterMat: new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.45, transparent: true, opacity: 0.32, depthWrite: false, roughness: 0.12, envMapIntensity: 1.5 }),
       aquaFishMats: [0xfbbf24, 0xf97316, 0x34d399, 0xf472b6, 0x38bdf8].map(
         (col) => new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.55 })
       ),
-      trophyPedMat: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.4 }),
-      trophyGoldMat: new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.85 }),
-      espressoSteelMat: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.8 }),
-      espressoDarkMat: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }),
+      trophyPedMat: pbr("slate_tile", { color: 0x475569 }) || new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.4 }),
+      trophyGoldMat: pbr("gold_block", { emissive: 0xca8a04, emissiveIntensity: 0.25 }) || new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.85 }),
+      espressoSteelMat: pbr("brushed_steel", { color: 0xe2e8f0 }) || new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.8 }),
+      espressoDarkMat: pbr("dark_steel") || new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }),
       espressoGlowMat: new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.9 }),
       espressoCupMat: new THREE.MeshStandardMaterial({ color: 0xf8fafc })
     };

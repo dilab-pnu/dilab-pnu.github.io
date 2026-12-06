@@ -7064,7 +7064,8 @@
     const modalOpen =
       (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
       (typeof isShopModalOpen === "function" && isShopModalOpen()) ||
-      (typeof isSamtanModalOpen === "function" && isSamtanModalOpen());
+      (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) ||
+      (typeof isPortalModalOpen === "function" && isPortalModalOpen());
     if (!isPlaying || idleKicked || clientOutdated || isTouchDevice || menuOverlay.classList.contains("open") || propMenuOpen || invMenuOpen || modalOpen || isChatTyping()) {
       return;
     }
@@ -7102,7 +7103,8 @@
     const modalOpen =
       (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
       (typeof isShopModalOpen === "function" && isShopModalOpen()) ||
-      (typeof isSamtanModalOpen === "function" && isSamtanModalOpen());
+      (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) ||
+      (typeof isPortalModalOpen === "function" && isPortalModalOpen());
     if (locked) {
       setMenuOpen(false);
     } else if (isPlaying && !isTouchDevice && !propMenuOpen && !invMenuOpen && !modalOpen && !isChatTyping()) {
@@ -8239,11 +8241,17 @@
         if (!m || !m.userData || !m.userData.__pbrBackup) return;
         const bk = m.userData.__pbrBackup;
         const isLow = gfxQuality === "low";
-        m.normalMap = isLow ? null : bk.normalMap;
-        m.roughnessMap = isLow ? null : bk.roughnessMap;
-        m.roughness = isLow ? bk.fallbackRoughness : bk.highRoughness;
-        m.envMapIntensity = isLow ? 0.0 : bk.envMapIntensity;
-        m.needsUpdate = true;
+        const wantNorm = isLow ? null : bk.normalMap;
+        const wantRoughMap = isLow ? null : bk.roughnessMap;
+        const wantRough = isLow ? bk.fallbackRoughness : bk.highRoughness;
+        const wantEnv = isLow ? 0.0 : bk.envMapIntensity;
+        if (m.normalMap !== wantNorm || m.roughnessMap !== wantRoughMap || m.roughness !== wantRough || m.envMapIntensity !== wantEnv) {
+          m.normalMap = wantNorm;
+          m.roughnessMap = wantRoughMap;
+          m.roughness = wantRough;
+          m.envMapIntensity = wantEnv;
+          m.needsUpdate = true;
+        }
       });
     });
     scene.environment = gfxQuality === "low" ? null : (envTex || null);
@@ -8255,10 +8263,10 @@
   }
   syncGfxButtons();
 
-  btnHudTime.addEventListener("click", advanceTimePhase);
-  btnToggleTime.addEventListener("click", advanceTimePhase);
-  if (btnHudGfx) btnHudGfx.addEventListener("click", () => applyLocalGraphicsQuality(gfxQuality === "low" ? "high" : "low", true));
-  if (btnToggleGfx) btnToggleGfx.addEventListener("click", () => applyLocalGraphicsQuality(gfxQuality === "low" ? "high" : "low", true));
+  btnHudTime.addEventListener("click", () => { btnHudTime.blur(); advanceTimePhase(); });
+  btnToggleTime.addEventListener("click", () => { btnToggleTime.blur(); advanceTimePhase(); });
+  if (btnHudGfx) btnHudGfx.addEventListener("click", () => { btnHudGfx.blur(); applyLocalGraphicsQuality(gfxQuality === "low" ? "high" : "low", true); });
+  if (btnToggleGfx) btnToggleGfx.addEventListener("click", () => { btnToggleGfx.blur(); applyLocalGraphicsQuality(gfxQuality === "low" ? "high" : "low", true); });
   btnResetWorld.addEventListener("click", async () => {
     if (!authState.isHuiyeol) {
       showToast("초기화 권한이 없습니다.");
@@ -8340,7 +8348,29 @@
   let lastTabUiTs = 0;
   let lastHudCoordsText = "";
 
+  let _stepFrameErrLogged = false;
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    showToast("WebGL 그래픽 컨텍스트가 일시 중단되었습니다. 복구 중...");
+  }, false);
+  canvas.addEventListener("webglcontextrestored", () => {
+    updateAdaptiveQuality(true);
+    showToast("WebGL 그래픽이 복구되었습니다!");
+  }, false);
+
   function stepFrame(ts) {
+    requestAnimationFrame(stepFrame);
+    try {
+      stepFrameInner(ts);
+    } catch (err) {
+      if (!_stepFrameErrLogged) {
+        _stepFrameErrLogged = true;
+        console.error("[YHIH stepFrame error]", err);
+      }
+    }
+  }
+
+  function stepFrameInner(ts) {
     const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
     lastTs = ts;
 
@@ -8730,7 +8760,6 @@
 
     if (typeof updateEconomyFrame === "function") updateEconomyFrame(dt);
     renderer.render(scene, camera);
-    requestAnimationFrame(stepFrame);
   }
 
   // === Economy, Computer Typing Job, Smoking Vending Shop, VitaPower, Vehicles & Version Gate (v0.1.0) ===

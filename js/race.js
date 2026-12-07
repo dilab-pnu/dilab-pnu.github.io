@@ -161,9 +161,24 @@
   }
 
   const RACE_WS_ORIGIN = "wss://yhih-multiplayer.core-deck.workers.dev";
+  const ARCADE_VEH_KEY = "dilab_gp311_vehicle_v1";
+  const VALID_ARCADE_VEHS = new Set(["kart", "scooter", "toilet", "rocket_chair"]);
+  function readSavedArcadeVehicle() {
+    try {
+      const v = window.localStorage.getItem(ARCADE_VEH_KEY) || "";
+      return VALID_ARCADE_VEHS.has(v) ? v : "kart";
+    } catch (_) {
+      return "kart";
+    }
+  }
+  function saveArcadeVehicle(v) {
+    try {
+      if (VALID_ARCADE_VEHS.has(v)) window.localStorage.setItem(ARCADE_VEH_KEY, v);
+    } catch (_) {}
+  }
   const raceState = {
     gameMode: "arcade", // arcade (카트라이더 복셀 카트 레이싱) | draw (30초 빠른 시험감독 뽑기)
-    arcadeVehicle: "kart", // "kart" | "scooter" | "toilet" | "rocket_chair"
+    arcadeVehicle: readSavedArcadeVehicle(), // "kart" | "scooter" | "toilet" | "rocket_chair"
     arcadeRoomCode: "lab1",
     arcadeWsConnected: false,
     arcadeStatus: "",
@@ -1047,12 +1062,14 @@
   }
 
   let arcadeCleanup = null;
+  let activeArcadeSetVehicle = null;
 
   function disposeArcade3D() {
     if (typeof arcadeCleanup === "function") {
       try { arcadeCleanup(); } catch (_) {}
       arcadeCleanup = null;
     }
+    activeArcadeSetVehicle = null;
     raceState.arcadeWsConnected = false;
   }
 
@@ -1731,7 +1748,7 @@
     }
 
     // 3) Player Kart + Energy Shield Dome (all vehicles share identical balanced racing stats!)
-    const selectedVeh = raceState.arcadeVehicle || "kart";
+    let selectedVeh = VALID_ARCADE_VEHS.has(raceState.arcadeVehicle) ? raceState.arcadeVehicle : "kart";
     const baseTopSpeed = 28.0;
 
     const playerName = core.getStoredPlayerName() || "ME";
@@ -1766,8 +1783,15 @@
       wx: startFrame.x, wz: startFrame.z, heading: startFrame.heading
     };
 
-    // 4) 5 AI Kart Rivals (all driving shared YHIH karts/vehicles!)
+    // 4) 5 AI Kart Rivals (fair 2-row starting grid right alongside the player!)
     const aiVehChoices = ["kart", "scooter", "toilet", "rocket_chair", "kart"];
+    const aiGridSlots = [
+      { sOff: 0, d: -4.2 },
+      { sOff: 0, d: 4.2 },
+      { sOff: -2.6, d: -4.2 },
+      { sOff: -2.6, d: 0 },
+      { sOff: -2.6, d: 4.2 }
+    ];
     const aiPool = raceState.roster.slice(0, 5);
     const aiRacers = aiPool.map((m, idx) => {
       const av = avatarApi.createAvatar({
@@ -1783,12 +1807,13 @@
         withTripFx: true,
         scale: 1.0
       });
-      const d0 = ((idx - 2) * 2.4) || 3.4;
-      const s0 = CIRCUIT_LEN - 4 - idx * 2.2;
+      const slot = aiGridSlots[idx] || { sOff: -2.6 - idx * 1.4, d: ((idx - 2) * 2.4) || 3.4 };
+      const d0 = slot.d;
+      const s0 = ((slot.sOff % CIRCUIT_LEN) + CIRCUIT_LEN) % CIRCUIT_LEN;
       return {
-        name: m.nameKo, av, s: s0, totalDist: -(4 + idx * 2.2), lap: 1,
+        name: m.nameKo, av, s: s0, totalDist: slot.sOff, lap: 1,
         d: d0, targetD: d0, vd: 0,
-        baseSpeed: 23.5 + (idx % 3) * 1.45, speed: 0,
+        baseSpeed: 25.8 + (idx % 3) * 0.9, speed: 0,
         boostTimer: 0, spinTimer: 0, bumpCd: 0, finished: false, finishSec: 0,
         wx: 0, wz: 0, active: true
       };
@@ -1813,6 +1838,9 @@
 
     let running = false;
     let countdown = 0;
+    let countdownEndPerf = 0;
+    let lastCountdownBeep = 0;
+    let goBannerTimer = 0;
     let elapsed = 0;
     let playerTotalDist = 0;
 
@@ -1920,11 +1948,19 @@
 
       if (startBtn) {
         if (online) {
+          startBtn.disabled = false;
           startBtn.style.display = inActiveRace ? "none" : "inline-flex";
           startBtn.textContent = localReady ? "⏳ 준비 취소" : "✅ 준비 완료 (READY)";
           startBtn.style.background = localReady ? "rgba(30,41,59,0.9)" : "#0f766e";
           startBtn.style.borderColor = localReady ? "#94a3b8" : "#2dd4bf";
+        } else if (connecting) {
+          startBtn.disabled = true;
+          startBtn.style.display = "inline-flex";
+          startBtn.textContent = "대기룸 연결 중...";
+          startBtn.style.background = "rgba(30,41,59,0.85)";
+          startBtn.style.borderColor = "#64748b";
         } else {
+          startBtn.disabled = false;
           startBtn.style.display = "inline-flex";
           startBtn.textContent = inActiveRace ? "🔄 다시 출발" : "▶ 혼자 바로 출발 (AI)";
           startBtn.style.background = "#0f766e";
@@ -1932,6 +1968,27 @@
         }
       }
     }
+
+    function setLocalVehicle(nextId) {
+      const cleanId = VALID_ARCADE_VEHS.has(nextId) ? nextId : "kart";
+      selectedVeh = cleanId;
+      raceState.arcadeVehicle = cleanId;
+      saveArcadeVehicle(cleanId);
+      playerAv.setVehicle(cleanId);
+      // Immediately reflect vehicle change in local lobby snapshot so UI never flickers
+      for (let i = 0; i < lobbyPlayers.length; i++) {
+        if (lobbyPlayers[i] && lobbyPlayers[i].cid === localCid) {
+          lobbyPlayers[i] = Object.assign({}, lobbyPlayers[i], { vehicle: cleanId });
+        }
+      }
+      if (isRoomOnline()) {
+        try {
+          raceWs.send(JSON.stringify({ action: "race_vehicle", vehicle: cleanId }));
+        } catch (_) {}
+      }
+      renderLobbyUI();
+    }
+    activeArcadeSetVehicle = setLocalVehicle;
 
     function upsertRemoteRacer(p) {
       if (!p || !p.cid || p.cid === localCid) return;
@@ -2026,7 +2083,9 @@
           if (!msg) return;
           if (msg.type === "race_init" && Array.isArray(msg.players)) {
             msg.players.forEach(upsertRemoteRacer);
-            lobbyPlayers = msg.players;
+            lobbyPlayers = msg.players.map((p) =>
+              p && p.cid === localCid ? Object.assign({}, p, { vehicle: selectedVeh }) : p
+            );
             const me = lobbyPlayers.find((p) => p.cid === localCid);
             if (me) localReady = Boolean(me.ready);
             if (Array.isArray(msg.chat) && msg.chat.length > 0) {
@@ -2065,6 +2124,7 @@
                     rm.z = startFrame.z + startFrame.rz * gD;
                     rm.yaw = startFrame.heading;
                     rm.totalDist = 0;
+                    if (g.vehicle) rm.av.setVehicle(g.vehicle);
                     rm.av.root.position.set(rm.x, 0, rm.z);
                     rm.av.bodyPivot.rotation.y = rm.yaw;
                   }
@@ -2073,7 +2133,11 @@
             }
             const drawer = document.getElementById("arcade-settings-drawer");
             if (drawer) drawer.classList.remove("open");
-            const syncCountdown = msg.startAtMs ? Math.max(1.2, Math.min(3.0, (msg.startAtMs - Date.now()) / 1000)) : 2.6;
+            // Use server-specified countdownMs on local monotonic performance.now() so client OS clock skew
+            // and frame-rate differences can never cause one player to launch ahead of others.
+            const syncCountdown = Number.isFinite(Number(msg.countdownMs))
+              ? Math.max(2.0, Math.min(5.0, Number(msg.countdownMs) / 1000))
+              : 3.0;
             resetArcadeRun(true, assignedD, syncCountdown);
           }
         };
@@ -2153,21 +2217,24 @@
       aiRacers.forEach((ai, idx) => {
         ai.active = useAiRivals;
         ai.av.root.visible = useAiRivals;
-        const d0 = ((idx - 2) * 2.4) || 3.4;
-        ai.s = (CIRCUIT_LEN - 4 - idx * 2.2) % CIRCUIT_LEN;
-        ai.totalDist = -(4 + idx * 2.2);
-        ai.lap = 1; ai.d = d0; ai.targetD = d0; ai.vd = 0; ai.speed = 0;
+        const slot = aiGridSlots[idx] || { sOff: -2.6 - idx * 1.4, d: ((idx - 2) * 2.4) || 3.4 };
+        ai.s = ((slot.sOff % CIRCUIT_LEN) + CIRCUIT_LEN) % CIRCUIT_LEN;
+        ai.totalDist = slot.sOff;
+        ai.lap = 1; ai.d = slot.d; ai.targetD = slot.d; ai.vd = 0; ai.speed = 0;
         ai.boostTimer = 0; ai.spinTimer = 0; ai.bumpCd = 0; ai.finished = false; ai.finishSec = 0;
       });
       bananas.forEach((b) => { scene.remove(b.mesh); b.mesh.geometry.dispose(); });
       bananas.length = 0;
       elapsed = 0;
-      countdown = startImmediately ? (Number.isFinite(customCountdown) ? customCountdown : 2.4) : 0;
+      countdown = startImmediately ? (Number.isFinite(customCountdown) ? customCountdown : 3.0) : 0;
+      countdownEndPerf = startImmediately ? performance.now() + countdown * 1000 : 0;
+      lastCountdownBeep = startImmediately ? Math.ceil(countdown) + 1 : 0;
+      goBannerTimer = 0;
       running = Boolean(startImmediately);
       if (startImmediately) localReady = false;
       if (overlayEl) {
         overlayEl.style.display = startImmediately ? "flex" : "none";
-        overlayEl.textContent = "READY...";
+        overlayEl.textContent = startImmediately ? String(Math.ceil(countdown)) : "";
       }
       updateItemButtonUI();
       renderLobbyUI();
@@ -2234,6 +2301,9 @@
         raceWs.send(JSON.stringify({ action: "race_ready", ready: localReady, vehicle: selectedVeh }));
         sfx.tone(localReady ? 660 : 380, localReady ? 880 : 280, 0.09, "triangle", 0.05);
         renderLobbyUI();
+      } else if (raceWs && raceWs.readyState === WebSocket.CONNECTING) {
+        // Wait for room handshake instead of launching solo prematurely
+        return;
       } else {
         resetArcadeRun(true);
       }
@@ -2347,17 +2417,39 @@
       lastTs = now;
       const nowSec = now * 0.001;
 
+      let raceJustStarted = false;
       if (running && countdown > 0) {
-        countdown -= dt;
-        if (overlayEl) {
-          overlayEl.style.display = "flex";
-          overlayEl.textContent = countdown > 0.3 ? String(Math.ceil(countdown)) : "GO!";
-        }
-        if (countdown <= 0 && overlayEl) {
-          overlayEl.style.display = "none";
+        // Real monotonic wall-clock countdown (immune to FPS drops and OS clock skew)
+        countdown = Math.max(0, (countdownEndPerf - now) * 0.001);
+        pState.vx = 0;
+        pState.vz = 0;
+        pState.speed = 0;
+        if (countdown > 0) {
+          const tickNum = Math.min(3, Math.max(1, Math.ceil(countdown)));
+          if (tickNum < lastCountdownBeep) {
+            lastCountdownBeep = tickNum;
+            sfx.tone(520, 520, 0.10, "triangle", 0.055);
+          }
+          if (overlayEl) {
+            overlayEl.style.display = "flex";
+            overlayEl.textContent = String(tickNum);
+          }
+        } else {
+          raceJustStarted = true;
+          goBannerTimer = 0.7;
+          if (overlayEl) {
+            overlayEl.style.display = "flex";
+            overlayEl.textContent = "GO!";
+          }
           sfx.finish();
         }
       } else if (running && !pState.finished) {
+        if (goBannerTimer > 0) {
+          goBannerTimer = Math.max(0, goBannerTimer - dt);
+          if (goBannerTimer <= 0 && overlayEl && overlayEl.textContent === "GO!") {
+            overlayEl.style.display = "none";
+          }
+        }
         elapsed += dt;
         if (pState.spinTimer > 0) pState.spinTimer = Math.max(0, pState.spinTimer - dt);
         if (pState.bumpCd > 0) pState.bumpCd = Math.max(0, pState.bumpCd - dt);
@@ -2425,7 +2517,7 @@
           if (Math.abs(vFwd) < 0.15) vFwd = 0;
         } else {
           // Auto-accelerator ON while racing (hold Brake to stop)
-          const accRate = pState.boostTimer > 0 ? 7.5 : 3.6;
+          const accRate = pState.boostTimer > 0 ? 7.2 : 2.5;
           vFwd += (maxSpd - vFwd) * Math.min(1, dt * accRate);
         }
 
@@ -2618,18 +2710,18 @@
       // Update AI Kart Rivals + Real-World (wx, wz) Kart-to-Kart Body-Check Bounce
       aiRacers.forEach((ai, idx) => {
         if (!ai.active) return;
-        if (running && countdown <= 0 && !ai.finished) {
+        if (running && countdown <= 0 && !raceJustStarted && !ai.finished) {
           if (ai.spinTimer > 0) ai.spinTimer = Math.max(0, ai.spinTimer - dt);
           if (ai.bumpCd > 0) ai.bumpCd = Math.max(0, ai.bumpCd - dt);
           if (ai.boostTimer > 0) ai.boostTimer = Math.max(0, ai.boostTimer - dt);
-          const aiSpd = ai.spinTimer > 0 ? 5.0 : (ai.boostTimer > 0 ? ai.baseSpeed * 1.38 : ai.baseSpeed + Math.sin(nowSec * 1.1 + idx) * 2.1);
-          ai.speed += (aiSpd - ai.speed) * Math.min(1, dt * 3.5);
+          const aiSpd = ai.spinTimer > 0 ? 5.0 : (ai.boostTimer > 0 ? ai.baseSpeed * 1.32 : ai.baseSpeed + Math.sin(nowSec * 1.1 + idx) * 1.6);
+          ai.speed += (aiSpd - ai.speed) * Math.min(1, dt * 2.6);
           const dsAi = ai.speed * dt;
-          const prevAiS = ai.s;
           ai.s = (ai.s + dsAi) % CIRCUIT_LEN;
           ai.totalDist += dsAi;
-          if (prevAiS > CIRCUIT_LEN * 0.75 && ai.s < CIRCUIT_LEN * 0.25) {
-            ai.lap += 1;
+          const nextAiLap = Math.floor(Math.max(0, ai.totalDist) / CIRCUIT_LEN) + 1;
+          if (nextAiLap > ai.lap) {
+            ai.lap = nextAiLap;
             if (ai.lap > TOTAL_LAPS) { ai.finished = true; ai.finishSec = elapsed; }
           }
           ai.vd *= Math.max(0, 1 - dt * 6.5);
@@ -2790,11 +2882,13 @@
       window.removeEventListener("pointercancel", onSteerUp);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      if (lobbyChatForm) lobbyChatForm.removeEventListener("submit", onLobbyChatSubmit);
       if (startBtn) startBtn.removeEventListener("click", toggleLocalReady);
       if (lobbyReadyBtn) lobbyReadyBtn.removeEventListener("click", toggleLocalReady);
       if (lobbyOfflineBtn) lobbyOfflineBtn.removeEventListener("click", onOfflinePractice);
       if (wsBtn) wsBtn.removeEventListener("click", onWsJoin);
       if (hudItemBtn) hudItemBtn.removeEventListener("click", useBoosterOrItem);
+      if (activeArcadeSetVehicle === setLocalVehicle) activeArcadeSetVehicle = null;
       touchHandlers.forEach(({ btn, down, up }) => {
         btn.removeEventListener("pointerdown", down);
         btn.removeEventListener("pointerup", up);
@@ -3352,8 +3446,9 @@
 
     const vehSel = document.getElementById("arcade-vehicle-sel");
     function applySelectedKart(nextKartId) {
-      const nextId = nextKartId || "kart";
+      const nextId = VALID_ARCADE_VEHS.has(nextKartId) ? nextKartId : "kart";
       raceState.arcadeVehicle = nextId;
+      saveArcadeVehicle(nextId);
       if (vehSel) vehSel.value = nextId;
       document.querySelectorAll(".arcade-lobby-kart-btn").forEach((b) => {
         const active = b.getAttribute("data-kart-id") === nextId;
@@ -3362,7 +3457,11 @@
         b.style.color = active ? "#ffffff" : "#cbd5e1";
         b.style.fontWeight = active ? "700" : "500";
       });
-      initArcadeRace3D();
+      if (typeof activeArcadeSetVehicle === "function") {
+        activeArcadeSetVehicle(nextId);
+      } else {
+        initArcadeRace3D();
+      }
     }
     if (vehSel) {
       vehSel.addEventListener("change", () => applySelectedKart(vehSel.value));

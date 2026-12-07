@@ -203,7 +203,7 @@ const OFFICIAL_LAB_MEMBERS = [
 ];
 const OFFICIAL_MEMBER_SET = new Set(OFFICIAL_LAB_MEMBERS.map((m) => m.nameKo));
 
-const METALAB_BOOTH_IDS = new Set(["kg", "robot", "aibat", "lime", "lmo", "sac", "pi"]);
+const METALAB_BOOTH_IDS = new Set(["kg", "robot", "aibat", "lime", "lmo", "sac", "hpc", "pi"]);
 const METALAB_BOOTH_OWNERS = {
   kg: ["신가흔", "gaheun", "shingaheun", "김보경", "bokyeong", "bbok", "신현지", "hyeonji", "서혁진", "hyeokjin", "석소현", "sohyun"],
   robot: ["진채윤", "chaeyun", "jinchaeyun"],
@@ -211,6 +211,7 @@ const METALAB_BOOTH_OWNERS = {
   lime: ["이운환", "unhwan", "leeunhwan"],
   lmo: ["손무근", "mugeun", "mugy", "sonmugeun"],
   sac: ["이희열", "huiyeol", "polar2251", "이소윤", "soyun"],
+  hpc: ["이희열", "huiyeol", "polar2251"],
   pi: ["강준희", "profkang", "kangjunhee", "joonheekang"]
 };
 

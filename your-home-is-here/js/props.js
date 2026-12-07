@@ -1085,7 +1085,33 @@
       sh.raycast = function () {};
       group.add(sh);
     }
-    return { group, def, light };
+    const dispose = () => {
+      const disposedTex = new Set();
+      const disposedMat = new Set();
+      const disposeMat = (m) => {
+        if (!m || disposedMat.has(m) || (m.userData && m.userData.sharedPropMat)) return;
+        disposedMat.add(m);
+        if (m.map && typeof m.map.dispose === "function" && !disposedTex.has(m.map)) {
+          disposedTex.add(m.map);
+          m.map.dispose();
+        }
+        if (typeof m.dispose === "function") m.dispose();
+      };
+      group.traverse((obj) => {
+        if (obj.isMesh && obj.geometry && typeof obj.geometry.dispose === "function") {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach(disposeMat);
+          else disposeMat(obj.material);
+        }
+      });
+      if (group.userData && group.userData.screenTex && typeof group.userData.screenTex.dispose === "function" && !disposedTex.has(group.userData.screenTex)) {
+        disposedTex.add(group.userData.screenTex);
+        group.userData.screenTex.dispose();
+      }
+    };
+    return { group, def, light, dispose };
   }
 
   window.YHIHProps = {

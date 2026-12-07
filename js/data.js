@@ -591,6 +591,15 @@ window.LAB_DATA = {
   ],
   "publications": [
     {
+      "num": 95,
+      "year": 2026,
+      "authors": "Gaheun Shin, Joonhee Kang*",
+      "title": "Knowledge Graph-Augmented Small Language Models for Evidence-Grounded Materials Reasoning",
+      "journal": "Digital Discovery",
+      "status": "Accepted",
+      "link": ""
+    },
+    {
       "num": 94,
       "year": 2026,
       "authors": "Jong Hun Sung†, Un Hwan Lee†, Jiwon Lee, Jeong-Hoon Yu, Minhong Lim, Nanyang Wang, Mun Sek Kim*, Seung-Tae Hong*, Joonhee Kang*, and Jong-Sung Yu*",

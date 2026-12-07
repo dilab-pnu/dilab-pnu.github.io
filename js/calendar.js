@@ -1010,25 +1010,27 @@
                         const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
                         return `
                           <div class="cal-agenda-row compact">
-                            <span class="cal-cat-dot" style="background:${cat.color}"></span>
-                            <div class="cal-agenda-main">
+                            <div class="cal-agenda-top">
                               <div class="cal-agenda-meta">
+                                <span class="cal-cat-dot" style="background:${cat.color}"></span>
                                 <span class="cal-cat-tag" style="color:${cat.color}">${esc(cat.label)}</span>
                                 ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
                               </div>
+                              <div class="cal-row-actions">
+                                ${
+                                  ev.category === "meeting"
+                                    ? `<button type="button" class="filter-btn cal-btn-presenter" data-cal-presenter-edit="${esc(ev.id)}">+ 발표자</button>`
+                                    : ""
+                                }
+                                <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
+                                <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
+                              </div>
+                            </div>
+                            <div class="cal-agenda-main">
                               <div class="cal-agenda-title">${esc(ev.title)}</div>
                               ${renderPresentersRowHtml(ev)}
                               ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
                               ${renderAuthorMetaHtml(ev)}
-                            </div>
-                            <div class="cal-row-actions">
-                              ${
-                                ev.category === "meeting"
-                                  ? `<button type="button" class="filter-btn cal-btn-presenter" data-cal-presenter-edit="${esc(ev.id)}">+ 발표자</button>`
-                                  : ""
-                              }
-                              <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
-                              <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
                             </div>
                           </div>
                         `;

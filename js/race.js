@@ -296,17 +296,53 @@
   }
 
   async function loadHistoryFromRemote() {
-    raceState.history = readLocalHistory();
+    const localBefore = readLocalHistory();
+    raceState.history = localBefore;
+    const pendingLocals = localBefore.filter((x) => x && String(x.id || "").startsWith("local_"));
     try {
       const res = await fetch(getRaceEndpoint(), { cache: "no-store" });
       if (!res.ok) return;
       const json = await res.json();
       if (json && Array.isArray(json.results)) {
-        raceState.history = json.results;
-        writeLocalHistory(json.results);
+        const merged = pendingLocals.length > 0
+          ? [...pendingLocals, ...json.results].slice(0, 30)
+          : json.results;
+        raceState.history = merged;
+        writeLocalHistory(merged);
         if (activeRoot && document.body.contains(activeRoot) && raceState.phase !== "running") {
           renderHistorySection();
           renderStatsSection();
+        }
+        // Retry uploading any offline-saved local_ records in the background
+        if (pendingLocals.length > 0) {
+          for (const entry of pendingLocals) {
+            try {
+              const upRes = await fetch(getRaceEndpoint(), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  title: entry.title,
+                  durationSec: entry.durationSec,
+                  rankings: entry.rankings
+                })
+              });
+              const upJson = await upRes.json().catch(() => null);
+              if (upRes.ok && upJson && Array.isArray(upJson.results)) {
+                const remaining = readLocalHistory().filter(
+                  (x) => x && String(x.id || "").startsWith("local_") && x.id !== entry.id
+                );
+                const nextMerged = [...remaining, ...upJson.results].slice(0, 30);
+                raceState.history = nextMerged;
+                writeLocalHistory(nextMerged);
+                if (activeRoot && document.body.contains(activeRoot) && raceState.phase !== "running") {
+                  renderHistorySection();
+                  renderStatsSection();
+                }
+              }
+            } catch (_) {
+              break;
+            }
+          }
         }
       }
     } catch (_) {}
@@ -556,6 +592,8 @@
     podiumConfigs.forEach((cfg) => {
       const r = rankings[cfg.idx];
       if (!r) return;
+      // Avoid drawing the last-place runner twice (both on podium and in trash can) in 2-3 person races
+      if (rankings.length >= 2 && cfg.idx === rankings.length - 1) return;
       const baseY = 628;
       const topY = baseY - cfg.h;
       const cx = cfg.x + cfg.w / 2;
@@ -926,12 +964,19 @@
   function onRaceWindowBlur() {
     setFastForward(false);
   }
+  function onRaceFullscreenChange() {
+    const fsBtn = document.getElementById("race-fs-btn");
+    if (fsBtn) {
+      fsBtn.textContent = document.fullscreenElement ? "창모드" : "전체화면";
+    }
+  }
   function bindGlobalKeyListeners() {
     if (keyHandlersBound) return;
     keyHandlersBound = true;
     window.addEventListener("keydown", onRaceKeyDown);
     window.addEventListener("keyup", onRaceKeyUp);
     window.addEventListener("blur", onRaceWindowBlur);
+    document.addEventListener("fullscreenchange", onRaceFullscreenChange);
   }
   function unbindGlobalKeyListeners() {
     if (!keyHandlersBound) return;
@@ -939,6 +984,7 @@
     window.removeEventListener("keydown", onRaceKeyDown);
     window.removeEventListener("keyup", onRaceKeyUp);
     window.removeEventListener("blur", onRaceWindowBlur);
+    document.removeEventListener("fullscreenchange", onRaceFullscreenChange);
   }
 
   function stepRaceLoop(ts) {
@@ -1756,19 +1802,21 @@
       });
     });
 
-    // Dynamic Dropped Banana Hazards
+    // Dynamic Dropped Banana Hazards (single shared geometry to prevent GPU leaks)
     const bananas = [];
+    const bananaGeo = track(new THREE.ConeGeometry(0.42, 0.55, 6));
     const bananaMat = track(new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.25 }));
     function dropBananaAt(sPos, dPos) {
-      const f = sampleCircuit(sPos);
-      const mesh = new THREE.Mesh(track(new THREE.ConeGeometry(0.42, 0.55, 6)), bananaMat);
-      mesh.position.set(f.x + f.rx * dPos, 0.28, f.z + f.rz * dPos);
+      const normS = ((sPos % CIRCUIT_LEN) + CIRCUIT_LEN) % CIRCUIT_LEN;
+      const clampedD = Math.max(-(HALF_W - 1.0), Math.min(HALF_W - 1.0, Number(dPos) || 0));
+      const f = sampleCircuit(normS);
+      const mesh = new THREE.Mesh(bananaGeo, bananaMat);
+      mesh.position.set(f.x + f.rx * clampedD, 0.28, f.z + f.rz * clampedD);
       scene.add(mesh);
-      bananas.push({ s: ((sPos % CIRCUIT_LEN) + CIRCUIT_LEN) % CIRCUIT_LEN, d: dPos, mesh, life: 16 });
+      bananas.push({ s: normS, d: clampedD, mesh, life: 16 });
       if (bananas.length > 18) {
         const old = bananas.shift();
         scene.remove(old.mesh);
-        old.mesh.geometry.dispose();
       }
     }
 
@@ -1857,6 +1905,7 @@
       rocket_chair: "로켓 연구실 바퀴의자"
     };
     const remoteRacers = new Map();
+    let activeRaceCids = new Set();
     let raceWs = null;
     const localCid = `rc_${Math.random().toString(36).slice(2, 10)}`;
     let wsSendAccum = 0;
@@ -1865,6 +1914,7 @@
     let manualOffline = false;
     let currentRoomCode = String(raceState.arcadeRoomCode || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
     let rematchTimer = null;
+    let lapBannerTimer = null;
 
     let running = false;
     let disposed = false;
@@ -1895,6 +1945,7 @@
     const lobbySubEl = document.getElementById("arcade-lobby-sub");
     const lobbyListEl = document.getElementById("arcade-lobby-list");
     const lobbyReadyBtn = document.getElementById("arcade-ready-btn");
+    const lobbyForceStartBtn = document.getElementById("arcade-force-start-btn");
     const lobbyOfflineBtn = document.getElementById("arcade-lobby-offline-btn");
     const startBtn = document.getElementById("arcade-start-btn");
     const wsBtn = document.getElementById("arcade-ws-join-btn");
@@ -1922,6 +1973,7 @@
         : [{ cid: localCid, name: playerName, color: "#0284c7", vehicle: selectedVeh, ready: localReady, state: "lobby", finishMs: 0 }];
       const total = list.length;
       const readyCount = list.filter((p) => Boolean(p.ready)).length;
+      const othersRacing = list.some((p) => p && p.cid !== localCid && p.state === "racing");
 
       if (hudOnlineEl) {
         if (online) {
@@ -1938,6 +1990,8 @@
       if (lobbySubEl) {
         if (!online) {
           lobbySubEl.textContent = "실시간 대기룸 연결 중...";
+        } else if (othersRacing && !inActiveRace) {
+          lobbySubEl.textContent = "🏎️ 다른 플레이어 레이스 진행 중 — 끝나면 바로 출발하거나 혼자 연습(AI)을 누르세요!";
         } else if (total <= 1) {
           lobbySubEl.textContent = "1명 접속 중 · 준비 완료 시 AI 카트와 바로 출발합니다!";
         } else {
@@ -1975,22 +2029,33 @@
       }
 
       if (lobbyReadyBtn) {
-        lobbyReadyBtn.disabled = !online;
+        lobbyReadyBtn.disabled = !online || othersRacing;
         lobbyReadyBtn.classList.toggle("is-ready", localReady);
         lobbyReadyBtn.textContent = !online
           ? "연결 중..."
+          : othersRacing
+          ? "🏎️ 현재 레이스 종료 대기 중..."
           : localReady
           ? "⏳ 준비 취소 (다른 플레이어 대기 중)"
           : "✅ 준비 완료 (READY)";
       }
+      if (lobbyForceStartBtn) {
+        const showForce = online && !othersRacing && total >= 2 && localReady && readyCount < total;
+        lobbyForceStartBtn.style.display = showForce ? "inline-flex" : "none";
+        lobbyForceStartBtn.textContent = readyCount > 1
+          ? `▶ 준비된 ${readyCount}명만 바로 출발`
+          : "▶ 대기 무시하고 혼자 출발 (AI)";
+      }
 
       if (startBtn) {
         if (online) {
-          startBtn.disabled = false;
+          startBtn.disabled = othersRacing;
           startBtn.style.display = inActiveRace ? "none" : "inline-flex";
-          startBtn.textContent = localReady ? "⏳ 준비 취소" : "✅ 준비 완료 (READY)";
-          startBtn.style.background = localReady ? "rgba(30,41,59,0.9)" : "#0f766e";
-          startBtn.style.borderColor = localReady ? "#94a3b8" : "#2dd4bf";
+          startBtn.textContent = othersRacing
+            ? "🏎️ 레이스 진행 중..."
+            : localReady ? "⏳ 준비 취소" : "✅ 준비 완료 (READY)";
+          startBtn.style.background = (localReady || othersRacing) ? "rgba(30,41,59,0.9)" : "#0f766e";
+          startBtn.style.borderColor = (localReady || othersRacing) ? "#94a3b8" : "#2dd4bf";
         } else if (connecting) {
           startBtn.disabled = true;
           startBtn.style.display = "inline-flex";
@@ -2039,6 +2104,10 @@
       try { window.localStorage.setItem("yhih_player_name_v1", clean); } catch (_) {}
       if (playerAv && typeof playerAv.setLabel === "function") {
         playerAv.setLabel(clean);
+      }
+      const resolvedFace = core.getCustomFaceUv() || core.lookupFaceUvByName(clean) || "";
+      if (playerAv && typeof playerAv.setFaceUv === "function") {
+        playerAv.setFaceUv(resolvedFace, clean);
       }
       const nameInp = document.getElementById("arcade-lobby-name-input");
       if (nameInp && document.activeElement !== nameInp) nameInp.value = clean;
@@ -2104,6 +2173,11 @@
     function upsertRemoteRacer(p) {
       if (!p || !p.cid || p.cid === localCid) return;
       const safeName = !isPlaceholderName(p.name) ? String(p.name).trim().slice(0, 24) : "레이서";
+      const lobbySt = p.state === "lobby" || p.state === "ready" || p.state === "racing" || p.state === "finished"
+        ? p.state
+        : "";
+      const poseVal = p.pose || (!lobbySt && p.state ? p.state : "drive");
+      const finMs = Number(p.finishMs) || 0;
       let entry = remoteRacers.get(p.cid);
       if (!entry) {
         const av = avatarApi.createAvatar({
@@ -2119,7 +2193,18 @@
         });
         const initX = (Number(p.x) || 0) === 0 && (Number(p.z) || 0) === 0 ? startFrame.x : Number(p.x);
         const initZ = (Number(p.x) || 0) === 0 && (Number(p.z) || 0) === 0 ? startFrame.z : Number(p.z);
-        entry = { av, x: initX, z: initZ, yaw: Number(p.yaw) || startFrame.heading, state: p.state || "drive", totalDist: p.y || 0, name: safeName };
+        entry = {
+          av,
+          x: initX,
+          z: initZ,
+          yaw: Number(p.yaw) || startFrame.heading,
+          lobbyState: lobbySt || "lobby",
+          pose: poseVal,
+          totalDist: Number.isFinite(Number(p.y)) ? Number(p.y) : 0,
+          finished: lobbySt === "finished" && finMs > 0,
+          finishSec: finMs > 0 ? finMs / 1000 : 0,
+          name: safeName
+        };
         entry.av.root.position.set(initX, 0, initZ);
         entry.av.bodyPivot.rotation.y = entry.yaw;
         remoteRacers.set(p.cid, entry);
@@ -2131,11 +2216,22 @@
           entry.z = pz;
           entry.yaw = Number(p.yaw) || entry.yaw;
         }
-        if (Number(p.y) || 0) entry.totalDist = Number(p.y);
-        entry.state = p.state || "drive";
+        if (p.y !== undefined && Number.isFinite(Number(p.y))) {
+          entry.totalDist = Number(p.y);
+        }
+        if (lobbySt) entry.lobbyState = lobbySt;
+        if (p.pose) entry.pose = p.pose;
+        else if (!lobbySt && p.state) entry.pose = p.state;
+        if (lobbySt === "finished" && finMs > 0) {
+          entry.finished = true;
+          entry.finishSec = finMs / 1000;
+        }
         if (safeName && safeName !== entry.name) {
           entry.name = safeName;
           if (typeof entry.av.setLabel === "function") entry.av.setLabel(safeName);
+        }
+        if (typeof entry.av.setFaceUv === "function" && (p.faceUv || !isPlaceholderName(safeName))) {
+          entry.av.setFaceUv(p.faceUv || "", safeName);
         }
         if (p.vehicle) entry.av.setVehicle(p.vehicle);
       }
@@ -2146,12 +2242,20 @@
       remoteRacers.clear();
     }
 
+    function clearPingTimers() {
+      if (pingIntervalId) { clearInterval(pingIntervalId); pingIntervalId = null; }
+      while (pingTimeouts.length > 0) clearTimeout(pingTimeouts.pop());
+    }
+
     function connectRaceRoom(roomCode) {
+      clearPingTimers();
       if (raceWs) { try { raceWs.close(); } catch (_) {} raceWs = null; }
       clearRemoteRacers();
+      activeRaceCids.clear();
       lobbyPlayers = [];
       localReady = false;
       manualOffline = false;
+      if (running) resetArcadeRun(false);
       const chatLogEl = document.getElementById("arcade-lobby-chat-log");
       if (chatLogEl) chatLogEl.innerHTML = "";
       function appendLobbyChat(senderName, text, color, isSys) {
@@ -2241,17 +2345,37 @@
             renderLobbyUI();
           } else if (msg.type === "race_join" || msg.type === "race_state") {
             upsertRemoteRacer(msg.player);
+          } else if (msg.type === "race_item") {
+            if (msg.kind === "banana" && Number.isFinite(Number(msg.s))) {
+              dropBananaAt(Number(msg.s), Number(msg.d) || 0);
+            }
+          } else if (msg.type === "race_finish" && msg.cid) {
+            const rm = remoteRacers.get(msg.cid);
+            if (rm) {
+              rm.finished = true;
+              rm.lobbyState = "finished";
+              if (Number(msg.finishMs) > 0) rm.finishSec = Number(msg.finishMs) / 1000;
+            }
           } else if (msg.type === "race_leave" && msg.cid) {
             const old = remoteRacers.get(msg.cid);
             if (old) { avatarApi.disposeAvatar(old.av, scene); remoteRacers.delete(msg.cid); }
+            activeRaceCids.delete(msg.cid);
           } else if (msg.type === "race_start") {
+            const gridArr = Array.isArray(msg.grid) ? msg.grid : [];
+            const gridCids = new Set(gridArr.map((g) => g && g.cid).filter(Boolean));
+            // If a subset race started without us (e.g. onlyReady start), stay in lobby
+            if (gridCids.size > 0 && !gridCids.has(localCid)) {
+              renderLobbyUI();
+              return;
+            }
+            activeRaceCids = gridCids;
             localReady = false;
             let assignedD = 0;
-            const humanCount = Array.isArray(msg.grid) ? msg.grid.length : (1 + remoteRacers.size);
-            if (Array.isArray(msg.grid) && msg.grid.length > 1) {
-              const totalG = msg.grid.length;
+            const humanCount = gridArr.length > 0 ? gridArr.length : (1 + remoteRacers.size);
+            if (gridArr.length > 1) {
+              const totalG = gridArr.length;
               const spacing = Math.min(2.6, (HALF_W * 1.55) / Math.max(1, totalG - 1));
-              msg.grid.forEach((g) => {
+              gridArr.forEach((g) => {
                 const gD = (g.gridIdx - (totalG - 1) * 0.5) * spacing;
                 if (g.cid === localCid) {
                   assignedD = gD;
@@ -2262,6 +2386,10 @@
                     rm.z = startFrame.z + startFrame.rz * gD;
                     rm.yaw = startFrame.heading;
                     rm.totalDist = 0;
+                    rm.finished = false;
+                    rm.finishSec = 0;
+                    rm.lobbyState = "racing";
+                    rm.pose = "drive";
                     if (g.vehicle) rm.av.setVehicle(g.vehicle);
                     rm.av.root.position.set(rm.x, 0, rm.z);
                     rm.av.bodyPivot.rotation.y = rm.yaw;
@@ -2288,15 +2416,21 @@
         };
         ws.onclose = () => {
           if (raceWs !== ws) return;
+          clearPingTimers();
           raceWs = null;
           raceState.arcadeWsConnected = false;
           localReady = false;
           lobbyPlayers = [];
+          clearRemoteRacers();
+          activeRaceCids.clear();
           if (wsStatusEl) wsStatusEl.textContent = "오프라인 (AI 대전)";
           renderLobbyUI();
         };
       } catch (_) {
+        clearPingTimers();
         raceWs = null;
+        clearRemoteRacers();
+        activeRaceCids.clear();
         if (wsStatusEl) wsStatusEl.textContent = "연결 실패 — AI 대전";
         renderLobbyUI();
       }
@@ -2330,7 +2464,18 @@
         sfx.boost();
       } else if (pState.heldItem === "banana") {
         pState.heldItem = "";
-        dropBananaAt(pState.s - 2.6, pState.d);
+        const dropS = (((pState.s - 2.6) % CIRCUIT_LEN) + CIRCUIT_LEN) % CIRCUIT_LEN;
+        dropBananaAt(dropS, pState.d);
+        if (isRoomOnline()) {
+          try {
+            raceWs.send(JSON.stringify({
+              action: "race_item",
+              kind: "banana",
+              s: Number(dropS.toFixed(2)),
+              d: Number(pState.d.toFixed(2))
+            }));
+          } catch (_) {}
+        }
         sfx.throwWhoosh();
       } else if (pState.heldItem === "shield") {
         pState.heldItem = "";
@@ -2346,6 +2491,7 @@
 
     function resetArcadeRun(startImmediately, assignedGridD, customCountdown, explicitEndPerf, forceAiOpt) {
       if (rematchTimer) { clearTimeout(rematchTimer); rematchTimer = null; }
+      if (lapBannerTimer) { clearTimeout(lapBannerTimer); lapBannerTimer = null; }
       const startD = Number.isFinite(assignedGridD) ? assignedGridD : 0;
       pState.s = 0; pState.d = startD; pState.segIdx = 0; pState.lap = 1; pState.checkpoint = 0;
       pState.wx = startFrame.x + startFrame.rx * startD;
@@ -2369,7 +2515,7 @@
         ai.lap = 1; ai.d = slot.d; ai.targetD = slot.d; ai.vd = 0; ai.speed = 0;
         ai.boostTimer = 0; ai.spinTimer = 0; ai.bumpCd = 0; ai.finished = false; ai.finishSec = 0;
       });
-      bananas.forEach((b) => { scene.remove(b.mesh); b.mesh.geometry.dispose(); });
+      bananas.forEach((b) => { scene.remove(b.mesh); });
       bananas.length = 0;
       elapsed = 0;
       countdown = startImmediately ? (Number.isFinite(customCountdown) ? customCountdown : 3.0) : 0;
@@ -2432,16 +2578,26 @@
 
     // Keyboard & Touch Controls
     const keys = Object.create(null);
+    const clearArcadeInputs = () => {
+      Object.keys(keys).forEach((k) => { keys[k] = false; });
+      dragSteer = 0;
+      steerPointerId = null;
+    };
+    const onArcadeVisibility = () => {
+      if (document.hidden) clearArcadeInputs();
+    };
     const onKeyDown = (e) => {
       const ae = document.activeElement;
       if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) return;
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
       keys[e.code] = true;
-      if (e.code === "Space" || e.code === "KeyE") useBoosterOrItem();
+      if (!e.repeat && (e.code === "Space" || e.code === "KeyE")) useBoosterOrItem();
     };
     const onKeyUp = (e) => { keys[e.code] = false; };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", clearArcadeInputs);
+    document.addEventListener("visibilitychange", onArcadeVisibility);
 
     const toggleLocalReady = () => {
       if (isRoomOnline()) {
@@ -2456,10 +2612,18 @@
         resetArcadeRun(true);
       }
     };
+    const onForceStartReady = () => {
+      if (!isRoomOnline() || !localReady) return;
+      try {
+        raceWs.send(JSON.stringify({ action: "race_start", onlyReady: true }));
+      } catch (_) {}
+    };
     const onOfflinePractice = () => {
       manualOffline = true;
+      clearPingTimers();
       if (raceWs) { try { raceWs.close(); } catch (_) {} raceWs = null; }
       clearRemoteRacers();
+      activeRaceCids.clear();
       lobbyPlayers = [];
       localReady = false;
       raceState.arcadeWsConnected = false;
@@ -2503,6 +2667,7 @@
 
     if (startBtn) startBtn.addEventListener("click", toggleLocalReady);
     if (lobbyReadyBtn) lobbyReadyBtn.addEventListener("click", toggleLocalReady);
+    if (lobbyForceStartBtn) lobbyForceStartBtn.addEventListener("click", onForceStartReady);
     if (lobbyOfflineBtn) lobbyOfflineBtn.addEventListener("click", onOfflinePractice);
     if (wsBtn) wsBtn.addEventListener("click", onWsJoin);
     if (hudItemBtn) hudItemBtn.addEventListener("click", useBoosterOrItem);
@@ -2568,6 +2733,38 @@
     const FIXED_DT = 1 / 60;
     let lastPerf = performance.now();
     let miniAccum = 0;
+
+    function computeArcadeRank() {
+      const participants = [
+        { id: "self", finished: pState.finished, finishSec: pState.finishSec, dist: playerTotalDist }
+      ];
+      aiRacers.forEach((ai, idx) => {
+        if (!ai.active) return;
+        participants.push({
+          id: `ai_${idx}`,
+          finished: Boolean(ai.finished),
+          finishSec: ai.finishSec || Infinity,
+          dist: Math.max(0, ai.totalDist)
+        });
+      });
+      remoteRacers.forEach((rm, cid) => {
+        if (running && activeRaceCids.size > 0 && !activeRaceCids.has(cid)) return;
+        if (rm.lobbyState === "lobby" || rm.lobbyState === "ready") return;
+        participants.push({
+          id: cid,
+          finished: Boolean(rm.finished),
+          finishSec: rm.finishSec > 0 ? rm.finishSec : Infinity,
+          dist: Math.max(0, Number(rm.totalDist) || 0)
+        });
+      });
+      participants.sort((a, b) => {
+        if (a.finished && b.finished) return a.finishSec - b.finishSec;
+        if (a.finished !== b.finished) return a.finished ? -1 : 1;
+        return b.dist - a.dist;
+      });
+      const idx = participants.findIndex((p) => p.id === "self");
+      return { rank: idx >= 0 ? idx + 1 : 1, total: participants.length };
+    }
 
     function stepRacePhysics(sdt, nowSec) {
       if (!pState.finished) {
@@ -2709,13 +2906,15 @@
           if (pState.lap > TOTAL_LAPS) {
             pState.finished = true;
             pState.finishSec = elapsed;
+            playerTotalDist = TOTAL_LAPS * CIRCUIT_LEN;
             sfx.finish();
             if (raceWs && raceWs.readyState === WebSocket.OPEN) {
               raceWs.send(JSON.stringify({ action: "race_finish", finishMs: Math.round(elapsed * 1000) }));
             }
+            const finRk = computeArcadeRank();
             if (overlayEl) {
               overlayEl.style.display = "flex";
-              overlayEl.textContent = `FINISH! ${elapsed.toFixed(2)}s`;
+              overlayEl.textContent = `${finRk.rank}위 FINISH! ${elapsed.toFixed(2)}s`;
             }
             if (isRoomOnline()) {
               if (rematchTimer) clearTimeout(rematchTimer);
@@ -2733,11 +2932,22 @@
             if (overlayEl) {
               overlayEl.style.display = "flex";
               overlayEl.textContent = `FINAL LAP! (${pState.lap}/${TOTAL_LAPS})`;
-              setTimeout(() => { if (overlayEl && !pState.finished && !pState.wrongWay) overlayEl.style.display = "none"; }, 1100);
+              if (lapBannerTimer) clearTimeout(lapBannerTimer);
+              lapBannerTimer = setTimeout(() => {
+                lapBannerTimer = null;
+                if (!disposed && overlayEl && !pState.finished && !pState.wrongWay && overlayEl.textContent.includes("FINAL LAP")) {
+                  overlayEl.style.display = "none";
+                }
+              }, 1100);
             }
           }
         }
-        playerTotalDist = (pState.lap - 1) * CIRCUIT_LEN + pState.s;
+        if (!pState.finished) {
+          const effS = (pState.lap === 1 && pState.checkpoint === 0 && pState.s > CIRCUIT_LEN * 0.75)
+            ? (pState.s - CIRCUIT_LEN)
+            : pState.s;
+          playerTotalDist = Math.max(0, (pState.lap - 1) * CIRCUIT_LEN + effS);
+        }
 
         // Boost Pads check
         for (let i = 0; i < boostPads.length; i++) {
@@ -2771,13 +2981,14 @@
           const dsB = Math.abs(pState.s - b.s);
           if ((dsB < 1.2 || CIRCUIT_LEN - dsB < 1.2) && Math.abs(pState.d - b.d) < 1.2) {
             scene.remove(b.mesh);
-            b.mesh.geometry.dispose();
             bananas.splice(i, 1);
             if (pState.shieldTimer > 0) {
               pState.shieldTimer = 0;
               sfx.discover();
             } else {
               pState.spinTimer = 1.0;
+              pState.vx *= 0.35;
+              pState.vz *= 0.35;
               pState.speed *= 0.35;
               sfx.trip();
               fx.spawnSmokePuff(new THREE.Vector3(pState.wx, 0.4, pState.wz), 0, 0.5, 0, 0.45, 0.65, 0.65);
@@ -2814,6 +3025,19 @@
         const af = sampleCircuit(ai.s);
         ai.wx = af.x + af.rx * ai.d;
         ai.wz = af.z + af.rz * ai.d;
+        // AI banana hazard collision
+        for (let bi = bananas.length - 1; bi >= 0; bi--) {
+          const b = bananas[bi];
+          const dsB = Math.abs(ai.s - b.s);
+          if ((dsB < 1.2 || CIRCUIT_LEN - dsB < 1.2) && Math.abs(ai.d - b.d) < 1.25) {
+            scene.remove(b.mesh);
+            bananas.splice(bi, 1);
+            ai.spinTimer = 1.0;
+            ai.speed *= 0.35;
+            fx.spawnSmokePuff(new THREE.Vector3(ai.wx, 0.4, ai.wz), 0, 0.5, 0, 0.4, 0.6, 0.6);
+            break;
+          }
+        }
         if (!pState.finished) {
           const dx = pState.wx - ai.wx;
           const dz = pState.wz - ai.wz;
@@ -2909,7 +3133,6 @@
         bananas[i].life -= rawDt;
         if (bananas[i].life <= 0) {
           scene.remove(bananas[i].mesh);
-          bananas[i].mesh.geometry.dispose();
           bananas.splice(i, 1);
         }
       }
@@ -2948,8 +3171,8 @@
         avatarApi.updateAvatarPose(ai.av, { mode: aiMode, lean: ai.vd * 0.05 }, dt, nowSec, fx);
       });
 
-      // WebSocket 15Hz State Relay
-      if (raceWs && raceWs.readyState === WebSocket.OPEN && running) {
+      // WebSocket 15Hz State Relay (stop sending once finished so Worker keeps state="finished")
+      if (raceWs && raceWs.readyState === WebSocket.OPEN && running && !pState.finished) {
         wsSendAccum += rawDt;
         if (wsSendAccum >= 0.066) {
           wsSendAccum = 0;
@@ -2960,18 +3183,21 @@
             z: Number(pState.wz.toFixed(2)),
             yaw: Number(playerAv.bodyPivot.rotation.y.toFixed(2)),
             speed: Number(pState.speed.toFixed(1)),
-            state: pMode,
+            pose: pMode,
             vehicle: selectedVeh
           }));
         }
       }
-      remoteRacers.forEach((rm) => {
+      remoteRacers.forEach((rm, cid) => {
+        const isActiveInRace = !running || pState.finished || activeRaceCids.size === 0 || activeRaceCids.has(cid);
+        rm.av.root.visible = isActiveInRace;
+        if (!isActiveInRace) return;
         rm.av.root.position.lerp(new THREE.Vector3(rm.x, 0, rm.z), Math.min(1, rawDt * 12));
         rm.av.bodyPivot.rotation.y = rm.yaw;
-        avatarApi.updateAvatarPose(rm.av, { mode: rm.state === "kart_boost" ? "kart_boost" : rm.state === "spinout" ? "spinout" : "drive" }, dt, nowSec, fx);
+        avatarApi.updateAvatarPose(rm.av, { mode: rm.pose === "kart_boost" ? "kart_boost" : rm.pose === "spinout" ? "spinout" : "drive" }, dt, nowSec, fx);
 
-        // Real 2D kart-to-kart side bounce against remote multiplayer racers
-        if (running && countdown <= 0 && !pState.finished) {
+        // Real 2D kart-to-kart side bounce against actively racing multiplayer opponents only
+        if (running && countdown <= 0 && !pState.finished && rm.lobbyState !== "lobby" && rm.lobbyState !== "ready") {
           const rx = rm.av.root.position.x;
           const rz = rm.av.root.position.z;
           const dx = pState.wx - rx;
@@ -2995,19 +3221,11 @@
         }
       });
 
-      // Live Rank & Telemetry HUD
-      let rank = 1;
-      let activeAiCount = 0;
-      aiRacers.forEach((ai) => {
-        if (!ai.active) return;
-        activeAiCount++;
-        if (ai.totalDist > playerTotalDist) rank++;
-      });
-      remoteRacers.forEach((rm) => { if (rm.totalDist > playerTotalDist) rank++; });
-      const totalRacers = 1 + activeAiCount + remoteRacers.size;
+      // Live Rank & Telemetry HUD (finished racers ranked by finish time first, then by distance)
+      const rkInfo = computeArcadeRank();
       if (hudSpeedEl) hudSpeedEl.textContent = `${Math.round(pState.speed * 5.2)} km/h`;
       if (hudBoostEl) hudBoostEl.textContent = `N2O ${Math.round(pState.boostGauge)}%`;
-      if (hudRankEl) hudRankEl.textContent = `${rank} / ${totalRacers}위`;
+      if (hudRankEl) hudRankEl.textContent = `${rkInfo.rank} / ${rkInfo.total}위`;
       if (hudLapEl) hudLapEl.textContent = `LAP ${Math.min(TOTAL_LAPS, pState.lap)}/${TOTAL_LAPS}`;
       if (hudTimerEl) hudTimerEl.textContent = `${elapsed.toFixed(2)}s`;
 
@@ -3058,8 +3276,8 @@
     arcadeCleanup = () => {
       disposed = true;
       if (rematchTimer) { clearTimeout(rematchTimer); rematchTimer = null; }
-      if (pingIntervalId) { clearInterval(pingIntervalId); pingIntervalId = null; }
-      while (pingTimeouts.length > 0) clearTimeout(pingTimeouts.pop());
+      if (lapBannerTimer) { clearTimeout(lapBannerTimer); lapBannerTimer = null; }
+      clearPingTimers();
       if (rafId) cancelAnimationFrame(rafId);
       canvas.removeEventListener("pointerdown", onSteerDown);
       window.removeEventListener("pointermove", onSteerMove);
@@ -3067,10 +3285,13 @@
       window.removeEventListener("pointercancel", onSteerUp);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", clearArcadeInputs);
+      document.removeEventListener("visibilitychange", onArcadeVisibility);
       if (lobbyNameForm) lobbyNameForm.removeEventListener("submit", onLobbyNameSubmit);
       if (lobbyChatForm) lobbyChatForm.removeEventListener("submit", onLobbyChatSubmit);
       if (startBtn) startBtn.removeEventListener("click", toggleLocalReady);
       if (lobbyReadyBtn) lobbyReadyBtn.removeEventListener("click", toggleLocalReady);
+      if (lobbyForceStartBtn) lobbyForceStartBtn.removeEventListener("click", onForceStartReady);
       if (lobbyOfflineBtn) lobbyOfflineBtn.removeEventListener("click", onOfflinePractice);
       if (wsBtn) wsBtn.removeEventListener("click", onWsJoin);
       if (hudItemBtn) hudItemBtn.removeEventListener("click", useBoosterOrItem);
@@ -3082,7 +3303,7 @@
         btn.removeEventListener("pointerleave", up);
       });
       if (raceWs) { try { raceWs.close(); } catch (_) {} raceWs = null; }
-      bananas.forEach((b) => { scene.remove(b.mesh); b.mesh.geometry.dispose(); });
+      bananas.forEach((b) => { scene.remove(b.mesh); });
       bananas.length = 0;
       avatarApi.disposeAvatar(playerAv, scene);
       aiRacers.forEach((ai) => avatarApi.disposeAvatar(ai.av, scene));
@@ -3382,8 +3603,9 @@
                 <button type="submit" class="pg-hud-btn" id="arcade-lobby-chat-send" style="padding:7px 12px;font-size:12px;background:#0f766e;border-color:#2dd4bf;color:#fff;white-space:nowrap;">전송</button>
               </form>
             </div>
-            <div class="race-lobby-actions">
+            <div class="race-lobby-actions" style="display:flex;flex-direction:column;gap:6px;">
               <button type="button" class="pg-hud-btn race-lobby-ready-btn" id="arcade-ready-btn">✅ 준비 완료 (READY)</button>
+              <button type="button" class="pg-hud-btn" id="arcade-force-start-btn" style="display:none;justify-content:center;background:rgba(15,118,110,0.45);border-color:#2dd4bf;color:#ccfbf1;font-size:12px;">▶ 준비된 인원만 바로 출발</button>
             </div>
           </div>
 
@@ -3676,10 +3898,8 @@
       fsBtn.addEventListener("click", () => {
         if (document.fullscreenElement) {
           document.exitFullscreen?.().catch(() => {});
-          fsBtn.textContent = "전체화면";
         } else {
           document.documentElement.requestFullscreen?.().catch(() => {});
-          fsBtn.textContent = "창모드";
         }
       });
     }

@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed35";
+  const ASSET_VER = "ed36";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -196,14 +196,19 @@
     raceOnlineLastFetch = now;
     try {
       const res = await fetch("https://yhih-multiplayer.core-deck.workers.dev/api/race-status?room=lab1", { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const n = data && typeof data.online === "number" ? data.online : 0;
       raceOnlineCount = n;
       document.querySelectorAll(".race-live-online-text").forEach((el) => {
         el.textContent = state.lang === "ko" ? `${n}명 온라인` : `${n} Online`;
       });
-    } catch (_) {}
+    } catch (_) {
+      if (raceOnlineCount === null) raceOnlineCount = 0;
+      document.querySelectorAll(".race-live-online-text").forEach((el) => {
+        el.textContent = state.lang === "ko" ? `${raceOnlineCount}명 온라인` : `${raceOnlineCount} Online`;
+      });
+    }
   }
 
   let yhihOnlineCount = null;

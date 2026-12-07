@@ -346,13 +346,15 @@
   function renderPresentersRowHtml(ev) {
     if (!ev || ev.category !== "meeting") return "";
     const presenters = normalizePresenters(ev.presenters);
+    const addBtn = `<button type="button" class="cal-pres-add-btn" data-cal-presenter-edit="${esc(ev.id)}" title="발표자 추가 / 편집" aria-label="발표자 추가">+</button>`;
     if (presenters.length === 0) {
-      return `<div class="cal-agenda-presenters empty"><span class="cal-pres-lbl">발표</span><span class="cal-pres-empty">발표자 미정</span></div>`;
+      return `<div class="cal-agenda-presenters empty"><span class="cal-pres-lbl">발표</span><span class="cal-pres-empty">발표자 미정</span>${addBtn}</div>`;
     }
     return `
       <div class="cal-agenda-presenters">
         <span class="cal-pres-lbl">발표</span>
         ${presenters.map((p) => `<span class="cal-pres-chip">${esc(p)}</span>`).join("")}
+        ${addBtn}
       </div>
     `;
   }
@@ -882,11 +884,6 @@
                               ${renderAuthorMetaHtml(ev)}
                             </div>
                             <div class="cal-row-actions">
-                              ${
-                                ev.category === "meeting"
-                                  ? `<button type="button" class="filter-btn cal-btn-presenter" data-cal-presenter-edit="${esc(ev.id)}">+ 발표자</button>`
-                                  : ""
-                              }
                               <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
                               <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
                             </div>
@@ -1017,11 +1014,6 @@
                                 ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
                               </div>
                               <div class="cal-row-actions">
-                                ${
-                                  ev.category === "meeting"
-                                    ? `<button type="button" class="filter-btn cal-btn-presenter" data-cal-presenter-edit="${esc(ev.id)}">+ 발표자</button>`
-                                    : ""
-                                }
                                 <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
                                 <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
                               </div>

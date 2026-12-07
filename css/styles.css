@@ -10834,14 +10834,28 @@ body {
   color: var(--ink-muted);
 }
 
-.cal-btn-presenter {
-  border-color: rgba(0, 91, 172, 0.3) !important;
-  color: #005bac !important;
-  background: rgba(0, 91, 172, 0.05) !important;
+.cal-pres-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px dashed rgba(0, 91, 172, 0.42);
+  background: rgba(0, 91, 172, 0.05);
+  color: #005bac;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.cal-btn-presenter:hover {
-  background: rgba(0, 91, 172, 0.12) !important;
+.cal-pres-add-btn:hover {
+  background: rgba(0, 91, 172, 0.14);
+  border-style: solid;
+  border-color: #005bac;
 }
 
 .cal-presenter-box {

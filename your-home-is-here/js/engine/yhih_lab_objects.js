@@ -90,6 +90,8 @@
 
     const glassMat = palette.glass || new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.45 });
     const metalMat = palette.brushed_steel || new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.82 });
+    if (palette.glass) glassMat.userData = Object.assign(glassMat.userData || {}, { sharedMat: true });
+    if (palette.brushed_steel) metalMat.userData = Object.assign(metalMat.userData || {}, { sharedMat: true });
     const glowMat = new THREE.MeshStandardMaterial({
       color: accentColor,
       emissive: accentColor,

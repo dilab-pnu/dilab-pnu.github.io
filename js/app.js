@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed37";
+  const ASSET_VER = "ed38";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -4570,7 +4570,10 @@
       if (drawerBtn) drawerBtn.setAttribute("aria-expanded", String(next));
     };
     if (drawerBtn) {
-      drawerBtn.addEventListener("click", () => toggleDrawer());
+      drawerBtn.addEventListener("click", () => {
+        drawerBtn.blur();
+        toggleDrawer();
+      });
     }
 
     const camModeBtn = document.getElementById("pg-cam-mode-btn");
@@ -4593,6 +4596,7 @@
     if (fsBtn) {
       updateFsLabel();
       fsBtn.addEventListener("click", () => {
+        fsBtn.blur();
         if (document.fullscreenElement) {
           document.exitFullscreen?.().catch(() => {});
         } else {
@@ -4604,8 +4608,10 @@
     const onTabDrawerKey = (e) => {
       if (e.key !== "Tab") return;
       const ae = document.activeElement;
-      if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.tagName === "BUTTON" || ae.tagName === "A")) return;
+      if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.tagName === "A")) return;
+      if (ae && ae.tagName === "BUTTON" && !ae.closest(".pg-immersive-root")) return;
       if (document.getElementById("pg-dream-modal")?.classList.contains("open")) return;
+      if (document.getElementById("pg-samtan-viewer")?.style.display === "flex") return;
       if (document.getElementById("member-dossier-modal")?.classList.contains("open")) return;
       if (document.getElementById("lightbox")?.classList.contains("open")) return;
       e.preventDefault();
@@ -4622,6 +4628,7 @@
     const sfxBtn = document.getElementById("pg-sfx-toggle");
     if (sfxBtn) {
       sfxBtn.addEventListener("click", () => {
+        sfxBtn.blur();
         state.pgMuted = !state.pgMuted;
         sfxBtn.textContent = state.pgMuted ? "SFX Off" : "SFX On";
       });

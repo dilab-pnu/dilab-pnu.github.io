@@ -13,6 +13,7 @@
     lime:  { x: -4.2, z: -3.0, side: -1, accent: "#0284c7", objId: "zone_lime" },
     lmo:   { x:  4.2, z: -6.8, side:  1, accent: "#9b148e", objId: "zone_lmo" },
     sac:   { x: -4.2, z: -10.8, side: -1, accent: "#0f766e", objId: "zone_sac" },
+    hpc:   { x:  4.2, z: -12.6, side:  1, accent: "#0369a1", objId: "hpc_rack" },
     pi:    { x:  0.0, z: -18.5, side:  0, accent: "#eab308", objId: "" }
   };
 
@@ -23,6 +24,7 @@
     lime: [],
     lmo: [],
     sac: [],
+    hpc: [],
     pi: []
   };
 
@@ -135,10 +137,11 @@
     const staticBoothHitMeshes = [];
     const stationHitMeshes = [];
     const updatables = [];
+    const staticDisposables = [];
     if (hangarDoor) updatables.push(hangarDoor);
 
     const stationList = Array.isArray(stations) && stations.length > 0 ? stations : [];
-    const allBoothIds = ["kg", "robot", "aibat", "lime", "lmo", "sac", "pi"];
+    const allBoothIds = ["kg", "robot", "aibat", "lime", "lmo", "sac", "hpc", "pi"];
 
     allBoothIds.forEach((bid) => {
       const bc = getBoothCenter(bid);
@@ -196,6 +199,25 @@
         scene.add(baySign);
         track(baySign.material);
         if (baySign.userData.tex) track(baySign.userData.tex);
+
+        if (bid === "hpc") {
+          [-0.65, 0.65].forEach((dzRack) => {
+            const rack = reg.createObject("hpc_rack");
+            if (rack && rack.group) {
+              rack.group.position.set(bc.x + 1.85, 0.02, bc.z + dzRack);
+              rack.group.rotation.y = -Math.PI * 0.5;
+              scene.add(rack.group);
+              updatables.push(rack);
+              staticDisposables.push(rack);
+              rack.group.traverse((m) => {
+                if (m.isMesh) {
+                  m.userData.boothId = "hpc";
+                  staticBoothHitMeshes.push(m);
+                }
+              });
+            }
+          });
+        }
       } else {
         // PI Office sleek lab floor border + glass side wings
         const piPad = vb.addFloorPlane(bc.x, 0.02, bc.z, 7.6, 5.2, "marble", { repU: 5, repV: 4 });
@@ -223,7 +245,32 @@
       const rt = boothRuntimeGroups.get(bid);
       if (!rt) return;
       rt.entries.forEach((en) => {
-        if (en.obj && typeof en.obj.dispose === "function") en.obj.dispose();
+        if (en.obj && typeof en.obj.dispose === "function") {
+          en.obj.dispose();
+        } else if (en.group) {
+          const disposedTex = new Set();
+          const disposedMat = new Set();
+          const disposeMat = (m) => {
+            if (!m || disposedMat.has(m) || (m.userData && m.userData.sharedPropMat)) return;
+            disposedMat.add(m);
+            if (m.map && typeof m.map.dispose === "function" && !disposedTex.has(m.map)) {
+              disposedTex.add(m.map);
+              m.map.dispose();
+            }
+            if (typeof m.dispose === "function") m.dispose();
+          };
+          en.group.traverse((obj) => {
+            if (obj.isMesh && obj.geometry && typeof obj.geometry.dispose === "function") obj.geometry.dispose();
+            if (obj.material) {
+              if (Array.isArray(obj.material)) obj.material.forEach(disposeMat);
+              else disposeMat(obj.material);
+            }
+          });
+          if (en.group.userData && en.group.userData.screenTex && typeof en.group.userData.screenTex.dispose === "function" && !disposedTex.has(en.group.userData.screenTex)) {
+            disposedTex.add(en.group.userData.screenTex);
+            en.group.userData.screenTex.dispose();
+          }
+        }
         if (en.group && en.group.parent) en.group.parent.remove(en.group);
       });
       rt.entries.length = 0;
@@ -271,8 +318,9 @@
     async function loadServerBooths() {
       try {
         const res = await fetch(`${WORKER_ORIGIN}/api/metalab-booths`, { cache: "no-store" });
-        if (!res.ok) return;
+        if (disposed || !res.ok) return;
         const json = await res.json();
+        if (disposed) return;
         if (json && json.defaultOwners) serverDefaultOwners = json.defaultOwners;
         if (json && json.booths) {
           Object.keys(json.booths).forEach((bid) => {
@@ -297,13 +345,14 @@
       if (typeof core.fetchMemberLinks === "function") {
         await core.fetchMemberLinks(true);
       }
-      if (!tok) return;
+      if (disposed || !tok) return;
       try {
         const res = await fetch("https://api.github.com/user", {
           headers: { Authorization: `Bearer ${tok}`, Accept: "application/vnd.github+json" }
         });
-        if (!res.ok) return;
+        if (disposed || !res.ok) return;
         const u = await res.json();
+        if (disposed) return;
         if (u && u.login) {
           const lk = core.normKey(u.login);
           const linkedName = (core.memberLinkCache && core.memberLinkCache.byLogin && core.memberLinkCache.byLogin[lk]) || "";
@@ -315,6 +364,14 @@
             linkedMember: resolvedMember,
             isAdmin: lk === "polar2251"
           };
+          if (playerAv) {
+            const displayLabel = linkedName || (resolvedMember && resolvedMember.nameKo) || core.getStoredPlayerName() || u.login;
+            if (typeof playerAv.setLabel === "function") playerAv.setLabel(displayLabel);
+            if (typeof playerAv.setFaceUv === "function") {
+              const faceUrl = resolvedMember && resolvedMember.faceFile ? core.resolveAsset(resolvedMember.faceFile) : "";
+              playerAv.setFaceUv(faceUrl, displayLabel);
+            }
+          }
           updateBoothEditorAccessUI();
         }
       } catch (_) {}
@@ -343,14 +400,22 @@
     const npcObjs = [];
     const npcHitMeshes = [];
     const npcList = Array.isArray(npcs) ? npcs : [];
+    const researchBoothIds = ["kg", "robot", "aibat", "lime", "lmo", "sac", "hpc"];
+    const boothNpcCounts = Object.create(null);
 
     npcList.forEach((n, idx) => {
       const isPI = Boolean(n.role === "PI" || /강준희|junhee kang/i.test(`${n.nameKo || ""} ${n.name || ""}`));
-      const bid = isPI ? "pi" : (n.stationId && BOOTH_COORDS[n.stationId] ? n.stationId : allBoothIds[idx % 6]);
+      const rawZone = String(n.stationId || n.topic || "").trim().toLowerCase();
+      const bid = isPI ? "pi" : (rawZone && BOOTH_COORDS[rawZone] ? rawZone : researchBoothIds[idx % researchBoothIds.length]);
       const bc = getBoothCenter(bid);
-      const offsetAngle = (idx * 2.1) % (Math.PI * 2);
-      const wx = isPI ? 0.0 : bc.x + Math.cos(offsetAngle) * 1.25 - bc.side * 0.6;
-      const wz = isPI ? -17.2 : bc.z + Math.sin(offsetAngle) * 0.9;
+      const slotInBooth = boothNpcCounts[bid] || 0;
+      boothNpcCounts[bid] = slotInBooth + 1;
+      const spreadAngles = [0, 0.85, -0.85, 1.55, -1.55, 2.2, -2.2];
+      const ang = spreadAngles[slotInBooth % spreadAngles.length];
+      const radiusX = slotInBooth === 0 ? 0.55 : 1.18;
+      const radiusZ = slotInBooth === 0 ? 0.0 : 1.08;
+      const wx = isPI ? 0.0 : bc.x - bc.side * radiusX + Math.cos(ang) * (slotInBooth === 0 ? 0 : 0.45);
+      const wz = isPI ? -17.2 : bc.z + Math.sin(ang) * radiusZ;
 
       const av = avatarApi.createAvatar({
         scene,
@@ -400,6 +465,13 @@
       scale: 0.94
     });
     playerAv.root.visible = false;
+
+    let disposed = false;
+    let editorOpen = false;
+    let viewerEl = null;
+    const keys = Object.create(null);
+    const dpadVec = { x: 0, z: 0 };
+    let activeLookPointerId = null;
 
     // 1st-Person Player Physics & Camera State (YHIH-identical Pointer Lock)
     const player = {
@@ -497,8 +569,33 @@
     const dreamNoBtn = document.getElementById("pg-dream-no");
     const fpToggleBtn = document.getElementById("pg-fp-toggle");
     const camModeBtn = document.getElementById("pg-cam-mode-btn");
+    const crosshairEl = document.getElementById("pg-fp-crosshair");
     const matrixOverlay = document.getElementById("pg-matrix-overlay");
     const matrixLogEl = document.getElementById("pg-matrix-log");
+    let promptToastText = "";
+    let promptToastUntil = 0;
+
+    function isDreamModalOpen() {
+      return Boolean(dreamModalEl && dreamModalEl.classList.contains("open"));
+    }
+
+    function isSamtanViewerOpen() {
+      return Boolean(viewerEl && viewerEl.style.display === "flex");
+    }
+
+    function syncCrosshairVisibility() {
+      if (!crosshairEl) return;
+      const show = !overviewMode && !editorOpen && !isDreamModalOpen() && !isSamtanViewerOpen();
+      crosshairEl.classList.toggle("active", show);
+    }
+
+    function clearMovementInputs() {
+      Object.keys(keys).forEach((k) => { keys[k] = false; });
+      dpadVec.x = 0;
+      dpadVec.z = 0;
+      draggingLook = false;
+      activeLookPointerId = null;
+    }
 
     function unlockPointer() {
       if (document.pointerLockElement === canvas && document.exitPointerLock) {
@@ -516,6 +613,7 @@
         fpToggleBtn.style.display = overviewMode ? "" : "none";
         fpToggleBtn.textContent = ko ? "꿈속 재접속" : "Re-enter 1P";
       }
+      syncCrosshairVisibility();
     }
     syncCameraButtons();
 
@@ -524,6 +622,8 @@
       ceilingGroup.visible = false;
       playerAv.root.visible = true;
       playerAv.root.position.set(player.x, 0, player.z);
+      playerAv.bodyPivot.rotation.y = player.yaw + Math.PI;
+      clearMovementInputs();
       unlockPointer();
       syncCameraButtons();
     }
@@ -536,6 +636,7 @@
     }
 
     function openDreamModal() {
+      clearMovementInputs();
       unlockPointer();
       sfx.wakePrompt();
       if (typeof onSelectStation === "function") onSelectStation("pi", false);
@@ -543,6 +644,7 @@
         dreamModalEl.classList.add("open");
         dreamModalEl.setAttribute("aria-hidden", "false");
       }
+      syncCrosshairVisibility();
     }
 
     function closeDreamModal() {
@@ -550,6 +652,7 @@
         dreamModalEl.classList.remove("open");
         dreamModalEl.setAttribute("aria-hidden", "true");
       }
+      syncCrosshairVisibility();
     }
 
     const activeTimers = new Set();
@@ -703,12 +806,12 @@
 
     // Lightweight Modular Booth Editor Overlay (injected inside viewport; cleaned up on exit)
     let activeBoothId = "kg";
-    let editorOpen = false;
     let selectedPaletteEntry = { kind: "prop", id: "samtanbyme" };
     let placeRotY = 0;
     let pendingScreenImage = "";
 
     const viewportEl = canvas.parentElement;
+    const rosterCount = Array.isArray(core.OFFICIAL_LAB_ROSTER) ? core.OFFICIAL_LAB_ROSTER.length : 12;
     const editorEl = document.createElement("div");
     editorEl.id = "pg-booth-editor";
     editorEl.style.cssText =
@@ -720,7 +823,7 @@
       </div>
       <div id="pg-be-status" style="color:#cbd5e1;margin-bottom:8px;line-height:1.4;"></div>
       <div id="pg-be-link-wrap" style="display:none;margin-bottom:8px;padding:8px;border-radius:8px;background:rgba(15,118,110,0.18);border:1px solid rgba(45,212,191,0.35);">
-        <div style="font-size:11px;color:#fde68a;margin-bottom:5px;line-height:1.35;">공식 연구실 명단(14명)에서 본인 이름을 1회 연동하면 담당 부스를 바로 꾸밀 수 있습니다.</div>
+        <div style="font-size:11px;color:#fde68a;margin-bottom:5px;line-height:1.35;">공식 연구실 명단(${rosterCount}명)에서 본인 이름을 1회 연동하면 담당 부스를 바로 꾸밀 수 있습니다.</div>
         <div style="display:flex;gap:5px;align-items:center;">
           <select id="pg-be-link-select" style="flex:1;min-width:0;padding:5px 6px;border-radius:6px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:11.5px;"></select>
           <button type="button" id="pg-be-link-btn" class="pg-hud-btn" style="background:#0f766e;border-color:#2dd4bf;color:#fff;white-space:nowrap;">본인 연동</button>
@@ -753,7 +856,7 @@
     if (viewportEl) viewportEl.appendChild(editorEl);
 
     // Full-size Samtanbyme Screen Viewer Modal (opens when any visitor clicks a Samtanbyme)
-    const viewerEl = document.createElement("div");
+    viewerEl = document.createElement("div");
     viewerEl.id = "pg-samtan-viewer";
     viewerEl.style.cssText =
       "position:absolute;inset:0;z-index:35;background:rgba(2,6,23,0.82);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px;";
@@ -772,8 +875,13 @@
     const svImg = viewerEl.querySelector("#pg-sv-img");
     const svText = viewerEl.querySelector("#pg-sv-text");
     const svClose = viewerEl.querySelector("#pg-sv-close");
+    function closeSamtanViewer() {
+      if (viewerEl) viewerEl.style.display = "none";
+      syncCrosshairVisibility();
+    }
     function openSamtanViewer(meta) {
       const m = (meta && meta.meta) || meta || {};
+      clearMovementInputs();
       unlockPointer();
       if (svTitle) svTitle.textContent = m.screenTitle || "삼탠바이미 디스플레이";
       if (svImg) {
@@ -789,10 +897,11 @@
         svText.textContent = m.screenText || (m.screenImage ? "" : "아직 등록된 글이나 사진이 없습니다. 담당자는 B키(부스 꾸미기)에서 화면을 편집할 수 있습니다.");
       }
       viewerEl.style.display = "flex";
+      syncCrosshairVisibility();
     }
-    if (svClose) svClose.addEventListener("click", () => { viewerEl.style.display = "none"; });
+    if (svClose) svClose.addEventListener("click", closeSamtanViewer);
     viewerEl.addEventListener("click", (ev) => {
-      if (ev.target === viewerEl) viewerEl.style.display = "none";
+      if (ev.target === viewerEl) closeSamtanViewer();
     });
 
     // Add quick "부스 꾸미기 (B)" button to top-left HUD
@@ -985,6 +1094,7 @@
     function setEditorOpen(nextOpen) {
       editorOpen = Boolean(nextOpen);
       if (editorOpen) {
+        clearMovementInputs();
         unlockPointer();
         activeBoothId = detectNearestBoothId();
         populateEditorPalette();
@@ -994,6 +1104,7 @@
       } else {
         editorEl.style.display = "none";
       }
+      syncCrosshairVisibility();
     }
 
     editorToggleBtn.addEventListener("click", () => {
@@ -1025,12 +1136,14 @@
     }
     if (beSClearImg) {
       beSClearImg.addEventListener("click", () => {
+        beSClearImg.blur();
         pendingScreenImage = "";
         if (beSImgStatus) beSImgStatus.textContent = "첨부 사진 제거됨 (텍스트 모드)";
       });
     }
     if (beSApply) {
       beSApply.addEventListener("click", () => {
+        beSApply.blur();
         if (!canCurrentUserEditBooth(activeBoothId)) return;
         const bdata = boothDataMap.get(activeBoothId);
         if (!bdata) return;
@@ -1047,18 +1160,22 @@
     }
     if (beRotBtn) {
       beRotBtn.addEventListener("click", () => {
+        beRotBtn.blur();
         placeRotY = (placeRotY + Math.PI * 0.5) % (Math.PI * 2);
         updateBoothEditorAccessUI();
       });
     }
     if (beAddBtn) {
       beAddBtn.addEventListener("click", () => {
+        beAddBtn.blur();
         if (!canCurrentUserEditBooth(activeBoothId)) return;
         const bdata = boothDataMap.get(activeBoothId);
         if (!bdata || bdata.items.length >= 24) return;
         const bc = getBoothCenter(activeBoothId);
-        const relX = Math.max(-2.3, Math.min(2.3, Number((player.x - bc.x).toFixed(2))));
-        const relZ = Math.max(-1.5, Math.min(1.5, Number((player.z - bc.z).toFixed(2))));
+        const maxX = activeBoothId === "pi" ? 3.4 : 2.3;
+        const maxZ = activeBoothId === "pi" ? 2.2 : 1.5;
+        const relX = Math.max(-maxX, Math.min(maxX, Number((player.x - bc.x).toFixed(2))));
+        const relZ = Math.max(-maxZ, Math.min(maxZ, Number((player.z - bc.z).toFixed(2))));
         const newItem = {
           kind: selectedPaletteEntry.kind,
           id: selectedPaletteEntry.id,
@@ -1080,16 +1197,19 @@
     }
     if (beUndoBtn) {
       beUndoBtn.addEventListener("click", () => {
+        beUndoBtn.blur();
         if (!canCurrentUserEditBooth(activeBoothId)) return;
         const bdata = boothDataMap.get(activeBoothId);
         if (!bdata || bdata.items.length === 0) return;
         bdata.items.pop();
         rebuildBoothVisuals(activeBoothId);
+        loadLatestSamtanToEditor();
         updateBoothEditorAccessUI();
       });
     }
     if (beSaveBtn) {
       beSaveBtn.addEventListener("click", async () => {
+        beSaveBtn.blur();
         const tok = core.getStoredAuthToken();
         if (!tok || !canCurrentUserEditBooth(activeBoothId)) return;
         const bdata = boothDataMap.get(activeBoothId);
@@ -1183,9 +1303,6 @@
     }
 
     // Input Listeners (YHIH-identical WASD + Pointer Lock + Mobile Multi-Touch Pointer Drag & D-pad)
-    const keys = Object.create(null);
-    const dpadVec = { x: 0, z: 0 };
-    let activeLookPointerId = null;
     let dragStartX = 0;
     let dragStartY = 0;
     let dragMovedDist = 0;
@@ -1287,16 +1404,35 @@
         handleTerminalSkipPress(e);
         return;
       }
+      if (e.code === "Escape") {
+        if (isSamtanViewerOpen()) {
+          e.preventDefault();
+          closeSamtanViewer();
+          return;
+        }
+        if (isDreamModalOpen()) {
+          e.preventDefault();
+          closeDreamModal();
+          return;
+        }
+        if (editorOpen) {
+          e.preventDefault();
+          setEditorOpen(false);
+          return;
+        }
+      }
+      if (isDreamModalOpen() || isSamtanViewerOpen()) return;
       const ae = document.activeElement;
       if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) return;
       keys[e.code] = true;
-      if (e.code === "KeyE") triggerCenterInteract();
-      else if (e.code === "KeyR") whistleGather();
-      else if (e.code === "KeyF") throwSquadMember();
-      else if (e.code === "KeyQ") releaseAllSquad();
-      else if (e.code === "KeyB") setEditorOpen(!editorOpen);
+      if (e.code === "KeyE" && !e.repeat) triggerCenterInteract();
+      else if (e.code === "KeyR" && !e.repeat) whistleGather();
+      else if (e.code === "KeyF" && !e.repeat) throwSquadMember();
+      else if (e.code === "KeyQ" && !e.repeat) releaseAllSquad();
+      else if (e.code === "KeyB" && !e.repeat) setEditorOpen(!editorOpen);
       else if (e.code === "Space" && !overviewMode && player.onGround) {
         e.preventDefault();
+        if (ae && ae.tagName === "BUTTON" && typeof ae.blur === "function") ae.blur();
         player.vy = 6.2;
         player.onGround = false;
       }
@@ -1336,9 +1472,12 @@
     const whistleBtn = document.getElementById("pg-whistle-btn");
     const throwBtn = document.getElementById("pg-throw-btn");
     const dropBtn = document.getElementById("pg-drop-btn");
-    if (whistleBtn) whistleBtn.addEventListener("click", whistleGather);
-    if (throwBtn) throwBtn.addEventListener("click", throwSquadMember);
-    if (dropBtn) dropBtn.addEventListener("click", releaseAllSquad);
+    const onWhistleClick = () => { if (whistleBtn) whistleBtn.blur(); whistleGather(); };
+    const onThrowClick = () => { if (throwBtn) throwBtn.blur(); throwSquadMember(); };
+    const onDropClick = () => { if (dropBtn) dropBtn.blur(); releaseAllSquad(); };
+    if (whistleBtn) whistleBtn.addEventListener("click", onWhistleClick);
+    if (throwBtn) throwBtn.addEventListener("click", onThrowClick);
+    if (dropBtn) dropBtn.addEventListener("click", onDropClick);
 
     const dpadBtns = Array.from(document.querySelectorAll("[data-dpad]"));
     const dpadHandlers = [];
@@ -1370,13 +1509,19 @@
       if (overviewMode) reenterFirstPerson();
       else {
         const ko = getState().lang === "ko";
-        if (interactPromptEl) {
-          interactPromptEl.textContent = ko
-            ? "1인칭 전용 모드 · 안쪽 강준희 교수님과 대화하면 전체뷰로 전환됩니다"
-            : "1st-Person Mode · Talk to Prof. Kang inside to unlock Overview";
-          interactPromptEl.classList.add("visible");
-          scheduleTimer(() => interactPromptEl.classList.remove("visible"), 2600);
-        }
+        promptToastText = ko
+          ? "1인칭 전용 모드 · 안쪽 강준희 교수님과 대화하면 전체뷰로 전환됩니다"
+          : "1st-Person Mode · Talk to Prof. Kang inside to unlock Overview";
+        promptToastUntil = performance.now() + 2600;
+      }
+    };
+    window.__pgNotifyJobSubmit = (job) => {
+      sfx.discover();
+      const hpcNpc = npcObjs.find((n) => n.boothId === "hpc");
+      if (hpcNpc) {
+        const jName = (job && job.name) || "SLURM";
+        hpcNpc.av.setBubble(`sbatch ${jName} 제출!`, "#0284c7");
+        hpcNpc.bubbleTimer = 3.2;
       }
     };
 
@@ -1422,7 +1567,6 @@
     }
 
     // Main Animation Loop
-    let disposed = false;
     let rafId = null;
     let lastTs = performance.now();
     let minimapAccum = 0;
@@ -1446,11 +1590,21 @@
           const spd = keys.ShiftLeft || keys.ShiftRight ? 8.2 : 5.2;
           const sinY = Math.sin(player.yaw);
           const cosY = Math.cos(player.yaw);
-          const nx = player.x + (-sinY * moveF + cosY * moveR) * spd * dt;
-          const nz = player.z + (-cosY * moveF - sinY * moveR) * spd * dt;
-          player.x = Math.max(-HALF_W + 0.65, Math.min(HALF_W - 0.65, nx));
-          const minZ = (!labDoorOpen && player.z >= PARTITION_Z) ? PARTITION_Z + 0.65 : Z_NORTH + 0.7;
-          player.z = Math.max(minZ, Math.min(Z_SOUTH - 0.7, nz));
+          const prevZ = player.z;
+          const nx = Math.max(-HALF_W + 0.65, Math.min(HALF_W - 0.65, player.x + (-sinY * moveF + cosY * moveR) * spd * dt));
+          let nz = Math.max(Z_NORTH + 0.7, Math.min(Z_SOUTH - 0.7, player.z + (-cosY * moveF - sinY * moveR) * spd * dt));
+          const blockedByDoor = !labDoorOpen;
+          const blockedBySideWall = Math.abs(nx) > 2.15;
+          if (blockedByDoor || blockedBySideWall) {
+            const wallBand = 0.65;
+            if (prevZ >= PARTITION_Z && nz < PARTITION_Z + wallBand) {
+              nz = PARTITION_Z + wallBand;
+            } else if (prevZ < PARTITION_Z && nz > PARTITION_Z - wallBand) {
+              nz = PARTITION_Z - wallBand;
+            }
+          }
+          player.x = nx;
+          player.z = nz;
         }
 
         // Gravity & Jump
@@ -1483,21 +1637,36 @@
         camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
 
         // Context interact prompt
-        if (interactPromptEl && !editorOpen) {
-          const ko = getState().lang === "ko";
-          let promptText = "";
-          if (!pointerLocked && !kit.isTouch) {
-            promptText = ko ? "화면을 클릭하여 1인칭 탐험 시작 · [B] 부스 꾸미기 · [Tab] 연구실 HUD" : "Click to lock mouse (1st-Person) · [B] Decorate · [Tab] Lab HUD";
-          } else if (!labDoorOpen && Math.abs(player.z - PARTITION_Z) < 4.5) {
-            promptText = ko ? "[E / 클릭] 격납고 연구실 문 열기" : "[E / Click] Open Lab Hangar Door";
-          } else if (Math.hypot(player.x, player.z - (-17.2)) < 4.2) {
-            promptText = ko ? "[E / 클릭] 강준희 교수님과 대화하기" : "[E / Click] Talk to Prof. Kang";
+        if (interactPromptEl) {
+          if (editorOpen || isDreamModalOpen() || isSamtanViewerOpen()) {
+            interactPromptEl.textContent = "";
+            interactPromptEl.classList.remove("visible");
+          } else if (now < promptToastUntil && promptToastText) {
+            interactPromptEl.textContent = promptToastText;
+            interactPromptEl.classList.add("visible");
+          } else {
+            const ko = getState().lang === "ko";
+            let promptText = "";
+            if (!pointerLocked && !kit.isTouch) {
+              promptText = ko ? "화면을 클릭하여 1인칭 탐험 시작 · [B] 부스 꾸미기 · [Tab] 연구실 HUD" : "Click to lock mouse (1st-Person) · [B] Decorate · [Tab] Lab HUD";
+            } else if (!labDoorOpen && Math.abs(player.z - PARTITION_Z) < 4.5) {
+              promptText = ko ? "[E / 클릭] 격납고 연구실 문 열기" : "[E / Click] Open Lab Hangar Door";
+            } else if (Math.hypot(player.x, player.z - (-17.2)) < 4.2) {
+              promptText = ko ? "[E / 클릭] 강준희 교수님과 대화하기" : "[E / Click] Talk to Prof. Kang";
+            }
+            interactPromptEl.textContent = promptText;
+            interactPromptEl.classList.toggle("visible", Boolean(promptText));
           }
-          interactPromptEl.textContent = promptText;
-          interactPromptEl.classList.toggle("visible", Boolean(promptText));
         }
       } else {
         // 3rd-Person Overview Camera (unlocked via Dream Exit)
+        if (interactPromptEl) {
+          interactPromptEl.textContent = "";
+          interactPromptEl.classList.remove("visible");
+        }
+        playerAv.root.position.set(player.x, 0, player.z);
+        playerAv.bodyPivot.rotation.y = player.yaw + Math.PI;
+        avatarApi.updateAvatarPose(playerAv, { mode: "idle", phase: nowSec }, dt, nowSec);
         camera.position.set(
           Math.sin(overviewYaw) * Math.cos(overviewPitch) * overviewDist,
           Math.sin(overviewPitch) * overviewDist,
@@ -1609,9 +1778,9 @@
       if (dreamNoBtn) dreamNoBtn.removeEventListener("click", onDreamNo);
       if (fpToggleBtn) fpToggleBtn.removeEventListener("click", onFpReenter);
       if (gfxBtn) gfxBtn.removeEventListener("click", onGfxToggle);
-      if (whistleBtn) whistleBtn.removeEventListener("click", whistleGather);
-      if (throwBtn) throwBtn.removeEventListener("click", throwSquadMember);
-      if (dropBtn) dropBtn.removeEventListener("click", releaseAllSquad);
+      if (whistleBtn) whistleBtn.removeEventListener("click", onWhistleClick);
+      if (throwBtn) throwBtn.removeEventListener("click", onThrowClick);
+      if (dropBtn) dropBtn.removeEventListener("click", onDropClick);
       dpadHandlers.forEach(({ btn, down, up }) => {
         btn.removeEventListener("pointerdown", down);
         btn.removeEventListener("pointerup", up);
@@ -1620,10 +1789,14 @@
       });
 
       if (editorEl.parentNode) editorEl.parentNode.removeChild(editorEl);
-      if (viewerEl.parentNode) viewerEl.parentNode.removeChild(viewerEl);
+      if (viewerEl && viewerEl.parentNode) viewerEl.parentNode.removeChild(viewerEl);
       if (editorToggleBtn.parentNode) editorToggleBtn.parentNode.removeChild(editorToggleBtn);
 
       allBoothIds.forEach(clearBoothRuntime);
+      staticDisposables.forEach((d) => {
+        if (d && typeof d.dispose === "function") d.dispose();
+        if (d && d.group && d.group.parent) d.group.parent.remove(d.group);
+      });
       if (hangarDoor) hangarDoor.dispose();
       npcObjs.forEach((no) => avatarApi.disposeAvatar(no.av, scene));
       avatarApi.disposeAvatar(playerAv, scene);
@@ -1633,6 +1806,7 @@
       delete window.__pgTeleport3D;
       delete window.__pgCycleCam;
       delete window.__pgRunExitTerminal;
+      delete window.__pgNotifyJobSubmit;
     };
   };
 })();

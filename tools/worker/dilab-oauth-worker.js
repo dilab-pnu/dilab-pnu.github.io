@@ -117,6 +117,35 @@ async function verifyLabMember(request, env) {
   return { ok: true, member };
 }
 
+function normalizePresentersList(rawVal) {
+  let list = [];
+  if (Array.isArray(rawVal)) {
+    list = rawVal;
+  } else if (typeof rawVal === "string") {
+    const trimmed = rawVal.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) list = parsed;
+      } catch (_) {
+        list = trimmed.split(/[,/\n]+/);
+      }
+    } else if (trimmed) {
+      list = trimmed.split(/[,/\n]+/);
+    }
+  }
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const clean = String(item == null ? "" : item).trim().slice(0, 40);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 function sanitizeEventInput(raw, fallbackAuthor) {
   if (!raw || typeof raw !== "object") return null;
   const date = String(raw.date || "").trim();
@@ -133,23 +162,31 @@ function sanitizeEventInput(raw, fallbackAuthor) {
     ? rawId
     : `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const author = String(raw.author || fallbackAuthor || "").trim().slice(0, 60) || fallbackAuthor;
-  return { id, date, endDate: safeEndDate, category, time, title, location, author };
+  const updatedBy = String(fallbackAuthor || author || "").trim().slice(0, 60);
+  const presenters = category === "meeting" ? normalizePresentersList(raw.presenters) : [];
+  return { id, date, endDate: safeEndDate, category, time, title, location, author, updatedBy, presenters };
 }
 
 async function listCalendarEvents(db) {
   const res = await db
     .prepare(
-      "SELECT id, date, end_date AS endDate, category, time, title, location, author, created_at AS createdAt, updated_at AS updatedAt FROM calendar_events ORDER BY date ASC, time ASC, created_at ASC"
+      "SELECT id, date, end_date AS endDate, category, time, title, location, author, updated_by AS updatedBy, presenters, created_at AS createdAt, updated_at AS updatedAt FROM calendar_events ORDER BY date ASC, time ASC, created_at ASC"
     )
     .all();
-  return Array.isArray(res && res.results) ? res.results : [];
+  const rows = Array.isArray(res && res.results) ? res.results : [];
+  return rows.map((r) => ({
+    ...r,
+    updatedBy: String(r.updatedBy || ""),
+    presenters: normalizePresentersList(r.presenters)
+  }));
 }
 
 function upsertStatement(db, ev) {
+  const presentersJson = ev.presenters && ev.presenters.length > 0 ? JSON.stringify(ev.presenters) : "";
   return db
     .prepare(
-      `INSERT INTO calendar_events (id, date, end_date, category, time, title, location, author, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+      `INSERT INTO calendar_events (id, date, end_date, category, time, title, location, author, updated_by, presenters, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
        ON CONFLICT(id) DO UPDATE SET
          date = excluded.date,
          end_date = excluded.end_date,
@@ -157,9 +194,11 @@ function upsertStatement(db, ev) {
          time = excluded.time,
          title = excluded.title,
          location = excluded.location,
+         updated_by = excluded.updated_by,
+         presenters = excluded.presenters,
          updated_at = datetime('now')`
     )
-    .bind(ev.id, ev.date, ev.endDate, ev.category, ev.time, ev.title, ev.location, ev.author);
+    .bind(ev.id, ev.date, ev.endDate, ev.category, ev.time, ev.title, ev.location, ev.author, ev.updatedBy || "", presentersJson);
 }
 
 function parseUpvotesJson(raw) {

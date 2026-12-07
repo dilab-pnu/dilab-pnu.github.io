@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed36";
+  const ASSET_VER = "ed37";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -226,14 +226,19 @@
     yhihOnlineLastFetch = now;
     try {
       const res = await fetch("https://yhih-multiplayer.core-deck.workers.dev/api/state", { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const n = data && data.players && typeof data.players === "object" ? Object.keys(data.players).length : 0;
       yhihOnlineCount = n;
       document.querySelectorAll(".yhih-live-online-text").forEach((el) => {
         el.textContent = state.lang === "ko" ? `${n}명 온라인` : `${n} Online`;
       });
-    } catch (_) {}
+    } catch (_) {
+      if (yhihOnlineCount === null) yhihOnlineCount = 0;
+      document.querySelectorAll(".yhih-live-online-text").forEach((el) => {
+        el.textContent = state.lang === "ko" ? `${yhihOnlineCount}명 온라인` : `${yhihOnlineCount} Online`;
+      });
+    }
   }
 
   function syncGameLikeButtons(gameId) {

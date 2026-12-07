@@ -290,7 +290,20 @@
 
   let _cachedMats = null;
   function getSharedMats() {
-    if (!_cachedMats) _cachedMats = createSharedMaterials();
+    if (!_cachedMats) {
+      _cachedMats = createSharedMaterials();
+      const markShared = (m) => {
+        if (!m) return;
+        if (Array.isArray(m)) {
+          m.forEach(markShared);
+          return;
+        }
+        if (typeof m === "object") {
+          m.userData = Object.assign(m.userData || {}, { sharedPropMat: true });
+        }
+      };
+      Object.keys(_cachedMats).forEach((k) => markShared(_cachedMats[k]));
+    }
     return _cachedMats;
   }
 

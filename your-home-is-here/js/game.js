@@ -3230,6 +3230,7 @@
     isGoogleVisitor: false,
     guestEmailMasked: "",
     guestAffiliation: "",
+    guestOwnerKey: "",
     isHuiyeol: false
   };
   function hasVerifiedAccess() {
@@ -3550,6 +3551,7 @@
       authState.isGoogleVisitor = false;
       authState.guestEmailMasked = "";
       authState.guestAffiliation = "";
+      authState.guestOwnerKey = "";
     }
     authState.name = cleanGh ? cleanName : "Guest";
     if (nextAvatarUrl !== undefined) authState.avatarUrl = cleanGh ? String(nextAvatarUrl || "").trim() : "";
@@ -4434,11 +4436,28 @@
 
   function disposePropGroup(group) {
     if (!group) return;
+    const disposedTex = new Set();
+    const disposeMat = (m) => {
+      if (!m || (m.userData && m.userData.sharedPropMat)) return;
+      if (m.map && typeof m.map.dispose === "function" && !disposedTex.has(m.map)) {
+        disposedTex.add(m.map);
+        m.map.dispose();
+      }
+      if (typeof m.dispose === "function") m.dispose();
+    };
     group.traverse((obj) => {
       if (obj.isMesh && obj.geometry && typeof obj.geometry.dispose === "function") {
         obj.geometry.dispose();
       }
+      if (obj.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach(disposeMat);
+        else disposeMat(obj.material);
+      }
     });
+    if (group.userData && group.userData.screenTex && typeof group.userData.screenTex.dispose === "function" && !disposedTex.has(group.userData.screenTex)) {
+      disposedTex.add(group.userData.screenTex);
+      group.userData.screenTex.dispose();
+    }
   }
 
   // =========================================================================
@@ -4736,11 +4755,13 @@
   function isMyOwnerKey(ownerKey, ownerName) {
     const myN = normKey(authState.name);
     const myG = authState.ghLogin ? normKey(authState.ghLogin) : "";
+    const myGuestKey = authState.guestOwnerKey ? normKey(authState.guestOwnerKey) : "";
     const ok = ownerKey ? normKey(ownerKey) : "";
     const on = ownerName ? normKey(ownerName) : "";
     if (!ok && !on) return false;
     if (myN && (ok === myN || on === myN)) return true;
     if (myG && (ok === myG || on === myG)) return true;
+    if (myGuestKey && (ok === myGuestKey || on === myGuestKey)) return true;
     return false;
   }
 
@@ -4748,7 +4769,9 @@
     if (!isPersonalWorld()) return false;
     if (authState.isHuiyeol) return true;
     const ok = currentWorldMeta.ownerKey || currentWorldId.replace(/^home-/, "");
-    return isMyOwnerKey(ok, currentWorldMeta.ownerName) || normKey(ok) === normKey(clientId);
+    if (isMyOwnerKey(ok, currentWorldMeta.ownerName) || normKey(ok) === normKey(clientId)) return true;
+    if (typeof getMyPersonalWorldId === "function" && currentWorldId === getMyPersonalWorldId()) return true;
+    return false;
   }
 
   function canEditPropAt(px, py, pz) {
@@ -5101,7 +5124,7 @@
   let selectedProp = null;
 
   function updatePropTargeting() {
-    if (!isPlaying || propMenuOpen || invMenuOpen || isChatTyping()) {
+    if (!isPlaying || propMenuOpen || invMenuOpen || isChatTyping() || isAnyModalOpen()) {
       aimedProp = null;
       aimedSeat = null;
       aimedDoor = null;
@@ -5172,7 +5195,8 @@
       prevY: player.y,
       prevZ: player.z,
       isSmokingSeat: Boolean(seat.isSmokingSeat),
-      label: seat.label || "의자"
+      label: seat.label || "의자",
+      propId: seat.propId || ""
     };
     player.x = seat.x;
     player.z = seat.z;
@@ -5914,14 +5938,17 @@
           });
         }
       }
-      if (bodyObj.action === "move") {
-        // Never fall back to HTTP POST for high-frequency move packets (protects Worker daily request quota)
+      if (bodyObj.action === "move" || !wsAuthTicket) {
+        // Never fall back to HTTP POST for high-frequency move packets or unauthenticated sessions
         return null;
       }
       try {
         const res = await fetch(`${MP_WORKER_ORIGIN}/api/action?world=${encodeURIComponent(currentWorldId)}`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "X-YHIH-Ticket": wsAuthTicket
+          },
           body: JSON.stringify(bodyObj)
         });
         return res;
@@ -6260,6 +6287,63 @@
     updateOnlineCountUI();
   }
 
+  let mpConsecutiveHandshakeFails = 0;
+  let mpRefreshingTicket = false;
+
+  async function tryRefreshExpiredWsSession() {
+    if (mpRefreshingTicket) return false;
+    mpRefreshingTicket = true;
+    try {
+      if (!authState.isGuest && authState.ghLogin) {
+        let ghToken = "";
+        try {
+          ghToken = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
+        } catch (_) {}
+        if (ghToken) {
+          const tRes = await fetch(`${MP_WORKER_ORIGIN}/api/ws-ticket`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${ghToken}` }
+          });
+          if (tRes.ok) {
+            const tj = await tRes.json().catch(() => null);
+            if (tj && tj.ok && tj.ticket) {
+              wsAuthTicket = tj.ticket;
+              mpConsecutiveHandshakeFails = 0;
+              return true;
+            }
+          } else if (tRes.status === 401) {
+            wsAuthTicket = "";
+            disconnectMultiplayer();
+            setMenuOpen(true);
+            showToast("GitHub 로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
+            return false;
+          }
+        }
+      } else if (authState.isGoogleVisitor && wsAuthTicket) {
+        const gRes = await fetch(`${MP_WORKER_ORIGIN}/api/guest-session`, {
+          headers: { Authorization: `Bearer ${wsAuthTicket}` },
+          cache: "no-store"
+        });
+        if (gRes.status === 401) {
+          try { localStorage.removeItem(GUEST_SESSION_KEY); } catch (_) {}
+          wsAuthTicket = "";
+          authState.isGoogleVisitor = false;
+          authState.guestOwnerKey = "";
+          disconnectMultiplayer();
+          setIdentity("Guest", "", "");
+          setMenuOpen(true);
+          initGoogleSignIn();
+          showToast("방문자 임시 세션(24시간)이 만료되었습니다. 다시 로그인해 주세요.");
+          return false;
+        }
+      }
+    } catch (_) {}
+    finally {
+      mpRefreshingTicket = false;
+    }
+    return true;
+  }
+
   function connectWebSocketMultiplayer() {
     if (idleKicked || typeof WebSocket === "undefined") return;
     if (!wsAuthTicket) return;
@@ -6270,8 +6354,11 @@
     const wsUrl = `${MP_WORKER_ORIGIN.replace(/^http/, "ws")}/ws?cid=${encodeURIComponent(clientId)}&world=${encodeURIComponent(currentWorldId)}&gt=${encodeURIComponent(wsAuthTicket)}`;
     const ws = new WebSocket(wsUrl);
     mpWs = ws;
+    let openedOnce = false;
 
     ws.onopen = () => {
+      openedOnce = true;
+      mpConsecutiveHandshakeFails = 0;
       mpReconnectMs = 1500;
       if (mpHeartbeatTimer) clearInterval(mpHeartbeatTimer);
       mpHeartbeatTimer = setInterval(() => {
@@ -6318,7 +6405,26 @@
       multiplayerConnected = false;
       updateOnlineCountUI();
       _clearMpPending("연결 재시도 중");
-      if (idleKicked) return;
+      if (idleKicked || !wsAuthTicket) return;
+      if (!openedOnce) {
+        mpConsecutiveHandshakeFails += 1;
+      } else {
+        mpConsecutiveHandshakeFails = 0;
+      }
+      if (mpConsecutiveHandshakeFails >= 2) {
+        tryRefreshExpiredWsSession().then((shouldContinue) => {
+          if (!shouldContinue || idleKicked || !wsAuthTicket || mpWs) return;
+          if (!mpReconnectTimer) {
+            const delay = mpReconnectMs;
+            mpReconnectMs = Math.min(8000, Math.round(mpReconnectMs * 1.5));
+            mpReconnectTimer = setTimeout(() => {
+              mpReconnectTimer = null;
+              connectWebSocketMultiplayer();
+            }, delay);
+          }
+        });
+        return;
+      }
       if (!mpReconnectTimer) {
         const delay = mpReconnectMs;
         mpReconnectMs = Math.min(5000, Math.round(mpReconnectMs * 1.5));
@@ -6334,6 +6440,7 @@
         try { localStorage.removeItem(GUEST_SESSION_KEY); } catch (_) {}
         wsAuthTicket = "";
         authState.isGoogleVisitor = false;
+        authState.guestOwnerKey = "";
         disconnectMultiplayer();
         setIdentity("Guest", "", "");
         setMenuOpen(true);
@@ -6795,7 +6902,7 @@
     const pk = kOf(px, py, pz);
     pushUndoEdit(px, py, pz, null, blk.id);
     diffMap.set(pk, blk.id);
-    if (authState.isGuest) {
+    if (authState.isGuest && !isPersonalWorld()) {
       guestPlacedBlocks.set(pk, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
     } else {
       guestPlacedBlocks.delete(pk);
@@ -7279,15 +7386,25 @@
     }
   }
 
+  function isVisitorLogsModalOpen() {
+    return Boolean(visitorLogsModal && !visitorLogsModal.classList.contains("hidden"));
+  }
+
+  function isAnyModalOpen() {
+    return Boolean(
+      (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
+      (typeof isShopModalOpen === "function" && isShopModalOpen()) ||
+      (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) ||
+      (typeof isPortalModalOpen === "function" && isPortalModalOpen()) ||
+      isVisitorLogsModalOpen()
+    );
+  }
+
   function relockPointerIfPlaying() {
     if (document.activeElement && typeof document.activeElement.blur === "function" && !isChatTyping()) {
       document.activeElement.blur();
     }
-    const modalOpen =
-      (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
-      (typeof isShopModalOpen === "function" && isShopModalOpen()) ||
-      (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) ||
-      (typeof isPortalModalOpen === "function" && isPortalModalOpen());
+    const modalOpen = isAnyModalOpen();
     if (!isPlaying || idleKicked || clientOutdated || isTouchDevice || menuOverlay.classList.contains("open") || propMenuOpen || invMenuOpen || modalOpen || isChatTyping()) {
       return;
     }
@@ -7322,11 +7439,7 @@
 
   document.addEventListener("pointerlockchange", () => {
     const locked = document.pointerLockElement === canvas;
-    const modalOpen =
-      (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
-      (typeof isShopModalOpen === "function" && isShopModalOpen()) ||
-      (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) ||
-      (typeof isPortalModalOpen === "function" && isPortalModalOpen());
+    const modalOpen = isAnyModalOpen();
     if (locked) {
       setMenuOpen(false);
     } else if (isPlaying && !isTouchDevice && !propMenuOpen && !invMenuOpen && !modalOpen && !isChatTyping()) {
@@ -7612,7 +7725,7 @@
   });
 
   window.addEventListener("wheel", (e) => {
-    if (!isPlaying || isChatTyping()) return;
+    if (!isPlaying || isChatTyping() || propMenuOpen || invMenuOpen || isAnyModalOpen()) return;
     if (e.deltaY > 0) selectHotbarSlot(activeSlotIdx + 1);
     else if (e.deltaY < 0) selectHotbarSlot(activeSlotIdx - 1);
   }, { passive: true });
@@ -7635,6 +7748,22 @@
       return;
     }
     if (e.code === "Escape") {
+      if (isVisitorLogsModalOpen()) {
+        e.preventDefault();
+        visitorLogsModal.classList.add("hidden");
+        return;
+      }
+      if (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) {
+        e.preventDefault();
+        closeSamtanModal();
+        relockPointerIfPlaying();
+        return;
+      }
+      if (typeof isPortalModalOpen === "function" && isPortalModalOpen()) {
+        e.preventDefault();
+        closePortalModal(true);
+        return;
+      }
       if (typeof isWorkModalOpen === "function" && isWorkModalOpen()) {
         closeWorkModal(true);
         return;
@@ -7665,7 +7794,7 @@
       if (isPlaying) setMenuOpen(true);
       return;
     }
-    if ((typeof isWorkModalOpen === "function" && isWorkModalOpen()) || (typeof isShopModalOpen === "function" && isShopModalOpen())) {
+    if (isAnyModalOpen()) {
       return;
     }
     if (e.code === "KeyI" && isPlaying && !e.repeat) {
@@ -7934,6 +8063,7 @@
     authState.faceUv = "";
     authState.guestEmailMasked = String((guest && guest.emailMasked) || "");
     authState.guestAffiliation = String((guest && guest.affiliation) || "");
+    authState.guestOwnerKey = String((guest && guest.ownerKey) || "");
     try {
       localStorage.setItem(GUEST_SESSION_KEY, token);
       localStorage.setItem(PLAYER_NAME_KEY, authState.name);
@@ -8197,6 +8327,8 @@
 
   function openSamtanModal(propEntry) {
     if (!samtanModal || !propEntry) return;
+    keys.clear();
+    resetTouchInputs();
     if (document.pointerLockElement === canvas && document.exitPointerLock) {
       try { document.exitPointerLock(); } catch (_) {}
     }
@@ -8411,6 +8543,7 @@
       authState.isGoogleVisitor = false;
       authState.guestEmailMasked = "";
       authState.guestAffiliation = "";
+      authState.guestOwnerKey = "";
       disconnectMultiplayer();
       setIdentity("Guest", "", "");
       refreshRoomSigns();
@@ -9122,21 +9255,32 @@
       clearTimeout(_econSyncTimer);
       _econSyncTimer = null;
     }
-    const payload = JSON.stringify({
+    const payloadObj = {
       ghLogin: authState.ghLogin,
       econ: econState,
       updatedAt: econState.updatedAt || Date.now()
-    });
-    const url = `${MP_WORKER_ORIGIN}/api/econ`;
+    };
+    if (wsAuthTicket) payloadObj.ticket = wsAuthTicket;
+    const payload = JSON.stringify(payloadObj);
+    const url = `${MP_WORKER_ORIGIN}/api/econ${wsAuthTicket ? `?gt=${encodeURIComponent(wsAuthTicket)}` : ""}`;
     if (useBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
       try {
         navigator.sendBeacon(url, new Blob([payload], { type: "text/plain;charset=UTF-8" }));
         return;
       } catch (_) {}
     }
+    const headers = { "Content-Type": "application/json" };
+    if (wsAuthTicket) {
+      headers["X-YHIH-Ticket"] = wsAuthTicket;
+    } else {
+      try {
+        const ghTok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
+        if (ghTok) headers["Authorization"] = `Bearer ${ghTok}`;
+      } catch (_) {}
+    }
     fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: payload,
       keepalive: Boolean(useBeacon)
     }).catch(() => {});
@@ -9185,7 +9329,19 @@
     const localState = readLocalEconForAccount(ghLogin);
     econState = localState;
     try {
-      const res = await fetch(`${MP_WORKER_ORIGIN}/api/econ?ghLogin=${encodeURIComponent(ghLogin)}`, { cache: "no-store" });
+      const econHeaders = {};
+      if (wsAuthTicket) {
+        econHeaders["X-YHIH-Ticket"] = wsAuthTicket;
+      } else {
+        try {
+          const ghTok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
+          if (ghTok) econHeaders["Authorization"] = `Bearer ${ghTok}`;
+        } catch (_) {}
+      }
+      const res = await fetch(`${MP_WORKER_ORIGIN}/api/econ?ghLogin=${encodeURIComponent(ghLogin)}`, {
+        headers: econHeaders,
+        cache: "no-store"
+      });
       if (res.ok) {
         const data = await res.json();
         if (data && data.econ && typeof data.econ === "object") {
@@ -9926,6 +10082,10 @@
       const slug = normKey(authState.ghLogin).replace(/[^a-z0-9_-]/g, "").slice(0, 32);
       if (slug) return `home-${slug}`;
     }
+    if (authState.guestOwnerKey) {
+      const slug = normKey(authState.guestOwnerKey).replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+      if (slug) return `home-${slug}`;
+    }
     let guestSlug = "";
     try {
       guestSlug = localStorage.getItem("yhih_guest_home_slug_v1") || "";
@@ -9968,9 +10128,11 @@
   }
 
   async function registerMyPersonalWorld(wid, allowVisitorsOpt) {
-    if (!MP_WORKER_ORIGIN || !wid || wid === "main") return;
-    const ownerName = !authState.isGuest ? authState.name : `게스트(${wid.slice(-5)})`;
-    const ownerKey = !authState.isGuest ? normKey(authState.ghLogin || authState.name) : wid.replace(/^home-/, "");
+    if (!MP_WORKER_ORIGIN || !wid || wid === "main" || !wsAuthTicket) return;
+    const ownerName = !authState.isGuest ? authState.name : (authState.isGoogleVisitor ? authState.name : `게스트(${wid.slice(-5)})`);
+    const ownerKey = !authState.isGuest
+      ? normKey(authState.ghLogin || authState.name)
+      : (authState.guestOwnerKey || wid.replace(/^home-/, ""));
     const payload = {
       worldId: wid,
       ownerKey,
@@ -9981,7 +10143,10 @@
     try {
       await fetch(`${MP_WORKER_ORIGIN}/api/worlds`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-YHIH-Ticket": wsAuthTicket
+        },
         body: JSON.stringify(payload)
       });
     } catch (_) {}
@@ -10243,13 +10408,7 @@
 
   // B key Vehicle toggle & P key World Portal shortcut
   window.addEventListener("keydown", (e) => {
-    if (e.repeat || !isPlaying || isChatTyping() || propMenuOpen || invMenuOpen || isWorkModalOpen() || isShopModalOpen()) return;
-    if (e.code === "Escape" && isPortalModalOpen()) {
-      e.preventDefault();
-      closePortalModal(true);
-      return;
-    }
-    if (isPortalModalOpen()) return;
+    if (e.repeat || !isPlaying || isChatTyping() || propMenuOpen || invMenuOpen || isAnyModalOpen()) return;
     const ae = document.activeElement;
     const tag = ae && ae.tagName ? ae.tagName.toUpperCase() : "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;

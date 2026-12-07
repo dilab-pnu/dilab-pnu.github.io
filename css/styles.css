@@ -10738,8 +10738,55 @@ body {
 }
 
 /* ==========================================================================
-   Calendar Collaborative Editing & Lab Meeting Presenter Picker (v=ed31)
+   Calendar Collaborative Editing & Lab Meeting Presenter Picker (v=ed34)
    ========================================================================== */
+.cal-cat-dot {
+  flex-shrink: 0;
+}
+
+.cal-agenda-row.compact {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 13px;
+}
+
+.cal-agenda-row.compact .cal-agenda-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cal-agenda-row.compact .cal-agenda-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cal-agenda-row.compact .cal-cat-dot {
+  margin-right: 1px;
+}
+
+.cal-agenda-row.compact .cal-row-actions {
+  gap: 5px;
+}
+
+.cal-agenda-row.compact .cal-row-actions .filter-btn {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.cal-agenda-row.compact .cal-agenda-main {
+  width: 100%;
+}
+
+.cal-agenda-row.compact .cal-agenda-title {
+  margin-top: 0;
+}
+
 .cal-edit-collab-note {
   margin: -4px 0 12px;
   padding: 8px 11px;

@@ -10736,3 +10736,202 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ==========================================================================
+   Calendar Collaborative Editing & Lab Meeting Presenter Picker (v=ed31)
+   ========================================================================== */
+.cal-edit-collab-note {
+  margin: -4px 0 12px;
+  padding: 8px 11px;
+  border-radius: var(--radius-xs);
+  background: rgba(0, 91, 172, 0.07);
+  border: 1px solid rgba(0, 91, 172, 0.18);
+  color: var(--navy);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.cal-agenda-presenters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.cal-pres-lbl {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: #005bac;
+  background: rgba(0, 91, 172, 0.08);
+  border: 1px solid rgba(0, 91, 172, 0.2);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.cal-pres-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cal-pres-empty {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.cal-btn-presenter {
+  border-color: rgba(0, 91, 172, 0.3) !important;
+  color: #005bac !important;
+  background: rgba(0, 91, 172, 0.05) !important;
+}
+
+.cal-btn-presenter:hover {
+  background: rgba(0, 91, 172, 0.12) !important;
+}
+
+.cal-presenter-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.cal-presenter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cal-presenter-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.cal-presenter-count {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #005bac;
+  font-weight: 600;
+}
+
+.cal-presenter-selected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cal-presenter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--navy);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.cal-pres-order {
+  font-family: var(--mono);
+  font-size: 11px;
+  opacity: 0.72;
+}
+
+.cal-pres-remove {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.cal-pres-remove:hover {
+  color: #ffffff;
+}
+
+.cal-presenter-empty-hint {
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.cal-presenter-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cal-member-chip {
+  padding: 4px 9px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--ink-secondary);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.cal-member-chip:hover {
+  border-color: #005bac;
+  color: var(--navy);
+}
+
+.cal-member-chip.active {
+  background: rgba(0, 91, 172, 0.1);
+  border-color: #005bac;
+  color: #005bac;
+  font-weight: 600;
+}
+
+.cal-presenter-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.cal-presenter-input-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+}
+
+.cal-presenter-input-row .filter-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .cal-member-chip {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .cal-presenter-input-row input {
+    font-size: 16px;
+    min-height: 40px;
+  }
+}

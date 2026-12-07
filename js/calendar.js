@@ -296,6 +296,78 @@
     return "";
   }
 
+  function normalizePresenters(rawVal) {
+    let list = [];
+    if (Array.isArray(rawVal)) {
+      list = rawVal;
+    } else if (typeof rawVal === "string") {
+      const trimmed = rawVal.trim();
+      if (trimmed.startsWith("[")) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed)) list = parsed;
+        } catch (_) {
+          list = trimmed.split(/[,/\n]+/);
+        }
+      } else if (trimmed) {
+        list = trimmed.split(/[,/\n]+/);
+      }
+    }
+    const seen = new Set();
+    const out = [];
+    for (const item of list) {
+      const clean = String(item == null ? "" : item).trim().slice(0, 40);
+      if (!clean || seen.has(clean)) continue;
+      seen.add(clean);
+      out.push(clean);
+      if (out.length >= 20) break;
+    }
+    return out;
+  }
+
+  const PRESENTER_QUICK_EXCLUDE = new Set(["김민경", "화영식", "이소윤"]);
+
+  function getLabMemberQuickNames() {
+    const names = [];
+    const seen = new Set();
+    const groups = window.LAB_DATA && Array.isArray(window.LAB_DATA.memberGroups) ? window.LAB_DATA.memberGroups : [];
+    for (const g of groups) {
+      for (const m of (g && Array.isArray(g.members) ? g.members : [])) {
+        const raw = String((m && (m.nameKo || m.name)) || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+        if (!raw || PRESENTER_QUICK_EXCLUDE.has(raw) || seen.has(raw)) continue;
+        seen.add(raw);
+        names.push(raw);
+      }
+    }
+    return names;
+  }
+
+  function renderPresentersRowHtml(ev) {
+    if (!ev || ev.category !== "meeting") return "";
+    const presenters = normalizePresenters(ev.presenters);
+    if (presenters.length === 0) {
+      return `<div class="cal-agenda-presenters empty"><span class="cal-pres-lbl">발표</span><span class="cal-pres-empty">발표자 미정</span></div>`;
+    }
+    return `
+      <div class="cal-agenda-presenters">
+        <span class="cal-pres-lbl">발표</span>
+        ${presenters.map((p) => `<span class="cal-pres-chip">${esc(p)}</span>`).join("")}
+      </div>
+    `;
+  }
+
+  function renderAuthorMetaHtml(ev) {
+    if (!ev || (!ev.author && !ev.updatedBy)) return "";
+    const author = String(ev.author || "").trim();
+    const updatedBy = String(ev.updatedBy || "").trim();
+    const parts = [];
+    if (author) parts.push(`작성: @${esc(author)}`);
+    if (updatedBy && updatedBy.toLowerCase() !== author.toLowerCase()) {
+      parts.push(`수정: @${esc(updatedBy)}`);
+    }
+    return parts.length ? `<div class="cal-agenda-author">${parts.join(" · ")}</div>` : "";
+  }
+
   function esc(str) {
     return String(str == null ? "" : str)
       .replace(/&/g, "&amp;")
@@ -332,6 +404,7 @@
     lastSyncedAt: "",
     editingId: "",
     draft: null,
+    formPresenters: [],
     notifications: readCachedNotifications(),
     events: []
   };
@@ -404,6 +477,7 @@
       calState.stage = "authorized";
       calState.editingId = "";
       calState.draft = null;
+      calState.formPresenters = [];
       calState.events = events;
       calState.notifications = Array.isArray(res.notifications) ? res.notifications : [];
       saveCachedNotifications(calState.notifications);
@@ -414,7 +488,7 @@
           : "",
         migratedCount > 0 ? "ok" : "info"
       );
-      renderCalendar();
+      renderCalendar(true);
     } catch (err) {
       if (err && (err.status === 401 || err.status === 403)) {
         clearStoredToken();
@@ -753,7 +827,10 @@
                           .slice(0, 3)
                           .map((ev) => {
                             const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
-                            return `<span class="cal-event-pill" style="--cat-col:${cat.color}" title="${esc(ev.title)}">${esc(ev.title)}</span>`;
+                            const pres = ev.category === "meeting" ? normalizePresenters(ev.presenters) : [];
+                            const pillLabel = pres.length > 0 ? `${ev.title} (${pres.join("·")})` : ev.title;
+                            const pillTitle = pres.length > 0 ? `${ev.title} · 발표: ${pres.join(", ")}` : ev.title;
+                            return `<span class="cal-event-pill" style="--cat-col:${cat.color}" title="${esc(pillTitle)}">${esc(pillLabel)}</span>`;
                           })
                           .join("")}
                         ${dayEvs.length > 3 ? `<span class="cal-day-more">+${dayEvs.length - 3}</span>` : ""}
@@ -799,9 +876,16 @@
                                 <span class="cal-cat-tag" style="color:${cat.color}">${esc(cat.label)}</span>
                               </div>
                               <div class="cal-agenda-title">${esc(ev.title)}</div>
+                              ${renderPresentersRowHtml(ev)}
                               ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
+                              ${renderAuthorMetaHtml(ev)}
                             </div>
                             <div class="cal-row-actions">
+                              ${
+                                ev.category === "meeting"
+                                  ? `<button type="button" class="filter-btn cal-btn-presenter" data-cal-presenter-edit="${esc(ev.id)}">+ 발표자</button>`
+                                  : ""
+                              }
                               <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
                               <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
                             </div>
@@ -817,6 +901,21 @@
     const editingEv = calState.editingId
       ? calState.events.find((ev) => ev.id === calState.editingId) || null
       : null;
+    const formCat = (calState.draft && calState.draft.category) || (editingEv ? editingEv.category : "meeting");
+    const activePresenters = normalizePresenters(
+      calState.draft && Array.isArray(calState.draft.presenters)
+        ? calState.draft.presenters
+        : calState.formPresenters
+    );
+    const quickMembers = getLabMemberQuickNames();
+    const editingOtherAuthor =
+      editingEv &&
+      editingEv.author &&
+      calState.user &&
+      calState.user.login &&
+      String(editingEv.author).toLowerCase() !== String(calState.user.login).toLowerCase()
+        ? editingEv.author
+        : "";
 
     return `
       <div class="cal-top-bar">
@@ -917,10 +1016,16 @@
                                 ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
                               </div>
                               <div class="cal-agenda-title">${esc(ev.title)}</div>
+                              ${renderPresentersRowHtml(ev)}
                               ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
-                              ${ev.author ? `<div class="cal-agenda-author">작성: @${esc(ev.author)}</div>` : ""}
+                              ${renderAuthorMetaHtml(ev)}
                             </div>
                             <div class="cal-row-actions">
+                              ${
+                                ev.category === "meeting"
+                                  ? `<button type="button" class="filter-btn cal-btn-presenter" data-cal-presenter-edit="${esc(ev.id)}">+ 발표자</button>`
+                                  : ""
+                              }
                               <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
                               <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
                             </div>
@@ -934,6 +1039,11 @@
 
           <div class="admin-card" id="cal-add-card">
             <h2 class="admin-sec-title">${editingEv ? "일정 수정" : "새 일정 등록"}</h2>
+            ${
+              editingOtherAuthor
+                ? `<div class="cal-edit-collab-note">@${esc(editingOtherAuthor)}님이 등록한 일정을 수정 중입니다. (구성원 누구나 공동 수정 가능)</div>`
+                : ""
+            }
             <form id="cal-add-form" class="cal-add-form">
               <label class="admin-field">
                 <span>날짜</span>
@@ -947,9 +1057,7 @@
                   <select id="cal-in-cat">
                     ${Object.entries(CALENDAR_CATEGORIES)
                       .map(([k, c]) => {
-                        const selCat =
-                          (calState.draft && calState.draft.category) || (editingEv ? editingEv.category : "meeting");
-                        return `<option value="${k}" ${selCat === k ? "selected" : ""}>${esc(c.label)}</option>`;
+                        return `<option value="${k}" ${formCat === k ? "selected" : ""}>${esc(c.label)}</option>`;
                       })
                       .join("")}
                   </select>
@@ -967,6 +1075,50 @@
                   calState.draft ? calState.draft.title || "" : editingEv ? editingEv.title || "" : ""
                 )}" placeholder="예: 주간 랩미팅 / 대한금속재료학회 발표 / 수업" required>
               </label>
+              ${
+                formCat === "meeting"
+                  ? `
+                <div class="cal-presenter-box" id="cal-presenter-section">
+                  <div class="cal-presenter-head">
+                    <span class="cal-presenter-title">발표자 (랩미팅)</span>
+                    <span class="cal-presenter-count">${activePresenters.length > 0 ? `${activePresenters.length}명 선택` : "선택 없음"}</span>
+                  </div>
+                  ${
+                    activePresenters.length > 0
+                      ? `<div class="cal-presenter-selected">
+                          ${activePresenters
+                            .map(
+                              (name, idx) => `
+                            <span class="cal-presenter-chip">
+                              <span class="cal-pres-order">${idx + 1}.</span>
+                              <span>${esc(name)}</span>
+                              <button type="button" class="cal-pres-remove" data-cal-pres-remove="${esc(name)}" aria-label="${esc(name)} 제거">&times;</button>
+                            </span>`
+                            )
+                            .join("")}
+                        </div>`
+                      : `<div class="cal-presenter-empty-hint">아래 연구실 멤버를 누르거나 이름을 입력해 발표자를 추가하세요.</div>`
+                  }
+                  ${
+                    quickMembers.length > 0
+                      ? `<div class="cal-presenter-quick" aria-label="연구실 멤버 빠른 추가">
+                          ${quickMembers
+                            .map((name) => {
+                              const picked = activePresenters.includes(name);
+                              return `<button type="button" class="cal-member-chip ${picked ? "active" : ""}" data-cal-pres-toggle="${esc(name)}">${picked ? "✓ " : "+ "}${esc(name)}</button>`;
+                            })
+                            .join("")}
+                        </div>`
+                      : ""
+                  }
+                  <div class="cal-presenter-input-row">
+                    <input type="text" id="cal-in-presenter" placeholder="직접 입력 (예: 강준희, 외부 연사 · 쉼표 구분)">
+                    <button type="button" class="filter-btn" id="cal-add-presenter-btn">+ 추가</button>
+                  </div>
+                </div>
+              `
+                  : ""
+              }
               <label class="admin-field">
                 <span>장소 / 메모 (선택)</span>
                 <input type="text" id="cal-in-loc" value="${esc(
@@ -1134,8 +1286,9 @@
       cancelEditBtn.addEventListener("click", () => {
         calState.editingId = "";
         calState.draft = null;
+        calState.formPresenters = [];
         setStatus("", "info");
-        renderCalendar();
+        renderCalendar(true);
       });
     }
 
@@ -1253,27 +1406,125 @@
       });
     });
 
+    const openEventForEdit = (id, focusPresenter) => {
+      const targetEv = calState.events.find((ev) => ev.id === id);
+      if (!targetEv) return;
+      calState.editingId = id;
+      calState.draft = null;
+      calState.formPresenters = normalizePresenters(targetEv.presenters);
+      calState.selectedDate = targetEv.date;
+      const parts = String(targetEv.date || "").split("-");
+      if (parts.length === 3) {
+        calState.viewYear = Number(parts[0]) || calState.viewYear;
+        calState.viewMonth = (Number(parts[1]) || 1) - 1;
+      }
+      renderCalendar(true);
+      const targetEl = focusPresenter
+        ? document.getElementById("cal-presenter-section") || document.getElementById("cal-add-card")
+        : document.getElementById("cal-add-card");
+      if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (focusPresenter) {
+        const presInput = document.getElementById("cal-in-presenter");
+        if (presInput) setTimeout(() => presInput.focus(), 220);
+      }
+    };
+
     activeRoot.querySelectorAll("[data-cal-edit]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-cal-edit") || "";
-        const targetEv = calState.events.find((ev) => ev.id === id);
-        if (!targetEv) return;
-        calState.editingId = id;
-        calState.draft = null;
-        calState.selectedDate = targetEv.date;
-        renderCalendar();
-        const formEl = document.getElementById("cal-add-form");
-        if (formEl) formEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        openEventForEdit(btn.getAttribute("data-cal-edit") || "", false);
       });
     });
+
+    activeRoot.querySelectorAll("[data-cal-presenter-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openEventForEdit(btn.getAttribute("data-cal-presenter-edit") || "", true);
+      });
+    });
+
+    const updateFormPresenters = (nextList) => {
+      captureFormDraft();
+      const cleaned = normalizePresenters(nextList);
+      calState.formPresenters = cleaned;
+      if (calState.draft) {
+        calState.draft.presenters = cleaned;
+      }
+      renderCalendar(true);
+    };
+
+    activeRoot.querySelectorAll("[data-cal-pres-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const name = btn.getAttribute("data-cal-pres-toggle") || "";
+        if (!name) return;
+        const cur = normalizePresenters(
+          calState.draft && Array.isArray(calState.draft.presenters)
+            ? calState.draft.presenters
+            : calState.formPresenters
+        );
+        const next = cur.includes(name) ? cur.filter((x) => x !== name) : cur.concat(name);
+        updateFormPresenters(next);
+      });
+    });
+
+    activeRoot.querySelectorAll("[data-cal-pres-remove]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const name = btn.getAttribute("data-cal-pres-remove") || "";
+        const cur = normalizePresenters(
+          calState.draft && Array.isArray(calState.draft.presenters)
+            ? calState.draft.presenters
+            : calState.formPresenters
+        );
+        updateFormPresenters(cur.filter((x) => x !== name));
+      });
+    });
+
+    const addCustomPresenters = () => {
+      const presInput = document.getElementById("cal-in-presenter");
+      if (!presInput) return;
+      const raw = presInput.value.trim();
+      if (!raw) return;
+      const added = normalizePresenters(raw);
+      if (added.length === 0) return;
+      const cur = normalizePresenters(
+        calState.draft && Array.isArray(calState.draft.presenters)
+          ? calState.draft.presenters
+          : calState.formPresenters
+      );
+      presInput.value = "";
+      updateFormPresenters(cur.concat(added));
+      const newInput = document.getElementById("cal-in-presenter");
+      if (newInput) newInput.focus();
+    };
+
+    const addPresBtn = document.getElementById("cal-add-presenter-btn");
+    if (addPresBtn) addPresBtn.addEventListener("click", addCustomPresenters);
+
+    const presInputEl = document.getElementById("cal-in-presenter");
+    if (presInputEl) {
+      presInputEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          addCustomPresenters();
+        }
+      });
+    }
+
+    const catSelectEl = document.getElementById("cal-in-cat");
+    if (catSelectEl) {
+      catSelectEl.addEventListener("change", () => {
+        captureFormDraft();
+        renderCalendar(true);
+      });
+    }
 
     activeRoot.querySelectorAll("[data-cal-del]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const id = btn.getAttribute("data-cal-del");
         if (!id) return;
-        if (calState.editingId === id) {
+        const wasEditingDeleted = calState.editingId === id;
+        if (wasEditingDeleted) {
           calState.editingId = "";
           calState.draft = null;
+          calState.formPresenters = [];
         }
         if (calState.stage === "authorized" && calState.token) {
           btn.disabled = true;
@@ -1284,12 +1535,12 @@
           } catch (err) {
             setStatus(`일정 삭제 실패: ${err.message}`, "err");
           }
-          renderCalendar();
+          renderCalendar(wasEditingDeleted);
           return;
         }
         calState.events = CalendarStore.deleteLocal(id);
         setStatus("일정이 삭제되었습니다.", "ok");
-        renderCalendar();
+        renderCalendar(wasEditingDeleted);
       });
     });
 
@@ -1304,10 +1555,23 @@
         const timeVal = (document.getElementById("cal-in-time").value || "").trim();
         const titleVal = (document.getElementById("cal-in-title").value || "").trim();
         const locVal = (document.getElementById("cal-in-loc").value || "").trim();
+        const pendingPresInput = document.getElementById("cal-in-presenter");
         if (!dateVal || !titleVal) return;
+
+        let presentersVal = [];
+        if (catVal === "meeting") {
+          const basePres = normalizePresenters(
+            calState.draft && Array.isArray(calState.draft.presenters)
+              ? calState.draft.presenters
+              : calState.formPresenters
+          );
+          const typedPres = pendingPresInput ? normalizePresenters(pendingPresInput.value) : [];
+          presentersVal = normalizePresenters(basePres.concat(typedPres));
+        }
 
         const isEdit = Boolean(calState.editingId);
         const existing = isEdit ? calState.events.find((ev) => ev.id === calState.editingId) : null;
+        const currentLogin = (calState.user && calState.user.login) || "localhost";
         const item = {
           id: existing ? existing.id : `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           date: dateVal,
@@ -1315,7 +1579,9 @@
           time: timeVal,
           title: titleVal,
           location: locVal,
-          author: (existing && existing.author) || (calState.user && calState.user.login) || "localhost"
+          presenters: presentersVal,
+          author: (existing && existing.author) || currentLogin,
+          updatedBy: currentLogin
         };
 
         if (calState.stage === "authorized" && calState.token) {
@@ -1325,6 +1591,7 @@
             calState.events = await CalendarStore.saveRemoteEvent(calState.token, item);
             calState.editingId = "";
             calState.draft = null;
+            calState.formPresenters = [];
             calState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
             const parts = dateVal.split("-");
             if (parts.length === 3) {
@@ -1339,13 +1606,14 @@
           } catch (err) {
             setStatus(`일정 저장 실패: ${err.message}`, "err");
           }
-          renderCalendar();
+          renderCalendar(true);
           return;
         }
 
         calState.events = CalendarStore.upsertLocal(item);
         calState.editingId = "";
         calState.draft = null;
+        calState.formPresenters = [];
         const parts = dateVal.split("-");
         if (parts.length === 3) {
           calState.viewYear = Number(parts[0]) || calState.viewYear;
@@ -1353,7 +1621,7 @@
           calState.selectedDate = dateVal;
         }
         setStatus(isEdit ? `'${titleVal}' 일정이 수정되었습니다.` : `'${titleVal}' 일정이 추가되었습니다.`, "ok");
-        renderCalendar();
+        renderCalendar(true);
       });
     }
   }
@@ -1372,17 +1640,19 @@
     const time = timeEl ? timeEl.value : "";
     const title = titleEl ? titleEl.value : "";
     const location = locEl ? locEl.value : "";
+    const presenters = normalizePresenters(calState.formPresenters);
     const hasTyped = Boolean(
       calState.editingId ||
         time.trim() ||
         title.trim() ||
         location.trim() ||
+        presenters.length > 0 ||
         date !== calState.selectedDate ||
         category !== "meeting" ||
         (document.activeElement && form.contains(document.activeElement))
     );
     if (hasTyped) {
-      calState.draft = { editingId: calState.editingId || "", date, category, time, title, location };
+      calState.draft = { editingId: calState.editingId || "", date, category, time, title, location, presenters };
     } else {
       calState.draft = null;
     }
@@ -1407,15 +1677,21 @@
       }
     }
     return Boolean(
-      calState.draft &&
-        (calState.draft.time.trim() || calState.draft.title.trim() || calState.draft.location.trim())
+      (calState.formPresenters && calState.formPresenters.length > 0) ||
+        (calState.draft &&
+          (calState.draft.time.trim() ||
+            calState.draft.title.trim() ||
+            calState.draft.location.trim() ||
+            (Array.isArray(calState.draft.presenters) && calState.draft.presenters.length > 0)))
     );
   }
 
-  function renderCalendar() {
+  function renderCalendar(skipDraftCapture) {
     if (!activeRoot) return;
     const pwaWasOpen = Boolean(activeRoot.querySelector("#cal-pwa-details[open]"));
-    captureFormDraft();
+    if (!skipDraftCapture) {
+      captureFormDraft();
+    }
     if (calState.stage === "authorized" || calState.stage === "local_preview") {
       activeRoot.innerHTML = renderWorkspaceHtml();
     } else {
@@ -1434,6 +1710,7 @@
     calState.user = null;
     calState.editingId = "";
     calState.draft = null;
+    calState.formPresenters = [];
     calState.lastSyncedAt = "";
     calState.notifications = [];
     saveCachedNotifications([]);

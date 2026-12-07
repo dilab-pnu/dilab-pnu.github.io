@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed31";
+  const ASSET_VER = "ed32";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -5663,20 +5663,9 @@
     navLinks.forEach((link) => {
       link.classList.toggle("active", link.getAttribute("data-route") === state.route);
     });
-    if (state.route === "calendar" || state.route === "board") {
-      try {
-        localStorage.setItem("dilab_members_last_tab", state.route);
-        sessionStorage.setItem("dilab_members_last_tab", state.route);
-      } catch (_) {}
-    }
     if (headerCalLink) {
-      let lastTab = "calendar";
-      try {
-        const saved = localStorage.getItem("dilab_members_last_tab") || sessionStorage.getItem("dilab_members_last_tab");
-        if (saved === "calendar" || saved === "board") lastTab = saved;
-      } catch (_) {}
       headerCalLink.classList.toggle("active", state.route === "calendar" || state.route === "board");
-      headerCalLink.setAttribute("href", `#${lastTab}`);
+      headerCalLink.setAttribute("href", "#calendar");
     }
 
     let html = "";
@@ -6051,9 +6040,7 @@
       (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
       window.navigator.standalone === true;
     if (isStandalonePwa && !window.location.hash && localStorage.getItem("dilab_pwa_start_calendar") !== "0") {
-      const savedTab = localStorage.getItem("dilab_members_last_tab");
-      const targetTab = savedTab === "board" ? "board" : "calendar";
-      window.history.replaceState(null, "", `#${targetTab}`);
+      window.history.replaceState(null, "", "#calendar");
     }
   } catch (_) {}
   syncRouteFromHash();

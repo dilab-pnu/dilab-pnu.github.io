@@ -161,8 +161,33 @@
   }
 
   const RACE_WS_ORIGIN = "wss://yhih-multiplayer.core-deck.workers.dev";
+  const MP_API_ORIGIN = "https://yhih-multiplayer.core-deck.workers.dev";
   const ARCADE_VEH_KEY = "dilab_gp311_vehicle_v1";
+  const ARCADE_NICK_KEY = "dilab_gp311_nick_v1";
+  const ARCADE_GUEST_NICK_KEY = "dilab_gp311_guest_nick_v1";
   const VALID_ARCADE_VEHS = new Set(["kart", "scooter", "toilet", "rocket_chair"]);
+  function isPlaceholderName(n) {
+    const t = String(n || "").trim().toLowerCase();
+    return !t || t === "me" || t === "racer" || t === "guest" || t === "player";
+  }
+  function resolveInitialArcadeName(core) {
+    try {
+      const customNick = window.localStorage.getItem(ARCADE_NICK_KEY) || "";
+      if (!isPlaceholderName(customNick)) return customNick.trim().slice(0, 24);
+    } catch (_) {}
+    const stored = core && core.getStoredPlayerName ? core.getStoredPlayerName() : "";
+    if (!isPlaceholderName(stored)) return stored.trim().slice(0, 24);
+    try {
+      let fallback = window.sessionStorage.getItem(ARCADE_GUEST_NICK_KEY) || "";
+      if (!fallback) {
+        fallback = `레이서${Math.floor(100 + Math.random() * 900)}`;
+        window.sessionStorage.setItem(ARCADE_GUEST_NICK_KEY, fallback);
+      }
+      return fallback;
+    } catch (_) {
+      return `레이서${Math.floor(100 + Math.random() * 900)}`;
+    }
+  }
   function readSavedArcadeVehicle() {
     try {
       const v = window.localStorage.getItem(ARCADE_VEH_KEY) || "";
@@ -1751,7 +1776,12 @@
     let selectedVeh = VALID_ARCADE_VEHS.has(raceState.arcadeVehicle) ? raceState.arcadeVehicle : "kart";
     const baseTopSpeed = 28.0;
 
-    const playerName = core.getStoredPlayerName() || "ME";
+    let playerName = resolveInitialArcadeName(core);
+    let userEditedName = false;
+    try {
+      const savedCustom = window.localStorage.getItem(ARCADE_NICK_KEY) || "";
+      if (!isPlaceholderName(savedCustom)) userEditedName = true;
+    } catch (_) {}
     const playerAv = avatarApi.createAvatar({
       scene,
       shirtHex: "#0284c7",
@@ -1837,12 +1867,18 @@
     let rematchTimer = null;
 
     let running = false;
+    let disposed = false;
+    let physicsAccum = 0;
     let countdown = 0;
     let countdownEndPerf = 0;
     let lastCountdownBeep = 0;
     let goBannerTimer = 0;
     let elapsed = 0;
     let playerTotalDist = 0;
+    let serverOffsetFromPerf = null;
+    let bestPingRttMs = Infinity;
+    let pingIntervalId = null;
+    const pingTimeouts = [];
 
     const hudSpeedEl = document.getElementById("arcade-hud-speed");
     const hudBoostEl = document.getElementById("arcade-hud-boost");
@@ -1913,6 +1949,8 @@
         lobbyListEl.innerHTML = list
           .map((p) => {
             const isMe = p.cid === localCid;
+            const rawDisplayName = isMe ? playerName : p.name;
+            const displayName = isPlaceholderName(rawDisplayName) ? "레이서" : rawDisplayName;
             const vehTxt = VEH_LABELS[p.vehicle] || "카트";
             let badgeHtml = `<span class="race-lobby-badge wait">⏳ 대기 중</span>`;
             if (p.ready) {
@@ -1926,7 +1964,7 @@
               <div class="race-lobby-row ${isMe ? "is-me" : ""}">
                 <div class="race-lobby-player">
                   <span class="race-lobby-dot" style="background:${esc(p.color || "#38bdf8")};"></span>
-                  <span class="race-lobby-name">${esc(p.name || "Racer")}${isMe ? " (나)" : ""}</span>
+                  <span class="race-lobby-name">${esc(displayName)}${isMe ? " (나)" : ""}</span>
                   <span class="race-lobby-veh">${esc(vehTxt)}</span>
                 </div>
                 ${badgeHtml}
@@ -1990,15 +2028,89 @@
     }
     activeArcadeSetVehicle = setLocalVehicle;
 
+    function applyLocalPlayerName(nextRawName, saveAsCustom) {
+      const clean = String(nextRawName || "").trim().slice(0, 24);
+      if (isPlaceholderName(clean)) return;
+      playerName = clean;
+      if (saveAsCustom) {
+        userEditedName = true;
+        try { window.localStorage.setItem(ARCADE_NICK_KEY, clean); } catch (_) {}
+      }
+      try { window.localStorage.setItem("yhih_player_name_v1", clean); } catch (_) {}
+      if (playerAv && typeof playerAv.setLabel === "function") {
+        playerAv.setLabel(clean);
+      }
+      const nameInp = document.getElementById("arcade-lobby-name-input");
+      if (nameInp && document.activeElement !== nameInp) nameInp.value = clean;
+      for (let i = 0; i < lobbyPlayers.length; i++) {
+        if (lobbyPlayers[i] && lobbyPlayers[i].cid === localCid) {
+          lobbyPlayers[i] = Object.assign({}, lobbyPlayers[i], { name: clean });
+        }
+      }
+      if (isRoomOnline()) {
+        try {
+          raceWs.send(JSON.stringify({
+            action: "race_profile",
+            name: clean,
+            faceUv: core.getCustomFaceUv() || core.lookupFaceUvByName(clean) || "",
+            vehicle: selectedVeh
+          }));
+        } catch (_) {}
+      }
+      renderLobbyUI();
+    }
+
+    // Auto-resolve real name from active GitHub member login or Google visitor session
+    (async function resolveAuthenticatedArcadeName() {
+      if (userEditedName || !isPlaceholderName(core.getStoredPlayerName())) return;
+      try {
+        const ghTok = readStoredToken();
+        if (ghTok) {
+          const [uRes] = await Promise.all([
+            fetch("https://api.github.com/user", {
+              headers: { Authorization: `Bearer ${ghTok}`, Accept: "application/vnd.github+json" },
+              cache: "no-store"
+            }),
+            core.fetchMemberLinks ? core.fetchMemberLinks().catch(() => null) : Promise.resolve(null)
+          ]);
+          if (!disposed && !userEditedName && uRes && uRes.ok) {
+            const u = await uRes.json().catch(() => null);
+            if (u && (u.login || u.name)) {
+              const linked = core.resolveLinkedMember ? core.resolveLinkedMember(u.login, u.name) : null;
+              const best = (linked && linked.nameKo) || u.name || u.login;
+              if (!isPlaceholderName(best)) {
+                applyLocalPlayerName(best, false);
+                return;
+              }
+            }
+          }
+        }
+      } catch (_) {}
+      try {
+        const gTok = window.localStorage.getItem("yhih_guest_session_v1") || "";
+        if (gTok && !disposed && !userEditedName) {
+          const res = await fetch(`${MP_API_ORIGIN}/api/guest-session?token=${encodeURIComponent(gTok)}`, { cache: "no-store" });
+          if (!disposed && !userEditedName && res && res.ok) {
+            const data = await res.json().catch(() => null);
+            const gName = data && data.session && data.session.name ? data.session.name : "";
+            if (!isPlaceholderName(gName)) {
+              applyLocalPlayerName(gName, false);
+            }
+          }
+        }
+      } catch (_) {}
+    })();
+
     function upsertRemoteRacer(p) {
       if (!p || !p.cid || p.cid === localCid) return;
+      const safeName = !isPlaceholderName(p.name) ? String(p.name).trim().slice(0, 24) : "레이서";
       let entry = remoteRacers.get(p.cid);
       if (!entry) {
         const av = avatarApi.createAvatar({
           scene,
           shirtHex: p.color || "#0d9488",
-          label: p.name || "Racer",
-          name: p.name || "Racer",
+          label: safeName,
+          name: safeName,
           faceUrl: p.faceUv || "",
           vehicle: p.vehicle || "kart",
           withBoostFx: true,
@@ -2007,7 +2119,7 @@
         });
         const initX = (Number(p.x) || 0) === 0 && (Number(p.z) || 0) === 0 ? startFrame.x : Number(p.x);
         const initZ = (Number(p.x) || 0) === 0 && (Number(p.z) || 0) === 0 ? startFrame.z : Number(p.z);
-        entry = { av, x: initX, z: initZ, yaw: Number(p.yaw) || startFrame.heading, state: p.state || "drive", totalDist: p.y || 0, name: p.name || "Racer" };
+        entry = { av, x: initX, z: initZ, yaw: Number(p.yaw) || startFrame.heading, state: p.state || "drive", totalDist: p.y || 0, name: safeName };
         entry.av.root.position.set(initX, 0, initZ);
         entry.av.bodyPivot.rotation.y = entry.yaw;
         remoteRacers.set(p.cid, entry);
@@ -2021,6 +2133,10 @@
         }
         if (Number(p.y) || 0) entry.totalDist = Number(p.y);
         entry.state = p.state || "drive";
+        if (safeName && safeName !== entry.name) {
+          entry.name = safeName;
+          if (typeof entry.av.setLabel === "function") entry.av.setLabel(safeName);
+        }
         if (p.vehicle) entry.av.setVehicle(p.vehicle);
       }
     }
@@ -2067,6 +2183,8 @@
         ws.onopen = () => {
           if (raceWs !== ws) return;
           raceState.arcadeWsConnected = true;
+          serverOffsetFromPerf = null;
+          bestPingRttMs = Infinity;
           if (wsStatusEl) wsStatusEl.textContent = `대기룸 '${cleanRoom}' 접속됨`;
           ws.send(JSON.stringify({
             action: "race_join",
@@ -2074,6 +2192,16 @@
             faceUv: core.getCustomFaceUv() || core.lookupFaceUvByName(playerName) || "",
             vehicle: selectedVeh
           }));
+          const sendSyncPing = () => {
+            if (raceWs === ws && ws.readyState === WebSocket.OPEN) {
+              try { ws.send(JSON.stringify({ action: "race_ping", t0: performance.now() })); } catch (_) {}
+            }
+          };
+          sendSyncPing();
+          pingTimeouts.push(setTimeout(sendSyncPing, 350));
+          pingTimeouts.push(setTimeout(sendSyncPing, 900));
+          if (pingIntervalId) clearInterval(pingIntervalId);
+          pingIntervalId = setInterval(sendSyncPing, 12000);
           renderLobbyUI();
         };
         ws.onmessage = (ev) => {
@@ -2081,10 +2209,19 @@
           let msg = null;
           try { msg = JSON.parse(ev.data); } catch (_) { return; }
           if (!msg) return;
+          if (msg.type === "race_pong") {
+            const t1 = performance.now();
+            const rtt = Math.max(0, t1 - (Number(msg.t0) || t1));
+            if (Number.isFinite(Number(msg.serverMs)) && rtt <= bestPingRttMs + 30) {
+              bestPingRttMs = Math.min(bestPingRttMs, rtt);
+              serverOffsetFromPerf = (Number(msg.serverMs) + rtt * 0.5) - t1;
+            }
+            return;
+          }
           if (msg.type === "race_init" && Array.isArray(msg.players)) {
             msg.players.forEach(upsertRemoteRacer);
             lobbyPlayers = msg.players.map((p) =>
-              p && p.cid === localCid ? Object.assign({}, p, { vehicle: selectedVeh }) : p
+              p && p.cid === localCid ? Object.assign({}, p, { name: playerName, vehicle: selectedVeh }) : p
             );
             const me = lobbyPlayers.find((p) => p.cid === localCid);
             if (me) localReady = Boolean(me.ready);
@@ -2110,6 +2247,7 @@
           } else if (msg.type === "race_start") {
             localReady = false;
             let assignedD = 0;
+            const humanCount = Array.isArray(msg.grid) ? msg.grid.length : (1 + remoteRacers.size);
             if (Array.isArray(msg.grid) && msg.grid.length > 1) {
               const totalG = msg.grid.length;
               const spacing = Math.min(2.6, (HALF_W * 1.55) / Math.max(1, totalG - 1));
@@ -2133,12 +2271,19 @@
             }
             const drawer = document.getElementById("arcade-settings-drawer");
             if (drawer) drawer.classList.remove("open");
-            // Use server-specified countdownMs on local monotonic performance.now() so client OS clock skew
-            // and frame-rate differences can never cause one player to launch ahead of others.
-            const syncCountdown = Number.isFinite(Number(msg.countdownMs))
-              ? Math.max(2.0, Math.min(5.0, Number(msg.countdownMs) / 1000))
-              : 3.0;
-            resetArcadeRun(true, assignedD, syncCountdown);
+            // NTP-synced startAtMs mapped onto local performance.now() so all devices cross GO! at the exact same millisecond.
+            const fallbackMs = Number.isFinite(Number(msg.countdownMs))
+              ? Math.max(2000, Math.min(5000, Number(msg.countdownMs)))
+              : 3000;
+            const nowP = performance.now();
+            let targetEndPerf = nowP + fallbackMs;
+            if (serverOffsetFromPerf !== null && Number.isFinite(Number(msg.startAtMs))) {
+              const syncedPerf = Number(msg.startAtMs) - serverOffsetFromPerf;
+              if (syncedPerf >= nowP + 1000 && syncedPerf <= nowP + 5500) {
+                targetEndPerf = syncedPerf;
+              }
+            }
+            resetArcadeRun(true, assignedD, (targetEndPerf - nowP) * 0.001, targetEndPerf, humanCount <= 1);
           }
         };
         ws.onclose = () => {
@@ -2199,7 +2344,7 @@
       updateItemButtonUI();
     }
 
-    function resetArcadeRun(startImmediately, assignedGridD, customCountdown) {
+    function resetArcadeRun(startImmediately, assignedGridD, customCountdown, explicitEndPerf, forceAiOpt) {
       if (rematchTimer) { clearTimeout(rematchTimer); rematchTimer = null; }
       const startD = Number.isFinite(assignedGridD) ? assignedGridD : 0;
       pState.s = 0; pState.d = startD; pState.segIdx = 0; pState.lap = 1; pState.checkpoint = 0;
@@ -2212,8 +2357,9 @@
       pState.shieldTimer = 0; pState.spinTimer = 0; pState.bumpCd = 0;
       pState.heldItem = ""; pState.wrongWay = false; pState.finished = false; pState.finishSec = 0;
       playerTotalDist = 0;
+      physicsAccum = 0;
       camInited = false;
-      const useAiRivals = remoteRacers.size === 0;
+      const useAiRivals = typeof forceAiOpt === "boolean" ? forceAiOpt : remoteRacers.size === 0;
       aiRacers.forEach((ai, idx) => {
         ai.active = useAiRivals;
         ai.av.root.visible = useAiRivals;
@@ -2227,14 +2373,16 @@
       bananas.length = 0;
       elapsed = 0;
       countdown = startImmediately ? (Number.isFinite(customCountdown) ? customCountdown : 3.0) : 0;
-      countdownEndPerf = startImmediately ? performance.now() + countdown * 1000 : 0;
+      countdownEndPerf = startImmediately
+        ? (Number.isFinite(explicitEndPerf) ? explicitEndPerf : performance.now() + countdown * 1000)
+        : 0;
       lastCountdownBeep = startImmediately ? Math.ceil(countdown) + 1 : 0;
       goBannerTimer = 0;
       running = Boolean(startImmediately);
       if (startImmediately) localReady = false;
       if (overlayEl) {
         overlayEl.style.display = startImmediately ? "flex" : "none";
-        overlayEl.textContent = startImmediately ? String(Math.ceil(countdown)) : "";
+        overlayEl.textContent = startImmediately ? String(Math.min(3, Math.max(1, Math.ceil(countdown)))) : "";
       }
       updateItemButtonUI();
       renderLobbyUI();
@@ -2327,6 +2475,20 @@
     };
     const lobbyChatForm = document.getElementById("arcade-lobby-chat-form");
     const lobbyChatInput = document.getElementById("arcade-lobby-chat-input");
+    const lobbyNameForm = document.getElementById("arcade-lobby-name-form");
+    const lobbyNameInput = document.getElementById("arcade-lobby-name-input");
+    if (lobbyNameInput) lobbyNameInput.value = playerName;
+    const onLobbyNameSubmit = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!lobbyNameInput) return;
+      const nextN = String(lobbyNameInput.value || "").trim().slice(0, 24);
+      if (!isPlaceholderName(nextN)) {
+        applyLocalPlayerName(nextN, true);
+        sfx.tone(620, 820, 0.07, "triangle", 0.04);
+      }
+    };
+    if (lobbyNameForm) lobbyNameForm.addEventListener("submit", onLobbyNameSubmit);
     const onLobbyChatSubmit = (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -2402,64 +2564,22 @@
     const camPosCur = new THREE.Vector3();
     const camLookCur = new THREE.Vector3();
     let camInited = false;
-    let disposed = false;
     let rafId = null;
-    let lastTs = performance.now();
+    const FIXED_DT = 1 / 60;
+    let lastPerf = performance.now();
     let miniAccum = 0;
 
-    function stepArcade(now) {
-      if (disposed || !document.body.contains(canvas)) {
-        disposeArcade3D();
-        return;
-      }
-      rafId = requestAnimationFrame(stepArcade);
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001));
-      lastTs = now;
-      const nowSec = now * 0.001;
-
-      let raceJustStarted = false;
-      if (running && countdown > 0) {
-        // Real monotonic wall-clock countdown (immune to FPS drops and OS clock skew)
-        countdown = Math.max(0, (countdownEndPerf - now) * 0.001);
-        pState.vx = 0;
-        pState.vz = 0;
-        pState.speed = 0;
-        if (countdown > 0) {
-          const tickNum = Math.min(3, Math.max(1, Math.ceil(countdown)));
-          if (tickNum < lastCountdownBeep) {
-            lastCountdownBeep = tickNum;
-            sfx.tone(520, 520, 0.10, "triangle", 0.055);
-          }
-          if (overlayEl) {
-            overlayEl.style.display = "flex";
-            overlayEl.textContent = String(tickNum);
-          }
-        } else {
-          raceJustStarted = true;
-          goBannerTimer = 0.7;
-          if (overlayEl) {
-            overlayEl.style.display = "flex";
-            overlayEl.textContent = "GO!";
-          }
-          sfx.finish();
-        }
-      } else if (running && !pState.finished) {
-        if (goBannerTimer > 0) {
-          goBannerTimer = Math.max(0, goBannerTimer - dt);
-          if (goBannerTimer <= 0 && overlayEl && overlayEl.textContent === "GO!") {
-            overlayEl.style.display = "none";
-          }
-        }
-        elapsed += dt;
-        if (pState.spinTimer > 0) pState.spinTimer = Math.max(0, pState.spinTimer - dt);
-        if (pState.bumpCd > 0) pState.bumpCd = Math.max(0, pState.bumpCd - dt);
-        if (pState.shieldTimer > 0) pState.shieldTimer = Math.max(0, pState.shieldTimer - dt);
-        if (pState.boostTimer > 0) pState.boostTimer = Math.max(0, pState.boostTimer - dt);
-        if (pState.miniTurboTimer > 0) pState.miniTurboTimer = Math.max(0, pState.miniTurboTimer - dt);
+    function stepRacePhysics(sdt, nowSec) {
+      if (!pState.finished) {
+        elapsed += sdt;
+        if (pState.spinTimer > 0) pState.spinTimer = Math.max(0, pState.spinTimer - sdt);
+        if (pState.bumpCd > 0) pState.bumpCd = Math.max(0, pState.bumpCd - sdt);
+        if (pState.shieldTimer > 0) pState.shieldTimer = Math.max(0, pState.shieldTimer - sdt);
+        if (pState.boostTimer > 0) pState.boostTimer = Math.max(0, pState.boostTimer - sdt);
+        if (pState.miniTurboTimer > 0) pState.miniTurboTimer = Math.max(0, pState.miniTurboTimer - sdt);
 
         // TRUE Free-Heading 2D Kart Physics:
         // Left/Right Drag or A/D rotates kart heading (좌회전/우회전) freely — NO auto rail following!
-        const accelerating = Boolean(keys.KeyW || keys.ArrowUp);
         const braking = Boolean(keys.KeyS || keys.ArrowDown);
         const keySteer = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
         const steer = Math.max(-1, Math.min(1, keySteer + dragSteer));
@@ -2468,10 +2588,10 @@
 
         if (wantDrift && (Math.abs(steer) > 0.12 || pState.driftDir !== 0)) {
           if (pState.driftDir === 0) pState.driftDir = steer >= 0 ? 1 : -1;
-          pState.driftTime += dt;
-          pState.driftAngle += (pState.driftDir * 0.42 - pState.driftAngle) * Math.min(1, dt * 10);
-          pState.boostGauge = Math.min(100, pState.boostGauge + dt * 36);
-          pState.fxAccum += dt;
+          pState.driftTime += sdt;
+          pState.driftAngle += (pState.driftDir * 0.42 - pState.driftAngle) * Math.min(1, sdt * 10);
+          pState.boostGauge = Math.min(100, pState.boostGauge + sdt * 36);
+          pState.fxAccum += sdt;
           if (pState.fxAccum >= 0.055) {
             pState.fxAccum = 0;
             const spCol = pState.driftTime > 0.65 ? 0x38bdf8 : 0xf97316;
@@ -2484,8 +2604,8 @@
           }
           pState.driftDir = 0;
           pState.driftTime = 0;
-          pState.driftAngle *= Math.max(0, 1 - dt * 10);
-          pState.boostGauge = Math.min(100, pState.boostGauge + dt * 5);
+          pState.driftAngle *= Math.max(0, 1 - sdt * 10);
+          pState.boostGauge = Math.min(100, pState.boostGauge + sdt * 5);
         }
 
         // Rotate actual kart heading (좌회전 = +heading, 우회전 = -heading in Three.js Y-up)
@@ -2493,7 +2613,7 @@
         const turnRate = pState.driftDir !== 0 ? 2.45 : 1.75;
         if (pState.spinTimer <= 0) {
           const effSteer = pState.driftDir !== 0 ? (steer * 0.72 + pState.driftDir * 0.38) : steer;
-          pState.heading -= effSteer * turnRate * speedFactor * dt;
+          pState.heading -= effSteer * turnRate * speedFactor * sdt;
         }
 
         const fwdX = Math.sin(pState.heading);
@@ -2507,28 +2627,32 @@
 
         const boostMult = pState.boostTimer > 0 ? 1.48 : (pState.miniTurboTimer > 0 ? 1.24 : 1.0);
         const driftSlow = pState.driftDir !== 0 ? 0.92 : 1.0;
-        const boostDrive = pState.boostTimer > 0 || pState.miniTurboTimer > 0;
         const maxSpd = pState.spinTimer > 0 ? 4.5 : baseTopSpeed * boostMult * driftSlow;
 
         if (pState.spinTimer > 0) {
-          vFwd += (4.5 - vFwd) * Math.min(1, dt * 4.0);
+          vFwd += (4.5 - vFwd) * Math.min(1, sdt * 4.0);
         } else if (braking) {
-          vFwd += (0 - vFwd) * Math.min(1, dt * 6.5);
+          vFwd += (0 - vFwd) * Math.min(1, sdt * 6.5);
           if (Math.abs(vFwd) < 0.15) vFwd = 0;
         } else {
-          // Auto-accelerator ON while racing (hold Brake to stop)
-          const accRate = pState.boostTimer > 0 ? 7.2 : 2.5;
-          vFwd += (maxSpd - vFwd) * Math.min(1, dt * accRate);
+          // Smooth linear-clamped acceleration (prevents instant 7G launch snap while keeping responsive top speed)
+          const maxAccel = pState.boostTimer > 0 ? 28.0 : 15.0;
+          const deltaV = maxSpd - vFwd;
+          if (deltaV > 0) {
+            vFwd += Math.min(deltaV, maxAccel * sdt);
+          } else {
+            vFwd += deltaV * Math.min(1, sdt * 4.5);
+          }
         }
 
         // Tire lateral grip (high grip normally, smooth slide when drifting!)
         const lateralGrip = pState.driftDir !== 0 ? 2.8 : 9.5;
-        vLat *= Math.max(0, 1 - dt * lateralGrip);
+        vLat *= Math.max(0, 1 - sdt * lateralGrip);
 
         pState.vx = fwdX * vFwd + rightX * vLat;
         pState.vz = fwdZ * vFwd + rightZ * vLat;
-        pState.wx += pState.vx * dt;
-        pState.wz += pState.vz * dt;
+        pState.wx += pState.vx * sdt;
+        pState.wz += pState.vz * sdt;
         pState.speed = Math.max(0, vFwd);
 
         // Project onto circuit & enforce PHYSICAL 3D GUARDRAILS on both edges!
@@ -2546,14 +2670,12 @@
           pState.wx = fr.x + fr.rx * pState.d;
           pState.wz = fr.z + fr.rz * pState.d;
 
-          // Reflect outward velocity off guardrail normal (fr.rx, fr.rz)
           const vOut = pState.vx * fr.rx + pState.vz * fr.rz;
           if (vOut * signD > 0) {
             const vTan = pState.vx * fr.tx + pState.vz * fr.tz;
             const bounceIn = -signD * Math.max(4.8, Math.abs(vOut) * 0.65);
             pState.vx = fr.tx * (vTan * 0.88) + fr.rx * bounceIn;
             pState.vz = fr.tz * (vTan * 0.88) + fr.rz * bounceIn;
-            // Gently deflect nose slightly back inside track so player doesn't snag perpendicular on the rail
             const wallHeadingDiff = Math.atan2(
               Math.sin(fr.heading - pState.heading),
               Math.cos(fr.heading - pState.heading)
@@ -2662,81 +2784,37 @@
             }
           }
         }
-        updateItemButtonUI();
       }
 
-      // Spin item boxes & tick cooldowns / banana life
-      for (let i = 0; i < itemBoxes.length; i++) {
-        const ib = itemBoxes[i];
-        if (ib.cooldown > 0) {
-          ib.cooldown -= dt;
-          if (ib.cooldown <= 0) ib.mesh.visible = true;
-        } else {
-          ib.mesh.rotation.y += dt * 2.2;
-          ib.mesh.position.y = 1.05 + Math.sin(nowSec * 3 + i) * 0.14;
-        }
-      }
-      for (let i = bananas.length - 1; i >= 0; i--) {
-        bananas[i].life -= dt;
-        if (bananas[i].life <= 0) {
-          scene.remove(bananas[i].mesh);
-          bananas[i].mesh.geometry.dispose();
-          bananas.splice(i, 1);
-        }
-      }
-
-      // Position Player Kart using TRUE free world (wx, wz, heading)
-      const pFwdX = Math.sin(pState.heading);
-      const pFwdZ = Math.cos(pState.heading);
-      const pRightX = -pFwdZ;
-      const pRightZ = pFwdX;
-      playerAv.root.position.set(pState.wx, 0, pState.wz);
-      const spinExtra = pState.spinTimer > 0 ? pState.spinTimer * 12.0 : 0;
-      playerAv.bodyPivot.rotation.y = pState.heading - pState.driftAngle + spinExtra;
-      shieldDome.visible = pState.shieldTimer > 0;
-      if (shieldDome.visible) shieldDome.rotation.y += dt * 3;
-
-      const isBoosting = pState.boostTimer > 0 || pState.miniTurboTimer > 0;
-      const pMode = pState.spinTimer > 0 ? "spinout" : isBoosting ? "kart_boost" : (pState.driftDir !== 0 ? "drift" : "drive");
-      avatarApi.updateAvatarPose(playerAv, { mode: pMode, lean: pState.driftAngle * 2.2 }, dt, nowSec, fx);
-      if (isBoosting) {
-        pState.fxAccum += dt;
-        if (pState.fxAccum >= 0.05) {
-          pState.fxAccum = 0;
-          fx.spawnBoostSpark(new THREE.Vector3(pState.wx - pFwdX * 0.9, 0.4, pState.wz - pFwdZ * 0.9), 0x38bdf8);
-        }
-      }
-
-      // Update AI Kart Rivals + Real-World (wx, wz) Kart-to-Kart Body-Check Bounce
+      // AI physics stepped in the exact same fixed-timestep loop
       aiRacers.forEach((ai, idx) => {
-        if (!ai.active) return;
-        if (running && countdown <= 0 && !raceJustStarted && !ai.finished) {
-          if (ai.spinTimer > 0) ai.spinTimer = Math.max(0, ai.spinTimer - dt);
-          if (ai.bumpCd > 0) ai.bumpCd = Math.max(0, ai.bumpCd - dt);
-          if (ai.boostTimer > 0) ai.boostTimer = Math.max(0, ai.boostTimer - dt);
-          const aiSpd = ai.spinTimer > 0 ? 5.0 : (ai.boostTimer > 0 ? ai.baseSpeed * 1.32 : ai.baseSpeed + Math.sin(nowSec * 1.1 + idx) * 1.6);
-          ai.speed += (aiSpd - ai.speed) * Math.min(1, dt * 2.6);
-          const dsAi = ai.speed * dt;
-          ai.s = (ai.s + dsAi) % CIRCUIT_LEN;
-          ai.totalDist += dsAi;
-          const nextAiLap = Math.floor(Math.max(0, ai.totalDist) / CIRCUIT_LEN) + 1;
-          if (nextAiLap > ai.lap) {
-            ai.lap = nextAiLap;
-            if (ai.lap > TOTAL_LAPS) { ai.finished = true; ai.finishSec = elapsed; }
-          }
-          ai.vd *= Math.max(0, 1 - dt * 6.5);
-          ai.d += (ai.vd + (ai.targetD - ai.d) * 1.1) * dt;
-          const lim = HALF_W - 0.85;
-          if (ai.d < -lim) { ai.d = -lim; ai.vd = Math.abs(ai.vd) * 0.6 + 3.0; }
-          if (ai.d > lim) { ai.d = lim; ai.vd = -Math.abs(ai.vd) * 0.6 - 3.0; }
-          if (Math.random() < dt * 0.22 && ai.boostTimer <= 0) ai.boostTimer = 1.25;
+        if (!ai.active || ai.finished) return;
+        if (ai.spinTimer > 0) ai.spinTimer = Math.max(0, ai.spinTimer - sdt);
+        if (ai.bumpCd > 0) ai.bumpCd = Math.max(0, ai.bumpCd - sdt);
+        if (ai.boostTimer > 0) ai.boostTimer = Math.max(0, ai.boostTimer - sdt);
+        const aiSpd = ai.spinTimer > 0 ? 5.0 : (ai.boostTimer > 0 ? ai.baseSpeed * 1.32 : ai.baseSpeed + Math.sin(nowSec * 1.1 + idx) * 1.6);
+        const aiDiff = aiSpd - ai.speed;
+        if (aiDiff > 0) ai.speed += Math.min(aiDiff, (ai.boostTimer > 0 ? 26.0 : 15.0) * sdt);
+        else ai.speed += aiDiff * Math.min(1, sdt * 4.5);
+        const dsAi = ai.speed * sdt;
+        ai.s = (ai.s + dsAi) % CIRCUIT_LEN;
+        ai.totalDist += dsAi;
+        const nextAiLap = Math.floor(Math.max(0, ai.totalDist) / CIRCUIT_LEN) + 1;
+        if (nextAiLap > ai.lap) {
+          ai.lap = nextAiLap;
+          if (ai.lap > TOTAL_LAPS) { ai.finished = true; ai.finishSec = elapsed; }
         }
+        ai.vd *= Math.max(0, 1 - sdt * 6.5);
+        ai.d += (ai.vd + (ai.targetD - ai.d) * 1.1) * sdt;
+        const lim = HALF_W - 0.85;
+        if (ai.d < -lim) { ai.d = -lim; ai.vd = Math.abs(ai.vd) * 0.6 + 3.0; }
+        if (ai.d > lim) { ai.d = lim; ai.vd = -Math.abs(ai.vd) * 0.6 - 3.0; }
+        if (Math.random() < sdt * 0.22 && ai.boostTimer <= 0) ai.boostTimer = 1.25;
+
         const af = sampleCircuit(ai.s);
         ai.wx = af.x + af.rx * ai.d;
         ai.wz = af.z + af.rz * ai.d;
-
-        // Real 2D circle-circle kart bump between Player and AI
-        if (running && countdown <= 0 && !pState.finished) {
+        if (!pState.finished) {
           const dx = pState.wx - ai.wx;
           const dz = pState.wz - ai.wz;
           const dist = Math.hypot(dx, dz);
@@ -2758,7 +2836,112 @@
             }
           }
         }
+      });
+    }
 
+    function stepArcade() {
+      if (disposed || !document.body.contains(canvas)) {
+        disposeArcade3D();
+        return;
+      }
+      rafId = requestAnimationFrame(stepArcade);
+      const perfNow = performance.now();
+      const rawDt = Math.min(0.25, Math.max(0.001, (perfNow - lastPerf) * 0.001));
+      lastPerf = perfNow;
+      const dt = Math.min(0.05, rawDt);
+      const nowSec = perfNow * 0.001;
+
+      if (running && countdown > 0) {
+        // Real monotonic wall-clock countdown (100% immune to FPS drops, rAF timebase quirks, and OS clock skew)
+        countdown = Math.max(0, (countdownEndPerf - perfNow) * 0.001);
+        physicsAccum = 0;
+        pState.vx = 0;
+        pState.vz = 0;
+        pState.speed = 0;
+        if (countdown > 0) {
+          const tickNum = Math.min(3, Math.max(1, Math.ceil(countdown)));
+          if (tickNum < lastCountdownBeep) {
+            lastCountdownBeep = tickNum;
+            sfx.tone(520, 520, 0.10, "triangle", 0.055);
+          }
+          if (overlayEl) {
+            overlayEl.style.display = "flex";
+            overlayEl.textContent = String(tickNum);
+          }
+        } else {
+          goBannerTimer = 0.7;
+          if (overlayEl) {
+            overlayEl.style.display = "flex";
+            overlayEl.textContent = "GO!";
+          }
+          sfx.finish();
+        }
+      } else if (running) {
+        if (goBannerTimer > 0) {
+          goBannerTimer = Math.max(0, goBannerTimer - rawDt);
+          if (goBannerTimer <= 0 && overlayEl && overlayEl.textContent === "GO!") {
+            overlayEl.style.display = "none";
+          }
+        }
+        // Frame-rate independent fixed-timestep accumulator so 10fps phones and 144fps PCs run at identical real-world speed!
+        physicsAccum = Math.min(0.25, physicsAccum + rawDt);
+        let steps = 0;
+        while (physicsAccum >= FIXED_DT && steps < 15) {
+          stepRacePhysics(FIXED_DT, nowSec);
+          physicsAccum -= FIXED_DT;
+          steps++;
+        }
+        if (!pState.finished) updateItemButtonUI();
+      }
+
+      // Spin item boxes & tick cooldowns / banana life
+      for (let i = 0; i < itemBoxes.length; i++) {
+        const ib = itemBoxes[i];
+        if (ib.cooldown > 0) {
+          ib.cooldown -= rawDt;
+          if (ib.cooldown <= 0) ib.mesh.visible = true;
+        } else {
+          ib.mesh.rotation.y += rawDt * 2.2;
+          ib.mesh.position.y = 1.05 + Math.sin(nowSec * 3 + i) * 0.14;
+        }
+      }
+      for (let i = bananas.length - 1; i >= 0; i--) {
+        bananas[i].life -= rawDt;
+        if (bananas[i].life <= 0) {
+          scene.remove(bananas[i].mesh);
+          bananas[i].mesh.geometry.dispose();
+          bananas.splice(i, 1);
+        }
+      }
+
+      // Position Player Kart using TRUE free world (wx, wz, heading)
+      const pFwdX = Math.sin(pState.heading);
+      const pFwdZ = Math.cos(pState.heading);
+      const pRightX = -pFwdZ;
+      const pRightZ = pFwdX;
+      playerAv.root.position.set(pState.wx, 0, pState.wz);
+      const spinExtra = pState.spinTimer > 0 ? pState.spinTimer * 12.0 : 0;
+      playerAv.bodyPivot.rotation.y = pState.heading - pState.driftAngle + spinExtra;
+      shieldDome.visible = pState.shieldTimer > 0;
+      if (shieldDome.visible) shieldDome.rotation.y += rawDt * 3;
+
+      const isBoosting = pState.boostTimer > 0 || pState.miniTurboTimer > 0;
+      const pMode = pState.spinTimer > 0 ? "spinout" : isBoosting ? "kart_boost" : (pState.driftDir !== 0 ? "drift" : "drive");
+      avatarApi.updateAvatarPose(playerAv, { mode: pMode, lean: pState.driftAngle * 2.2 }, dt, nowSec, fx);
+      if (isBoosting) {
+        pState.fxAccum += rawDt;
+        if (pState.fxAccum >= 0.05) {
+          pState.fxAccum = 0;
+          fx.spawnBoostSpark(new THREE.Vector3(pState.wx - pFwdX * 0.9, 0.4, pState.wz - pFwdZ * 0.9), 0x38bdf8);
+        }
+      }
+
+      // Sync AI visuals (positions already stepped at fixed timestep above; when idle/countdown sample grid spot)
+      aiRacers.forEach((ai) => {
+        if (!ai.active) return;
+        const af = sampleCircuit(ai.s);
+        ai.wx = af.x + af.rx * ai.d;
+        ai.wz = af.z + af.rz * ai.d;
         ai.av.root.position.set(ai.wx, 0, ai.wz);
         ai.av.bodyPivot.rotation.y = af.heading + Math.max(-0.4, Math.min(0.4, -ai.vd * 0.04));
         const aiMode = ai.spinTimer > 0 ? "spinout" : ai.boostTimer > 0 ? "kart_boost" : "drive";
@@ -2767,7 +2950,7 @@
 
       // WebSocket 15Hz State Relay
       if (raceWs && raceWs.readyState === WebSocket.OPEN && running) {
-        wsSendAccum += dt;
+        wsSendAccum += rawDt;
         if (wsSendAccum >= 0.066) {
           wsSendAccum = 0;
           raceWs.send(JSON.stringify({
@@ -2783,7 +2966,7 @@
         }
       }
       remoteRacers.forEach((rm) => {
-        rm.av.root.position.lerp(new THREE.Vector3(rm.x, 0, rm.z), Math.min(1, dt * 12));
+        rm.av.root.position.lerp(new THREE.Vector3(rm.x, 0, rm.z), Math.min(1, rawDt * 12));
         rm.av.bodyPivot.rotation.y = rm.yaw;
         avatarApi.updateAvatarPose(rm.av, { mode: rm.state === "kart_boost" ? "kart_boost" : rm.state === "spinout" ? "spinout" : "drive" }, dt, nowSec, fx);
 
@@ -2875,6 +3058,8 @@
     arcadeCleanup = () => {
       disposed = true;
       if (rematchTimer) { clearTimeout(rematchTimer); rematchTimer = null; }
+      if (pingIntervalId) { clearInterval(pingIntervalId); pingIntervalId = null; }
+      while (pingTimeouts.length > 0) clearTimeout(pingTimeouts.pop());
       if (rafId) cancelAnimationFrame(rafId);
       canvas.removeEventListener("pointerdown", onSteerDown);
       window.removeEventListener("pointermove", onSteerMove);
@@ -2882,6 +3067,7 @@
       window.removeEventListener("pointercancel", onSteerUp);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      if (lobbyNameForm) lobbyNameForm.removeEventListener("submit", onLobbyNameSubmit);
       if (lobbyChatForm) lobbyChatForm.removeEventListener("submit", onLobbyChatSubmit);
       if (startBtn) startBtn.removeEventListener("click", toggleLocalReady);
       if (lobbyReadyBtn) lobbyReadyBtn.removeEventListener("click", toggleLocalReady);
@@ -3172,6 +3358,11 @@
               <button type="button" class="pg-hud-btn" id="arcade-lobby-offline-btn" style="padding:5px 10px;font-size:11.5px;">혼자 연습(AI)</button>
             </div>
             <div class="race-lobby-list" id="arcade-lobby-list"></div>
+            <form id="arcade-lobby-name-form" style="margin-top:6px;display:flex;gap:6px;align-items:center;" autocomplete="off">
+              <span style="font-size:11.5px;color:#94a3b8;white-space:nowrap;">내 이름</span>
+              <input type="text" id="arcade-lobby-name-input" maxlength="24" placeholder="닉네임 또는 이름 입력" autocomplete="off" style="flex:1;min-width:0;padding:5px 9px;border-radius:7px;background:rgba(15,23,42,0.92);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);font-size:12px;">
+              <button type="submit" class="pg-hud-btn" style="padding:5px 10px;font-size:11.5px;background:rgba(15,118,110,0.6);border-color:#2dd4bf;color:#fff;white-space:nowrap;">변경</button>
+            </form>
             <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.2);display:flex;flex-wrap:wrap;gap:5px;align-items:center;" id="arcade-lobby-kart-picker">
               ${kartList
                 .map(

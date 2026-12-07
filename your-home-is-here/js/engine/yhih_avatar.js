@@ -71,6 +71,7 @@
       return {
         mat: new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65, metalness: 0.02 }),
         tex,
+        resolvedUv,
         hasHumanTex: true
       };
     }
@@ -795,6 +796,7 @@
       head,
       headMat: headVisual.mat,
       headTex: headVisual.tex,
+      faceUvUrl: headVisual.resolvedUv || "",
       legL,
       legR,
       armL,
@@ -814,6 +816,29 @@
       setLabel(nextText) {
         if (nameSprite && nameSprite.userData.setLabel) {
           nameSprite.userData.setLabel(o.isPI ? `★ ${nextText}` : nextText);
+        }
+      },
+      setFaceUv(nextFaceUrl, nextName) {
+        const core = window.YHIHCore;
+        const resolved = core
+          ? core.resolveFaceUv({
+              faceUv: nextFaceUrl || "",
+              name: nextName || "",
+              preferCustomForSelf: Boolean(o.preferCustomForSelf)
+            })
+          : (nextFaceUrl || "");
+        if (!resolved || avatar.faceUvUrl === resolved) return;
+        const loader = getTexLoader();
+        if (!loader || !avatar.headMat) return;
+        const nextTex = loader.load(resolved);
+        if (THREE.sRGBEncoding) nextTex.encoding = THREE.sRGBEncoding;
+        const prevTex = avatar.headTex;
+        avatar.headMat.map = nextTex;
+        avatar.headMat.needsUpdate = true;
+        avatar.headTex = nextTex;
+        avatar.faceUvUrl = resolved;
+        if (prevTex && prevTex !== nextTex && typeof prevTex.dispose === "function") {
+          prevTex.dispose();
         }
       },
       setVehicle(vehId) {

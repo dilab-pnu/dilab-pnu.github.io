@@ -47,7 +47,7 @@ const ALLOWED_BLOCKS = new Set([
   "terracotta", "gold_block", "copper_block", "moss_stone", "sand", "door_block"
 ]);
 
-const ALLOWED_VEHICLES = new Set(["", "kart", "bike", "scooter", "rocket_chair"]);
+const ALLOWED_VEHICLES = new Set(["", "kart", "bike", "scooter", "toilet", "rocket_chair"]);
 const WORLD_UNIQUE_IDS = new Set([
   "rgb_desk",
   "arcade_machine",
@@ -138,6 +138,16 @@ function isLabBuildingZone(bx, by, bz) {
   return inMain || inStair || inCanopy || inEastEnt || inWestEnt || inNorthEnt || inPavilion;
 }
 
+function isMineInterior(bx, by, bz) {
+  const dx = bx - MINE_CX;
+  const dy = by - MINE_CY;
+  const dz = bz - MINE_CZ;
+  const sd = Math.sqrt(dx * dx + dy * dy + dz * dz) / MINE_R;
+  if (sd < 0.89 && by >= -13 && by <= 13) return true;
+  if (Math.abs(bx - MINE_CX) <= 2 && bz >= MINE_CZ + 10 && bz <= MINE_CZ + 20 && by >= 3 && by <= 6) return true;
+  return false;
+}
+
 function normKey(val) {
   return String(val || "").replace(/[\s_-]+/g, "").toLowerCase();
 }
@@ -179,8 +189,6 @@ function buildCorsHeaders(request) {
 
 const OFFICIAL_LAB_MEMBERS = [
   { nameKo: "강준희", nameEn: "Joonhee Kang", faceFile: "face_uv_01.jpg", boothId: "pi" },
-  { nameKo: "김민경", nameEn: "Minkyung Kim", faceFile: "face_uv_02.jpg", boothId: "" },
-  { nameKo: "화영식", nameEn: "Yeongsik Hwa", faceFile: "face_uv_03.jpg", boothId: "" },
   { nameKo: "신가흔", nameEn: "Gaheun Shin", faceFile: "face_uv_06.jpg", boothId: "kg" },
   { nameKo: "손무근", nameEn: "Mugeun Son", faceFile: "face_uv_04.jpg", boothId: "lmo" },
   { nameKo: "신현지", nameEn: "Hyeonji Shin", faceFile: "face_uv_05.jpg", boothId: "kg" },
@@ -468,29 +476,55 @@ export class WorldRoom extends DurableObject {
     const rows = this.sql.exec("SELECT k, v FROM meta WHERE k IN ('world_id', 'owner_key', 'owner_name', 'allow_visitors')").toArray();
     const m = {};
     for (const r of rows) m[r.k] = r.v;
-    return {
-      worldId: m.world_id || "main",
-      ownerKey: m.owner_key || "",
-      ownerName: m.owner_name || "",
-      allowVisitors: m.allow_visitors === "1"
-    };
+    return { worldId: m.world_id || "main", ownerKey: m.owner_key || "", ownerName: m.owner_name || "", allowVisitors: m.allow_visitors === "1" };
   }
 
   setWorldMeta(worldId, ownerKey, ownerName, allowVisitors) {
     if (worldId) this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('world_id', ?)", worldId);
     if (ownerKey !== undefined) this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('owner_key', ?)", String(ownerKey || ""));
     if (ownerName !== undefined) this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('owner_name', ?)", String(ownerName || ""));
-    if (allowVisitors !== undefined) {
-      this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('allow_visitors', ?)", allowVisitors ? "1" : "0");
+    if (allowVisitors !== undefined) this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('allow_visitors', ?)", allowVisitors ? "1" : "0");
+  }
+
+  ensureDailyMineReset() { return false; }
+  _unusedMineReset() {
+    const today = getKstDateKey();
+    const row = this.sql.exec("SELECT v FROM meta WHERE k = 'mine_reset_date'").toArray()[0];
+    if (row && row.v === today) return false;
+    const delRows = this.sql.exec("SELECT k FROM diff_del").toArray();
+    for (const r of delRows) {
+      const parts = String(r.k).split(",").map(Number);
+      if (parts.length === 3 && parts.every(Number.isFinite)) {
+        if (parts[1] <= -6 || isMineInterior(parts[0], parts[1], parts[2])) {
+          this.sql.exec("DELETE FROM diff_del WHERE k = ?", r.k);
+        }
+      }
     }
-  }
-
-  ensureDailyMineReset() {
-    return false;
-  }
-
-  hasRooftopAccess() {
+    const addRows = this.sql.exec("SELECT k FROM diff_add").toArray();
+    for (const r of addRows) {
+      const parts = String(r.k).split(",").map(Number);
+      if (parts.length === 3 && parts.every(Number.isFinite)) {
+        if (parts[1] <= -6 || isMineInterior(parts[0], parts[1], parts[2])) {
+          this.sql.exec("DELETE FROM diff_add WHERE k = ?", r.k);
+        }
+      }
+    }
+    this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('mine_reset_date', ?)", today);
     return true;
+  }
+
+  hasRooftopAccess(ghLogin, isAdmin) {
+    if (isAdmin) return true;
+    const gh = normKey(ghLogin);
+    if (!gh) return false;
+    const row = this.sql.exec("SELECT econ_json FROM user_econ WHERE gh_login = ?", gh).toArray()[0];
+    if (!row || !row.econ_json) return false;
+    try {
+      const parsed = JSON.parse(row.econ_json);
+      return Boolean(parsed && parsed.rooftopUnlocked);
+    } catch (_) {
+      return false;
+    }
   }
 
   getRoomsSnapshot() {
@@ -651,11 +685,10 @@ export class WorldRoom extends DurableObject {
     if (reqWorldId !== "main") {
       const curMeta = this.getWorldMeta();
       if (curMeta.worldId !== reqWorldId) {
-        const defaultOwnerKey = reqWorldId.replace(/^home-/, "");
-        this.setWorldMeta(reqWorldId, curMeta.ownerKey || defaultOwnerKey, curMeta.ownerName || defaultOwnerKey);
+        const defOwner = reqWorldId.replace(/^home-/, "");
+        this.setWorldMeta(reqWorldId, curMeta.ownerKey || defOwner, curMeta.ownerName || defOwner);
       }
     }
-
     if (url.pathname === "/api/auth-config" && request.method === "GET") {
       return jsonResponse(request, 200, {
         ok: true,
@@ -716,7 +749,6 @@ export class WorldRoom extends DurableObject {
       const device = detectDeviceLabel(request.headers.get("User-Agent") || "");
       const token = generateSessionToken("gst_");
 
-      // Purge expired sessions periodically to keep SQLite tiny
       this.sql.exec("DELETE FROM guest_sessions WHERE expires_at < ?", nowMs - 86400000);
       this.sql.exec(
         "INSERT INTO guest_sessions (token, name, email, affiliation, ip_hash, device, created_at, expires_at, revoked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
@@ -1017,51 +1049,23 @@ export class WorldRoom extends DurableObject {
     }
 
     if (url.pathname === "/api/worlds" && request.method === "GET") {
-      const rows = this.sql
-        .exec("SELECT world_id, owner_key, owner_name, title, allow_visitors, updated_at FROM personal_worlds ORDER BY updated_at DESC LIMIT 60")
-        .toArray();
-      return jsonResponse(request, 200, {
-        ok: true,
-        worlds: rows.map((r) => ({
-          worldId: r.world_id,
-          ownerKey: r.owner_key,
-          ownerName: r.owner_name,
-          title: r.title,
-          allowVisitors: Boolean(r.allow_visitors),
-          updatedAt: r.updated_at
-        }))
-      });
+      const rows = this.sql.exec("SELECT world_id, owner_key, owner_name, title, allow_visitors, updated_at FROM personal_worlds ORDER BY updated_at DESC LIMIT 60").toArray();
+      return jsonResponse(request, 200, { ok: true, worlds: rows.map((r) => ({ worldId: r.world_id, ownerKey: r.owner_key, ownerName: r.owner_name, title: r.title, allowVisitors: Boolean(r.allow_visitors), updatedAt: r.updated_at })) });
     }
-
     if (url.pathname === "/api/worlds" && request.method === "POST") {
       let data = null;
-      try {
-        data = await request.json();
-      } catch (_) {
-        return jsonResponse(request, 400, { error: "Invalid JSON" });
-      }
+      try { data = await request.json(); } catch (_) { return jsonResponse(request, 400, { error: "Invalid JSON" }); }
       const wid = sanitizeWorldId(data && data.worldId);
       if (wid === "main") return jsonResponse(request, 400, { error: "Invalid personal worldId" });
       const ownerKey = normKey((data && data.ownerKey) || wid.replace(/^home-/, "")).slice(0, 40) || wid.replace(/^home-/, "");
       const ownerName = String((data && data.ownerName) || ownerKey).trim().slice(0, 28) || ownerKey;
-      const title = String((data && data.title) || `${ownerName}의 개인 월드`).trim().slice(0, 48);
+      const title = String((data && data.title) || (ownerName + "의 개인 월드")).trim().slice(0, 48);
       const allowVisitors = data && data.allowVisitors !== undefined ? (data.allowVisitors ? 1 : 0) : null;
       const existing = this.sql.exec("SELECT allow_visitors FROM personal_worlds WHERE world_id = ?", wid).toArray()[0];
       const nextAllow = allowVisitors !== null ? allowVisitors : (existing ? existing.allow_visitors : 0);
       const nowMs = Date.now();
-      this.sql.exec(
-        "INSERT OR REPLACE INTO personal_worlds (world_id, owner_key, owner_name, title, allow_visitors, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-        wid,
-        ownerKey,
-        ownerName,
-        title,
-        nextAllow,
-        nowMs
-      );
-      return jsonResponse(request, 200, {
-        ok: true,
-        world: { worldId: wid, ownerKey, ownerName, title, allowVisitors: Boolean(nextAllow), updatedAt: nowMs }
-      });
+      this.sql.exec("INSERT OR REPLACE INTO personal_worlds (world_id, owner_key, owner_name, title, allow_visitors, updated_at) VALUES (?, ?, ?, ?, ?, ?)", wid, ownerKey, ownerName, title, nextAllow, nowMs);
+      return jsonResponse(request, 200, { ok: true, world: { worldId: wid, ownerKey, ownerName, title, allowVisitors: Boolean(nextAllow), updatedAt: nowMs } });
     }
 
     if (url.pathname === "/ws") {
@@ -1170,6 +1174,12 @@ export class WorldRoom extends DurableObject {
       return new Response(null, { status: 101, webSocket: client });
     }
 
+    if (url.pathname === "/api/race-status" && request.method === "GET") {
+      const room = String(url.searchParams.get("room") || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
+      const players = this.getRaceLobbySnapshot();
+      return jsonResponse(request, 200, { ok: true, room, online: players.length, players });
+    }
+
     if (url.pathname === "/ws-race") {
       if ((request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") {
         return jsonResponse(request, 426, { error: "Expected WebSocket upgrade" });
@@ -1197,16 +1207,11 @@ export class WorldRoom extends DurableObject {
         yaw: 0,
         speed: 0,
         state: "lobby",
+        pose: "drive",
         finishMs: 0
       });
       const peers = this.getRaceLobbySnapshot();
-      server.send(JSON.stringify({
-        type: "race_init",
-        cid,
-        players: peers,
-        chat: (this.raceChatHistory || []).slice(-25),
-        serverTimeMs: Date.now()
-      }));
+      server.send(JSON.stringify({ type: "race_init", cid, players: peers, chat: (this.raceChatHistory || []).slice(-25), serverTimeMs: Date.now() }));
       this.broadcastRace({ type: "race_lobby", players: peers }, server);
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -1394,6 +1399,45 @@ export class WorldRoom extends DurableObject {
     }
   }
 
+  launchRaceForSockets(sockets, byName = "") {
+    const nowMs = Date.now();
+    const countdownMs = 3000;
+    const startAtMs = nowMs + countdownMs;
+    const grid = [];
+    let idx = 0;
+    for (const s of sockets) {
+      let a = null;
+      try { a = s.deserializeAttachment(); } catch (_) {}
+      if (a && a.isRace) {
+        a.ready = false;
+        a.state = "racing";
+        a.pose = "drive";
+        a.finishMs = 0;
+        a.x = 0;
+        a.y = 0;
+        a.z = 0;
+        a.speed = 0;
+        s.serializeAttachment(a);
+        grid.push({ cid: a.cid, name: a.name, vehicle: a.vehicle || "kart", gridIdx: idx++ });
+      }
+    }
+    if (grid.length === 0) return false;
+    const payload = { type: "race_start", startAtMs, serverNowMs: nowMs, countdownMs, grid };
+    if (byName) payload.by = byName;
+    this.broadcastRace(payload);
+    this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
+    return true;
+  }
+
+  tryAutoStartRace(excludeWs = null) {
+    const peers = this.getRaceLobbySnapshot(excludeWs);
+    if (peers.length < 1) return false;
+    if (peers.some((p) => p.state === "racing")) return false;
+    if (!peers.every((p) => Boolean(p.ready))) return false;
+    const activeSockets = this.ctx.getWebSockets("race").filter((s) => s !== excludeWs);
+    return this.launchRaceForSockets(activeSockets);
+  }
+
   async webSocketMessage(ws, message) {
     if (typeof message !== "string") return;
     if (message === "ping") {
@@ -1441,72 +1485,79 @@ export class WorldRoom extends DurableObject {
         this.raceChatHistory.push(msg);
         if (this.raceChatHistory.length > 30) this.raceChatHistory.shift();
         this.broadcastRace({ type: "race_chat", msg });
+      } else if (act === "race_ping") {
+        try {
+          ws.send(JSON.stringify({ type: "race_pong", t0: Number(data.t0) || 0, serverMs: Date.now() }));
+        } catch (_) {}
+      } else if (act === "race_profile") {
+        const nextName = String(data.name || "").trim().slice(0, 24);
+        if (nextName) att.name = nextName;
+        if (typeof data.faceUv === "string") att.faceUv = data.faceUv.slice(0, 160);
+        if (ALLOWED_VEHICLES.has(data.vehicle)) att.vehicle = data.vehicle;
+        ws.serializeAttachment(att);
+        this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
+        this.broadcastRace({ type: "race_state", player: att }, ws);
+      } else if (act === "race_vehicle") {
+        if (ALLOWED_VEHICLES.has(data.vehicle)) {
+          att.vehicle = data.vehicle;
+          ws.serializeAttachment(att);
+          this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
+          this.broadcastRace({ type: "race_state", player: att }, ws);
+        }
       } else if (act === "race_ready") {
+        if (att.state === "racing") return;
         att.ready = Boolean(data.ready);
         att.state = att.ready ? "ready" : "lobby";
         if (ALLOWED_VEHICLES.has(data.vehicle)) att.vehicle = data.vehicle;
         ws.serializeAttachment(att);
-        const lobbyPeers = this.getRaceLobbySnapshot();
-        this.broadcastRace({ type: "race_lobby", players: lobbyPeers });
-
-        // Auto-start synchronized race when EVERYONE in the room is Ready!
-        if (lobbyPeers.length >= 1 && lobbyPeers.every((p) => Boolean(p.ready))) {
-          const startAtMs = Date.now() + 3000;
-          const grid = [];
-          let idx = 0;
-          for (const s of this.ctx.getWebSockets("race")) {
-            let a = null;
-            try { a = s.deserializeAttachment(); } catch (_) {}
-            if (a && a.isRace) {
-              a.ready = false;
-              a.state = "racing";
-              a.finishMs = 0;
-              s.serializeAttachment(a);
-              grid.push({ cid: a.cid, name: a.name, gridIdx: idx++ });
-            }
-          }
-          this.broadcastRace({ type: "race_start", startAtMs, grid });
-        }
+        this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
+        this.tryAutoStartRace();
       } else if (act === "race_start") {
-        const startAtMs = Date.now() + 3000;
-        const grid = [];
-        let idx = 0;
-        for (const s of this.ctx.getWebSockets("race")) {
-          const a = s.deserializeAttachment();
-          if (a && a.isRace) {
-            a.ready = false;
-            a.state = "racing";
-            a.finishMs = 0;
-            s.serializeAttachment(a);
-            grid.push({ cid: a.cid, name: a.name, gridIdx: idx++ });
-          }
+        const peers = this.getRaceLobbySnapshot();
+        if (peers.some((p) => p.state === "racing")) return;
+        const allSockets = this.ctx.getWebSockets("race");
+        let selected = allSockets;
+        if (data.onlyReady) {
+          selected = allSockets.filter((s) => {
+            try {
+              const a = s.deserializeAttachment();
+              return Boolean(a && a.isRace && (a.ready || s === ws));
+            } catch (_) { return false; }
+          });
         }
-        this.broadcastRace({ type: "race_start", startAtMs, grid, by: att.name });
+        this.launchRaceForSockets(selected, att.name);
       } else if (act === "race_state") {
+        if (att.state === "finished") return;
         att.x = Number(data.x) || 0;
         att.y = Number(data.y) || 0;
         att.z = Number(data.z) || 0;
         att.yaw = Number(data.yaw) || 0;
         att.speed = Number(data.speed) || 0;
-        att.state = String(data.state || "racing").slice(0, 16);
+        att.pose = String(data.pose || data.state || "drive").slice(0, 16);
         att.vehicle = ALLOWED_VEHICLES.has(data.vehicle) ? data.vehicle : att.vehicle;
         ws.serializeAttachment(att);
         this.broadcastRace({ type: "race_state", player: att }, ws);
       } else if (act === "race_item") {
-        this.broadcastRace({
+        if (!this.checkRateLimit(att.cid, "race_item", 12, 10000)) return;
+        const itemPayload = {
           type: "race_item",
           cid: att.cid,
           name: att.name,
           kind: String(data.kind || "boost").slice(0, 24)
-        }, ws);
+        };
+        if (Number.isFinite(Number(data.s))) itemPayload.s = Number(data.s);
+        if (Number.isFinite(Number(data.d))) itemPayload.d = Number(data.d);
+        this.broadcastRace(itemPayload, ws);
       } else if (act === "race_finish") {
         if (!att.finishMs) {
           att.finishMs = Math.max(1000, Number(data.finishMs) || 0);
           att.state = "finished";
+          att.pose = "drive";
           att.ready = false;
           ws.serializeAttachment(att);
           this.broadcastRace({ type: "race_finish", cid: att.cid, name: att.name, finishMs: att.finishMs });
           this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
+          this.tryAutoStartRace();
         }
       }
       return;
@@ -1553,6 +1604,7 @@ export class WorldRoom extends DurableObject {
     if (att && att.isRace && att.cid) {
       this.broadcastRace({ type: "race_leave", cid: att.cid }, ws);
       this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot(ws) }, ws);
+      this.tryAutoStartRace(ws);
       return;
     }
     if (att && att.cid) {
@@ -1852,22 +1904,13 @@ export class WorldRoom extends DurableObject {
 
     if (action === "world_settings") {
       const worldMeta = this.getWorldMeta();
-      if (!worldMeta.worldId || worldMeta.worldId === "main") {
-        return { status: 400, body: { error: "개인 월드에서만 설정할 수 있습니다." } };
-      }
+      if (!worldMeta.worldId || worldMeta.worldId === "main") return { status: 400, body: { error: "개인 월드에서만 설정할 수 있습니다." } };
       const actorName = (currentPlayer ? currentPlayer.name : String(data.name || "Guest")).trim().slice(0, 24) || "Guest";
       const actorGh = (currentPlayer ? currentPlayer.ghLogin : String(data.ghLogin || "")).trim();
       const isAdmin = Boolean(currentPlayer && currentPlayer.isHuiyeol) || isHuiyeolIdentity(actorName, actorGh);
-      const isOwner =
-        isAdmin ||
-        matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) ||
-        normKey(worldMeta.ownerKey) === normKey(cid);
-      if (!isOwner) {
-        return { status: 403, body: { error: "개인 월드 주인만 설정을 변경할 수 있습니다." } };
-      }
-      const nextAllow = Boolean(data.allowVisitors);
-      const nextOwnerName = String(data.ownerName || worldMeta.ownerName || actorName).slice(0, 28);
-      this.setWorldMeta(worldMeta.worldId, worldMeta.ownerKey, nextOwnerName, nextAllow);
+      const isOwner = isAdmin || matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) || normKey(worldMeta.ownerKey) === normKey(cid);
+      if (!isOwner) return { status: 403, body: { error: "개인 월드 주인만 설정을 변경할 수 있습니다." } };
+      this.setWorldMeta(worldMeta.worldId, worldMeta.ownerKey, String(data.ownerName || worldMeta.ownerName || actorName).slice(0, 28), Boolean(data.allowVisitors));
       const updated = this.getWorldMeta();
       this.broadcast({ type: "world_meta", worldMeta: updated });
       return { status: 200, body: { ok: true, worldMeta: updated } };
@@ -1878,32 +1921,21 @@ export class WorldRoom extends DurableObject {
       const bx = Number.parseInt(data.x, 10);
       const by = Number.parseInt(data.y, 10);
       const bz = Number.parseInt(data.z, 10);
-      if (!Number.isInteger(bx) || !Number.isInteger(by) || !Number.isInteger(bz)) {
-        return { status: 400, body: { error: "Invalid coords" } };
-      }
+      if (!Number.isInteger(bx) || !Number.isInteger(by) || !Number.isInteger(bz)) return { status: 400, body: { error: "Invalid coords" } };
       const worldMeta = this.getWorldMeta();
       const isPersonal = worldMeta.worldId && worldMeta.worldId.startsWith("home-");
       const minXZ = isPersonal ? PERSONAL_MIN_XZ : WORLD_MIN_X;
       const maxXZ = isPersonal ? PERSONAL_MAX_XZ : WORLD_MAX_X;
-      if (bx < minXZ || bx > maxXZ || bz < minXZ || bz > maxXZ || by < WORLD_MIN_Y || by > WORLD_MAX_Y) {
-        return { status: 403, body: { error: "최하층 기반암 또는 월드 범위를 벗어난 위치입니다." } };
-      }
-
+      if (bx < minXZ || bx > maxXZ || bz < minXZ || bz > maxXZ || by < WORLD_MIN_Y || by > WORLD_MAX_Y) return { status: 403, body: { error: "월드 범위를 벗어난 위치입니다." } };
       const actorName = (currentPlayer ? currentPlayer.name : String(data.name || "Guest")).trim().slice(0, 24) || "Guest";
       const actorGh = (currentPlayer ? currentPlayer.ghLogin : String(data.ghLogin || "")).trim();
       const isGuest = currentPlayer ? Boolean(currentPlayer.isGuest) : !actorGh;
       const isAdmin = !isGuest && (Boolean(currentPlayer && currentPlayer.isHuiyeol) || isHuiyeolIdentity(actorName, actorGh));
       const adminCanDestroy = isAdmin && Boolean(data.adminOverride);
       const key = `${bx},${by},${bz}`;
-
       if (isPersonal) {
-        const isOwner =
-          isAdmin ||
-          matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) ||
-          normKey(worldMeta.ownerKey) === normKey(cid);
-        if (!isOwner && !worldMeta.allowVisitors) {
-          return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다. (주인이 방문자 건축을 켜면 건축 가능)" } };
-        }
+        const isOwner = isAdmin || matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) || normKey(worldMeta.ownerKey) === normKey(cid);
+        if (!isOwner && !worldMeta.allowVisitors) return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다." } };
       } else {
         if (op === "del") {
           const isPlayerPlaced = Boolean(this.sql.exec("SELECT 1 FROM diff_add WHERE k = ?", key).toArray()[0]);
@@ -1918,22 +1950,11 @@ export class WorldRoom extends DurableObject {
             };
           }
         }
-        if (isRooftopTerrace(bx, by, bz)) {
-          // Rooftop terrace open to everyone in Creative Mode!
-        } else if (isLabBuildingZone(bx, by, bz)) {
+        if (!isRooftopTerrace(bx, by, bz) && isLabBuildingZone(bx, by, bz)) {
           const room = findRoomEditAt(bx, by, bz);
           if (!room) {
             if (!adminCanDestroy) {
-              return {
-                status: 403,
-                body: {
-                  error: isAdmin
-                    ? "안전 잠금: [관리자 파괴: ON] 상태에서만 311동 공용 골조를 편집할 수 있습니다."
-                    : op === "del"
-                    ? "311동 공용 구역·골조는 부술 수 없습니다."
-                    : "311동 공용 구역에는 블록을 설치할 수 없습니다."
-                }
-              };
+              return { status: 403, body: { error: isAdmin ? "안전 잠금: [관리자 파괴: ON] 상태에서만 311동 공용 골조를 편집할 수 있습니다." : "311동 공용 구역·골조는 편집할 수 없습니다." } };
             }
           } else {
             const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
@@ -1943,7 +1964,6 @@ export class WorldRoom extends DurableObject {
           }
         }
       }
-
       const blockId = String(data.blockId || "");
       let event = null;
       if (op === "del") {
@@ -1952,11 +1972,7 @@ export class WorldRoom extends DurableObject {
         event = { type: "block_update", cid, op: "del", x: bx, y: by, z: bz };
       } else if (op === "set" && ALLOWED_BLOCKS.has(blockId)) {
         this.sql.exec("DELETE FROM diff_del WHERE k = ?", key);
-        this.sql.exec(
-          "INSERT OR REPLACE INTO diff_add (k, block_id, guest_cid, expires_at) VALUES (?, ?, NULL, NULL)",
-          key,
-          blockId
-        );
+        this.sql.exec("INSERT OR REPLACE INTO diff_add (k, block_id, guest_cid, expires_at) VALUES (?, ?, NULL, NULL)", key, blockId);
         event = { type: "block_update", cid, op: "set", x: bx, y: by, z: bz, blockId };
       } else {
         return { status: 400, body: { error: "Invalid block op" } };
@@ -1985,35 +2001,19 @@ export class WorldRoom extends DurableObject {
       const isAdmin = Boolean(currentPlayer && currentPlayer.isHuiyeol) || isHuiyeolIdentity(actorName, actorGh);
       const worldMeta = this.getWorldMeta();
       const isPersonal = worldMeta.worldId && worldMeta.worldId.startsWith("home-");
-
+      const isPersonalOwner = isPersonal && (isAdmin || matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) || normKey(worldMeta.ownerKey) === normKey(cid));
       if (isPersonal) {
-        const isOwner =
-          isAdmin ||
-          matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) ||
-          normKey(worldMeta.ownerKey) === normKey(cid);
-        if (!isOwner && !worldMeta.allowVisitors) {
-          return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다." } };
-        }
+        if (!isPersonalOwner && !worldMeta.allowVisitors) return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다." } };
       } else if (!isAdmin) {
         const room = findRoomInteriorAt(px, py, pz);
         if (room) {
           const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
-          if (info && info.owner_key && !matchesOwner(info.owner_key, actorName, actorGh, info.owner)) {
-            return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
-          }
+          if (info && info.owner_key && !matchesOwner(info.owner_key, actorName, actorGh, info.owner)) return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
         }
       }
-
       const pid = String(prec.id).slice(0, 48);
       const existing = this.sql.exec("SELECT owner_key FROM props WHERE id = ?", pid).toArray()[0];
-      const isPersonalOwner = isPersonal && (
-        isAdmin ||
-        matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) ||
-        normKey(worldMeta.ownerKey) === normKey(cid)
-      );
-      if (existing && existing.owner_key && !matchesOwner(existing.owner_key, actorName, actorGh) && !isAdmin && !isPersonalOwner && normKey(existing.owner_key) !== normKey(cid)) {
-        return { status: 403, body: { error: "다른 사람의 가구는 이동할 수 없습니다." } };
-      }
+      if (existing && existing.owner_key && !matchesOwner(existing.owner_key, actorName, actorGh) && !isAdmin && !isPersonalOwner && normKey(existing.owner_key) !== normKey(cid)) return { status: 403, body: { error: "다른 사람의 가구는 이동할 수 없습니다." } };
       const ownerKey = (existing && existing.owner_key ? existing.owner_key : actorKey).slice(0, 40);
       const cleanMeta = this.sanitizeScreenMeta(prec.meta);
       const saved = {
@@ -2049,19 +2049,10 @@ export class WorldRoom extends DurableObject {
       const isAdmin = Boolean(currentPlayer && currentPlayer.isHuiyeol) || isHuiyeolIdentity(actorName, actorGh);
       const worldMeta = this.getWorldMeta();
       const isPersonal = worldMeta.worldId && worldMeta.worldId.startsWith("home-");
-      const isPersonalOwner = isPersonal && (
-        isAdmin ||
-        matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) ||
-        normKey(worldMeta.ownerKey) === normKey(cid)
-      );
-
+      const isPersonalOwner = isPersonal && (isAdmin || matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) || normKey(worldMeta.ownerKey) === normKey(cid));
       const existing = this.sql.exec("SELECT owner_key, x, y, z FROM props WHERE id = ?", pid).toArray()[0];
       if (!existing) return { status: 200, body: { ok: true } };
-      let canDelete =
-        isAdmin ||
-        isPersonalOwner ||
-        (isPersonal && worldMeta.allowVisitors) ||
-        (existing.owner_key && (matchesOwner(existing.owner_key, actorName, actorGh) || normKey(existing.owner_key) === normKey(cid)));
+      let canDelete = isAdmin || isPersonalOwner || (isPersonal && worldMeta.allowVisitors) || (existing.owner_key && (matchesOwner(existing.owner_key, actorName, actorGh) || normKey(existing.owner_key) === normKey(cid)));
       if (!canDelete) {
         const room = findRoomInteriorAt(existing.x, existing.y, existing.z);
         if (room) {
@@ -2151,17 +2142,9 @@ export class WorldRoom extends DurableObject {
       const isPersonal = worldMeta.worldId && worldMeta.worldId.startsWith("home-");
       const actorName = currentPlayer ? currentPlayer.name : String(data.name || "");
       const actorGh = currentPlayer ? currentPlayer.ghLogin : String(data.ghLogin || "");
-      const canGm =
-        Boolean(currentPlayer && currentPlayer.isHuiyeol) ||
-        isHuiyeolIdentity(actorName, actorGh);
-      const isPersonalOwner =
-        isPersonal &&
-        (canGm ||
-          matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) ||
-          normKey(worldMeta.ownerKey) === normKey(cid));
-      if (!canGm && !isPersonalOwner) {
-        return { status: 403, body: { error: isPersonal ? "개인 월드 주인만 초기화할 수 있습니다." : "메인 월드 초기화는 관리자만 가능합니다." } };
-      }
+      const canGm = Boolean(currentPlayer && currentPlayer.isHuiyeol) || isHuiyeolIdentity(actorName, actorGh);
+      const isPersonalOwner = isPersonal && (canGm || matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) || normKey(worldMeta.ownerKey) === normKey(cid));
+      if (!canGm && !isPersonalOwner) return { status: 403, body: { error: isPersonal ? "개인 월드 주인만 초기화할 수 있습니다." : "메인 월드 초기화는 관리자만 가능합니다." } };
       this.sql.exec("DELETE FROM diff_del; DELETE FROM diff_add; DELETE FROM props; DELETE FROM rooms; DELETE FROM world_uniques; DELETE FROM doors;");
       await this.ctx.storage.deleteAlarm();
       const roomsCopy = this.getRoomsSnapshot();
@@ -2195,6 +2178,11 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       return jsonResponse(request, 200, { ok: true, service: "yhih-multiplayer" });
+    }
+    if (url.pathname === "/api/race-status" && request.method === "GET") {
+      const roomRaw = String(url.searchParams.get("room") || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
+      const stub = env.WORLD_ROOM.getByName(`race-${roomRaw}`);
+      return stub.fetch(request);
     }
     if (url.pathname === "/ws-race") {
       const roomRaw = String(url.searchParams.get("room") || "lobby").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lobby";
@@ -2249,13 +2237,9 @@ export default {
       const stub = env.WORLD_ROOM.getByName(doName);
       return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
-    if (
-      url.pathname === "/api/action" ||
-      url.pathname === "/api/state"
-    ) {
+    if (url.pathname === "/api/action" || url.pathname === "/api/state") {
       const wid = sanitizeWorldId(url.searchParams.get("world") || "main");
-      const doName = wid === "main" ? "main-311" : wid;
-      const stub = env.WORLD_ROOM.getByName(doName);
+      const stub = env.WORLD_ROOM.getByName(wid === "main" ? "main-311" : wid);
       return stub.fetch(request);
     }
     return jsonResponse(request, 404, { error: "Not found" });

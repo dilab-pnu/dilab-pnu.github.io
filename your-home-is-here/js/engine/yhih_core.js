@@ -1611,6 +1611,7 @@
       disposables.length = 0;
       try {
         renderer.dispose();
+        if (typeof renderer.forceContextLoss === "function") renderer.forceContextLoss();
       } catch (_) {}
     }
 

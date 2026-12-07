@@ -326,6 +326,7 @@
   }
 
   const PRESENTER_QUICK_EXCLUDE = new Set(["김민경", "화영식", "이소윤"]);
+  const DEFAULT_MEETING_TITLE = "주간 랩미팅";
 
   function getLabMemberQuickNames() {
     const names = [];
@@ -1072,7 +1073,13 @@
               <label class="admin-field">
                 <span>일정 제목 *</span>
                 <input type="text" id="cal-in-title" value="${esc(
-                  calState.draft ? calState.draft.title || "" : editingEv ? editingEv.title || "" : ""
+                  calState.draft
+                    ? calState.draft.title || ""
+                    : editingEv
+                      ? editingEv.title || ""
+                      : formCat === "meeting"
+                        ? DEFAULT_MEETING_TITLE
+                        : ""
                 )}" placeholder="예: 주간 랩미팅 / 대한금속재료학회 발표 / 수업" required>
               </label>
               ${
@@ -1373,11 +1380,15 @@
     const todayBtn = document.getElementById("cal-today-btn");
     if (todayBtn) {
       todayBtn.addEventListener("click", () => {
+        captureFormDraft();
         const d = new Date();
         calState.viewYear = d.getFullYear();
         calState.viewMonth = d.getMonth();
         calState.selectedDate = formatDateISO(d);
-        renderCalendar();
+        if (!calState.editingId && calState.draft) {
+          calState.draft.date = calState.selectedDate;
+        }
+        renderCalendar(true);
       });
     }
 
@@ -1399,10 +1410,10 @@
       btn.addEventListener("click", () => {
         captureFormDraft();
         calState.selectedDate = btn.getAttribute("data-cal-day");
-        if (calState.draft && !calState.editingId) {
+        if (!calState.editingId && calState.draft) {
           calState.draft.date = calState.selectedDate;
         }
-        renderCalendar();
+        renderCalendar(true);
       });
     });
 
@@ -1512,6 +1523,27 @@
     if (catSelectEl) {
       catSelectEl.addEventListener("change", () => {
         captureFormDraft();
+        const nextCat = catSelectEl.value || "general";
+        if (!calState.editingId) {
+          const curTitle = ((calState.draft && calState.draft.title) || "").trim();
+          if (nextCat === "meeting" && !curTitle) {
+            if (!calState.draft) {
+              calState.draft = {
+                editingId: "",
+                date: calState.selectedDate,
+                category: "meeting",
+                time: "",
+                title: DEFAULT_MEETING_TITLE,
+                location: "",
+                presenters: normalizePresenters(calState.formPresenters)
+              };
+            } else {
+              calState.draft.title = DEFAULT_MEETING_TITLE;
+            }
+          } else if (nextCat !== "meeting" && curTitle === DEFAULT_MEETING_TITLE) {
+            if (calState.draft) calState.draft.title = "";
+          }
+        }
         renderCalendar(true);
       });
     }
@@ -1641,10 +1673,12 @@
     const title = titleEl ? titleEl.value : "";
     const location = locEl ? locEl.value : "";
     const presenters = normalizePresenters(calState.formPresenters);
+    const isDefaultMeetingTitle = category === "meeting" && title.trim() === DEFAULT_MEETING_TITLE;
+    const hasCustomTitle = Boolean(title.trim()) && !isDefaultMeetingTitle;
     const hasTyped = Boolean(
       calState.editingId ||
         time.trim() ||
-        title.trim() ||
+        hasCustomTitle ||
         location.trim() ||
         presenters.length > 0 ||
         date !== calState.selectedDate ||
@@ -1664,23 +1698,33 @@
       const form = activeRoot.querySelector("#cal-add-form");
       if (form) {
         if (document.activeElement && form.contains(document.activeElement)) return true;
+        const catEl = form.querySelector("#cal-in-cat");
         const timeEl = form.querySelector("#cal-in-time");
         const titleEl = form.querySelector("#cal-in-title");
         const locEl = form.querySelector("#cal-in-loc");
+        const catVal = catEl ? catEl.value : "meeting";
+        const titleVal = titleEl ? titleEl.value.trim() : "";
+        const hasCustomTitle = Boolean(titleVal) && !(catVal === "meeting" && titleVal === DEFAULT_MEETING_TITLE);
         if (
           (timeEl && timeEl.value.trim()) ||
-          (titleEl && titleEl.value.trim()) ||
+          hasCustomTitle ||
           (locEl && locEl.value.trim())
         ) {
           return true;
         }
       }
     }
+    const draftHasCustomTitle = Boolean(
+      calState.draft &&
+        calState.draft.title &&
+        calState.draft.title.trim() &&
+        !(calState.draft.category === "meeting" && calState.draft.title.trim() === DEFAULT_MEETING_TITLE)
+    );
     return Boolean(
       (calState.formPresenters && calState.formPresenters.length > 0) ||
         (calState.draft &&
           (calState.draft.time.trim() ||
-            calState.draft.title.trim() ||
+            draftHasCustomTitle ||
             calState.draft.location.trim() ||
             (Array.isArray(calState.draft.presenters) && calState.draft.presenters.length > 0)))
     );

@@ -16,10 +16,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261206link">
+  <link rel="stylesheet" href="css/styles.css?v=20261209ui">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
+  <script>try{if(window.self!==window.top)document.body.classList.add("in-embed");}catch(_){document.body.classList.add("in-embed");}</script>
   <div id="game-shell">
     <canvas id="game-canvas"></canvas>
     <div id="damage-vignette" aria-hidden="true"></div>
@@ -49,18 +50,23 @@
         <span id="hud-block-count" class="hud-desktop-only">0 blocks</span>
       </div>
       <div class="hud-actions">
-        <button type="button" class="hud-btn" id="btn-hud-portal" title="개인 월드 · 다른 월드 포탈 (P)" style="border-color:#2dd4bf;color:#99f6e4;">🌀 포탈 (P)</button>
-        <button type="button" class="hud-btn" id="btn-hud-vehicle" title="탈것 탑승/전환 (B)">탈것 (B)</button>
-        <button type="button" class="hud-btn" id="btn-claim-room" title="현재 방 배정/반납 (C)">방 배정 (C)</button>
+        <button type="button" class="hud-btn hud-btn-accent" id="btn-hud-portal" title="개인 월드 · 다른 월드 포탈 (P)">포탈 (P)</button>
         <button type="button" class="hud-btn" id="btn-hud-inv" title="블록 인벤토리 (I)">블록 (I)</button>
         <button type="button" class="hud-btn" id="btn-hud-props" title="3D 가구 소환 메뉴 (Q)">가구 (Q)</button>
-        <button type="button" class="hud-btn hidden" id="btn-admin-destroy" title="관리자 기본 구조물 파괴 허용 전환" style="border-color:#f43f5e;color:#fda4af;">관리자 파괴: OFF</button>
-        <button type="button" class="hud-btn hidden" id="btn-hud-mode" title="전환"></button>
-        <button type="button" class="hud-btn hud-desktop-only" id="btn-hud-time" title="낮/밤 전환 (T)">TIME: DAY</button>
-        <button type="button" class="hud-btn" id="btn-hud-cam" title="시점 전환 (F5 / K): 1인칭 · 3인칭 뒷모습 · 3인칭 앞모습">시점: 1인칭</button>
-        <button type="button" class="hud-btn" id="btn-hud-gfx" title="그래픽 품질 전환 (실사 PBR / 가벼움)">그래픽: PBR</button>
-        <button type="button" class="hud-btn" id="btn-hud-map" title="미니맵 및 접속자 명단 (Tab)">MAP</button>
-        <button type="button" class="hud-btn" id="btn-hud-fullscreen" title="전체화면 전환">⛶</button>
+        <div class="hud-tools-wrap">
+          <button type="button" class="hud-btn" id="btn-hud-tools" aria-expanded="false" aria-controls="hud-tools-menu" title="탈것 · 방 배정 · 시점 · 그래픽 · 지도">도구 ▾</button>
+          <div id="hud-tools-menu" class="hud-tools-menu hidden" role="menu" aria-label="월드 도구">
+            <button type="button" class="hud-btn" id="btn-hud-vehicle" title="탈것 탑승/전환 (B)">탈것 (B)</button>
+            <button type="button" class="hud-btn" id="btn-claim-room" title="현재 방 배정/반납 (C)">방 배정 (C)</button>
+            <button type="button" class="hud-btn" id="btn-hud-cam" title="시점 전환 (F5 / K): 1인칭 · 3인칭 뒷모습 · 3인칭 앞모습">시점: 1인칭</button>
+            <button type="button" class="hud-btn" id="btn-hud-time" title="낮/밤 전환 (T)">TIME: DAY</button>
+            <button type="button" class="hud-btn" id="btn-hud-gfx" title="그래픽 품질 전환 (실사 PBR / 가벼움)">그래픽: PBR</button>
+            <button type="button" class="hud-btn" id="btn-hud-map" title="미니맵 및 접속자 명단 (Tab)">지도 (Tab)</button>
+            <button type="button" class="hud-btn" id="btn-hud-fullscreen" title="전체화면 전환">전체화면</button>
+            <button type="button" class="hud-btn hidden" id="btn-admin-destroy" title="관리자 기본 구조물 파괴 허용 전환" style="border-color:#f43f5e;color:#fda4af;">관리자 파괴: OFF</button>
+            <button type="button" class="hud-btn hidden" id="btn-hud-mode" title="전환"></button>
+          </div>
+        </div>
         <button type="button" class="hud-btn" id="btn-hud-menu" title="일시정지 및 메뉴 (ESC)">MENU</button>
       </div>
     </header>
@@ -224,7 +230,7 @@
         </div>
 
         <div class="menu-actions">
-          <button type="button" class="menu-cta" id="btn-play">게스트로 입장</button>
+          <button type="button" class="menu-cta primary" id="btn-play">게스트로 입장</button>
           <div class="menu-row">
             <button type="button" class="menu-cta hidden" id="btn-gamemode"></button>
             <button type="button" class="menu-cta hidden" id="btn-menu-admin-destroy" style="border-color:#f43f5e;color:#fda4af;">관리자 파괴: OFF</button>
@@ -234,21 +240,23 @@
           </div>
         </div>
 
-        <div class="controls-grid">
-          <div class="ctrl-item"><kbd>WASD / 방향키</kbd><span>이동</span></div>
-          <div class="ctrl-item"><kbd>W 연타 / Shift</kbd><span>달리기</span></div>
-          <div class="ctrl-item"><kbd>Space 연타</kbd><span>비행 (크리에이티브)</span></div>
-          <div class="ctrl-item"><kbd>P / 포탈</kbd><span>개인 월드 · 친구 월드 이동</span></div>
-          <div class="ctrl-item"><kbd>Q / I</kbd><span>모든 가구 · 모든 블록 무제한</span></div>
-          <div class="ctrl-item"><kbd>F / V / R / X</kbd><span>앉기/포탈 · 배치 · 회전 · 삭제</span></div>
-          <div class="ctrl-item"><kbd>C / B</kbd><span>방 배정 · 탈것(카트/로켓의자 등)</span></div>
-          <div class="ctrl-item"><kbd>좌 / 우클릭</kbd><span>블록 캐기 / 놓기 · 투척</span></div>
-          <div class="ctrl-item"><kbd>T / F5 / K</kbd><span>낮/밤 · 1인칭/3인칭(앞·뒤) 시점</span></div>
-          <div class="ctrl-item"><kbd>Enter / Tab</kbd><span>채팅 · 미니맵/접속자</span></div>
-          <div class="ctrl-item"><kbd>1-9, 0 / 휠</kbd><span>핫바 선택</span></div>
-        </div>
+        <details class="controls-disclosure">
+          <summary class="controls-disclosure-sum">조작법 보기 (PC · 모바일)</summary>
+          <div class="controls-grid">
+            <div class="ctrl-item"><kbd>WASD / 방향키</kbd><span>이동</span></div>
+            <div class="ctrl-item"><kbd>W 연타 / Shift</kbd><span>달리기</span></div>
+            <div class="ctrl-item"><kbd>Space 연타</kbd><span>비행 (크리에이티브)</span></div>
+            <div class="ctrl-item"><kbd>P / 포탈</kbd><span>개인 월드 · 친구 월드 이동</span></div>
+            <div class="ctrl-item"><kbd>Q / I</kbd><span>모든 가구 · 모든 블록 무제한</span></div>
+            <div class="ctrl-item"><kbd>F / V / R / X</kbd><span>앉기/포탈 · 배치 · 회전 · 삭제</span></div>
+            <div class="ctrl-item"><kbd>C / B</kbd><span>방 배정 · 탈것(카트/로켓의자 등)</span></div>
+            <div class="ctrl-item"><kbd>좌 / 우클릭</kbd><span>블록 캐기 / 놓기 · 투척</span></div>
+            <div class="ctrl-item"><kbd>T / F5 / K</kbd><span>낮/밤 · 1인칭/3인칭(앞·뒤) 시점</span></div>
+            <div class="ctrl-item"><kbd>Enter / Tab</kbd><span>채팅 · 미니맵/접속자</span></div>
+            <div class="ctrl-item"><kbd>1-9, 0 / 휠</kbd><span>핫바 선택</span></div>
+          </div>
+        </details>
         <p class="menu-note">메인 월드 128×128 (2층 8실 311동) · 개인 월드 32×32 · PC 및 모바일 지원</p>
-        <p class="menu-note">모바일 전체화면: 브라우저의 공유 → 홈 화면에 추가를 이용하면 주소창 없는 전체화면으로 실행됩니다.</p>
       </div>
     </div>
 
@@ -292,12 +300,12 @@
     <div id="portal-modal" class="modal-backdrop hidden" style="z-index:215;" role="dialog" aria-label="월드 포탈">
       <div class="modal-card shop-card">
         <div class="modal-hdr">
-          <span class="mono" id="portal-current-label">🌀 월드 포탈 · 현재: 311 메인 월드</span>
+          <span class="mono" id="portal-current-label">월드 포탈 · 현재: 311 메인 월드</span>
           <button type="button" class="hud-btn" id="btn-portal-close">닫기</button>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-          <button type="button" class="menu-cta primary" id="btn-portal-my-home" style="flex:1;min-width:150px;">🏠 내 개인 월드 가기 (32×32)</button>
-          <button type="button" class="menu-cta" id="btn-portal-main" style="flex:1;min-width:150px;">🏛️ 311 메인 월드 (128×128)</button>
+          <button type="button" class="menu-cta primary" id="btn-portal-my-home" style="flex:1;min-width:150px;">내 개인 월드 가기 (32×32)</button>
+          <button type="button" class="menu-cta" id="btn-portal-main" style="flex:1;min-width:150px;">311 메인 월드 (128×128)</button>
         </div>
         <div id="portal-owner-controls" class="hidden" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding:10px;border-radius:10px;background:rgba(15,118,110,0.16);border:1px solid rgba(45,212,191,0.35);">
           <button type="button" class="hud-btn" id="btn-portal-toggle-visitors" style="flex:1;">방문자 건축: 구경만 허용</button>
@@ -384,13 +392,13 @@
     </div>
   </div>
 
-  <script src="js/three.min.js"></script>
+  <script src="../js/three.min.js"></script>
   <script src="js/engine/yhih_registry.js?v=20261208fix"></script>
   <script src="js/engine/yhih_core.js?v=20261208fix"></script>
   <script>if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "../assets/" });</script>
   <script src="js/engine/yhih_avatar.js?v=20261208fix"></script>
   <script src="js/props.js?v=20261208fix"></script>
   <script src="js/engine/yhih_lab_objects.js?v=20261208fix"></script>
-  <script src="js/game.js?v=20261208fix"></script>
+  <script src="js/game.js?v=20261209ui"></script>
 </body>
 </html>

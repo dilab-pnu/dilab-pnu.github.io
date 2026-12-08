@@ -201,6 +201,63 @@ function upsertStatement(db, ev) {
     .bind(ev.id, ev.date, ev.endDate, ev.category, ev.time, ev.title, ev.location, ev.author, ev.updatedBy || "", presentersJson);
 }
 
+function sanitizeBoardBody(raw) {
+  const str = String(raw || "").trim();
+  const imgRe = /\[IMG:(data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+)\]/g;
+  let keptImg = "";
+  const textOnly = str
+    .replace(imgRe, (_, dataUrl) => {
+      if (!keptImg && dataUrl.length <= 65000) {
+        keptImg = dataUrl;
+      }
+      return "";
+    })
+    .trim()
+    .slice(0, 4000);
+  if (keptImg) {
+    return textOnly ? `${textOnly}\n[IMG:${keptImg}]` : `[IMG:${keptImg}]`;
+  }
+  return textOnly;
+}
+
+function generateHexNonce(byteLen) {
+  const bytes = new Uint8Array(byteLen || 16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function parseCookieValue(cookieHeader, name) {
+  const parts = String(cookieHeader || "").split(";");
+  for (const part of parts) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    const k = part.slice(0, eq).trim();
+    if (k === name) return part.slice(eq + 1).trim();
+  }
+  return "";
+}
+
+function safeEqualStrings(a, b) {
+  const sa = String(a || "");
+  const sb = String(b || "");
+  if (!sa || sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function serializeForInlineScript(val) {
+  return JSON.stringify(val)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 function parseUpvotesJson(raw) {
   try {
     const arr = JSON.parse(raw || "[]");
@@ -487,7 +544,7 @@ export default {
           const rawCat = String(body.category || "suggestion").trim();
           const category = ALLOWED_BOARD_CATEGORIES.has(rawCat) ? rawCat : "suggestion";
           const title = String(body.title || "").trim().slice(0, 160);
-          const content = String(body.body || "").trim().slice(0, 4000);
+          const content = sanitizeBoardBody(body.body);
           if (!title || !content) {
             return Response.json({ error: "제목과 내용을 모두 입력해 주세요." }, { status: 400, headers: corsHeaders });
           }
@@ -517,7 +574,7 @@ export default {
           const rawCat = String(body.category || "suggestion").trim();
           const category = ALLOWED_BOARD_CATEGORIES.has(rawCat) ? rawCat : "suggestion";
           const title = String(body.title || "").trim().slice(0, 160);
-          const content = String(body.body || "").trim().slice(0, 4000);
+          const content = sanitizeBoardBody(body.body);
           if (!title || !content) {
             return Response.json({ error: "제목과 내용을 모두 입력해 주세요." }, { status: 400, headers: corsHeaders });
           }
@@ -759,6 +816,14 @@ export default {
           return Response.json({ ok: true, results }, { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
         }
 
+        const authCheck = await verifyLabMember(request, env);
+        if (!authCheck.ok) {
+          return Response.json(
+            { error: "공유 기록 저장은 연구실 구성원(dilab-pnu) 로그인 후 가능합니다." },
+            { status: authCheck.status, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+          );
+        }
+
         const title = String((body && body.title) || "시험감독 정하기 달리기").trim().slice(0, 120) || "시험감독 정하기 달리기";
         const durationSec = Math.max(1, Math.min(180, Number(body && body.durationSec) || 30));
         const rawRankings = Array.isArray(body && body.rankings) ? body.rankings.slice(0, 30) : [];
@@ -799,24 +864,41 @@ export default {
       const rawNext = url.searchParams.get("next") || "calendar";
       const nextRoute = ALLOWED_NEXT.has(rawNext) ? rawNext : "calendar";
       const isPopup = url.searchParams.get("popup") === "1" ? "1" : "0";
+      const nonce = generateHexNonce(16);
+      const oauthScope = nextRoute === "admin" ? "repo admin:org" : "read:org";
       const ghUrl = new URL("https://github.com/login/oauth/authorize");
       ghUrl.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
-      ghUrl.searchParams.set("scope", "repo admin:org");
+      ghUrl.searchParams.set("scope", oauthScope);
       ghUrl.searchParams.set("redirect_uri", url.origin + "/callback");
-      ghUrl.searchParams.set("state", `${safeOrigin}|${nextRoute}|${isPopup}`);
-      return Response.redirect(ghUrl.toString(), 302);
+      ghUrl.searchParams.set("state", `${safeOrigin}|${nextRoute}|${isPopup}|${nonce}`);
+      const headers = new Headers({
+        Location: ghUrl.toString(),
+        "Cache-Control": "no-store",
+        "Set-Cookie": `dilab_oauth_nonce=${nonce}; HttpOnly; Secure; SameSite=Lax; Path=/callback; Max-Age=600`
+      });
+      return new Response(null, { status: 302, headers });
     }
 
     if (url.pathname === "/callback") {
       const code = url.searchParams.get("code");
-      const rawState = url.searchParams.get("state") || "https://dilab-pnu.github.io|calendar|0";
-      const [rawOrigin, rawNext, rawPopup] = rawState.split("|");
+      const rawState = url.searchParams.get("state") || "";
+      const [rawOrigin, rawNext, rawPopup, stateNonce] = rawState.split("|");
       const safeOrigin = ALLOWED_ORIGINS.includes(rawOrigin) ? rawOrigin : "https://dilab-pnu.github.io";
       const nextRoute = ALLOWED_NEXT.has(rawNext) ? rawNext : "calendar";
-      const targetHash = `#${nextRoute}`;
       const isPopup = rawPopup === "1";
+      const cookieNonce = parseCookieValue(request.headers.get("Cookie"), "dilab_oauth_nonce");
+      const clearNonceCookie = "dilab_oauth_nonce=; HttpOnly; Secure; SameSite=Lax; Path=/callback; Max-Age=0";
       if (!code) {
-        return new Response("Missing OAuth code", { status: 400 });
+        return new Response("Missing OAuth code", {
+          status: 400,
+          headers: { "Set-Cookie": clearNonceCookie, "Cache-Control": "no-store" }
+        });
+      }
+      if (!stateNonce || !cookieNonce || !safeEqualStrings(stateNonce, cookieNonce)) {
+        return new Response("Invalid OAuth state (please retry login).", {
+          status: 403,
+          headers: { "Set-Cookie": clearNonceCookie, "Cache-Control": "no-store" }
+        });
       }
 
       const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
@@ -829,32 +911,37 @@ export default {
         })
       });
       const data = await tokenRes.json();
-      const payload = JSON.stringify({
+      const payloadJson = serializeForInlineScript({
         type: "dilab_github_oauth",
         token: data.access_token || "",
         error: data.error_description || data.error || ""
       });
 
       const redirectUrl =
-        `${safeOrigin}/?oauth_token=` +
+        `${safeOrigin}/#oauth_token=` +
         encodeURIComponent(data.access_token || "") +
         `&oauth_next=${encodeURIComponent(nextRoute)}` +
-        (isPopup ? "&oauth_popup=1" : "") +
-        targetHash;
+        (isPopup ? "&oauth_popup=1" : "");
 
       const html = `<!doctype html><meta charset="utf-8"><title>DI Lab Auth</title><script>
-        const p = ${payload};
+        const p = ${payloadJson};
         if (window.opener) {
-          try { window.opener.postMessage(p, ${JSON.stringify(safeOrigin)}); } catch (_) {}
+          try { window.opener.postMessage(p, ${serializeForInlineScript(safeOrigin)}); } catch (_) {}
           window.close();
         }
         if (p.token) {
-          location.replace(${JSON.stringify(redirectUrl)});
+          location.replace(${serializeForInlineScript(redirectUrl)});
         } else {
           document.body.textContent = "Login error: " + (p.error || "unknown");
         }
       </script>`;
-      return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      return new Response(html, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Set-Cookie": clearNonceCookie
+        }
+      });
     }
 
     return new Response("DI Lab OAuth, Calendar & Board Worker OK");

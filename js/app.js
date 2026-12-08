@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed38";
+  const ASSET_VER = "ed40";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -4283,10 +4283,10 @@
     if (state.pgActiveGame === "your_home_is_here") {
       return `
         <div class="yhih-embed-wrap" style="position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:9999;background:#0b1626;">
-          <button type="button" class="pg-hud-btn pg-exit-btn" id="yhih-exit-btn" style="position:absolute;top:calc(env(safe-area-inset-top, 0px) + 54px);left:calc(env(safe-area-inset-left, 0px) + 12px);z-index:20;">
+          <button type="button" class="pg-hud-btn pg-exit-btn" id="yhih-exit-btn" aria-label="허브로 나가기" style="position:absolute;top:calc(env(safe-area-inset-top, 0px) + 12px);left:calc(env(safe-area-inset-left, 0px) + 12px);z-index:20;min-height:36px;">
             &larr; ${ko ? "나가기" : "Exit"}
           </button>
-          <iframe src="your-home-is-here/index.html" title="Your Home Is Here" style="width:100%;height:100%;border:0;display:block;" allow="pointer-lock; fullscreen" allowfullscreen></iframe>
+          <iframe src="your-home-is-here/index.html?v=${ASSET_VER}" title="Your Home Is Here" style="width:100%;height:100%;border:0;display:block;" allow="pointer-lock; fullscreen" allowfullscreen></iframe>
         </div>
       `;
     }
@@ -4298,20 +4298,25 @@
 
           <!-- Floating Top-Left Minimal Status & Controls -->
           <div class="pg-hud-topleft">
-            <button type="button" class="pg-hud-btn pg-exit-btn" id="pg-back-to-hub">
+            <button type="button" class="pg-hud-btn pg-exit-btn" id="pg-back-to-hub" aria-label="허브로 나가기">
               &larr; ${ko ? "나가기" : "Exit"}
             </button>
             <span class="pg-explore-pill ${state.pgVisitedZones.length >= 7 ? "complete" : ""}" id="pg-explore-pill">
               ${ko ? `탐험 ${state.pgVisitedZones.length}/7` : `Explored ${state.pgVisitedZones.length}/7`}
             </span>
             <button type="button" class="pg-hud-btn" id="pg-fp-toggle" style="display:none;" title="Re-enter Dream View">${ko ? "꿈속 재접속" : "Dream"}</button>
-            <button type="button" class="pg-hud-btn" id="pg-fs-btn" title="Toggle Browser Fullscreen">${ko ? "전체화면" : "Fullscreen"}</button>
-            <button type="button" class="pg-hud-btn" id="pg-gfx-toggle" title="Toggle Graphics Quality (PBR / Light)">${
-              window.YHIHCore && window.YHIHCore.getGraphicsQuality && window.YHIHCore.getGraphicsQuality() === "low"
-                ? (ko ? "그래픽: 가벼움" : "GFX: Light")
-                : (ko ? "그래픽: PBR" : "GFX: PBR")
-            }</button>
-            <button type="button" class="pg-hud-btn sfx-btn" id="pg-sfx-toggle" title="Toggle Sound FX">${state.pgMuted ? "SFX Off" : "SFX On"}</button>
+            <div class="pg-meta-settings-wrap">
+              <button type="button" class="pg-hud-btn" id="pg-meta-settings-btn" aria-expanded="false" aria-controls="pg-meta-settings-pop" title="Display & Audio Settings">${ko ? "설정 ▾" : "Settings ▾"}</button>
+              <div class="pg-meta-settings-pop" id="pg-meta-settings-pop" role="menu" aria-label="표시 및 오디오 설정">
+                <button type="button" class="pg-hud-btn" id="pg-fs-btn" title="Toggle Browser Fullscreen">${ko ? "전체화면" : "Fullscreen"}</button>
+                <button type="button" class="pg-hud-btn" id="pg-gfx-toggle" title="Toggle Graphics Quality (PBR / Light)">${
+                  window.YHIHCore && window.YHIHCore.getGraphicsQuality && window.YHIHCore.getGraphicsQuality() === "low"
+                    ? (ko ? "그래픽: 가벼움" : "GFX: Light")
+                    : (ko ? "그래픽: PBR" : "GFX: PBR")
+                }</button>
+                <button type="button" class="pg-hud-btn sfx-btn" id="pg-sfx-toggle" title="Toggle Sound FX">${state.pgMuted ? "SFX Off" : "SFX On"}</button>
+              </div>
+            </div>
           </div>
 
           <!-- Circular GTA-Style Rotating Radar -->
@@ -4361,8 +4366,9 @@
           <div class="pg-hud-bottom">
             <div class="pg-hud-actions">
               <span class="pikmin-hud-badge" id="pg-pikmin-badge">${ko ? "동료 0명" : "Squad: 0"}</span>
+              <button type="button" class="dpad-btn action-pill pg-interact-pill" id="pg-interact-btn" title="Interact (E)">${ko ? "상호작용(E)" : "Interact(E)"}</button>
               <button type="button" class="dpad-btn pikmin-btn" id="pg-whistle-btn" title="Whistle Gather (R)">${ko ? "호루라기(R)" : "Whistle(R)"}</button>
-              <button type="button" class="dpad-btn pikmin-btn" id="pg-throw-btn" title="Throw (Space / F)">${ko ? "던지기(F)" : "Throw(F)"}</button>
+              <button type="button" class="dpad-btn pikmin-btn" id="pg-throw-btn" title="Throw (F)">${ko ? "던지기(F)" : "Throw(F)"}</button>
               <button type="button" class="dpad-btn action-pill" id="pg-drop-btn" title="Release All (Q)">${ko ? "내려놓기(Q)" : "Drop(Q)"}</button>
             </div>
             <div class="pg-key-hints">${
@@ -4604,6 +4610,22 @@
         }
       });
     }
+    const metaSettingsBtn = document.getElementById("pg-meta-settings-btn");
+    const metaSettingsPop = document.getElementById("pg-meta-settings-pop");
+    const closeMetaSettings = () => {
+      if (metaSettingsPop) metaSettingsPop.classList.remove("open");
+      if (metaSettingsBtn) metaSettingsBtn.setAttribute("aria-expanded", "false");
+    };
+    if (metaSettingsBtn && metaSettingsPop) {
+      metaSettingsBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        metaSettingsBtn.blur();
+        const nextOpen = !metaSettingsPop.classList.contains("open");
+        metaSettingsPop.classList.toggle("open", nextOpen);
+        metaSettingsBtn.setAttribute("aria-expanded", String(nextOpen));
+      });
+      metaSettingsPop.addEventListener("click", (ev) => ev.stopPropagation());
+    }
     const onFsChange = () => updateFsLabel();
     const onTabDrawerKey = (e) => {
       if (e.key !== "Tab") return;
@@ -4619,9 +4641,11 @@
     };
     const cleanupEarlyHandlers = () => {
       document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("click", closeMetaSettings);
       window.removeEventListener("keydown", onTabDrawerKey);
     };
     document.addEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("click", closeMetaSettings);
     window.addEventListener("keydown", onTabDrawerKey);
     pgCleanupFn = cleanupEarlyHandlers;
 
@@ -6019,16 +6043,130 @@
     loadLogs();
   };
 
+  // Shared GitHub OAuth & token helper (used by calendar.js, board.js, admin.js, race.js)
+  window.DILabAuth = {
+    getRelayUrl() {
+      return (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) || "";
+    },
+    readToken() {
+      try {
+        const tok = window.localStorage.getItem("dilab_gh_token") || window.sessionStorage.getItem("dilab_gh_token") || "";
+        if (tok) {
+          window.localStorage.setItem("dilab_gh_token", tok);
+          window.sessionStorage.setItem("dilab_gh_token", tok);
+        }
+        return tok;
+      } catch (_) {
+        return "";
+      }
+    },
+    saveToken(tok) {
+      try {
+        window.localStorage.setItem("dilab_gh_token", tok);
+        window.sessionStorage.setItem("dilab_gh_token", tok);
+      } catch (_) {}
+    },
+    clearToken(extraKeys) {
+      try {
+        window.localStorage.removeItem("dilab_gh_token");
+        window.sessionStorage.removeItem("dilab_gh_token");
+        if (Array.isArray(extraKeys)) {
+          extraKeys.forEach((k) => window.localStorage.removeItem(k));
+        }
+      } catch (_) {}
+    },
+    openOAuth(nextRoute, onMissingRelay) {
+      const relay = this.getRelayUrl();
+      if (!relay) {
+        if (typeof onMissingRelay === "function") onMissingRelay();
+        return null;
+      }
+      const cleanRelay = relay.replace(/\/+$/, "");
+      const baseAuthUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=${encodeURIComponent(nextRoute || "calendar")}`;
+      const isStandaloneOrMobile =
+        (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+        window.navigator.standalone === true ||
+        /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
+      if (isStandaloneOrMobile) {
+        window.location.assign(baseAuthUrl);
+        return null;
+      }
+      const popupUrl = `${baseAuthUrl}&popup=1`;
+      const w = 540;
+      const h = 680;
+      const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
+      const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
+      const win = window.open(popupUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+      if (!win || win.closed || typeof win.closed === "undefined") {
+        window.location.assign(baseAuthUrl);
+        return null;
+      }
+      return win;
+    },
+    bindOAuthListener(opts) {
+      const { getPopup, clearPopup, isActive, isLoggedOut, onToken, onError } = opts || {};
+      window.addEventListener("message", (ev) => {
+        if (typeof isActive === "function" && !isActive()) return;
+        if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
+        const relay = this.getRelayUrl();
+        if (relay) {
+          try {
+            if (ev.origin !== new URL(relay).origin) return;
+          } catch (_) {
+            return;
+          }
+        }
+        const popup = typeof getPopup === "function" ? getPopup() : null;
+        if (popup && ev.source !== popup) return;
+        if (typeof clearPopup === "function") clearPopup();
+        if (ev.data.token && typeof onToken === "function") {
+          onToken(ev.data.token);
+        } else if (ev.data.error && typeof onError === "function") {
+          onError(ev.data.error);
+        }
+      });
+      window.addEventListener("storage", (ev) => {
+        if (
+          ev.key === "dilab_gh_token" &&
+          ev.newValue &&
+          (typeof isLoggedOut !== "function" || isLoggedOut()) &&
+          (typeof isActive !== "function" || isActive()) &&
+          typeof onToken === "function"
+        ) {
+          onToken(ev.newValue);
+        }
+      });
+      if (typeof BroadcastChannel === "function") {
+        try {
+          const bc = new BroadcastChannel("dilab_auth");
+          bc.addEventListener("message", (ev) => {
+            if (
+              ev.data &&
+              ev.data.type === "dilab_github_oauth" &&
+              ev.data.token &&
+              (typeof isLoggedOut !== "function" || isLoggedOut()) &&
+              (typeof isActive !== "function" || isActive()) &&
+              typeof onToken === "function"
+            ) {
+              onToken(ev.data.token);
+            }
+          });
+        } catch (_) {}
+      }
+    }
+  };
+
   window.addEventListener("hashchange", syncRouteFromHash);
   fetchOpenAlexMetrics();
   try {
+    const rawHash = (window.location.hash || "").replace(/^#/, "");
+    const hashParams = rawHash.includes("oauth_token=") ? new URLSearchParams(rawHash) : null;
     const urlParams = new URLSearchParams(window.location.search);
-    const oauthTok = urlParams.get("oauth_token");
-    const oauthNext = urlParams.get("oauth_next");
-    const oauthPopup = urlParams.get("oauth_popup") === "1";
+    const oauthTok = (hashParams && hashParams.get("oauth_token")) || urlParams.get("oauth_token");
+    const oauthNext = (hashParams && hashParams.get("oauth_next")) || urlParams.get("oauth_next");
+    const oauthPopup = ((hashParams && hashParams.get("oauth_popup")) || urlParams.get("oauth_popup")) === "1";
     if (oauthTok) {
-      localStorage.setItem("dilab_gh_token", oauthTok);
-      sessionStorage.setItem("dilab_gh_token", oauthTok);
+      window.DILabAuth.saveToken(oauthTok);
       if (typeof BroadcastChannel === "function") {
         try {
           const bc = new BroadcastChannel("dilab_auth");
@@ -6036,7 +6174,7 @@
           bc.close();
         } catch (_) {}
       }
-      const curHash = (window.location.hash || "").toLowerCase();
+      const curHash = hashParams ? "" : (window.location.hash || "").toLowerCase();
       const validNext = oauthNext === "calendar" || oauthNext === "board" || oauthNext === "admin";
       const resolvedHash =
         curHash === "#calendar" || curHash === "#board" || curHash === "#admin"

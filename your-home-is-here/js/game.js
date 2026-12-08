@@ -8151,10 +8151,12 @@
             auto_select: false
           });
           googleSigninBtn.innerHTML = "";
+          const gsiAvail = (googleSigninBtn.clientWidth || (window.innerWidth - 76)) - 4;
+          const gsiWidth = Math.max(196, Math.min(280, Math.floor(gsiAvail)));
           window.google.accounts.id.renderButton(googleSigninBtn, {
             theme: "filled_black",
             size: "large",
-            width: 280,
+            width: gsiWidth,
             text: "signin_with",
             locale: "ko"
           });
@@ -8577,6 +8579,32 @@
 
   btnPlay.addEventListener("click", startOrResumeGame);
   btnHudMenu.addEventListener("click", () => setMenuOpen(true));
+  const btnHudTools = document.getElementById("btn-hud-tools");
+  const hudToolsMenu = document.getElementById("hud-tools-menu");
+  if (btnHudTools && hudToolsMenu) {
+    const setToolsOpen = (open) => {
+      hudToolsMenu.classList.toggle("hidden", !open);
+      btnHudTools.setAttribute("aria-expanded", String(open));
+      btnHudTools.classList.toggle("active", open);
+    };
+    btnHudTools.addEventListener("click", (e) => {
+      e.stopPropagation();
+      btnHudTools.blur();
+      setToolsOpen(hudToolsMenu.classList.contains("hidden"));
+    });
+    hudToolsMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (e.target && e.target.closest("button")) setToolsOpen(false);
+    });
+    document.addEventListener("click", () => {
+      if (!hudToolsMenu.classList.contains("hidden")) setToolsOpen(false);
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Escape" && !hudToolsMenu.classList.contains("hidden")) {
+        setToolsOpen(false);
+      }
+    });
+  }
   if (btnClaimRoom) btnClaimRoom.addEventListener("click", claimOrReleaseRoom);
   if (btnHudMode) btnHudMode.addEventListener("click", toggleGameMode);
   if (btnGamemode) btnGamemode.addEventListener("click", toggleGameMode);

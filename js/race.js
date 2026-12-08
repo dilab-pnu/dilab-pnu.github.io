@@ -362,9 +362,12 @@
     };
 
     try {
+      const token = readStoredToken();
+      const headers = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch(getRaceEndpoint(), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           title,
           durationSec: Number(durationSec.toFixed(2)),
@@ -376,6 +379,11 @@
         raceState.history = json.results;
         writeLocalHistory(json.results);
         raceState.saveStatus = "경기 결과가 사이트 DB에 자동 저장되었습니다.";
+      } else if (res.status === 401 || res.status === 403) {
+        const next = [localEntry, ...readLocalHistory()].slice(0, 30);
+        raceState.history = next;
+        writeLocalHistory(next);
+        raceState.saveStatus = "현재 브라우저에 저장됨 (공유 기록 저장은 연구실 구성원 GitHub 로그인 후 가능합니다).";
       } else {
         throw new Error((json && json.error) || `HTTP ${res.status}`);
       }
@@ -1965,7 +1973,7 @@
         lobbyCardEl.classList.toggle("open", shouldShow);
       }
       if (lobbyTitleEl) {
-        lobbyTitleEl.textContent = `🏁 대기룸 · 방 ${currentRoomCode}`;
+        lobbyTitleEl.textContent = `대기룸 · ${currentRoomCode}`;
       }
 
       const list = lobbyPlayers.length > 0
@@ -1974,16 +1982,17 @@
       const total = list.length;
       const readyCount = list.filter((p) => Boolean(p.ready)).length;
       const othersRacing = list.some((p) => p && p.cid !== localCid && p.state === "racing");
+      const lobbyIsOpen = Boolean(lobbyCardEl && lobbyCardEl.classList.contains("open"));
 
       if (hudOnlineEl) {
         if (online) {
-          hudOnlineEl.textContent = `● ${total}명 온라인`;
+          hudOnlineEl.textContent = `● ${total}명`;
           hudOnlineEl.style.color = "#34d399";
         } else if (connecting) {
-          hudOnlineEl.textContent = "연결 중...";
+          hudOnlineEl.textContent = "연결 중";
           hudOnlineEl.style.color = "#94a3b8";
         } else {
-          hudOnlineEl.textContent = "오프라인 (AI)";
+          hudOnlineEl.textContent = "AI 연습";
           hudOnlineEl.style.color = "#94a3b8";
         }
       }
@@ -1991,11 +2000,11 @@
         if (!online) {
           lobbySubEl.textContent = "실시간 대기룸 연결 중...";
         } else if (othersRacing && !inActiveRace) {
-          lobbySubEl.textContent = "🏎️ 다른 플레이어 레이스 진행 중 — 끝나면 바로 출발하거나 혼자 연습(AI)을 누르세요!";
+          lobbySubEl.textContent = "다른 플레이어 주행 중 · 끝나면 출발하거나 혼자 연습을 누르세요.";
         } else if (total <= 1) {
-          lobbySubEl.textContent = "1명 접속 중 · 준비 완료 시 AI 카트와 바로 출발합니다!";
+          lobbySubEl.textContent = "1명 접속 중 · 준비 완료 시 AI 카트와 바로 출발합니다.";
         } else {
-          lobbySubEl.textContent = `모두 준비 완료 시 자동 출발! (${readyCount} / ${total}명 준비)`;
+          lobbySubEl.textContent = `전원 준비 시 자동 출발 (${readyCount} / ${total}명 준비)`;
         }
       }
 
@@ -2006,13 +2015,13 @@
             const rawDisplayName = isMe ? playerName : p.name;
             const displayName = isPlaceholderName(rawDisplayName) ? "레이서" : rawDisplayName;
             const vehTxt = VEH_LABELS[p.vehicle] || "카트";
-            let badgeHtml = `<span class="race-lobby-badge wait">⏳ 대기 중</span>`;
+            let badgeHtml = `<span class="race-lobby-badge wait">대기</span>`;
             if (p.ready) {
-              badgeHtml = `<span class="race-lobby-badge ready">✅ 준비 완료</span>`;
+              badgeHtml = `<span class="race-lobby-badge ready">준비 완료</span>`;
             } else if (p.state === "racing") {
-              badgeHtml = `<span class="race-lobby-badge racing">🏎️ 주행 중</span>`;
+              badgeHtml = `<span class="race-lobby-badge racing">주행 중</span>`;
             } else if (p.state === "finished" && p.finishMs > 0) {
-              badgeHtml = `<span class="race-lobby-badge done">🏁 ${(p.finishMs / 1000).toFixed(2)}s</span>`;
+              badgeHtml = `<span class="race-lobby-badge done mono">${(p.finishMs / 1000).toFixed(2)}s</span>`;
             }
             return `
               <div class="race-lobby-row ${isMe ? "is-me" : ""}">
@@ -2034,40 +2043,39 @@
         lobbyReadyBtn.textContent = !online
           ? "연결 중..."
           : othersRacing
-          ? "🏎️ 현재 레이스 종료 대기 중..."
+          ? "현재 레이스 종료 대기 중"
           : localReady
-          ? "⏳ 준비 취소 (다른 플레이어 대기 중)"
-          : "✅ 준비 완료 (READY)";
+          ? "준비 취소 (대기 중)"
+          : "준비 완료 (READY)";
       }
       if (lobbyForceStartBtn) {
         const showForce = online && !othersRacing && total >= 2 && localReady && readyCount < total;
         lobbyForceStartBtn.style.display = showForce ? "inline-flex" : "none";
         lobbyForceStartBtn.textContent = readyCount > 1
-          ? `▶ 준비된 ${readyCount}명만 바로 출발`
-          : "▶ 대기 무시하고 혼자 출발 (AI)";
+          ? `준비된 ${readyCount}명만 바로 출발`
+          : "대기 무시하고 혼자 출발 (AI)";
       }
 
       if (startBtn) {
-        if (online) {
+        if (lobbyIsOpen) {
+          startBtn.style.display = "none";
+        } else if (online) {
           startBtn.disabled = othersRacing;
           startBtn.style.display = inActiveRace ? "none" : "inline-flex";
           startBtn.textContent = othersRacing
-            ? "🏎️ 레이스 진행 중..."
-            : localReady ? "⏳ 준비 취소" : "✅ 준비 완료 (READY)";
-          startBtn.style.background = (localReady || othersRacing) ? "rgba(30,41,59,0.9)" : "#0f766e";
-          startBtn.style.borderColor = (localReady || othersRacing) ? "#94a3b8" : "#2dd4bf";
+            ? "레이스 진행 중..."
+            : localReady ? "준비 취소" : "준비 완료 (READY)";
+          startBtn.classList.toggle("is-secondary", localReady || othersRacing);
         } else if (connecting) {
           startBtn.disabled = true;
           startBtn.style.display = "inline-flex";
           startBtn.textContent = "대기룸 연결 중...";
-          startBtn.style.background = "rgba(30,41,59,0.85)";
-          startBtn.style.borderColor = "#64748b";
+          startBtn.classList.add("is-secondary");
         } else {
           startBtn.disabled = false;
           startBtn.style.display = "inline-flex";
-          startBtn.textContent = inActiveRace ? "🔄 다시 출발" : "▶ 혼자 바로 출발 (AI)";
-          startBtn.style.background = "#0f766e";
-          startBtn.style.borderColor = "#2dd4bf";
+          startBtn.textContent = inActiveRace ? "다시 출발" : "혼자 바로 출발 (AI)";
+          startBtn.classList.remove("is-secondary");
         }
       }
     }
@@ -2439,20 +2447,20 @@
     function updateItemButtonUI() {
       if (!hudItemBtn) return;
       if (pState.heldItem === "nitro") {
-        hudItemBtn.textContent = "⚡ 니트로 사용";
-        hudItemBtn.style.borderColor = "#38bdf8";
+        hudItemBtn.textContent = "니트로 사용";
+        hudItemBtn.style.borderColor = "rgba(56, 189, 248, 0.85)";
       } else if (pState.heldItem === "banana") {
-        hudItemBtn.textContent = "🍌 바나나 투척";
-        hudItemBtn.style.borderColor = "#facc15";
+        hudItemBtn.textContent = "바나나 투척";
+        hudItemBtn.style.borderColor = "rgba(234, 179, 8, 0.85)";
       } else if (pState.heldItem === "shield") {
-        hudItemBtn.textContent = "🛡️ 쉴드 발동";
-        hudItemBtn.style.borderColor = "#2dd4bf";
+        hudItemBtn.textContent = "쉴드 발동";
+        hudItemBtn.style.borderColor = "rgba(45, 212, 191, 0.85)";
       } else if (pState.boostGauge >= 100) {
-        hudItemBtn.textContent = "🔥 N2O 부스터!";
-        hudItemBtn.style.borderColor = "#f97316";
+        hudItemBtn.textContent = "N2O READY";
+        hudItemBtn.style.borderColor = "rgba(45, 212, 191, 0.92)";
       } else {
-        hudItemBtn.textContent = `⚡ 부스터 ${Math.round(pState.boostGauge)}%`;
-        hudItemBtn.style.borderColor = "rgba(148,163,184,0.3)";
+        hudItemBtn.textContent = `부스터 ${Math.round(pState.boostGauge)}%`;
+        hudItemBtn.style.borderColor = "";
       }
     }
 
@@ -2680,9 +2688,13 @@
         ev.preventDefault();
         ev.stopPropagation();
         keys[code] = true;
+        btn.classList.add("is-pressed");
         if (code === "Space") useBoosterOrItem();
       };
-      const up = () => { keys[code] = false; };
+      const up = () => {
+        keys[code] = false;
+        btn.classList.remove("is-pressed");
+      };
       btn.addEventListener("pointerdown", down);
       btn.addEventListener("pointerup", up);
       btn.addEventListener("pointercancel", up);
@@ -3223,9 +3235,12 @@
 
       // Live Rank & Telemetry HUD (finished racers ranked by finish time first, then by distance)
       const rkInfo = computeArcadeRank();
+      const boostPct = Math.max(0, Math.min(100, Math.round(pState.boostGauge)));
       if (hudSpeedEl) hudSpeedEl.textContent = `${Math.round(pState.speed * 5.2)} km/h`;
-      if (hudBoostEl) hudBoostEl.textContent = `N2O ${Math.round(pState.boostGauge)}%`;
-      if (hudRankEl) hudRankEl.textContent = `${rkInfo.rank} / ${rkInfo.total}위`;
+      if (hudBoostEl) hudBoostEl.textContent = `N2O ${boostPct}%`;
+      const boostFillEl = document.getElementById("arcade-boost-fill");
+      if (boostFillEl) boostFillEl.style.width = `${boostPct}%`;
+      if (hudRankEl) hudRankEl.textContent = `${rkInfo.rank}/${rkInfo.total}위`;
       if (hudLapEl) hudLapEl.textContent = `LAP ${Math.min(TOTAL_LAPS, pState.lap)}/${TOTAL_LAPS}`;
       if (hudTimerEl) hudTimerEl.textContent = `${elapsed.toFixed(2)}s`;
 
@@ -3523,37 +3538,34 @@
 
           <div class="race-fs-hud-top">
             <div class="race-fs-hud-group">
-              <button type="button" class="pg-hud-btn pg-exit-btn" id="pg-back-to-hub">&larr; 나가기</button>
-              <button type="button" class="pg-hud-btn" style="border-color:#2dd4bf;color:#99f6e4;" data-race-mode="arcade">카트 레이싱</button>
-              <button type="button" class="pg-hud-btn" data-race-mode="draw">빠른 뽑기 (30초)</button>
-              <button type="button" class="pg-hud-btn" id="arcade-settings-btn">카트·멀티방</button>
-              <button type="button" class="pg-hud-btn" id="race-gfx-btn">${gfxLabel}</button>
-              <button type="button" class="pg-hud-btn" id="race-fs-btn">${fsLabel}</button>
-              <button type="button" class="pg-hud-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
+              <button type="button" class="pg-hud-btn pg-exit-btn" id="pg-back-to-hub" aria-label="허브로 나가기">&larr; 나가기</button>
+              <div class="race-mode-seg" role="group" aria-label="게임 모드 선택">
+                <button type="button" class="race-seg-btn active" data-race-mode="arcade">카트 레이싱</button>
+                <button type="button" class="race-seg-btn" data-race-mode="draw">빠른 뽑기</button>
+              </div>
+              <button type="button" class="pg-hud-btn" id="arcade-settings-btn" aria-haspopup="dialog">설정 · 방</button>
             </div>
-            <div class="race-fs-hud-group">
+            <div class="race-fs-hud-group race-fs-telemetry-group">
               <div class="race-fs-telemetry mono">
-                <span id="arcade-hud-online" style="color:#34d399;font-weight:700;">연결 중...</span>
-                <span style="opacity:0.35;">|</span>
-                <span id="arcade-hud-lap" style="color:#2dd4bf;font-weight:700;">LAP 1/2</span>
-                <span style="opacity:0.35;">|</span>
-                <span id="arcade-hud-rank" style="color:#fde047;font-weight:700;">1 / 6위</span>
-                <span style="opacity:0.35;">|</span>
-                <span id="arcade-hud-speed">0 km/h</span>
-                <span style="opacity:0.35;">|</span>
-                <span id="arcade-hud-boost" style="color:#38bdf8;font-weight:700;">N2O 50%</span>
-                <span style="opacity:0.35;">|</span>
-                <span id="arcade-hud-timer">0.00s</span>
+                <span class="race-tel-rank" id="arcade-hud-rank">1/6위</span>
+                <span class="race-tel-lap" id="arcade-hud-lap">LAP 1/2</span>
+                <span class="race-tel-speed" id="arcade-hud-speed">0 km/h</span>
+                <span class="race-tel-n2o">
+                  <span id="arcade-hud-boost">N2O 50%</span>
+                  <span class="race-n2o-track" aria-hidden="true"><span class="race-n2o-fill" id="arcade-boost-fill" style="width:50%;"></span></span>
+                </span>
+                <span class="race-tel-timer" id="arcade-hud-timer">0.00s</span>
+                <span class="race-tel-online" id="arcade-hud-online">연결 중</span>
               </div>
             </div>
           </div>
 
-          <div class="race-fs-drawer" id="arcade-settings-drawer">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-              <strong style="color:#2dd4bf;font-size:13px;">카트 선택 & 실시간 멀티 방</strong>
-              <button type="button" id="arcade-settings-close" style="background:none;border:0;color:#cbd5e1;cursor:pointer;font-size:15px;">✕</button>
+          <div class="race-fs-drawer" id="arcade-settings-drawer" role="dialog" aria-label="카트 및 멀티방 설정">
+            <div class="race-drawer-hdr">
+              <strong>설정 · 멀티 방</strong>
+              <button type="button" id="arcade-settings-close" class="race-drawer-close" aria-label="설정 닫기">✕</button>
             </div>
-            <label for="arcade-vehicle-sel">카트 / 탈것 (전 기종 성능 동일 · 외형 선택)</label>
+            <label for="arcade-vehicle-sel">카트 / 탈것 (성능 동일 · 외형 선택)</label>
             <select id="arcade-vehicle-sel">
               ${kartList
                 .map(
@@ -3562,68 +3574,75 @@
                 )
                 .join("")}
             </select>
-            <label for="arcade-room-input">실시간 멀티 방 코드 (WebSocket)</label>
-            <input type="text" id="arcade-room-input" maxlength="24" value="${esc(raceState.arcadeRoomCode)}" placeholder="lab1">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <button type="button" class="pg-hud-btn" id="arcade-ws-join-btn" style="background:#0f766e;border-color:#2dd4bf;">방 접속</button>
-              <span class="mono" id="arcade-ws-status" style="font-size:11px;color:#cbd5e1;">오프라인 (AI 대전)</span>
+            <label for="arcade-room-input">실시간 멀티 방 코드</label>
+            <div class="race-drawer-room-row">
+              <input type="text" id="arcade-room-input" maxlength="24" value="${esc(raceState.arcadeRoomCode)}" placeholder="lab1" spellcheck="false">
+              <button type="button" class="pg-hud-btn race-btn-primary" id="arcade-ws-join-btn">접속</button>
+            </div>
+            <div class="mono race-drawer-status" id="arcade-ws-status">오프라인 (AI 대전)</div>
+            <div class="race-drawer-utils">
+              <button type="button" class="pg-hud-btn" id="race-gfx-btn">${gfxLabel}</button>
+              <button type="button" class="pg-hud-btn" id="race-fs-btn">${fsLabel}</button>
+              <button type="button" class="pg-hud-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
             </div>
           </div>
 
-          <div class="race-lobby-card" id="arcade-lobby-card">
+          <div class="race-lobby-card" id="arcade-lobby-card" role="dialog" aria-label="레이스 대기룸">
             <div class="race-lobby-head">
-              <div>
-                <div class="race-lobby-title" id="arcade-lobby-title">🏁 대기룸 · 방 ${esc(raceState.arcadeRoomCode || "lab1")}</div>
+              <div class="race-lobby-head-text">
+                <div class="race-lobby-title" id="arcade-lobby-title">대기룸 · ${esc(raceState.arcadeRoomCode || "lab1")}</div>
                 <div class="race-lobby-sub" id="arcade-lobby-sub">실시간 대기룸 연결 중...</div>
               </div>
-              <button type="button" class="pg-hud-btn" id="arcade-lobby-offline-btn" style="padding:5px 10px;font-size:11.5px;">혼자 연습(AI)</button>
+              <button type="button" class="pg-hud-btn race-lobby-solo-btn" id="arcade-lobby-offline-btn">혼자 연습</button>
             </div>
             <div class="race-lobby-list" id="arcade-lobby-list"></div>
-            <form id="arcade-lobby-name-form" style="margin-top:6px;display:flex;gap:6px;align-items:center;" autocomplete="off">
-              <span style="font-size:11.5px;color:#94a3b8;white-space:nowrap;">내 이름</span>
-              <input type="text" id="arcade-lobby-name-input" maxlength="24" placeholder="닉네임 또는 이름 입력" autocomplete="off" style="flex:1;min-width:0;padding:5px 9px;border-radius:7px;background:rgba(15,23,42,0.92);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);font-size:12px;">
-              <button type="submit" class="pg-hud-btn" style="padding:5px 10px;font-size:11.5px;background:rgba(15,118,110,0.6);border-color:#2dd4bf;color:#fff;white-space:nowrap;">변경</button>
+            <form id="arcade-lobby-name-form" class="race-lobby-inline-form" autocomplete="off">
+              <label for="arcade-lobby-name-input" class="race-lobby-field-lbl">이름</label>
+              <input type="text" id="arcade-lobby-name-input" maxlength="24" placeholder="닉네임 입력" autocomplete="off" spellcheck="false">
+              <button type="submit" class="pg-hud-btn race-btn-subtle">변경</button>
             </form>
-            <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.2);display:flex;flex-wrap:wrap;gap:5px;align-items:center;" id="arcade-lobby-kart-picker">
+            <div class="race-lobby-kart-picker" id="arcade-lobby-kart-picker" role="group" aria-label="카트 선택">
               ${kartList
                 .map(
                   (v) =>
-                    `<button type="button" class="pg-hud-btn arcade-lobby-kart-btn" data-kart-id="${esc(v.id)}" style="padding:4px 9px;font-size:11.5px;${
-                      (raceState.arcadeVehicle || "kart") === v.id
-                        ? "background:#0f766e;border-color:#2dd4bf;color:#ffffff;font-weight:700;"
-                        : "background:rgba(15,23,42,0.75);border-color:rgba(148,163,184,0.3);color:#cbd5e1;"
-                    }">${esc(v.name)}</button>`
+                    `<button type="button" class="pg-hud-btn arcade-lobby-kart-btn ${(raceState.arcadeVehicle || "kart") === v.id ? "is-selected" : ""}" data-kart-id="${esc(v.id)}">${esc(v.name)}</button>`
                 )
                 .join("")}
             </div>
-            <div id="arcade-lobby-chat-wrap" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.22);">
-              <div id="arcade-lobby-chat-log" style="height:112px;overflow-y:auto;padding:6px 8px;border-radius:8px;background:rgba(2,6,23,0.65);border:1px solid rgba(148,163,184,0.2);font-size:12px;line-height:1.45;color:#e2e8f0;margin-bottom:6px;text-align:left;user-select:text;-webkit-user-select:text;"></div>
-              <form id="arcade-lobby-chat-form" style="display:flex;gap:6px;align-items:center;" autocomplete="off">
-                <input type="text" id="arcade-lobby-chat-input" maxlength="140" placeholder="대기방 채팅 입력..." autocomplete="off" style="flex:1;min-width:0;padding:7px 10px;border-radius:8px;background:rgba(15,23,42,0.92);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);font-size:12.5px;">
-                <button type="submit" class="pg-hud-btn" id="arcade-lobby-chat-send" style="padding:7px 12px;font-size:12px;background:#0f766e;border-color:#2dd4bf;color:#fff;white-space:nowrap;">전송</button>
+            <div id="arcade-lobby-chat-wrap" class="race-lobby-chat">
+              <div id="arcade-lobby-chat-log" class="race-lobby-chat-log" aria-live="polite"></div>
+              <form id="arcade-lobby-chat-form" class="race-lobby-inline-form" autocomplete="off">
+                <input type="text" id="arcade-lobby-chat-input" maxlength="140" placeholder="대기방 채팅..." autocomplete="off">
+                <button type="submit" class="pg-hud-btn race-btn-primary" id="arcade-lobby-chat-send">전송</button>
               </form>
             </div>
-            <div class="race-lobby-actions" style="display:flex;flex-direction:column;gap:6px;">
-              <button type="button" class="pg-hud-btn race-lobby-ready-btn" id="arcade-ready-btn">✅ 준비 완료 (READY)</button>
-              <button type="button" class="pg-hud-btn" id="arcade-force-start-btn" style="display:none;justify-content:center;background:rgba(15,118,110,0.45);border-color:#2dd4bf;color:#ccfbf1;font-size:12px;">▶ 준비된 인원만 바로 출발</button>
+            <div class="race-lobby-actions">
+              <button type="button" class="pg-hud-btn race-lobby-ready-btn" id="arcade-ready-btn">준비 완료 (READY)</button>
+              <button type="button" class="pg-hud-btn race-lobby-force-btn" id="arcade-force-start-btn" style="display:none;">준비된 인원만 바로 출발</button>
             </div>
           </div>
 
-          <canvas id="arcade-minimap" width="120" height="120" style="position:absolute;left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:18;border-radius:12px;border:1px solid rgba(56,189,248,0.35);pointer-events:none;"></canvas>
+          <canvas id="arcade-minimap" class="race-arcade-minimap" width="120" height="120" aria-hidden="true"></canvas>
 
-          <div id="arcade-overlay-msg" style="display:none;position:absolute;inset:0;z-index:16;align-items:center;justify-content:center;font-size:clamp(36px,7vw,64px);font-weight:800;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,0.75);pointer-events:none;"></div>
+          <div id="arcade-overlay-msg" class="race-overlay-banner" aria-live="assertive"></div>
 
           <div class="race-fs-bottom">
-            <div class="race-fs-controls">
-              <button type="button" class="pg-hud-btn" style="background:#0f766e;border-color:#2dd4bf;font-weight:700;padding:9px 18px;" id="arcade-start-btn">▶ 그랑프리 출발 (START)</button>
+            <div class="race-fs-start-row">
+              <button type="button" class="pg-hud-btn race-btn-primary race-start-pill" id="arcade-start-btn">혼자 바로 출발 (AI)</button>
             </div>
-            <div class="race-fs-controls">
-              <button type="button" class="pg-hud-btn" style="padding:12px 20px;font-size:15px;border-color:#f43f5e;color:#fda4af;font-weight:700;" data-arcade-key="ArrowDown">브레이크</button>
-              <button type="button" class="pg-hud-btn" style="padding:12px 18px;border-color:#f97316;color:#fdba74;font-weight:700;" data-arcade-key="ShiftLeft">드리프트</button>
-              <button type="button" class="pg-hud-btn" id="arcade-item-btn" style="padding:12px 18px;border-color:#38bdf8;color:#7dd3fc;font-weight:700;">⚡ 부스터 50%</button>
+            <div class="race-fs-drive-deck">
+              <div class="race-steer-pad" role="group" aria-label="좌우 조향">
+                <button type="button" class="pg-hud-btn race-pad-btn race-steer-btn" data-arcade-key="ArrowLeft" aria-label="좌회전">&larr;</button>
+                <button type="button" class="pg-hud-btn race-pad-btn race-steer-btn" data-arcade-key="ArrowRight" aria-label="우회전">&rarr;</button>
+              </div>
+              <div class="race-pedal-pad" role="group" aria-label="주행 제어">
+                <button type="button" class="pg-hud-btn race-pad-btn race-brake-btn" data-arcade-key="ArrowDown">브레이크</button>
+                <button type="button" class="pg-hud-btn race-pad-btn race-drift-btn" data-arcade-key="ShiftLeft">드리프트</button>
+                <button type="button" class="pg-hud-btn race-pad-btn race-boost-btn" id="arcade-item-btn">부스터 50%</button>
+              </div>
             </div>
             <div class="pg-key-hints">
-              자동 가속 · 화면 좌우 드래그(또는 <kbd>A</kbd>/<kbd>D</kbd>) 좌/우회전 · <kbd>S</kbd>/<kbd>브레이크</kbd> 정지 · <kbd>Shift</kbd> 드리프트 · <kbd>Space</kbd> 부스터/아이템
+              자동 가속 · <kbd>A</kbd><kbd>D</kbd> / 드래그 조향 · <kbd>S</kbd> 브레이크 · <kbd>Shift</kbd> 드리프트 · <kbd>Space</kbd> 부스터/아이템
             </div>
           </div>
         </div>
@@ -3865,10 +3884,7 @@
       if (vehSel) vehSel.value = nextId;
       document.querySelectorAll(".arcade-lobby-kart-btn").forEach((b) => {
         const active = b.getAttribute("data-kart-id") === nextId;
-        b.style.background = active ? "#0f766e" : "rgba(15,23,42,0.75)";
-        b.style.borderColor = active ? "#2dd4bf" : "rgba(148,163,184,0.3)";
-        b.style.color = active ? "#ffffff" : "#cbd5e1";
-        b.style.fontWeight = active ? "700" : "500";
+        b.classList.toggle("is-selected", active);
       });
       if (typeof activeArcadeSetVehicle === "function") {
         activeArcadeSetVehicle(nextId);

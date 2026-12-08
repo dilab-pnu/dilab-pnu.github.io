@@ -558,70 +558,36 @@
   }
 
   function startOrgLogin() {
+    if (window.DILabAuth) {
+      activePopupWin = window.DILabAuth.openOAuth("calendar", () => {
+        setStatus("OAuth Relay 주소가 설정되지 않았습니다. #admin에서 먼저 연동해 주세요.", "err");
+        renderCalendar();
+      });
+      return;
+    }
     const relay = getOAuthRelayUrl();
     if (!relay) {
       setStatus("OAuth Relay 주소가 설정되지 않았습니다. #admin에서 먼저 연동해 주세요.", "err");
       renderCalendar();
       return;
     }
-    const cleanRelay = relay.replace(/\/+$/, "");
-    const baseAuthUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=calendar`;
-    const isStandaloneOrMobile =
-      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
-      window.navigator.standalone === true ||
-      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
-    if (isStandaloneOrMobile) {
-      window.location.assign(baseAuthUrl);
-      return;
-    }
-    const popupUrl = `${baseAuthUrl}&popup=1`;
-    const w = 540;
-    const h = 680;
-    const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
-    const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
-    activePopupWin = window.open(popupUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
-    if (!activePopupWin || activePopupWin.closed || typeof activePopupWin.closed === "undefined") {
-      window.location.assign(baseAuthUrl);
-    }
+    window.location.assign(`${relay.replace(/\/+$/, "")}/auth?origin=${encodeURIComponent(window.location.origin)}&next=calendar`);
   }
 
   function bindGlobalOAuthMessageOnce() {
-    if (listenerBound) return;
+    if (listenerBound || !window.DILabAuth) return;
     listenerBound = true;
-    window.addEventListener("message", (ev) => {
-      if (!activeRoot || !document.body.contains(activeRoot)) return;
-      if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
-      const relay = getOAuthRelayUrl();
-      if (relay) {
-        try {
-          if (ev.origin !== new URL(relay).origin) return;
-        } catch (_) {
-          return;
-        }
-      }
-      if (activePopupWin && ev.source !== activePopupWin) return;
-      if (ev.data.token) {
-        verifyLabMemberToken(ev.data.token);
-      } else if (ev.data.error) {
-        setStatus(`GitHub 로그인 실패: ${ev.data.error}`, "err");
+    window.DILabAuth.bindOAuthListener({
+      getPopup: () => activePopupWin,
+      clearPopup: () => { activePopupWin = null; },
+      isActive: () => Boolean(activeRoot && document.body.contains(activeRoot)),
+      isLoggedOut: () => calState.stage === "logged_out",
+      onToken: (tok) => verifyLabMemberToken(tok),
+      onError: (errMsg) => {
+        setStatus(`GitHub 로그인 실패: ${errMsg}`, "err");
         renderCalendar();
       }
     });
-    window.addEventListener("storage", (ev) => {
-      if (ev.key === "dilab_gh_token" && ev.newValue && calState.stage === "logged_out" && activeRoot && document.body.contains(activeRoot)) {
-        verifyLabMemberToken(ev.newValue);
-      }
-    });
-    if (typeof BroadcastChannel === "function") {
-      try {
-        const bc = new BroadcastChannel("dilab_auth");
-        bc.addEventListener("message", (ev) => {
-          if (ev.data && ev.data.type === "dilab_github_oauth" && ev.data.token && calState.stage === "logged_out" && activeRoot && document.body.contains(activeRoot)) {
-            verifyLabMemberToken(ev.data.token);
-          }
-        });
-      } catch (_) {}
-    }
   }
 
   function renderHubTabsHtml(activeTab, unreadCount, isWorkspace) {
@@ -1546,6 +1512,9 @@
       btn.addEventListener("click", async () => {
         const id = btn.getAttribute("data-cal-del");
         if (!id) return;
+        const targetEv = calState.events.find((ev) => ev.id === id);
+        const label = targetEv && targetEv.title ? `'${targetEv.title}' (${targetEv.date}) 일정` : "이 일정";
+        if (!window.confirm(`${label}을(를) 삭제하시겠습니까?`)) return;
         const wasEditingDeleted = calState.editingId === id;
         if (wasEditingDeleted) {
           calState.editingId = "";
@@ -1601,6 +1570,7 @@
         const item = {
           id: existing ? existing.id : `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           date: dateVal,
+          endDate: (existing && existing.endDate) || "",
           category: CALENDAR_CATEGORIES[catVal] ? catVal : "general",
           time: timeVal,
           title: titleVal,

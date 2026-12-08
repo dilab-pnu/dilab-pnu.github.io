@@ -431,70 +431,36 @@
   }
 
   function startOrgLogin() {
+    if (window.DILabAuth) {
+      activePopupWin = window.DILabAuth.openOAuth("board", () => {
+        setStatus("OAuth Relay 주소가 설정되지 않았습니다. #admin에서 먼저 연동해 주세요.", "err");
+        renderBoard();
+      });
+      return;
+    }
     const relay = getOAuthRelayUrl();
     if (!relay) {
       setStatus("OAuth Relay 주소가 설정되지 않았습니다. #admin에서 먼저 연동해 주세요.", "err");
       renderBoard();
       return;
     }
-    const cleanRelay = relay.replace(/\/+$/, "");
-    const baseAuthUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=board`;
-    const isStandaloneOrMobile =
-      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
-      window.navigator.standalone === true ||
-      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
-    if (isStandaloneOrMobile) {
-      window.location.assign(baseAuthUrl);
-      return;
-    }
-    const popupUrl = `${baseAuthUrl}&popup=1`;
-    const w = 540;
-    const h = 680;
-    const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
-    const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
-    activePopupWin = window.open(popupUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
-    if (!activePopupWin || activePopupWin.closed || typeof activePopupWin.closed === "undefined") {
-      window.location.assign(baseAuthUrl);
-    }
+    window.location.assign(`${relay.replace(/\/+$/, "")}/auth?origin=${encodeURIComponent(window.location.origin)}&next=board`);
   }
 
   function bindGlobalOAuthMessageOnce() {
-    if (listenerBound) return;
+    if (listenerBound || !window.DILabAuth) return;
     listenerBound = true;
-    window.addEventListener("message", (ev) => {
-      if (!activeRoot || !document.body.contains(activeRoot)) return;
-      if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
-      const relay = getOAuthRelayUrl();
-      if (relay) {
-        try {
-          if (ev.origin !== new URL(relay).origin) return;
-        } catch (_) {
-          return;
-        }
-      }
-      if (activePopupWin && ev.source !== activePopupWin) return;
-      if (ev.data.token) {
-        verifyLabMemberToken(ev.data.token);
-      } else if (ev.data.error) {
-        setStatus(`GitHub 로그인 실패: ${ev.data.error}`, "err");
+    window.DILabAuth.bindOAuthListener({
+      getPopup: () => activePopupWin,
+      clearPopup: () => { activePopupWin = null; },
+      isActive: () => Boolean(activeRoot && document.body.contains(activeRoot)),
+      isLoggedOut: () => boardState.stage === "logged_out",
+      onToken: (tok) => verifyLabMemberToken(tok),
+      onError: (errMsg) => {
+        setStatus(`GitHub 로그인 실패: ${errMsg}`, "err");
         renderBoard();
       }
     });
-    window.addEventListener("storage", (ev) => {
-      if (ev.key === "dilab_gh_token" && ev.newValue && boardState.stage === "logged_out" && activeRoot && document.body.contains(activeRoot)) {
-        verifyLabMemberToken(ev.newValue);
-      }
-    });
-    if (typeof BroadcastChannel === "function") {
-      try {
-        const bc = new BroadcastChannel("dilab_auth");
-        bc.addEventListener("message", (ev) => {
-          if (ev.data && ev.data.type === "dilab_github_oauth" && ev.data.token && boardState.stage === "logged_out" && activeRoot && document.body.contains(activeRoot)) {
-            verifyLabMemberToken(ev.data.token);
-          }
-        });
-      } catch (_) {}
-    }
   }
 
   function renderAvatarHtml(name, login, avatarUrl, small) {
@@ -583,6 +549,11 @@
 
   function stripBoardImages(raw) {
     return String(raw || "").replace(/\n?\[IMG:data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+\]/g, "").trim();
+  }
+
+  function extractBoardImage(raw) {
+    const m = String(raw || "").match(/\[IMG:(data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+)\]/);
+    return m ? m[1] : "";
   }
 
   function renderBoardBodyWithImages(raw) {
@@ -1039,18 +1010,20 @@
         boardState.composeOpen = false;
         boardState.editingPostId = "";
         boardState.draft = null;
+        boardState.pendingImageData = "";
       }
       if (payload.action === "add_comment" && payload.postId) {
         boardState.expandedComments[payload.postId] = true;
       }
       if (okMsg) setStatus(okMsg, "ok");
-      renderBoard();
+      renderBoard(true);
       return;
     }
 
     if (boardState.stage !== "authorized" || !boardState.token) return;
     boardState.busy = true;
     renderBoard();
+    let skipDraftAfter = false;
     try {
       const res = await BoardStore.postRemote(boardState.token, payload);
       if (res.member) boardState.user = res.member;
@@ -1063,6 +1036,8 @@
         boardState.composeOpen = false;
         boardState.editingPostId = "";
         boardState.draft = null;
+        boardState.pendingImageData = "";
+        skipDraftAfter = true;
       }
       if (payload.action === "add_comment" && payload.postId) {
         boardState.expandedComments[payload.postId] = true;
@@ -1072,7 +1047,7 @@
       setStatus(`요청 처리 실패: ${err.message}`, "err");
     } finally {
       boardState.busy = false;
-      renderBoard();
+      renderBoard(skipDraftAfter);
     }
   }
 
@@ -1133,10 +1108,12 @@
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-board-edit") || "";
         if (!id) return;
+        const targetPost = boardState.posts.find((p) => p.id === id) || null;
         boardState.editingPostId = id;
         boardState.draft = null;
+        boardState.pendingImageData = targetPost ? extractBoardImage(targetPost.body) : "";
         boardState.composeOpen = true;
-        renderBoard();
+        renderBoard(true);
         const card = document.getElementById("board-compose-card");
         if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
       });
@@ -1146,6 +1123,9 @@
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-board-del");
         if (!id) return;
+        const targetPost = boardState.posts.find((p) => p.id === id);
+        const label = targetPost && targetPost.title ? `'${targetPost.title}' 게시글` : "이 게시글";
+        if (!window.confirm(`${label}과 댓글을 모두 삭제하시겠습니까?`)) return;
         runBoardMutation({ action: "delete_post", id }, "게시글이 삭제되었습니다.");
       });
     });
@@ -1154,6 +1134,7 @@
       btn.addEventListener("click", () => {
         const commentId = btn.getAttribute("data-board-del-cmt");
         if (!commentId) return;
+        if (!window.confirm("이 댓글을 삭제하시겠습니까?")) return;
         runBoardMutation({ action: "delete_comment", commentId }, "댓글이 삭제되었습니다.");
       });
     });
@@ -1242,15 +1223,22 @@
     });
 
     const toggleCompose = (focusAfter) => {
+      let skipDraft = false;
       if (boardState.editingPostId) {
         boardState.editingPostId = "";
         boardState.draft = null;
+        boardState.pendingImageData = "";
         boardState.composeOpen = true;
+        skipDraft = true;
       } else {
         boardState.composeOpen = !boardState.composeOpen;
-        if (!boardState.composeOpen) boardState.draft = null;
+        if (!boardState.composeOpen) {
+          boardState.draft = null;
+          boardState.pendingImageData = "";
+          skipDraft = true;
+        }
       }
-      renderBoard();
+      renderBoard(skipDraft);
       if (focusAfter && boardState.composeOpen) {
         const composeCard = document.getElementById("board-compose-card");
         if (composeCard) composeCard.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1274,7 +1262,8 @@
         boardState.composeOpen = false;
         boardState.editingPostId = "";
         boardState.draft = null;
-        renderBoard();
+        boardState.pendingImageData = "";
+        renderBoard(true);
       });
     }
 
@@ -1449,9 +1438,11 @@
     return Boolean(boardState.draft && (boardState.draft.title.trim() || boardState.draft.body.trim()));
   }
 
-  function renderBoard() {
+  function renderBoard(skipDraftCapture) {
     if (!activeRoot) return;
-    captureBoardDraft();
+    if (!skipDraftCapture) {
+      captureBoardDraft();
+    }
     if (boardState.stage === "authorized" || boardState.stage === "local_preview") {
       activeRoot.innerHTML = renderWorkspaceHtml();
     } else {

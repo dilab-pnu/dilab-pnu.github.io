@@ -1,0 +1,174 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..", "..");
+
+function readRepoFile(relPath) {
+  return fs.readFileSync(path.join(ROOT, relPath), "utf8");
+}
+
+function loadFunctionFromSource(source, fnSignatureRegex) {
+  const m = source.match(fnSignatureRegex);
+  assert.ok(m, `Expected to find function matching ${fnSignatureRegex}`);
+  const start = m.index;
+  let depth = 0;
+  let inBrace = false;
+  let end = -1;
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i];
+    if (ch === "{") {
+      depth++;
+      inBrace = true;
+    } else if (ch === "}") {
+      depth--;
+      if (inBrace && depth === 0) {
+        end = i + 1;
+        break;
+      }
+    }
+  }
+  assert.ok(end > start, "Failed to locate balanced closing brace");
+  return source.slice(start, end);
+}
+
+test("All modified JS & Worker files pass Node syntax check", () => {
+  const files = [
+    "js/app.js",
+    "js/calendar.js",
+    "js/board.js",
+    "js/admin.js",
+    "js/race.js",
+    "tools/worker/dilab-oauth-worker.js",
+    "tools/worker/yhih-multiplayer-worker.js"
+  ];
+  for (const rel of files) {
+    execFileSync(process.execPath, ["--check", path.join(ROOT, rel)], { stdio: "pipe" });
+  }
+});
+
+test("dilab-oauth-worker: /auth least-privilege scopes + CSRF nonce cookie & /callback CSRF rejection", async () => {
+  const workerMod = await import(`file:///${path.join(ROOT, "tools/worker/dilab-oauth-worker.js").replace(/\\/g, "/")}`);
+  const worker = workerMod.default;
+  const mockEnv = { GITHUB_CLIENT_ID: "cid_test", GITHUB_CLIENT_SECRET: "csec_test" };
+
+  // 1. Calendar login must only request read:org and set HttpOnly nonce cookie
+  const calRes = await worker.fetch(
+    new Request("https://dilab-oauth.pages.dev/auth?origin=https://dilab-pnu.github.io&next=calendar"),
+    mockEnv
+  );
+  assert.equal(calRes.status, 302);
+  const calLoc = new URL(calRes.headers.get("Location"));
+  assert.equal(calLoc.searchParams.get("scope"), "read:org");
+  const setCookie = calRes.headers.get("Set-Cookie") || "";
+  assert.match(setCookie, /dilab_oauth_nonce=[a-f0-9]{32}/);
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /Secure/i);
+  const cookieNonce = setCookie.match(/dilab_oauth_nonce=([a-f0-9]+)/)[1];
+  assert.ok((calLoc.searchParams.get("state") || "").endsWith(`|${cookieNonce}`));
+
+  // 2. Admin login escalates to repo admin:org
+  const admRes = await worker.fetch(
+    new Request("https://dilab-oauth.pages.dev/auth?origin=https://dilab-pnu.github.io&next=admin"),
+    mockEnv
+  );
+  assert.equal(admRes.status, 302);
+  const admLoc = new URL(admRes.headers.get("Location"));
+  assert.equal(admLoc.searchParams.get("scope"), "repo admin:org");
+
+  // 3. Callback with missing or mismatched CSRF cookie must be rejected with 403
+  const badCb = await worker.fetch(
+    new Request(
+      "https://dilab-oauth.pages.dev/callback?code=fakecode&state=https://dilab-pnu.github.io|calendar|0|deadbeef"
+    ),
+    mockEnv
+  );
+  assert.equal(badCb.status, 403);
+});
+
+test("dilab-oauth-worker: POST /race rejects unauthenticated requests with 401", async () => {
+  const workerMod = await import(`file:///${path.join(ROOT, "tools/worker/dilab-oauth-worker.js").replace(/\\/g, "/")}`);
+  const worker = workerMod.default;
+  const mockEnv = { CALENDAR_DB: {} };
+
+  const res = await worker.fetch(
+    new Request("https://dilab-oauth.pages.dev/race", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "spam",
+        durationSec: 10,
+        rankings: [
+          { rank: 1, nameKo: "A" },
+          { rank: 2, nameKo: "B" }
+        ]
+      })
+    }),
+    mockEnv
+  );
+  assert.equal(res.status, 401);
+});
+
+test("dilab-oauth-worker: sanitizeBoardBody preserves 25 KB JPEG attachment and trims text at 4000 chars", () => {
+  const src = readRepoFile("tools/worker/dilab-oauth-worker.js");
+  const fnCode = loadFunctionFromSource(src, /function sanitizeBoardBody\(/);
+  const ctx = {};
+  vm.runInNewContext(`${fnCode}; this.fn = sanitizeBoardBody;`, ctx);
+
+  const bigImg = "data:image/jpeg;base64," + "A".repeat(25000);
+  const longText = "가".repeat(4500);
+  const res = ctx.fn(`${longText}\n[IMG:${bigImg}]`);
+  assert.ok(res.includes(`[IMG:${bigImg}]`), "Valid 25 KB JPEG attachment must not be truncated");
+  const textPart = res.replace(`\n[IMG:${bigImg}]`, "");
+  assert.equal(textPart.length, 4000);
+
+  // Oversized image (>65000 chars) should be stripped cleanly
+  const hugeImg = "data:image/jpeg;base64," + "B".repeat(70000);
+  const resHuge = ctx.fn(`hello\n[IMG:${hugeImg}]`);
+  assert.equal(resHuge, "hello");
+});
+
+test("yhih-multiplayer-worker: canEditBooth blocks GitHub display-name spoofing", () => {
+  const src = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const normCode = loadFunctionFromSource(src, /function normKey\(/);
+  const ownersMatch = src.match(/const METALAB_BOOTH_OWNERS = \{[\s\S]*?\};/);
+  assert.ok(ownersMatch, "METALAB_BOOTH_OWNERS must exist");
+  const fnCode = loadFunctionFromSource(src, /function canEditBooth\(/);
+  const ctx = {};
+  vm.runInNewContext(`${normCode}\n${ownersMatch[0]}\n${fnCode}\nthis.canEditBooth = canEditBooth;`, ctx);
+
+  // Outsider setting display name to a real member name must NOT gain edit access
+  const spoofed = { ok: true, login: "random_outsider_999", name: "신가흔", isAdmin: false };
+  assert.equal(ctx.canEditBooth("kg", spoofed, [], ""), false);
+
+  // Verified linked member, matching non-admin login, and admin MUST be allowed
+  const linked = { ok: true, login: "member_gh", name: "Anyone", isAdmin: false };
+  assert.equal(ctx.canEditBooth("kg", linked, [], "신가흔"), true);
+  assert.equal(ctx.canEditBooth("kg", { ok: true, login: "gaheun", name: "", isAdmin: false }, [], ""), true);
+  assert.equal(ctx.canEditBooth("kg", { ok: true, login: "polar2251", name: "", isAdmin: true }, [], ""), true);
+});
+
+test("Frontend regression checks: endDate preservation, delete confirms, board edit/image, fragment OAuth, and deduplicated Three.js", () => {
+  const calSrc = readRepoFile("js/calendar.js");
+  assert.match(calSrc, /endDate:\s*\(existing && existing\.endDate\)\s*\|\|\s*""/);
+  assert.match(calSrc, /window\.confirm\(/);
+
+  const boardSrc = readRepoFile("js/board.js");
+  assert.match(boardSrc, /function extractBoardImage\(/);
+  assert.match(boardSrc, /boardState\.pendingImageData\s*=\s*targetPost\s*\?\s*extractBoardImage/);
+  assert.match(boardSrc, /function renderBoard\(skipDraftCapture\)/);
+  assert.match(boardSrc, /window\.confirm\(/);
+
+  const appSrc = readRepoFile("js/app.js");
+  assert.match(appSrc, /window\.DILabAuth\s*=/);
+  assert.match(appSrc, /rawHash\.includes\("oauth_token="\)/);
+
+  const yhihHtml = readRepoFile("your-home-is-here/index.html");
+  assert.match(yhihHtml, /\.\.\/js\/three\.min\.js/);
+  assert.equal(fs.existsSync(path.join(ROOT, "your-home-is-here/js/three.min.js")), false);
+});

@@ -291,26 +291,91 @@ function sanitizeVisitorText(raw, maxLen) {
     .slice(0, maxLen);
 }
 
+const GH_ORG_NAME = "dilab-pnu";
+const GH_REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
+const GH_AUTH_CACHE_TTL_MS = 5 * 60 * 1000;
+const ghAuthCache = new Map();
+
+async function hashTokenKey(token) {
+  const bytes = new TextEncoder().encode(String(token || ""));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 async function verifyGithubBearer(request) {
   const auth = request.headers.get("Authorization") || "";
   const m = auth.match(/^Bearer\s+(.+)$/i);
   if (!m) return { ok: false, status: 401, error: "GitHub 로그인이 필요합니다." };
   const token = m[1].trim();
   if (!token) return { ok: false, status: 401, error: "유효한 토큰이 없습니다." };
+
+  const nowMs = Date.now();
+  const cacheKey = await hashTokenKey(token);
+  const cached = ghAuthCache.get(cacheKey);
+  if (cached && cached.expiresAt > nowMs) {
+    return cached.value;
+  }
+
+  const ghHeaders = {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "yhih-multiplayer-worker"
+  };
+
   try {
-    const res = await fetch("https://api.github.com/user", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "User-Agent": "yhih-multiplayer-worker"
-      }
-    });
+    const res = await fetch("https://api.github.com/user", { headers: ghHeaders });
     if (!res.ok) return { ok: false, status: 401, error: "GitHub 인증이 만료되었습니다." };
     const u = await res.json();
     const login = String((u && u.login) || "").trim();
     const name = String((u && u.name) || "").trim();
     if (!login) return { ok: false, status: 401, error: "GitHub 계정을 확인할 수 없습니다." };
-    return { ok: true, login, name, isAdmin: normKey(login) === "polar2251" };
+
+    let isLabMember = false;
+    try {
+      const memRes = await fetch(`https://api.github.com/user/memberships/orgs/${GH_ORG_NAME}`, { headers: ghHeaders });
+      if (memRes.ok) {
+        const mem = await memRes.json();
+        if (mem && mem.state === "active") isLabMember = true;
+      }
+    } catch (_) {}
+    if (!isLabMember) {
+      try {
+        const pubMem = await fetch(
+          `https://api.github.com/orgs/${GH_ORG_NAME}/members/${encodeURIComponent(login)}`,
+          { headers: ghHeaders }
+        );
+        if (pubMem.status === 204) isLabMember = true;
+      } catch (_) {}
+    }
+    if (!isLabMember) {
+      try {
+        const repoRes = await fetch(`https://api.github.com/repos/${GH_REPO_SLUG}`, { headers: ghHeaders });
+        if (repoRes.ok) {
+          const repo = await repoRes.json();
+          const perms = (repo && repo.permissions) || {};
+          if (perms.admin || perms.maintain || perms.push) isLabMember = true;
+        }
+      } catch (_) {}
+    }
+
+    if (!isLabMember) {
+      return {
+        ok: false,
+        status: 403,
+        error: `연구실 GitHub Organization(${GH_ORG_NAME}) 구성원만 이용할 수 있습니다.`
+      };
+    }
+
+    const value = { ok: true, login, name, isAdmin: normKey(login) === "polar2251" };
+    if (ghAuthCache.size >= 200) {
+      const firstKey = ghAuthCache.keys().next().value;
+      if (firstKey) ghAuthCache.delete(firstKey);
+    }
+    ghAuthCache.set(cacheKey, { value, expiresAt: nowMs + GH_AUTH_CACHE_TTL_MS });
+    return value;
   } catch (_) {
     return { ok: false, status: 502, error: "GitHub 인증 서버 연결 실패" };
   }
@@ -320,14 +385,13 @@ function canEditBooth(boothId, ghUser, customOwners, linkedMemberName) {
   if (!ghUser || !ghUser.ok) return false;
   if (ghUser.isAdmin) return true;
   const loginK = normKey(ghUser.login);
-  const nameK = normKey(ghUser.name);
   const linkedK = normKey(linkedMemberName || "");
   const allowed = []
     .concat(METALAB_BOOTH_OWNERS[boothId] || [])
     .concat(Array.isArray(customOwners) ? customOwners : []);
   return allowed.some((k) => {
     const nk = normKey(k);
-    return nk && (nk === loginK || (nameK && nk === nameK) || (linkedK && nk === linkedK));
+    return nk && (nk === loginK || (linkedK && nk === linkedK));
   });
 }
 

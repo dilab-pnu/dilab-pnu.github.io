@@ -171,44 +171,32 @@
     return json;
   }
 
-  // Listen for 1-click OAuth Popup callback message (strict origin & popup check)
-  window.addEventListener("message", (ev) => {
-    if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
-    const relay = getOAuthRelayUrl();
-    if (relay) {
-      try {
-        if (ev.origin !== new URL(relay).origin) return;
-      } catch (_) {
-        return;
+  // Listen for 1-click OAuth Popup / BroadcastChannel callback message
+  if (window.DILabAuth) {
+    window.DILabAuth.bindOAuthListener({
+      getPopup: () => activeOAuthPopup,
+      clearPopup: () => { activeOAuthPopup = null; },
+      isLoggedOut: () => adminState.stage === "logged_out",
+      onToken: (tok) => authenticateWithToken(tok, activeRerender || (() => {})),
+      onError: (errMsg) => {
+        setBanner(`GitHub 로그인 실패: ${errMsg}`, "err");
+        if (activeRerender) activeRerender();
       }
-    }
-    if (activeOAuthPopup && ev.source !== activeOAuthPopup) return;
-    activeOAuthPopup = null;
-    if (ev.data.token) {
-      authenticateWithToken(ev.data.token, activeRerender || (() => {}));
-    } else if (ev.data.error) {
-      setBanner(`GitHub 로그인 실패: ${ev.data.error}`, "err");
-      if (activeRerender) activeRerender();
-    }
-  });
-
-  window.addEventListener("storage", (ev) => {
-    if (ev.key === "dilab_gh_token" && ev.newValue && adminState.stage === "logged_out" && activeRerender) {
-      authenticateWithToken(ev.newValue, activeRerender);
-    }
-  });
-  if (typeof BroadcastChannel === "function") {
-    try {
-      const admAuthBc = new BroadcastChannel("dilab_auth");
-      admAuthBc.addEventListener("message", (ev) => {
-        if (ev.data && ev.data.type === "dilab_github_oauth" && ev.data.token && adminState.stage === "logged_out" && activeRerender) {
-          authenticateWithToken(ev.data.token, activeRerender);
-        }
-      });
-    } catch (_) {}
+    });
   }
 
   function startOneClickGitHubPopup(rerender) {
+    if (window.DILabAuth) {
+      activeOAuthPopup = window.DILabAuth.openOAuth("admin", () => {
+        adminState.setupOpen = true;
+        setBanner(
+          "초기 1회 설정 안내: Maintainer(polar2251)가 아래 'Maintainer 초기 OAuth 연동 설정'에서 OAuth Worker 주소를 1회 연결하면 모든 조직원이 토큰 없이 1초 로그인할 수 있습니다.",
+          "info"
+        );
+        rerender();
+      });
+      return;
+    }
     const relay = getOAuthRelayUrl();
     if (!relay) {
       adminState.setupOpen = true;
@@ -219,26 +207,7 @@
       rerender();
       return;
     }
-    const cleanRelay = relay.replace(/\/+$/, "");
-    const baseAuthUrl = `${cleanRelay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=admin`;
-    const isStandaloneOrMobile =
-      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
-      window.navigator.standalone === true ||
-      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
-    if (isStandaloneOrMobile) {
-      window.location.assign(baseAuthUrl);
-      return;
-    }
-    const popupUrl = `${baseAuthUrl}&popup=1`;
-    const w = 540;
-    const h = 680;
-    const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
-    const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
-    activeOAuthPopup = window.open(popupUrl, "dilab_github_oauth", `width=${w},height=${h},left=${left},top=${top}`);
-    if (!activeOAuthPopup || activeOAuthPopup.closed || typeof activeOAuthPopup.closed === "undefined") {
-      activeOAuthPopup = null;
-      window.location.assign(baseAuthUrl);
-    }
+    window.location.assign(`${relay.replace(/\/+$/, "")}/auth?origin=${encodeURIComponent(window.location.origin)}&next=admin`);
   }
 
   async function authenticateWithToken(rawToken, rerender) {
@@ -255,7 +224,33 @@
     rerender();
 
     try {
-      const user = await ghFetch("/user");
+      const userRes = await fetch("https://api.github.com/user", {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          Authorization: `Bearer ${cleanTok}`
+        }
+      });
+      const user = await userRes.json().catch(() => null);
+      if (!userRes.ok || !user || !user.login) {
+        const err = new Error((user && user.message) || `GitHub API ${userRes.status}`);
+        err.status = userRes.status;
+        throw err;
+      }
+      const rawScopes = userRes.headers.get("X-OAuth-Scopes");
+      if (rawScopes !== null) {
+        const scopeList = rawScopes.split(",").map((s) => s.trim()).filter(Boolean);
+        if (!scopeList.includes("repo") && !scopeList.includes("public_repo")) {
+          adminState.token = "";
+          adminState.stage = "logged_out";
+          setBanner(
+            "캘린더·게시판 전용 읽기 권한으로 로그인되어 있습니다. 웹사이트 편집을 위해 아래 버튼으로 관리자 권한 로그인을 한 번 더 진행해 주세요.",
+            "info"
+          );
+          rerender();
+          return;
+        }
+      }
       adminState.user = { login: user.login, avatar_url: user.avatar_url, name: user.name || user.login };
 
       // 1. Check dilab-pnu Organization membership & role

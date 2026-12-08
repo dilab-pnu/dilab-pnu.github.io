@@ -814,8 +814,8 @@
     const rosterCount = Array.isArray(core.OFFICIAL_LAB_ROSTER) ? core.OFFICIAL_LAB_ROSTER.length : 12;
     const editorEl = document.createElement("div");
     editorEl.id = "pg-booth-editor";
-    editorEl.style.cssText =
-      "position:absolute;left:14px;bottom:84px;z-index:24;background:rgba(15,23,42,0.94);color:#f8fafc;border:1px solid rgba(45,212,191,0.45);border-radius:12px;padding:10px 12px;width:305px;max-width:calc(100vw - 28px);max-height:72vh;overflow-y:auto;font-size:12px;backdrop-filter:blur(8px);display:none;";
+    editorEl.className = "pg-booth-editor";
+    editorEl.style.display = "none";
     editorEl.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
         <strong id="pg-be-title" style="color:#2dd4bf;">부스 꾸미기</strong>
@@ -858,8 +858,8 @@
     // Full-size Samtanbyme Screen Viewer Modal (opens when any visitor clicks a Samtanbyme)
     viewerEl = document.createElement("div");
     viewerEl.id = "pg-samtan-viewer";
-    viewerEl.style.cssText =
-      "position:absolute;inset:0;z-index:35;background:rgba(2,6,23,0.82);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px;";
+    viewerEl.className = "pg-samtan-viewer";
+    viewerEl.style.display = "none";
     viewerEl.innerHTML = `
       <div style="width:min(640px,100%);max-height:86vh;overflow-y:auto;background:#0f172a;color:#f8fafc;border:1px solid rgba(45,212,191,0.45);border-radius:14px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
@@ -1468,13 +1468,16 @@
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onWindowBlur);
 
-    // Wire HUD action buttons (Whistle / Throw / Drop / D-Pad)
+    // Wire HUD action buttons (Interact / Whistle / Throw / Drop / D-Pad)
+    const interactBtn = document.getElementById("pg-interact-btn");
     const whistleBtn = document.getElementById("pg-whistle-btn");
     const throwBtn = document.getElementById("pg-throw-btn");
     const dropBtn = document.getElementById("pg-drop-btn");
+    const onInteractClick = () => { if (interactBtn) interactBtn.blur(); triggerCenterInteract(); };
     const onWhistleClick = () => { if (whistleBtn) whistleBtn.blur(); whistleGather(); };
     const onThrowClick = () => { if (throwBtn) throwBtn.blur(); throwSquadMember(); };
     const onDropClick = () => { if (dropBtn) dropBtn.blur(); releaseAllSquad(); };
+    if (interactBtn) interactBtn.addEventListener("click", onInteractClick);
     if (whistleBtn) whistleBtn.addEventListener("click", onWhistleClick);
     if (throwBtn) throwBtn.addEventListener("click", onThrowClick);
     if (dropBtn) dropBtn.addEventListener("click", onDropClick);
@@ -1483,8 +1486,8 @@
     const dpadHandlers = [];
     dpadBtns.forEach((btn) => {
       const [dx, dz] = String(btn.getAttribute("data-dpad") || "0,0").split(",").map(Number);
-      const down = (ev) => { ev.preventDefault(); ev.stopPropagation(); dpadVec.x = dx; dpadVec.z = dz; };
-      const up = () => { dpadVec.x = 0; dpadVec.z = 0; };
+      const down = (ev) => { ev.preventDefault(); ev.stopPropagation(); dpadVec.x = dx; dpadVec.z = dz; btn.classList.add("pressed"); };
+      const up = () => { dpadVec.x = 0; dpadVec.z = 0; btn.classList.remove("pressed"); };
       btn.addEventListener("pointerdown", down);
       btn.addEventListener("pointerup", up);
       btn.addEventListener("pointercancel", up);
@@ -1647,7 +1650,7 @@
           } else {
             const ko = getState().lang === "ko";
             let promptText = "";
-            if (!pointerLocked && !kit.isTouch) {
+            if (!pointerLocked && !kit.isTouch && window.innerWidth > 860) {
               promptText = ko ? "화면을 클릭하여 1인칭 탐험 시작 · [B] 부스 꾸미기 · [Tab] 연구실 HUD" : "Click to lock mouse (1st-Person) · [B] Decorate · [Tab] Lab HUD";
             } else if (!labDoorOpen && Math.abs(player.z - PARTITION_Z) < 4.5) {
               promptText = ko ? "[E / 클릭] 격납고 연구실 문 열기" : "[E / Click] Open Lab Hangar Door";
@@ -1778,6 +1781,7 @@
       if (dreamNoBtn) dreamNoBtn.removeEventListener("click", onDreamNo);
       if (fpToggleBtn) fpToggleBtn.removeEventListener("click", onFpReenter);
       if (gfxBtn) gfxBtn.removeEventListener("click", onGfxToggle);
+      if (interactBtn) interactBtn.removeEventListener("click", onInteractClick);
       if (whistleBtn) whistleBtn.removeEventListener("click", onWhistleClick);
       if (throwBtn) throwBtn.removeEventListener("click", onThrowClick);
       if (dropBtn) dropBtn.removeEventListener("click", onDropClick);

@@ -172,3 +172,39 @@ test("Frontend regression checks: endDate preservation, delete confirms, board e
   assert.match(yhihHtml, /\.\.\/js\/three\.min\.js/);
   assert.equal(fs.existsSync(path.join(ROOT, "your-home-is-here/js/three.min.js")), false);
 });
+
+test("Admin Studio: full member & alumni profile editor and org-wide batch permission controls", () => {
+  const adminSrc = readRepoFile("js/admin.js");
+  // Must NOT use legacy prompt()-only member profile editing
+  assert.doesNotMatch(adminSrc, /prompt\(`\$\{m\.nameKo\} 연구원의 연구 키워드/);
+  // Must expose full editable member fields (group, names, roles, photo, Ko/En keywords & education, aliases, email, links, career)
+  for (const fieldId of [
+    "adm-mem-group",
+    "adm-mem-name-ko",
+    "adm-mem-name-en",
+    "adm-mem-role-ko",
+    "adm-mem-role-en",
+    "adm-mem-photo-path",
+    "adm-mem-kw-ko",
+    "adm-mem-kw-en",
+    "adm-mem-edu-ko",
+    "adm-mem-edu-en",
+    "adm-mem-aliases",
+    "adm-mem-email",
+    "adm-mem-links",
+    "adm-mem-car-ko",
+    "adm-mem-car-en",
+    "adm-mem-save",
+    "adm-alum-save",
+    "adm-approve-all-org-btn"
+  ]) {
+    assert.ok(adminSrc.includes(fieldId), `Expected admin.js to contain ${fieldId}`);
+  }
+  assert.match(adminSrc, /async function approveAllUnapprovedOrgMembers/);
+  assert.match(adminSrc, /data-edit-alum/);
+  assert.match(adminSrc, /data-move-mem/);
+
+  const appSrc = readRepoFile("js/app.js");
+  assert.match(appSrc, /member\.email \|\| \(member\.links && member\.links\.length\)/);
+  assert.match(appSrc, /members-edit-shortcut-btn/);
+});

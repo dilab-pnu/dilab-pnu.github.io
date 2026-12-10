@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed41";
+  const ASSET_VER = "ed42";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -603,9 +603,9 @@
               ${isPi ? `<span><strong>h-${state.scholarMetrics.hIndex}</strong></span>` : ""}
             </div>
             ${
-              isPi
+              member.email || (member.links && member.links.length)
                 ? `<div class="dossier-pi-links">
-                    <span class="mono">${escapeHtml(member.email)}</span>
+                    ${member.email ? `<span class="mono">${escapeHtml(member.email)}</span>` : ""}
                     ${(member.links || []).map((l) => `<a href="${escapeHtml(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)} &nearr;</a>`).join("")}
                    </div>`
                 : ""
@@ -2012,6 +2012,15 @@
               "Principal Investigator, graduate and undergraduate researchers, and alumni of Data Intelligence Lab. Select any profile to view full career, publications, and awards."
             )
           )}</p>
+          ${
+            window.DILabAuth && window.DILabAuth.readToken()
+              ? `<div class="members-edit-shortcut-row">
+                  <button type="button" class="filter-btn" id="members-edit-shortcut-btn">${
+                    ko ? "멤버 정보 편집 (조직원)" : "Edit Member Profiles (Org)"
+                  } &rarr;</button>
+                 </div>`
+              : ""
+          }
         </div>
 
         <section class="pi-section" data-member-id="pi" role="button" tabindex="0">
@@ -5007,6 +5016,13 @@
 
   function bindDynamicEvents() {
     // Member dossier clicks (PI card + Student cards)
+    const membersEditShortcutBtn = document.getElementById("members-edit-shortcut-btn");
+    if (membersEditShortcutBtn) {
+      membersEditShortcutBtn.addEventListener("click", () => {
+        window.__dilabAdminInitialTab = "members";
+        window.location.hash = "#admin";
+      });
+    }
     document.querySelectorAll("[data-member-id]").forEach((card) => {
       const mId = card.getAttribute("data-member-id");
       card.addEventListener("click", () => openMemberDossier(mId));

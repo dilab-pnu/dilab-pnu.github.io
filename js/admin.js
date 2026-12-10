@@ -129,6 +129,10 @@
     pubFilter: "",
     editingPubIdx: -1,
     editingNewsIdx: -1,
+    editingMem: null, // { gi, mi } | null
+    memberPhotoRemoved: false,
+    editingAlumIdx: -1,
+    lastAutoCheckedToken: "",
     orgMembers: [], // [{ login, avatar_url, editorRole: 'maintainer'|'member'|null, isOwner }]
     pendingIssues: [], // [{ number, title, userLogin, createdAt }]
     teamLoaded: false,
@@ -219,6 +223,7 @@
     }
 
     adminState.token = cleanTok;
+    adminState.lastAutoCheckedToken = cleanTok;
     adminState.stage = "checking";
     setBanner("GitHub 계정 및 dilab-pnu 조직원·Maintainer 승인 상태를 확인 중입니다...", "info");
     rerender();
@@ -370,8 +375,8 @@
 
       setBanner(
         `✓ 환영합니다, @${user.login} 님! (${
-          isMaintainer ? "Maintainer · 승인관리자" : "승인된 편집자"
-        }) 모든 메뉴를 자유롭게 수정하고 우측 상단 '사이트에 저장·배포'를 누르세요.`,
+          isMaintainer ? "Maintainer · 승인관리자" : "조직원 편집자"
+        }) 모든 메뉴(멤버·논문·뉴스·갤러리·사이트 콘텐츠)를 자유롭게 수정하고 우측 상단 '사이트에 저장·배포'를 누르세요.`,
         "ok"
       );
       rerender();
@@ -398,7 +403,8 @@
         sessionStorage.setItem("dilab_gh_token", savedTok);
       } catch (_) {}
       setTimeout(() => {
-        if (activeRerender && adminState.stage === "logged_out") {
+        if (activeRerender && adminState.stage === "logged_out" && savedTok !== adminState.lastAutoCheckedToken) {
+          adminState.lastAutoCheckedToken = savedTok;
           authenticateWithToken(savedTok, activeRerender);
         }
       }, 60);
@@ -494,6 +500,47 @@
       setBanner(`승인 처리 실패: ${e.message}`, "err");
       rerender();
     }
+  }
+
+  async function approveAllUnapprovedOrgMembers(rerender) {
+    const pending = (adminState.orgMembers || []).filter((m) => !m.teamRole && m.login);
+    if (!pending.length) {
+      setBanner("이미 모든 dilab-pnu 조직원이 웹사이트 편집 권한을 보유하고 있습니다.", "info");
+      rerender();
+      return;
+    }
+    if (!confirm(`미승인 ${ORG_NAME} 조직원 ${pending.length}명 전체에게 웹사이트 편집 권한을 부여하시겠습니까?`)) {
+      return;
+    }
+    let okCount = 0;
+    const failed = [];
+    for (const m of pending) {
+      try {
+        await ghFetch(`/orgs/${ORG_NAME}/teams/${EDITORS_TEAM}/memberships/${encodeURIComponent(m.login)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: "member" })
+        });
+        for (const iss of adminState.pendingIssues) {
+          if (iss.userLogin.toLowerCase() === m.login.toLowerCase()) {
+            await ghFetch(`/repos/${REPO_SLUG}/issues/${iss.number}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ state: "closed" })
+            }).catch(() => {});
+          }
+        }
+        okCount += 1;
+      } catch (e) {
+        failed.push(`@${m.login}(${e.message})`);
+      }
+    }
+    if (failed.length) {
+      setBanner(`일괄 권한 부여: ${okCount}명 완료, 실패 ${failed.length}명 (${failed.join(", ")})`, "err");
+    } else {
+      setBanner(`✓ 미승인 조직원 ${okCount}명 전원에게 웹사이트 편집 권한을 부여했습니다!`, "ok");
+    }
+    await loadOrgAndTeamApprovals(rerender);
   }
 
   async function revokeOrgMember(username, rerender) {
@@ -645,11 +692,11 @@
     return `
       <div class="container admin-shell">
         <div class="admin-gate-card">
-          <div class="admin-gate-badge">DILAB-PNU ORGANIZATION · AUTHORIZED EDITORS</div>
+          <div class="admin-gate-badge">DILAB-PNU ORGANIZATION · ALL LAB MEMBERS</div>
           <h1 class="admin-gate-title">연구실 웹사이트 편집자 로그인</h1>
           <p class="admin-gate-desc">
-            <strong><code>dilab-pnu</code> GitHub 조직원</strong> 중 <strong>Maintainer가 승인한 구성원</strong>만
-            논문·뉴스·멤버·갤러리를 수정할 수 있습니다. 별도의 토큰 발급 없이 GitHub 버튼 하나로 로그인하세요.
+            <strong><code>dilab-pnu</code> GitHub 조직원 전체</strong>가 별도의 토큰 발급 없이 GitHub 1초 로그인만으로
+            멤버 프로필·논문·뉴스·갤러리·사이트 콘텐츠를 수정·배포할 수 있습니다.
           </p>
 
           ${
@@ -956,54 +1003,174 @@
     `;
   }
 
+  function getEditingMemberRef(D) {
+    if (!adminState.editingMem) return null;
+    const { gi, mi } = adminState.editingMem;
+    if (!D.memberGroups[gi] || !D.memberGroups[gi].members[mi]) {
+      adminState.editingMem = null;
+      adminState.memberPhotoRemoved = false;
+      return null;
+    }
+    return { gi, mi, member: D.memberGroups[gi].members[mi] };
+  }
+
   function renderMembersTab(D) {
+    const edRef = getEditingMemberRef(D);
+    const ed = edRef ? edRef.member : null;
+    const edGi = edRef ? edRef.gi : 0;
+    const curPhoto = ed && !adminState.memberPhotoRemoved ? ed.photo || "" : "";
+    const curKwKo = ed && Array.isArray(ed.keywordsKo) ? ed.keywordsKo.join(", ") : "";
+    const curKwEn = ed && Array.isArray(ed.keywordsEn) ? ed.keywordsEn.join(", ") : "";
+    const curEduKo = ed && Array.isArray(ed.educationKo) ? ed.educationKo.join("\n") : "";
+    const curEduEn = ed && Array.isArray(ed.educationEn) ? ed.educationEn.join("\n") : "";
+    const curCarKo = ed && Array.isArray(ed.careerKo) ? ed.careerKo.join("\n") : "";
+    const curCarEn = ed && Array.isArray(ed.careerEn) ? ed.careerEn.join("\n") : "";
+    const curAliases = ed && Array.isArray(ed.aliases) ? ed.aliases.join(", ") : "";
+    const curEmail = ed ? ed.email || "" : "";
+    const curLinks =
+      ed && Array.isArray(ed.links) ? ed.links.map((l) => `${l.label}|${l.url}`).join(", ") : "";
+    const hasExtraFields = Boolean(curCarKo || curCarEn || curEmail || curLinks || (ed && Array.isArray(ed.aliases) && ed.aliases.length > 0));
+
+    const edAlum =
+      adminState.editingAlumIdx >= 0 && D.alumni[adminState.editingAlumIdx]
+        ? D.alumni[adminState.editingAlumIdx]
+        : null;
+    if (adminState.editingAlumIdx >= 0 && !edAlum) {
+      adminState.editingAlumIdx = -1;
+    }
+
     return `
-      <div class="admin-card">
-        <h2 class="admin-sec-title">새 연구원 추가 (Add Active Researcher)</h2>
+      <div class="admin-card" style="padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#f8fafc;">
+        <div style="font-size:13.5px;color:var(--ink-secondary);">
+          <strong>${ORG_NAME} 조직원 전체 편집 가능</strong> · 멤버 이름·소속 과정·사진·연구 키워드·학력·이력·이메일·링크·졸업생 정보를 모두 수정할 수 있습니다. (지도교수 프로필은 별도 메뉴)
+        </div>
+        <button type="button" class="filter-btn" id="adm-goto-pi-btn">교수님(PI) 프로필 편집 &rarr;</button>
+      </div>
+
+      <div class="admin-card ${ed ? "admin-card-editing" : ""}" id="adm-mem-editor-card">
+        <div class="admin-cms-box-head" style="margin-bottom:14px;">
+          <h2 class="admin-sec-title" style="margin:0;">
+            ${
+              ed
+                ? `<span class="admin-edit-badge">편집 중</span> 연구원 프로필 수정 — ${esc(ed.nameKo || ed.name)} (${esc(ed.name || "")})`
+                : "새 연구원 추가 (Add Active Researcher)"
+            }
+          </h2>
+          ${ed ? `<button type="button" class="filter-btn" id="adm-mem-cancel-top">편집 취소</button>` : ""}
+        </div>
+
         <div class="admin-form-grid cols-3">
           <label class="admin-field">
-            <span>소속 과정 그룹</span>
+            <span>소속 과정 그룹 (그룹 이동 가능)</span>
             <select id="adm-mem-group">
               ${D.memberGroups
-                .map((g, gi) => `<option value="${gi}">${esc(g.titleKo)} (${esc(g.titleEn)})</option>`)
+                .map(
+                  (g, gi) =>
+                    `<option value="${gi}" ${edGi === gi ? "selected" : ""}>${esc(g.titleKo)} (${esc(g.titleEn)})</option>`
+                )
                 .join("")}
             </select>
           </label>
           <label class="admin-field">
-            <span>한글 이름</span>
-            <input type="text" id="adm-mem-name-ko" placeholder="예: 홍길동">
+            <span>한글 이름 *</span>
+            <input type="text" id="adm-mem-name-ko" value="${esc(ed ? ed.nameKo || "" : "")}" placeholder="예: 홍길동 또는 신가흔 (Lab Head)">
           </label>
           <label class="admin-field">
-            <span>영문 이름</span>
-            <input type="text" id="adm-mem-name-en" placeholder="예: Gildong Hong">
+            <span>영문 이름 *</span>
+            <input type="text" id="adm-mem-name-en" value="${esc(ed ? ed.name || "" : "")}" placeholder="예: Gildong Hong">
           </label>
         </div>
-        <div class="admin-form-grid cols-3">
+
+        <div class="admin-form-grid cols-2">
           <label class="admin-field">
             <span>한글 과정·학과 설명</span>
-            <input type="text" id="adm-mem-role-ko" placeholder="예: 석사과정, 나노융합기술학과">
+            <input type="text" id="adm-mem-role-ko" value="${esc(ed ? ed.roleKo || "" : "")}" placeholder="예: 석사과정, 나노융합기술학과">
           </label>
           <label class="admin-field">
             <span>영문 과정·학과 설명</span>
-            <input type="text" id="adm-mem-role-en" placeholder="예: M.S. Student, Dept. of Nano Fusion Technology">
+            <input type="text" id="adm-mem-role-en" value="${esc(ed ? ed.role || "" : "")}" placeholder="예: M.S. Student, Dept. of Nano Fusion Technology">
           </label>
+        </div>
+
+        <div class="admin-form-grid cols-2" style="align-items:end;">
           <label class="admin-field">
-            <span>프로필 사진 업로드 (선택 · 3D 아바타 얼굴 자동 인식)</span>
+            <span>프로필 사진 업로드 (${ed ? "교체 시 선택" : "선택"} · 3D 아바타 얼굴 자동 인식)</span>
             <input type="file" id="adm-mem-file" accept="image/*">
           </label>
+          <label class="admin-field">
+            <span>프로필 사진 경로 (직접 수정 또는 업로드 시 자동 반영)</span>
+            <input type="text" id="adm-mem-photo-path" value="${esc(curPhoto)}" placeholder="assets/members_01.webp">
+          </label>
         </div>
+
+        ${
+          curPhoto
+            ? `<div class="admin-member-photo-bar">
+                <img src="${esc(resolvePreviewSrc(curPhoto))}" alt="" style="width:46px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border);flex-shrink:0;">
+                <div style="flex:1;min-width:0;">
+                  <div style="font-weight:600;font-size:13px;color:var(--navy);">현재 프로필 사진</div>
+                  <div class="mono" style="font-size:11.5px;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(curPhoto)}</div>
+                </div>
+                <button type="button" class="filter-btn danger" id="adm-mem-photo-clear">사진 제거</button>
+              </div>`
+            : ""
+        }
+        <div id="adm-mem-face-preview" style="display:none;align-items:center;gap:14px;margin:0 0 12px;padding:10px 14px;border-radius:8px;border:1px solid #bfdbfe;background:#eff6ff;"></div>
+
         <div class="admin-form-grid cols-2">
           <label class="admin-field">
-            <span>연구 키워드 (선택 · 쉼표로 구분)</span>
-            <input type="text" id="adm-mem-kw" placeholder="예: DFT, MLIP, Solid Electrolyte">
+            <span>연구 키워드 (국문 · 쉼표로 구분)</span>
+            <input type="text" id="adm-mem-kw-ko" value="${esc(curKwKo)}" placeholder="예: 전산재료과학, 범용 MLIP, 고체전해질">
           </label>
           <label class="admin-field">
-            <span>학력·이력 (선택 · 세미콜론 ; 으로 구분)</span>
-            <input type="text" id="adm-mem-edu" placeholder="예: B.S., Pusan National University; M.S. Candidate, DI Lab">
+            <span>연구 키워드 (영문 · 쉼표로 구분)</span>
+            <input type="text" id="adm-mem-kw-en" value="${esc(curKwEn)}" placeholder="예: DFT, MLIP, Solid Electrolyte">
           </label>
         </div>
-        <div id="adm-mem-face-preview" style="display:none;align-items:center;gap:14px;margin:0 0 12px;padding:10px 14px;border-radius:8px;border:1px solid #bfdbfe;background:#eff6ff;"></div>
-        <button type="button" class="sim-btn" id="adm-mem-add">+ 연구원 추가</button>
+
+        <div class="admin-form-grid cols-2">
+          <label class="admin-field">
+            <span>학력·이력 (국문 · 한 줄에 하나씩)</span>
+            <textarea id="adm-mem-edu-ko" rows="3" placeholder="예: 부산대학교 나노융합기술학과 석박사통합과정">${esc(curEduKo)}</textarea>
+          </label>
+          <label class="admin-field">
+            <span>학력·이력 (영문 · 한 줄에 하나씩)</span>
+            <textarea id="adm-mem-edu-en" rows="3" placeholder="예: Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU">${esc(curEduEn)}</textarea>
+          </label>
+        </div>
+
+        <details class="admin-help-box" style="margin-top:0;margin-bottom:14px;" ${hasExtraFields ? "open" : ""}>
+          <summary>추가 프로필 항목 (논문 저자 별칭 · 이메일 · 외부 링크 · 주요 경력)</summary>
+          <div class="admin-form-grid cols-3" style="margin-top:12px;">
+            <label class="admin-field">
+              <span>논문 저자 매칭 별칭 (영문 · 쉼표 구분)</span>
+              <input type="text" id="adm-mem-aliases" value="${esc(curAliases)}" placeholder="예: Hyeon Ji Shin, Hyeonji Shin">
+            </label>
+            <label class="admin-field">
+              <span>이메일 (선택 · 프로필 모달 노출)</span>
+              <input type="email" id="adm-mem-email" value="${esc(curEmail)}" placeholder="예: member@pusan.ac.kr">
+            </label>
+            <label class="admin-field">
+              <span>외부 링크 (선택 · '라벨|URL', 쉼표 구분)</span>
+              <input type="text" id="adm-mem-links" value="${esc(curLinks)}" placeholder="예: GitHub|https://github.com/..., Scholar|https://...">
+            </label>
+          </div>
+          <div class="admin-form-grid cols-2" style="margin-bottom:0;">
+            <label class="admin-field">
+              <span>주요 경력 (국문 · 한 줄에 하나씩, 선택)</span>
+              <textarea id="adm-mem-car-ko" rows="2" placeholder="예: 2025 – 현재 · 연구실 인턴 / 학연연구원">${esc(curCarKo)}</textarea>
+            </label>
+            <label class="admin-field">
+              <span>주요 경력 (영문 · 한 줄에 하나씩, 선택)</span>
+              <textarea id="adm-mem-car-en" rows="2" placeholder="예: 2025 – Present · Research Assistant, DI Lab">${esc(curCarEn)}</textarea>
+            </label>
+          </div>
+        </details>
+
+        <div class="admin-row-actions">
+          <button type="button" class="sim-btn" id="adm-mem-save">${ed ? "프로필 수정 반영" : "+ 연구원 추가"}</button>
+          ${ed ? `<button type="button" class="sim-btn secondary" id="adm-mem-cancel-edit">수정 취소</button>` : ""}
+        </div>
       </div>
 
       <div class="admin-card">
@@ -1015,9 +1182,10 @@
             <div style="font-weight:700;color:var(--navy);margin-bottom:8px;">${esc(g.titleKo)} · ${esc(g.titleEn)} (${g.members.length}명)</div>
             <div class="admin-item-list">
               ${g.members
-                .map(
-                  (m, mi) => `
-                <div class="admin-list-row">
+                .map((m, mi) => {
+                  const isEditingRow = Boolean(edRef && edRef.gi === gi && edRef.mi === mi);
+                  return `
+                <div class="admin-list-row ${isEditingRow ? "is-editing" : ""}">
                   <div class="admin-list-main" style="display:flex;align-items:center;gap:12px;">
                     ${
                       m.photo
@@ -1025,23 +1193,30 @@
                         : `<div style="width:38px;height:46px;border-radius:4px;background:var(--bg-muted);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--ink-muted);">No Img</div>`
                     }
                     <div>
-                      <strong>${esc(m.nameKo)} (${esc(m.name)})</strong>
-                      <div class="admin-list-sub">${esc(m.roleKo)}</div>
+                      <strong>${esc(m.nameKo)} (${esc(m.name)})</strong> ${isEditingRow ? `<span class="admin-edit-badge">편집 중</span>` : ""}
+                      <div class="admin-list-sub">${esc(m.roleKo || m.role)}</div>
                       ${
                         (m.keywordsKo || m.keywordsEn || []).length
                           ? `<div class="admin-list-sub" style="color:var(--accent);font-size:11.5px;margin-top:2px;">${esc((m.keywordsKo || m.keywordsEn).join(" · "))}</div>`
                           : ""
                       }
+                      ${
+                        m.email
+                          ? `<div class="admin-list-sub mono" style="font-size:11px;">${esc(m.email)}</div>`
+                          : ""
+                      }
                     </div>
                   </div>
                   <div class="admin-mini-btns">
-                    <button type="button" class="filter-btn" data-edit-mem="${gi},${mi}" title="연구 키워드 및 학력·이력 편집">프로필 편집</button>
+                    ${mi > 0 ? `<button type="button" class="filter-btn" data-move-mem="${gi},${mi},-1" title="위로 이동">↑</button>` : ""}
+                    ${mi < g.members.length - 1 ? `<button type="button" class="filter-btn" data-move-mem="${gi},${mi},1" title="아래로 이동">↓</button>` : ""}
+                    <button type="button" class="filter-btn" data-edit-mem="${gi},${mi}" title="이름·과정·사진·키워드·학력·이력 전체 편집">프로필 편집</button>
                     <button type="button" class="filter-btn" data-grad-mem="${gi},${mi}" title="졸업생(Alumni) 명단으로 이동">졸업 전환</button>
                     <button type="button" class="filter-btn danger" data-del-mem="${gi},${mi}">삭제</button>
                   </div>
                 </div>
-              `
-                )
+              `;
+                })
                 .join("")}
             </div>
           </div>
@@ -1050,37 +1225,62 @@
           .join("")}
       </div>
 
-      <div class="admin-card">
-        <h2 class="admin-sec-title">졸업생 (Alumni · ${D.alumni.length}명)</h2>
-        <div class="admin-form-grid cols-4">
+      <div class="admin-card ${edAlum ? "admin-card-editing" : ""}" id="adm-alum-editor-card">
+        <div class="admin-cms-box-head" style="margin-bottom:14px;">
+          <h2 class="admin-sec-title" style="margin:0;">
+            ${
+              edAlum
+                ? `<span class="admin-edit-badge">편집 중</span> 졸업생 정보 수정 — ${esc(edAlum.nameKo || edAlum.name)}`
+                : `졸업생 (Alumni · ${D.alumni.length}명)`
+            }
+          </h2>
+          ${edAlum ? `<button type="button" class="filter-btn" id="adm-alum-cancel-top">수정 취소</button>` : ""}
+        </div>
+        <div class="admin-form-grid cols-3">
           <label class="admin-field">
-            <span>한글 성함</span>
-            <input type="text" id="adm-alum-ko" placeholder="예: 김부산">
+            <span>한글 성함 *</span>
+            <input type="text" id="adm-alum-ko" value="${esc(edAlum ? edAlum.nameKo || "" : "")}" placeholder="예: 김부산">
           </label>
           <label class="admin-field">
-            <span>영문 성함</span>
-            <input type="text" id="adm-alum-en" placeholder="예: Busan Kim">
+            <span>영문 성함 *</span>
+            <input type="text" id="adm-alum-en" value="${esc(edAlum ? edAlum.name || "" : "")}" placeholder="예: Busan Kim">
           </label>
           <label class="admin-field">
-            <span>졸업 학위 (M.S. / Ph.D. / B.S.)</span>
-            <input type="text" id="adm-alum-deg" value="M.S.">
-          </label>
-          <label class="admin-field">
-            <span>현 소속 (한글/영문)</span>
-            <input type="text" id="adm-alum-pos" placeholder="예: 삼성SDI">
+            <span>졸업 학위 (영문 · M.S. / Ph.D. / B.S.)</span>
+            <input type="text" id="adm-alum-deg" value="${esc(edAlum ? edAlum.degree || "M.S." : "M.S.")}" placeholder="M.S.">
           </label>
         </div>
-        <button type="button" class="sim-btn" id="adm-alum-add">+ 졸업생 추가</button>
+        <div class="admin-form-grid cols-3">
+          <label class="admin-field">
+            <span>졸업 학위 (국문 · 비우면 자동 입력)</span>
+            <input type="text" id="adm-alum-deg-ko" value="${esc(edAlum ? edAlum.degreeKo || "" : "")}" placeholder="예: 석사 / 박사 / 학사">
+          </label>
+          <label class="admin-field">
+            <span>현 소속 (국문)</span>
+            <input type="text" id="adm-alum-pos-ko" value="${esc(edAlum ? edAlum.positionKo || "" : "")}" placeholder="예: 삼성SDI">
+          </label>
+          <label class="admin-field">
+            <span>현 소속 (영문 · 비우면 국문과 동일)</span>
+            <input type="text" id="adm-alum-pos-en" value="${esc(edAlum ? edAlum.position || "" : "")}" placeholder="예: Samsung SDI">
+          </label>
+        </div>
+        <div class="admin-row-actions">
+          <button type="button" class="sim-btn" id="adm-alum-save">${edAlum ? "졸업생 수정 반영" : "+ 졸업생 추가"}</button>
+          ${edAlum ? `<button type="button" class="sim-btn secondary" id="adm-alum-cancel">수정 취소</button>` : ""}
+        </div>
 
         <div class="admin-item-list" style="margin-top:14px;">
           ${D.alumni
             .map(
               (a, idx) => `
-            <div class="admin-list-row">
+            <div class="admin-list-row ${adminState.editingAlumIdx === idx ? "is-editing" : ""}">
               <div class="admin-list-main">
-                <strong>${esc(a.nameKo)} (${esc(a.name)})</strong> · ${esc(a.degree)} — <span>${esc(a.positionKo)} (${esc(a.position)})</span>
+                <strong>${esc(a.nameKo)} (${esc(a.name)})</strong> · ${esc(a.degreeKo || a.degree)} (${esc(a.degree)}) — <span>${esc(a.positionKo)} (${esc(a.position)})</span>
               </div>
               <div class="admin-mini-btns">
+                ${idx > 0 ? `<button type="button" class="filter-btn" data-move-alum="${idx},-1" title="위로 이동">↑</button>` : ""}
+                ${idx < D.alumni.length - 1 ? `<button type="button" class="filter-btn" data-move-alum="${idx},1" title="아래로 이동">↓</button>` : ""}
+                <button type="button" class="filter-btn" data-edit-alum="${idx}">수정</button>
                 <button type="button" class="filter-btn danger" data-del-alum="${idx}">삭제</button>
               </div>
             </div>
@@ -1777,11 +1977,23 @@
       }
 
       <div class="admin-card">
-        <h2 class="admin-sec-title"><code>${ORG_NAME}</code> 조직원 목록 및 편집 권한 승인 관리</h2>
+        <div class="admin-cms-box-head" style="margin-bottom:10px;flex-wrap:wrap;gap:10px;">
+          <h2 class="admin-sec-title" style="margin:0;"><code>${ORG_NAME}</code> 조직원 목록 및 편집 권한 관리</h2>
+          ${
+            adminState.stage !== "local_preview" && adminState.orgMembers.some((m) => !m.teamRole)
+              ? `<button type="button" class="sim-btn" id="adm-approve-all-org-btn">✓ 미승인 조직원 전체 일괄 권한 부여 (${adminState.orgMembers.filter((m) => !m.teamRole).length}명)</button>`
+              : ""
+          }
+        </div>
         <p style="font-size:14px;color:var(--ink-secondary);margin-bottom:16px;">
-          조직원을 <strong>✓ 편집 승인</strong>하면 <code>${EDITORS_TEAM}</code> 팀에 추가되어 토큰 없이 GitHub 로그인만으로 모든 메뉴 수정이 가능해집니다.
-          <strong>⭐ Maintainer 지정</strong>을 누르면 해당 구성원도 다른 연구원을 승인할 수 있습니다.
+          조직원을 <code>${EDITORS_TEAM}</code> 팀에 등록하면 토큰 없이 GitHub 로그인만으로 멤버 정보·논문·뉴스·갤러리·사이트 콘텐츠 전체를 수정·배포할 수 있습니다.
+          <strong>⭐ Maintainer 지정</strong>을 누르면 해당 구성원도 다른 연구원을 승인·초대할 수 있습니다.
         </p>
+        ${
+          adminState.stage !== "local_preview" && adminState.teamLoaded && adminState.orgMembers.length > 0 && !adminState.orgMembers.some((m) => !m.teamRole)
+            ? `<div class="admin-alert ok" style="margin-bottom:16px;">✓ 현재 <code>${ORG_NAME}</code> 조직원 ${adminState.orgMembers.length}명 전원이 웹사이트 편집 권한을 보유하고 있습니다.</div>`
+            : ""
+        }
 
         ${
           adminState.stage === "local_preview"
@@ -1863,6 +2075,13 @@
   }
 
   window.renderDILabAdmin = function renderDILabAdmin() {
+    if (window.__dilabAdminInitialTab) {
+      const wanted = String(window.__dilabAdminInitialTab);
+      if (["publications", "news", "members", "photos", "site", "access"].includes(wanted)) {
+        adminState.tab = wanted;
+      }
+      window.__dilabAdminInitialTab = "";
+    }
     if (adminState.stage === "logged_out" || adminState.stage === "checking") {
       return renderLoginGate();
     }
@@ -1904,7 +2123,7 @@
             <h1 class="page-title" style="font-size:28px;">연구실 사이트 관리자 스튜디오</h1>
             <div style="font-size:13px;color:var(--ink-secondary);margin-top:4px;">
               접속자: <strong>@${esc(adminState.user ? adminState.user.login : "local-admin")}</strong>
-              (${isMaintainer ? "⭐ Maintainer" : "✓ 승인된 편집자"})
+              (${isMaintainer ? "⭐ Maintainer" : "✓ 조직원 편집자"})
               · 조직: <span class="mono">${ORG_NAME}</span>
             </div>
           </div>
@@ -1955,6 +2174,22 @@
     activeRerender = rerender;
     const D = window.LAB_DATA;
 
+    if (adminState.stage === "logged_out") {
+      let storedTok = "";
+      try {
+        storedTok =
+          (window.DILabAuth && window.DILabAuth.readToken()) ||
+          localStorage.getItem("dilab_gh_token") ||
+          sessionStorage.getItem("dilab_gh_token") ||
+          "";
+      } catch (_) {}
+      if (storedTok && storedTok !== adminState.lastAutoCheckedToken) {
+        adminState.lastAutoCheckedToken = storedTok;
+        authenticateWithToken(storedTok, rerender);
+        return;
+      }
+    }
+
     const oauthBtn = document.getElementById("adm-oauth-popup-btn");
     if (oauthBtn) {
       oauthBtn.addEventListener("click", () => startOneClickGitHubPopup(rerender));
@@ -2003,6 +2238,7 @@
       outBtn.addEventListener("click", () => {
         adminState.stage = "logged_out";
         adminState.token = "";
+        adminState.lastAutoCheckedToken = "";
         adminState.role = "none";
         try {
           sessionStorage.removeItem("dilab_gh_token");
@@ -2258,6 +2494,26 @@
     });
 
     // --- Members & Alumni ---
+    const gotoPiBtn = document.getElementById("adm-goto-pi-btn");
+    if (gotoPiBtn) {
+      gotoPiBtn.addEventListener("click", () => {
+        adminState.tab = "site";
+        adminState.siteSubTab = "pi";
+        window.scrollTo({ top: 80, behavior: "smooth" });
+        rerender();
+      });
+    }
+
+    const memPhotoClearBtn = document.getElementById("adm-mem-photo-clear");
+    if (memPhotoClearBtn) {
+      memPhotoClearBtn.addEventListener("click", () => {
+        adminState.memberPhotoRemoved = true;
+        const pathEl = document.getElementById("adm-mem-photo-path");
+        if (pathEl) pathEl.value = "";
+        rerender();
+      });
+    }
+
     const memFileInput = document.getElementById("adm-mem-file");
     const memFacePreview = document.getElementById("adm-mem-face-preview");
     if (memFileInput && memFacePreview) {
@@ -2269,13 +2525,13 @@
           memFacePreview.innerHTML = "";
           return;
         }
+        adminState.memberPhotoRemoved = false;
         if (window.DILabFaceCrop && typeof window.DILabFaceCrop.detectAndBakeFromFile === "function") {
           memFacePreview.style.display = "flex";
           memFacePreview.innerHTML = `<span style="font-size:13px;color:var(--ink-secondary);">얼굴 부위를 자동 인식하고 크롭하는 중...</span>`;
           try {
             const baked = await window.DILabFaceCrop.detectAndBakeFromFile(f);
             memFileInput._cachedBake = { file: f, baked };
-            // Render crisp circular preview directly from center of 512x256 baked canvas
             const prevCv = document.createElement("canvas");
             prevCv.width = 128;
             prevCv.height = 128;
@@ -2292,7 +2548,7 @@
               <img src="${circleUrl}" alt="Face Preview" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid #0284c7;background:#fff;flex-shrink:0;">
               <div>
                 <div style="font-weight:700;font-size:13px;color:#0f2942;">✓ 3D 캐릭터 얼굴 자동 인식·크롭 완료 (${esc(methodLabel)})</div>
-                <div style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">연구원을 추가하면 가상 연구실 아바타 얼굴로 자동 적용됩니다.</div>
+                <div style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">저장하면 프로필 사진과 가상 연구실 아바타 얼굴이 함께 반영됩니다.</div>
               </div>
             `;
           } catch (_) {
@@ -2302,25 +2558,71 @@
       });
     }
 
-    const addMemBtn = document.getElementById("adm-mem-add");
-    if (addMemBtn) {
-      addMemBtn.addEventListener("click", async () => {
-        const gi = Number(document.getElementById("adm-mem-group").value) || 0;
+    const cancelMemEdit = () => {
+      adminState.editingMem = null;
+      adminState.memberPhotoRemoved = false;
+      rerender();
+    };
+    const cancelMemBtn = document.getElementById("adm-mem-cancel-edit");
+    if (cancelMemBtn) cancelMemBtn.addEventListener("click", cancelMemEdit);
+    const cancelMemTopBtn = document.getElementById("adm-mem-cancel-top");
+    if (cancelMemTopBtn) cancelMemTopBtn.addEventListener("click", cancelMemEdit);
+
+    const saveMemBtn = document.getElementById("adm-mem-save");
+    if (saveMemBtn) {
+      saveMemBtn.addEventListener("click", async () => {
+        const targetGi = Number(document.getElementById("adm-mem-group").value) || 0;
         const nameKo = document.getElementById("adm-mem-name-ko").value.trim();
         const name = document.getElementById("adm-mem-name-en").value.trim();
         const roleKo = document.getElementById("adm-mem-role-ko").value.trim();
         const role = document.getElementById("adm-mem-role-en").value.trim();
-        const kwRaw = (document.getElementById("adm-mem-kw")?.value || "").trim();
-        const eduRaw = (document.getElementById("adm-mem-edu")?.value || "").trim();
+        const photoPathInput = (document.getElementById("adm-mem-photo-path")?.value || "").trim();
+        const kwKoRaw = (document.getElementById("adm-mem-kw-ko")?.value || "").trim();
+        const kwEnRaw = (document.getElementById("adm-mem-kw-en")?.value || "").trim();
+        const eduKoRaw = document.getElementById("adm-mem-edu-ko")?.value || "";
+        const eduEnRaw = document.getElementById("adm-mem-edu-en")?.value || "";
+        const carKoRaw = document.getElementById("adm-mem-car-ko")?.value || "";
+        const carEnRaw = document.getElementById("adm-mem-car-en")?.value || "";
+        const aliasesRaw = (document.getElementById("adm-mem-aliases")?.value || "").trim();
+        const emailRaw = (document.getElementById("adm-mem-email")?.value || "").trim();
+        const linksRaw = (document.getElementById("adm-mem-links")?.value || "").trim();
         const fInput = document.getElementById("adm-mem-file");
 
         if (!nameKo || !name) {
-          setBanner("연구원의 한글 이름과 영문 이름을 입력해 주세요.", "err");
+          setBanner("연구원의 한글 이름과 영문 이름을 모두 입력해 주세요.", "err");
           rerender();
           return;
         }
-        let photoPath = "";
-        let faceUvPath = "";
+
+        const splitComma = (s) =>
+          String(s || "")
+            .split(/[,，]+/)
+            .map((v) => v.trim())
+            .filter(Boolean);
+        const splitLines = (s) =>
+          String(s || "")
+            .split(/\r?\n/)
+            .map((v) => v.trim())
+            .filter(Boolean);
+
+        const parsedLinks = linksRaw
+          ? linksRaw
+              .split(",")
+              .map((s) => s.trim().split("|"))
+              .filter((p) => p.length >= 2 && safeUrlInput(p[1]))
+              .map(([label, url]) => ({ label: label.trim(), url: safeUrlInput(url) }))
+          : [];
+        if (linksRaw && !parsedLinks.length) {
+          setBanner("외부 링크는 '라벨|https://...' 형식으로 입력해 주세요.", "err");
+          rerender();
+          return;
+        }
+
+        const edRef = getEditingMemberRef(D);
+        const existing = edRef ? edRef.member : null;
+
+        let photoPath = adminState.memberPhotoRemoved ? "" : photoPathInput;
+        let faceUvPath = existing && !adminState.memberPhotoRemoved ? existing.faceUv || "" : "";
         if (fInput && fInput.files.length > 0) {
           const selFile = fInput.files[0];
           const up = await compressImageFile(selFile, 800, 0.9);
@@ -2343,46 +2645,127 @@
               }
             } catch (_) {}
           }
+        } else if (!photoPath) {
+          faceUvPath = "";
         }
-        const keywords = kwRaw ? kwRaw.split(",").map((s) => s.trim()).filter(Boolean) : [];
-        const education = eduRaw ? eduRaw.split(";").map((s) => s.trim()).filter(Boolean) : [];
-        const memberObj = { name, nameKo, role, roleKo, photo: photoPath };
-        if (keywords.length) {
-          memberObj.keywordsKo = keywords.slice();
-          memberObj.keywordsEn = keywords.slice();
+
+        let keywordsKo = splitComma(kwKoRaw);
+        let keywordsEn = splitComma(kwEnRaw);
+        if (!existing) {
+          if (keywordsKo.length && !keywordsEn.length) keywordsEn = keywordsKo.slice();
+          else if (keywordsEn.length && !keywordsKo.length) keywordsKo = keywordsEn.slice();
         }
-        if (education.length) {
-          memberObj.educationKo = education.slice();
-          memberObj.educationEn = education.slice();
+        let educationKo = splitLines(eduKoRaw);
+        let educationEn = splitLines(eduEnRaw);
+        if (!existing) {
+          if (educationKo.length && !educationEn.length) educationEn = educationKo.slice();
+          else if (educationEn.length && !educationKo.length) educationKo = educationEn.slice();
         }
+        let careerKo = splitLines(carKoRaw);
+        let careerEn = splitLines(carEnRaw);
+        if (!existing) {
+          if (careerKo.length && !careerEn.length) careerEn = careerKo.slice();
+          else if (careerEn.length && !careerKo.length) careerKo = careerEn.slice();
+        }
+
+        const aliases = splitComma(aliasesRaw);
+        const cleanDefaultAlias = name.replace(/\s*\(.*?\)/g, "").trim();
+
+        const memberObj = Object.assign({}, existing || {}, {
+          name,
+          nameKo,
+          role: role || roleKo,
+          roleKo: roleKo || role,
+          photo: photoPath
+        });
+
+        if (aliases.length) {
+          memberObj.aliases = aliases;
+        } else if (cleanDefaultAlias) {
+          memberObj.aliases = [cleanDefaultAlias];
+        } else {
+          delete memberObj.aliases;
+        }
+
+        if (keywordsKo.length) memberObj.keywordsKo = keywordsKo;
+        else delete memberObj.keywordsKo;
+        if (keywordsEn.length) memberObj.keywordsEn = keywordsEn;
+        else delete memberObj.keywordsEn;
+
+        if (educationKo.length) memberObj.educationKo = educationKo;
+        else delete memberObj.educationKo;
+        if (educationEn.length) memberObj.educationEn = educationEn;
+        else delete memberObj.educationEn;
+
+        if (careerKo.length) memberObj.careerKo = careerKo;
+        else delete memberObj.careerKo;
+        if (careerEn.length) memberObj.careerEn = careerEn;
+        else delete memberObj.careerEn;
+
+        if (emailRaw) memberObj.email = emailRaw;
+        else delete memberObj.email;
+
+        if (parsedLinks.length) memberObj.links = parsedLinks;
+        else delete memberObj.links;
+
         if (faceUvPath) memberObj.faceUv = faceUvPath;
-        D.memberGroups[gi].members.push(memberObj);
+        else delete memberObj.faceUv;
+
+        if (edRef) {
+          if (edRef.gi === targetGi) {
+            D.memberGroups[edRef.gi].members[edRef.mi] = memberObj;
+          } else {
+            D.memberGroups[edRef.gi].members.splice(edRef.mi, 1);
+            D.memberGroups[targetGi].members.push(memberObj);
+          }
+          adminState.editingMem = null;
+          adminState.memberPhotoRemoved = false;
+          setBanner(
+            `${nameKo} 연구원의 프로필이 수정되었습니다${
+              edRef.gi !== targetGi ? ` (${D.memberGroups[targetGi].titleKo} 그룹으로 이동)` : ""
+            }. 우측 상단 '사이트에 저장·배포'를 눌러 반영하세요.`,
+            "ok"
+          );
+        } else {
+          D.memberGroups[targetGi].members.push(memberObj);
+          adminState.memberPhotoRemoved = false;
+          setBanner(
+            `${nameKo} 연구원이 추가되었습니다${faceUvPath ? " (3D 캐릭터 얼굴 자동 크롭 포함)" : ""}. 우측 상단 '사이트에 저장·배포'를 눌러 반영하세요.`,
+            "ok"
+          );
+        }
         adminState.dirty = true;
-        setBanner(`${nameKo} 연구원이 추가되었습니다${faceUvPath ? " (3D 캐릭터 얼굴 자동 크롭 포함)" : ""}.`, "ok");
         rerender();
       });
     }
 
+    document.querySelectorAll("[data-move-mem]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const [gi, mi, dir] = b.getAttribute("data-move-mem").split(",").map(Number);
+        const list = D.memberGroups[gi] && D.memberGroups[gi].members;
+        const ni = mi + dir;
+        if (!list || ni < 0 || ni >= list.length) return;
+        const tmp = list[mi];
+        list[mi] = list[ni];
+        list[ni] = tmp;
+        if (adminState.editingMem && adminState.editingMem.gi === gi) {
+          if (adminState.editingMem.mi === mi) adminState.editingMem.mi = ni;
+          else if (adminState.editingMem.mi === ni) adminState.editingMem.mi = mi;
+        }
+        adminState.dirty = true;
+        rerender();
+      });
+    });
+
     document.querySelectorAll("[data-edit-mem]").forEach((b) => {
       b.addEventListener("click", () => {
         const [gi, mi] = b.getAttribute("data-edit-mem").split(",").map(Number);
-        const m = D.memberGroups[gi].members[mi];
-        if (!m) return;
-        const curKw = (m.keywordsKo || m.keywordsEn || []).join(", ");
-        const curEdu = (m.educationKo || m.educationEn || []).join("; ");
-        const nextKw = prompt(`${m.nameKo} 연구원의 연구 키워드 (쉼표로 구분):`, curKw);
-        if (nextKw === null) return;
-        const nextEdu = prompt(`${m.nameKo} 연구원의 학력·이력 (세미콜론 ; 으로 구분):`, curEdu);
-        if (nextEdu === null) return;
-        const kwList = nextKw.split(",").map((s) => s.trim()).filter(Boolean);
-        const eduList = nextEdu.split(";").map((s) => s.trim()).filter(Boolean);
-        m.keywordsKo = kwList;
-        m.keywordsEn = kwList.slice();
-        m.educationKo = eduList;
-        m.educationEn = eduList.slice();
-        adminState.dirty = true;
-        setBanner(`${m.nameKo} 연구원의 키워드·이력이 수정되었습니다.`, "ok");
+        if (!D.memberGroups[gi] || !D.memberGroups[gi].members[mi]) return;
+        adminState.editingMem = { gi, mi };
+        adminState.memberPhotoRemoved = false;
         rerender();
+        const card = document.getElementById("adm-mem-editor-card");
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     });
 
@@ -2403,6 +2786,11 @@
           positionKo: pos || "—"
         });
         D.memberGroups[gi].members.splice(mi, 1);
+        if (adminState.editingMem && adminState.editingMem.gi === gi) {
+          if (adminState.editingMem.mi === mi) adminState.editingMem = null;
+          else if (adminState.editingMem.mi > mi) adminState.editingMem.mi -= 1;
+        }
+        if (adminState.editingAlumIdx >= 0) adminState.editingAlumIdx += 1;
         adminState.dirty = true;
         setBanner(`${m.nameKo} 님이 졸업생(Alumni) 명단으로 이동되었습니다.`, "ok");
         rerender();
@@ -2415,29 +2803,90 @@
         const m = D.memberGroups[gi].members[mi];
         if (!confirm(`${m.nameKo} 연구원을 목록에서 삭제하시겠습니까?`)) return;
         D.memberGroups[gi].members.splice(mi, 1);
+        if (adminState.editingMem && adminState.editingMem.gi === gi) {
+          if (adminState.editingMem.mi === mi) adminState.editingMem = null;
+          else if (adminState.editingMem.mi > mi) adminState.editingMem.mi -= 1;
+        }
         adminState.dirty = true;
         rerender();
       });
     });
 
-    const addAlumBtn = document.getElementById("adm-alum-add");
-    if (addAlumBtn) {
-      addAlumBtn.addEventListener("click", () => {
+    const cancelAlumEdit = () => {
+      adminState.editingAlumIdx = -1;
+      rerender();
+    };
+    const cancelAlumBtn = document.getElementById("adm-alum-cancel");
+    if (cancelAlumBtn) cancelAlumBtn.addEventListener("click", cancelAlumEdit);
+    const cancelAlumTopBtn = document.getElementById("adm-alum-cancel-top");
+    if (cancelAlumTopBtn) cancelAlumTopBtn.addEventListener("click", cancelAlumEdit);
+
+    const saveAlumBtn = document.getElementById("adm-alum-save");
+    if (saveAlumBtn) {
+      saveAlumBtn.addEventListener("click", () => {
         const nameKo = document.getElementById("adm-alum-ko").value.trim();
         const name = document.getElementById("adm-alum-en").value.trim();
         const degree = document.getElementById("adm-alum-deg").value.trim() || "M.S.";
-        const pos = document.getElementById("adm-alum-pos").value.trim() || "—";
-        if (!nameKo || !name) return;
-        const degreeKo = degree.includes("Ph") ? "박사" : degree.includes("B") ? "학사" : "석사";
-        D.alumni.unshift({ name, nameKo, degree, degreeKo, position: pos, positionKo: pos });
+        const degKoInput = (document.getElementById("adm-alum-deg-ko")?.value || "").trim();
+        const posKoInput = (document.getElementById("adm-alum-pos-ko")?.value || "").trim();
+        const posEnInput = (document.getElementById("adm-alum-pos-en")?.value || "").trim();
+        if (!nameKo || !name) {
+          setBanner("졸업생의 한글 성함과 영문 성함을 모두 입력해 주세요.", "err");
+          rerender();
+          return;
+        }
+        const degreeKo =
+          degKoInput || (degree.includes("Ph") ? "박사" : degree.includes("B") ? "학사" : "석사");
+        const positionKo = posKoInput || posEnInput || "—";
+        const position = posEnInput || posKoInput || "—";
+        const alumItem = { name, nameKo, degree, degreeKo, position, positionKo };
+        if (adminState.editingAlumIdx >= 0 && D.alumni[adminState.editingAlumIdx]) {
+          D.alumni[adminState.editingAlumIdx] = Object.assign({}, D.alumni[adminState.editingAlumIdx], alumItem);
+          adminState.editingAlumIdx = -1;
+          setBanner(`${nameKo} 졸업생 정보가 수정되었습니다. 우측 상단 '사이트에 저장·배포'를 눌러 반영하세요.`, "ok");
+        } else {
+          D.alumni.unshift(alumItem);
+          setBanner(`${nameKo} 졸업생이 추가되었습니다. 우측 상단 '사이트에 저장·배포'를 눌러 반영하세요.`, "ok");
+        }
         adminState.dirty = true;
         rerender();
       });
     }
 
+    document.querySelectorAll("[data-move-alum]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const [idx, dir] = b.getAttribute("data-move-alum").split(",").map(Number);
+        const ni = idx + dir;
+        if (ni < 0 || ni >= D.alumni.length) return;
+        const tmp = D.alumni[idx];
+        D.alumni[idx] = D.alumni[ni];
+        D.alumni[ni] = tmp;
+        if (adminState.editingAlumIdx === idx) adminState.editingAlumIdx = ni;
+        else if (adminState.editingAlumIdx === ni) adminState.editingAlumIdx = idx;
+        adminState.dirty = true;
+        rerender();
+      });
+    });
+
+    document.querySelectorAll("[data-edit-alum]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const idx = Number(b.getAttribute("data-edit-alum"));
+        if (!D.alumni[idx]) return;
+        adminState.editingAlumIdx = idx;
+        rerender();
+        const card = document.getElementById("adm-alum-editor-card");
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
     document.querySelectorAll("[data-del-alum]").forEach((b) => {
       b.addEventListener("click", () => {
-        D.alumni.splice(Number(b.getAttribute("data-del-alum")), 1);
+        const idx = Number(b.getAttribute("data-del-alum"));
+        const target = D.alumni[idx];
+        if (!target || !confirm(`${target.nameKo || target.name} 졸업생을 목록에서 삭제하시겠습니까?`)) return;
+        D.alumni.splice(idx, 1);
+        if (adminState.editingAlumIdx === idx) adminState.editingAlumIdx = -1;
+        else if (adminState.editingAlumIdx > idx) adminState.editingAlumIdx -= 1;
         adminState.dirty = true;
         rerender();
       });
@@ -2797,6 +3246,11 @@
     }
 
     // --- Maintainer Org & Team Approval Handlers ---
+    const approveAllBtn = document.getElementById("adm-approve-all-org-btn");
+    if (approveAllBtn) {
+      approveAllBtn.addEventListener("click", () => approveAllUnapprovedOrgMembers(rerender));
+    }
+
     document.querySelectorAll("[data-approve-member]").forEach((b) => {
       b.addEventListener("click", () => {
         approveOrgMember(b.getAttribute("data-approve-member"), b.getAttribute("data-approve-role"), rerender);

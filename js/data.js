@@ -179,7 +179,7 @@ window.LAB_DATA = {
           ]
         },
         {
-          "name": "Hyeon Ji Shin",
+          "name": "Hyeonji Shin",
           "nameKo": "신현지",
           "aliases": [
             "Hyeon Ji Shin",

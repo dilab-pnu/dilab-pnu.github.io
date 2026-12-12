@@ -161,6 +161,107 @@
     } catch (_) {}
   }
 
+  // High-energy Arcade Racing BGM — Juhani Junkala (SubspaceAudio), "5 Chiptunes (Action) · Level 1"
+  // License: CC0 1.0 Universal (Public Domain), https://opengameart.org/content/5-chiptunes-action
+  const RACE_BGM_SRC = "assets/bgm_race.mp3";
+  let bgmAudio = null;
+  let bgmFadeRaf = null;
+  let bgmDesiredActive = false;
+  let bgmTargetVol = 0.36;
+  let bgmTargetRate = 1.0;
+
+  function ensureBgmAudio() {
+    if (bgmAudio) return bgmAudio;
+    try {
+      const a = new Audio(RACE_BGM_SRC);
+      a.loop = true;
+      a.preload = "none";
+      a.volume = bgmTargetVol;
+      a.playbackRate = 1.0;
+      bgmAudio = a;
+      return a;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function cancelBgmFade() {
+    if (bgmFadeRaf) {
+      cancelAnimationFrame(bgmFadeRaf);
+      bgmFadeRaf = null;
+    }
+  }
+
+  function startRaceBgm(opts) {
+    const o = opts || {};
+    bgmDesiredActive = true;
+    bgmTargetVol = typeof o.volume === "number" ? o.volume : 0.36;
+    bgmTargetRate = typeof o.rate === "number" ? o.rate : 1.0;
+    cancelBgmFade();
+    if (raceState.muted || document.hidden) return;
+    const a = ensureBgmAudio();
+    if (!a) return;
+    if (o.restart) {
+      try { a.currentTime = 0; } catch (_) {}
+    }
+    a.volume = Math.max(0, Math.min(1, bgmTargetVol));
+    try { a.playbackRate = bgmTargetRate; } catch (_) {}
+    const p = a.play();
+    if (p && typeof p.catch === "function") p.catch(() => {});
+  }
+
+  function setRaceBgmDynamic(opts) {
+    const o = opts || {};
+    if (typeof o.volume === "number") bgmTargetVol = o.volume;
+    if (typeof o.rate === "number") bgmTargetRate = o.rate;
+    if (!bgmAudio || raceState.muted) return;
+    if (typeof o.volume === "number") bgmAudio.volume = Math.max(0, Math.min(1, bgmTargetVol));
+    if (typeof o.rate === "number") {
+      try { bgmAudio.playbackRate = bgmTargetRate; } catch (_) {}
+    }
+  }
+
+  function pauseRaceBgmKeepIntent() {
+    cancelBgmFade();
+    if (bgmAudio) {
+      try { bgmAudio.pause(); } catch (_) {}
+    }
+  }
+
+  function stopRaceBgm(fadeMs) {
+    bgmDesiredActive = false;
+    cancelBgmFade();
+    if (!bgmAudio) return;
+    const a = bgmAudio;
+    if (!fadeMs || fadeMs <= 0 || a.paused) {
+      try { a.pause(); a.currentTime = 0; a.playbackRate = 1.0; a.volume = bgmTargetVol; } catch (_) {}
+      return;
+    }
+    const startVol = a.volume;
+    const t0 = performance.now();
+    function stepFade(ts) {
+      const ratio = Math.min(1, (ts - t0) / fadeMs);
+      a.volume = Math.max(0, startVol * (1 - ratio));
+      if (ratio < 1 && !bgmDesiredActive) {
+        bgmFadeRaf = requestAnimationFrame(stepFade);
+      } else {
+        bgmFadeRaf = null;
+        if (!bgmDesiredActive) {
+          try { a.pause(); a.currentTime = 0; a.playbackRate = 1.0; a.volume = bgmTargetVol; } catch (_) {}
+        }
+      }
+    }
+    bgmFadeRaf = requestAnimationFrame(stepFade);
+  }
+
+  function onRaceVisibilityChange() {
+    if (document.hidden) {
+      pauseRaceBgmKeepIntent();
+    } else if (bgmDesiredActive && !raceState.muted) {
+      startRaceBgm({ restart: false, volume: bgmTargetVol, rate: bgmTargetRate });
+    }
+  }
+
   const RACE_WS_ORIGIN = "wss://yhih-multiplayer.core-deck.workers.dev";
   const MP_API_ORIGIN = "https://yhih-multiplayer.core-deck.workers.dev";
   const ARCADE_VEH_KEY = "dilab_gp311_vehicle_v1";
@@ -1140,6 +1241,7 @@
       }
     }
     playTone(520, 0.12, "triangle", 0.08);
+    startRaceBgm({ restart: true, volume: 0.22, rate: 1.0 });
 
     countdownTimer = setInterval(() => {
       raceState.countdownVal -= 1;
@@ -1159,6 +1261,7 @@
         clearInterval(countdownTimer);
         countdownTimer = null;
         raceState.phase = "running";
+        setRaceBgmDynamic({ volume: 0.36, rate: 1.0 });
         const overlay = document.getElementById("race-countdown-overlay");
         if (overlay) overlay.style.display = "none";
         syncSetupBusyUI();
@@ -1177,6 +1280,9 @@
     if (btn) {
       btn.classList.toggle("active", next);
       btn.textContent = next ? "2.5x 가속 중" : "2.5x 가속 (Space)";
+    }
+    if (raceState.phase === "running") {
+      setRaceBgmDynamic({ rate: next ? 1.24 : (raceState.lastSpurtCalled ? 1.12 : 1.0) });
     }
   }
 
@@ -1213,6 +1319,7 @@
     window.addEventListener("keyup", onRaceKeyUp);
     window.addEventListener("blur", onRaceWindowBlur);
     document.addEventListener("fullscreenchange", onRaceFullscreenChange);
+    document.addEventListener("visibilitychange", onRaceVisibilityChange);
   }
   function unbindGlobalKeyListeners() {
     if (!keyHandlersBound) return;
@@ -1221,6 +1328,7 @@
     window.removeEventListener("keyup", onRaceKeyUp);
     window.removeEventListener("blur", onRaceWindowBlur);
     document.removeEventListener("fullscreenchange", onRaceFullscreenChange);
+    document.removeEventListener("visibilitychange", onRaceVisibilityChange);
   }
 
   function stepRaceLoop(ts) {
@@ -1249,6 +1357,7 @@
     if (isLastSpurt && !hasWinner && !raceState.lastSpurtCalled) {
       raceState.lastSpurtCalled = true;
       showDrawCallout("LAST SPURT!", "결승선 직전 막판 스퍼트", "spurt");
+      setRaceBgmDynamic({ rate: raceState.fastForward ? 1.24 : 1.12 });
     }
 
     for (let i = 0; i < runners.length; i++) {
@@ -1371,6 +1480,7 @@
   function finishRace() {
     stopTimers();
     setFastForward(false);
+    stopRaceBgm(650);
     raceState.phase = "finished";
     const total = raceState.finishOrder.length;
     const winnerTime = raceState.finishOrder[0] ? raceState.finishOrder[0].finishTime : raceState.elapsed;
@@ -1434,6 +1544,7 @@
   }
 
   function disposeRace3D() {
+    stopRaceBgm(0);
     disposeArcade3D();
     if (!scene3d) return;
     if (scene3d.idleRafId) {
@@ -3146,6 +3257,11 @@
       if (lapBannerTimer) { clearTimeout(lapBannerTimer); lapBannerTimer = null; }
       if (calloutTimer) { clearTimeout(calloutTimer); calloutTimer = null; }
       if (calloutEl) calloutEl.classList.remove("show");
+      if (startImmediately) {
+        startRaceBgm({ restart: true, volume: 0.22, rate: 1.0 });
+      } else {
+        stopRaceBgm(300);
+      }
       rocketArmed = false;
       prevLiveRank = 0;
       lastOvertakeSec = -10;
@@ -3257,6 +3373,7 @@
     document.addEventListener("visibilitychange", onArcadeVisibility);
 
     const toggleLocalReady = () => {
+      ensureBgmAudio();
       if (isRoomOnline()) {
         localReady = !localReady;
         raceWs.send(JSON.stringify({ action: "race_ready", ready: localReady, vehicle: selectedVeh }));
@@ -3579,6 +3696,7 @@
             pState.miniTurboTimer = 0;
             playerTotalDist = TOTAL_LAPS * CIRCUIT_LEN;
             sfx.finish();
+            stopRaceBgm(700);
             if (raceWs && raceWs.readyState === WebSocket.OPEN) {
               raceWs.send(JSON.stringify({ action: "race_finish", finishMs: Math.round(elapsed * 1000) }));
             }
@@ -3606,6 +3724,7 @@
             }
           } else {
             sfx.discover();
+            setRaceBgmDynamic({ rate: 1.10 });
             if (overlayEl) {
               overlayEl.style.display = "flex";
               overlayEl.textContent = `FINAL LAP! (${pState.lap}/${TOTAL_LAPS})`;
@@ -3785,6 +3904,7 @@
             overlayEl.textContent = "GO!";
           }
           sfx.finish();
+          setRaceBgmDynamic({ volume: 0.36, rate: 1.0 });
         }
       } else if (running) {
         if (goBannerTimer > 0) {
@@ -4400,7 +4520,7 @@
             <div class="race-drawer-utils">
               <button type="button" class="pg-hud-btn" id="race-gfx-btn">${gfxLabel}</button>
               <button type="button" class="pg-hud-btn" id="race-fs-btn">${fsLabel}</button>
-              <button type="button" class="pg-hud-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
+              <button type="button" class="pg-hud-btn" id="race-sfx-btn">${raceState.muted ? "BGM·SFX Off" : "BGM·SFX On"}</button>
             </div>
           </div>
 
@@ -4496,7 +4616,7 @@
             <button type="button" class="race-seg-btn active" data-race-mode="draw">빠른 뽑기 (30초)</button>
           </div>
           <button type="button" class="filter-btn" id="race-gfx-btn">${gfxLabel}</button>
-          <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
+          <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "BGM·SFX Off" : "BGM·SFX On"}</button>
           <button type="button" class="filter-btn" id="pg-back-to-hub">&larr; 나가기</button>
         </div>
       </div>
@@ -4754,7 +4874,12 @@
     if (sfxBtn) {
       sfxBtn.addEventListener("click", () => {
         raceState.muted = !raceState.muted;
-        sfxBtn.textContent = raceState.muted ? "SFX Off" : "SFX On";
+        sfxBtn.textContent = raceState.muted ? "BGM·SFX Off" : "BGM·SFX On";
+        if (raceState.muted) {
+          pauseRaceBgmKeepIntent();
+        } else if (bgmDesiredActive) {
+          startRaceBgm({ restart: false, volume: bgmTargetVol, rate: bgmTargetRate });
+        }
       });
     }
 
@@ -4845,6 +4970,7 @@
   window.disposeDILabProctorRace = function disposeDILabProctorRace() {
     stopTimers();
     setFastForward(false);
+    stopRaceBgm(0);
     unbindGlobalKeyListeners();
     disposeRace3D();
     activeRoot = null;

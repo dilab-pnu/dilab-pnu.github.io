@@ -423,6 +423,64 @@ const SELF_REFERRER_HOSTS = new Set([
   "127.0.0.1"
 ]);
 
+const VISIT_DEDUP_MS = 10 * 60 * 1000;
+const VISIT_BURST_WINDOW_MS = 60 * 1000;
+const VISIT_BURST_MAX = 12;
+const visitDedupMap = new Map();
+const visitBurstMap = new Map();
+
+function normalizeClientIp(rawIp) {
+  const s = String(rawIp || "unknown").trim().toLowerCase();
+  // Bucket IPv6 clients by /64 prefix so host-bit rotation cannot bypass throttling
+  if (s.includes(":")) {
+    const parts = s.split(":").slice(0, 4);
+    return parts.join(":");
+  }
+  return s;
+}
+
+function hashShort(rawStr) {
+  const s = String(rawStr || "").trim();
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+function checkVisitThrottle(ipHash, uaHash, route, refTag, nowMs) {
+  if (visitDedupMap.size > 4000) {
+    for (const [k, exp] of visitDedupMap) {
+      if (exp <= nowMs) visitDedupMap.delete(k);
+    }
+    if (visitDedupMap.size > 4000) visitDedupMap.clear();
+  }
+  if (visitBurstMap.size > 4000) {
+    for (const [k, rec] of visitBurstMap) {
+      if (rec.resetAt <= nowMs) visitBurstMap.delete(k);
+    }
+    if (visitBurstMap.size > 4000) visitBurstMap.clear();
+  }
+
+  const burst = visitBurstMap.get(ipHash);
+  if (!burst || burst.resetAt <= nowMs) {
+    visitBurstMap.set(ipHash, { count: 1, resetAt: nowMs + VISIT_BURST_WINDOW_MS });
+  } else {
+    burst.count += 1;
+    if (burst.count > VISIT_BURST_MAX) {
+      return { blocked: true, reason: "burst" };
+    }
+  }
+
+  const dedupKey = `${ipHash}|${uaHash}|${route}|${refTag}`;
+  const prevExp = visitDedupMap.get(dedupKey) || 0;
+  if (prevExp > nowMs) {
+    return { blocked: true, reason: "dedup" };
+  }
+  return { blocked: false, dedupKey };
+}
+
 function sanitizeReferrerHost(rawRef) {
   const s = String(rawRef || "").trim();
   if (!s) return "";
@@ -475,6 +533,35 @@ export default {
         const refTag = /^[a-zA-Z0-9._-]{1,48}$/.test(rawRef) ? rawRef : "";
         const referrer = sanitizeReferrerHost(body.referrer);
 
+        const clientIp =
+          request.headers.get("CF-Connecting-IP") ||
+          String(request.headers.get("X-Forwarded-For") || "").split(",")[0].trim() ||
+          "unknown";
+        const ipHash = hashShort(normalizeClientIp(clientIp));
+        const uaHash = hashShort(ua.slice(0, 120));
+        const nowMs = Date.now();
+        const throttle = checkVisitThrottle(ipHash, uaHash, route, refTag, nowMs);
+        if (throttle.blocked) {
+          return Response.json(
+            { ok: true, throttled: true, reason: throttle.reason },
+            { headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+          );
+        }
+
+        const cacheKeyUrl = `https://dilab-visits-dedup.internal/${encodeURIComponent(throttle.dedupKey)}`;
+        const cfCache = typeof caches !== "undefined" && caches && caches.default ? caches.default : null;
+        if (cfCache) {
+          try {
+            const hit = await cfCache.match(cacheKeyUrl);
+            if (hit) {
+              return Response.json(
+                { ok: true, throttled: true, reason: "cache_dedup" },
+                { headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+              );
+            }
+          } catch (_) {}
+        }
+
         try {
           await ensureSiteVisitsSchema(env.CALENDAR_DB);
           await env.CALENDAR_DB.prepare(
@@ -482,10 +569,21 @@ export default {
           )
             .bind(org, asn, country, city, route, refTag, referrer)
             .run();
+          visitDedupMap.set(throttle.dedupKey, nowMs + VISIT_DEDUP_MS);
+          if (cfCache) {
+            try {
+              await cfCache.put(
+                cacheKeyUrl,
+                new Response("1", { headers: { "Cache-Control": "public, max-age=600" } })
+              );
+            } catch (_) {}
+          }
           if (Math.random() < 0.05) {
-            await env.CALENDAR_DB.prepare(
-              "DELETE FROM site_visits WHERE id NOT IN (SELECT id FROM site_visits ORDER BY id DESC LIMIT 2000)"
-            ).run();
+            try {
+              await env.CALENDAR_DB.prepare(
+                "DELETE FROM site_visits WHERE id < (SELECT id FROM site_visits ORDER BY id DESC LIMIT 1 OFFSET 1999)"
+              ).run();
+            } catch (_) {}
           }
           return Response.json({ ok: true }, { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
         } catch (err) {

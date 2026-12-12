@@ -55,6 +55,7 @@
   }
 
   function esc(str) {
+    if (window.DILabUtil && typeof window.DILabUtil.esc === "function") return window.DILabUtil.esc(str);
     return String(str == null ? "" : str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")

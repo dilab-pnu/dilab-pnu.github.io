@@ -270,3 +270,98 @@ test("dilab-oauth-worker: /visits origin/bot/auth gates & Admin non-maintainer v
   assert.match(adminSrc, /if \(!isMaintainer && \(adminState\.tab === "access" \|\| adminState\.tab === "visitors"\)\)/);
   assert.match(adminSrc, /else if \(adminState\.tab === "access" && isMaintainer\) tabHtml = renderMaintainerAccessTab\(D\);/);
 });
+
+test("dilab-oauth-worker: POST /visits deduplicates identical IP+route+ref and enforces burst cap", async () => {
+  const workerMod = await import(pathToFileURL(path.join(ROOT, "tools/worker/dilab-oauth-worker.js")).href);
+  let insertCount = 0;
+  const fakeDb = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async run() {
+          if (/INSERT INTO site_visits/i.test(sql)) insertCount += 1;
+          return { success: true };
+        },
+        async all() { return { results: [] }; },
+        async first() { return { cnt: 0 }; }
+      };
+    }
+  };
+  const env = { CALENDAR_DB: fakeDb };
+  const makeReq = (ip, route, ref) =>
+    new Request("https://dilab-oauth.pages.dev/visits", {
+      method: "POST",
+      headers: {
+        Origin: "https://dilab-pnu.github.io",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0",
+        "CF-Connecting-IP": ip
+      },
+      body: JSON.stringify({ route, ref })
+    });
+
+  // First call inserts 1 row; duplicate from same IP+route+ref is throttled without inserting
+  const r1 = await workerMod.default.fetch(makeReq("203.0.113.10", "#home", "prof_a"), env);
+  assert.equal(r1.status, 200);
+  const j1 = await r1.json();
+  assert.equal(j1.ok, true);
+  assert.equal(j1.throttled, undefined);
+  assert.equal(insertCount, 1);
+
+  const r2 = await workerMod.default.fetch(makeReq("203.0.113.10", "#home", "prof_a"), env);
+  assert.equal(r2.status, 200);
+  const j2 = await r2.json();
+  assert.equal(j2.throttled, true);
+  assert.equal(j2.reason, "dedup");
+  assert.equal(insertCount, 1);
+
+  // Different route from same IP and same route from different IP are both recorded
+  const rDiffRoute = await workerMod.default.fetch(makeReq("203.0.113.10", "#software", "prof_a"), env);
+  assert.equal((await rDiffRoute.json()).throttled, undefined);
+  const rDiffIp = await workerMod.default.fetch(makeReq("203.0.113.11", "#home", "prof_a"), env);
+  assert.equal((await rDiffIp.json()).throttled, undefined);
+  assert.equal(insertCount, 3);
+
+  // Burst flood from a single IP across distinct refs caps strictly at VISIT_BURST_MAX (12)
+  let burstBlocked = 0;
+  for (let i = 0; i < 16; i++) {
+    const rb = await workerMod.default.fetch(makeReq("203.0.113.99", "#home", `ref_${i}`), env);
+    const jb = await rb.json();
+    if (jb.throttled && jb.reason === "burst") burstBlocked += 1;
+  }
+  assert.equal(burstBlocked, 4, `Expected exactly 4 burst-throttled requests, got ${burstBlocked}`);
+  assert.equal(insertCount, 15, "Blocked requests must not write to D1");
+});
+
+test("Cache-version sync, accessibility, and Admin/Visitor guardrails", () => {
+  const indexHtml = readRepoFile("index.html");
+  const appSrc = readRepoFile("js/app.js");
+  const adminSrc = readRepoFile("js/admin.js");
+  const cssSrc = readRepoFile("css/styles.css");
+
+  // ASSET_VER in app.js must match index.html preload and static asset query strings
+  const appVerMatch = appSrc.match(/const ASSET_VER = "([^"]+)";/);
+  assert.ok(appVerMatch, "ASSET_VER not found in js/app.js");
+  const ver = appVerMatch[1];
+  assert.ok(indexHtml.includes(`assets/home_q3.webp?v=${ver}`), `index.html preload must match ?v=${ver}`);
+  assert.ok(indexHtml.includes(`css/styles.css?v=${ver}`), `styles.css must match ?v=${ver}`);
+  assert.ok(indexHtml.includes(`js/app.js?v=${ver}`), `app.js must match ?v=${ver}`);
+  assert.ok(indexHtml.includes(`class="skip-link"`), "skip-link must exist in index.html");
+
+  // Admin Studio: no window.prompt(), degree inferred from group title, beforeunload + route guard wired
+  assert.doesNotMatch(adminSrc, /\bprompt\s*\(/);
+  assert.match(adminSrc, /function inferGraduateDegree\(/);
+  assert.match(adminSrc, /window\.__dilabAdminHasUnsavedChanges\s*=/);
+  assert.match(adminSrc, /addEventListener\("beforeunload"/);
+  assert.match(appSrc, /window\.__dilabAdminHasUnsavedChanges/);
+
+  // Visitor modal checks res.ok on destructive actions and does not strip focus outline
+  assert.match(appSrc, /세션 차단 실패:/);
+  assert.match(appSrc, /기록 삭제 실패:/);
+  assert.doesNotMatch(appSrc, /background:#f8fafc;outline:none;/);
+
+  // CSS: WCAG AA --ink-muted and Korean word-break rules present; zero transition: all
+  assert.match(cssSrc, /--ink-muted:\s*#4f5f76;/);
+  assert.match(cssSrc, /html\[lang="ko"\]\s+body\s*\{[^}]*word-break:\s*keep-all;/s);
+  assert.doesNotMatch(cssSrc, /transition:\s*all\b/);
+});

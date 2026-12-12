@@ -411,8 +411,420 @@
     draft: null,
     formPresenters: [],
     notifications: readCachedNotifications(),
-    events: []
+    events: [],
+    push: {
+      checked: false,
+      busy: false,
+      subscribed: false,
+      endpoint: "",
+      notifyEve: true,
+      notifyMorning: true,
+      deviceCount: 0,
+      error: ""
+    }
   };
+
+  function getPushApiBase() {
+    const relay = getOAuthRelayUrl();
+    return relay ? `${relay.replace(/\/+$/, "")}/push` : "";
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    const clean = String(base64String || "").trim().replace(/-/g, "+").replace(/_/g, "/");
+    const pad = clean.length % 4 === 0 ? "" : "=".repeat(4 - (clean.length % 4));
+    const bin = window.atob(clean + pad);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function isIosDevice() {
+    return /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  }
+
+  function isStandalonePwa() {
+    return Boolean(
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+        window.navigator.standalone === true
+    );
+  }
+
+  function isWebPushSupported() {
+    return Boolean(
+      typeof window !== "undefined" &&
+        "serviceWorker" in navigator &&
+        "PushManager" in window &&
+        "Notification" in window
+    );
+  }
+
+  function escapeIcsText(val) {
+    return String(val == null ? "" : val)
+      .replace(/\\/g, "\\\\")
+      .replace(/\r?\n/g, "\\n")
+      .replace(/;/g, "\\;")
+      .replace(/,/g, "\\,");
+  }
+
+  function nextIsoDate(iso) {
+    const dt = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(dt.getTime())) return iso;
+    dt.setDate(dt.getDate() + 1);
+    return formatDateISO(dt);
+  }
+
+  function buildVeventLines(ev) {
+    const startIso = String(ev.date || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startIso)) return [];
+    const endIsoRaw = String(ev.endDate || "").trim();
+    const endIso = /^\d{4}-\d{2}-\d{2}$/.test(endIsoRaw) && endIsoRaw > startIso ? endIsoRaw : "";
+    const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
+    const pres = ev.category === "meeting" ? normalizePresenters(ev.presenters) : [];
+    const descParts = [`분류: ${cat.label}`];
+    if (pres.length > 0) descParts.push(`발표자: ${pres.join(", ")}`);
+    if (ev.author) descParts.push(`작성: @${ev.author}`);
+    const nowStamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    const uid = `${String(ev.id || "cal").replace(/[^a-zA-Z0-9_-]/g, "")}@dilab-pnu.github.io`;
+
+    const timeMatch = !endIso
+      ? String(ev.time || "").match(/(\d{1,2}):(\d{2})(?:\s*[~–-]\s*(\d{1,2}):(\d{2}))?/)
+      : null;
+
+    const lines = ["BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${nowStamp}`];
+    const ymdStart = startIso.replace(/-/g, "");
+    if (timeMatch) {
+      const sh = String(Math.min(23, Number(timeMatch[1]))).padStart(2, "0");
+      const sm = String(Math.min(59, Number(timeMatch[2]))).padStart(2, "0");
+      let eh;
+      let em;
+      if (timeMatch[3] !== undefined && timeMatch[4] !== undefined) {
+        eh = String(Math.min(23, Number(timeMatch[3]))).padStart(2, "0");
+        em = String(Math.min(59, Number(timeMatch[4]))).padStart(2, "0");
+      } else {
+        const endMin = Math.min(23 * 60 + 59, Number(sh) * 60 + Number(sm) + 60);
+        eh = String(Math.floor(endMin / 60)).padStart(2, "0");
+        em = String(endMin % 60).padStart(2, "0");
+      }
+      lines.push(`DTSTART;TZID=Asia/Seoul:${ymdStart}T${sh}${sm}00`);
+      lines.push(`DTEND;TZID=Asia/Seoul:${ymdStart}T${eh}${em}00`);
+    } else {
+      const exclEnd = nextIsoDate(endIso || startIso).replace(/-/g, "");
+      lines.push(`DTSTART;VALUE=DATE:${ymdStart}`);
+      lines.push(`DTEND;VALUE=DATE:${exclEnd}`);
+    }
+
+    lines.push(`SUMMARY:${escapeIcsText(ev.title || "DI Lab 일정")}`);
+    if (ev.location) lines.push(`LOCATION:${escapeIcsText(ev.location)}`);
+    lines.push(`DESCRIPTION:${escapeIcsText(descParts.join("\n"))}`);
+    lines.push("BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", `DESCRIPTION:${escapeIcsText(ev.title || "DI Lab 일정")} (내일)`, "END:VALARM");
+    if (timeMatch) {
+      lines.push("BEGIN:VALARM", "TRIGGER:-PT1H", "ACTION:DISPLAY", `DESCRIPTION:${escapeIcsText(ev.title || "DI Lab 일정")} (1시간 전)`, "END:VALARM");
+    }
+    lines.push("END:VEVENT");
+    return lines;
+  }
+
+  function buildCalendarIcs(eventsList) {
+    const header = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//DI Lab PNU//Lab Calendar//KO",
+      "CALSCALE:GREGORIAN",
+      "METHOD:PUBLISH",
+      "X-WR-CALNAME:DI Lab 연구실 일정",
+      "X-WR-TIMEZONE:Asia/Seoul"
+    ];
+    const body = [];
+    (Array.isArray(eventsList) ? eventsList : []).forEach((ev) => {
+      body.push(...buildVeventLines(ev));
+    });
+    return header.concat(body, ["END:VCALENDAR", ""]).join("\r\n");
+  }
+
+  function downloadIcsFile(eventsList, filename) {
+    const ics = buildCalendarIcs(eventsList);
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "dilab_calendar.ics";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      try {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch (_) {}
+    }, 200);
+  }
+
+  async function ensureServiceWorkerRegistration() {
+    if (!("serviceWorker" in navigator)) return null;
+    try {
+      const reg = await navigator.serviceWorker.register("sw.js", { scope: "./" });
+      await navigator.serviceWorker.ready;
+      return reg;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function refreshPushStatus() {
+    if (calState.push.busy) return;
+    calState.push.checked = true;
+    calState.push.error = "";
+    if (!isWebPushSupported()) {
+      calState.push.subscribed = false;
+      calState.push.endpoint = "";
+      return;
+    }
+    try {
+      const reg = await ensureServiceWorkerRegistration();
+      const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+      const curEndpoint = sub ? sub.endpoint : "";
+      calState.push.endpoint = curEndpoint;
+      if (calState.stage === "authorized" && calState.token) {
+        const base = getPushApiBase();
+        if (base) {
+          const res = await fetch(`${base}/status`, {
+            headers: { Authorization: `Bearer ${calState.token}` },
+            cache: "no-store"
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
+            calState.push.deviceCount = Number(data.count || 0);
+            const match = (data.subscriptions || []).find((s) => s.endpoint === curEndpoint);
+            if (match) {
+              calState.push.subscribed = true;
+              calState.push.notifyEve = Boolean(match.notifyEve);
+              calState.push.notifyMorning = Boolean(match.notifyMorning);
+            } else {
+              calState.push.subscribed = false;
+            }
+          }
+        }
+      } else {
+        calState.push.subscribed = Boolean(curEndpoint);
+      }
+    } catch (_) {}
+    renderCalendar();
+  }
+
+  async function enablePushNotifications() {
+    if (calState.push.busy) return;
+    if (calState.stage !== "authorized" || !calState.token) {
+      setStatus("GitHub 조직원 로그인 후 실제 배포 사이트에서 푸시 알림을 켤 수 있습니다.", "info");
+      renderCalendar();
+      return;
+    }
+    if (!isWebPushSupported()) {
+      setStatus("현재 브라우저는 웹 푸시 알림을 지원하지 않습니다. 아래 '.ics' 일정 추가를 이용하세요.", "err");
+      renderCalendar();
+      return;
+    }
+    calState.push.busy = true;
+    calState.push.error = "";
+    renderCalendar();
+    try {
+      const perm = await window.Notification.requestPermission();
+      if (perm !== "granted") {
+        throw new Error("브라우저 알림 권한이 거부되었습니다. 기기 설정에서 DI Lab 알림을 허용해 주세요.");
+      }
+      const base = getPushApiBase();
+      if (!base) throw new Error("알림 서버 주소가 설정되지 않았습니다.");
+      const keyRes = await fetch(`${base}/vapid-key`, { cache: "no-store" });
+      const keyData = await keyRes.json().catch(() => ({}));
+      if (!keyRes.ok || !keyData.publicKey) {
+        throw new Error(keyData.error || "VAPID 공개키를 불러오지 못했습니다.");
+      }
+      const reg = await ensureServiceWorkerRegistration();
+      if (!reg || !reg.pushManager) throw new Error("Service Worker 등록에 실패했습니다.");
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+        });
+      }
+      const subJson = sub.toJSON();
+      const saveRes = await fetch(`${base}/subscribe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${calState.token}`
+        },
+        body: JSON.stringify({
+          endpoint: sub.endpoint,
+          keys: subJson.keys || {},
+          notifyEve: calState.push.notifyEve,
+          notifyMorning: calState.push.notifyMorning
+        })
+      });
+      const saveData = await saveRes.json().catch(() => ({}));
+      if (!saveRes.ok || !saveData.ok) {
+        throw new Error(saveData.error || `구독 저장 실패 (HTTP ${saveRes.status})`);
+      }
+      calState.push.subscribed = true;
+      calState.push.endpoint = sub.endpoint;
+      calState.push.deviceCount = Math.max(1, calState.push.deviceCount);
+      setStatus("일정 푸시 알림이 켜졌습니다. '테스트 알림 보내기'로 수신을 확인해 보세요.", "ok");
+    } catch (err) {
+      calState.push.error = err.message || String(err);
+      setStatus(`일정 알림 설정 실패: ${calState.push.error}`, "err");
+    } finally {
+      calState.push.busy = false;
+      renderCalendar();
+    }
+  }
+
+  async function syncPushPreferences() {
+    if (!calState.push.subscribed || !calState.push.endpoint || calState.stage !== "authorized" || !calState.token) return;
+    try {
+      const reg = await ensureServiceWorkerRegistration();
+      const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+      if (!sub) return;
+      const base = getPushApiBase();
+      const res = await fetch(`${base}/subscribe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${calState.token}`
+        },
+        body: JSON.stringify({
+          endpoint: sub.endpoint,
+          keys: sub.toJSON().keys || {},
+          notifyEve: calState.push.notifyEve,
+          notifyMorning: calState.push.notifyMorning
+        })
+      });
+      if (res.ok) {
+        setStatus("일정 알림 시간 설정이 저장되었습니다.", "ok");
+        renderCalendar();
+      }
+    } catch (_) {}
+  }
+
+  async function disablePushNotifications() {
+    if (calState.push.busy) return;
+    calState.push.busy = true;
+    renderCalendar();
+    try {
+      const reg = await ensureServiceWorkerRegistration();
+      const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+      const ep = (sub && sub.endpoint) || calState.push.endpoint;
+      if (ep && calState.stage === "authorized" && calState.token) {
+        const base = getPushApiBase();
+        await fetch(`${base}/unsubscribe`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${calState.token}`
+          },
+          body: JSON.stringify({ endpoint: ep })
+        }).catch(() => {});
+      }
+      if (sub) {
+        await sub.unsubscribe().catch(() => {});
+      }
+      calState.push.subscribed = false;
+      calState.push.endpoint = "";
+      calState.push.deviceCount = Math.max(0, calState.push.deviceCount - 1);
+      setStatus("이 기기의 일정 푸시 알림을 껐습니다.", "info");
+    } catch (err) {
+      setStatus(`알림 해제 실패: ${err.message || err}`, "err");
+    } finally {
+      calState.push.busy = false;
+      renderCalendar();
+    }
+  }
+
+  async function sendTestPushNotification() {
+    if (calState.push.busy) return;
+    if (calState.stage !== "authorized" || !calState.token) return;
+    calState.push.busy = true;
+    renderCalendar();
+    try {
+      const base = getPushApiBase();
+      const res = await fetch(`${base}/test`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${calState.token}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `발송 실패 (HTTP ${res.status})`);
+      }
+      setStatus(`테스트 알림을 ${data.sent}대 기기로 발송했습니다. 잠시 후 잠금화면·상단바를 확인하세요.`, "ok");
+    } catch (err) {
+      setStatus(`테스트 알림 실패: ${err.message || err}`, "err");
+    } finally {
+      calState.push.busy = false;
+      renderCalendar();
+    }
+  }
+
+  function renderPushCardHtml() {
+    const iosNeedInstall = isIosDevice() && !isStandalonePwa();
+    const supported = isWebPushSupported();
+    const isAuth = calState.stage === "authorized";
+    const p = calState.push;
+    return `
+      <div class="admin-card cal-push-card" id="cal-push-card">
+        <div class="cal-push-head">
+          <h2 class="admin-sec-title" style="margin:0;">일정 푸시 알림 · 캘린더 추가</h2>
+          <span class="cal-push-pill ${p.subscribed ? "on" : ""}">${p.subscribed ? "알림 켜짐" : "꺼짐"}</span>
+        </div>
+        <p class="cal-push-desc">
+          앱이 꺼져 있어도 등록된 연구실 일정을 <strong>전날 저녁 21:00</strong>과 <strong>당일 아침 08:30</strong>에 푸시 알림으로 받아볼 수 있습니다.
+        </p>
+        ${
+          iosNeedInstall
+            ? `<div class="cal-push-ios-note">
+                아이폰은 먼저 Safari 하단 <strong>공유(↑) → 「홈 화면에 추가」</strong>로 웹앱을 설치한 뒤, 홈 화면의 <strong>DI Lab</strong> 아이콘으로 열어야 잠금화면 알림을 켤 수 있습니다.
+                <div style="margin-top:8px;">
+                  <button type="button" class="filter-btn" id="cal-push-open-pwa-btn">홈 화면 추가 방법 보기</button>
+                </div>
+              </div>`
+            : !supported
+              ? `<div class="cal-push-ios-note">현재 브라우저에서는 백그라운드 웹 푸시를 지원하지 않습니다. 아래 <strong>.ics 내보내기</strong>로 기본 캘린더 알림을 이용해 주세요.</div>`
+              : `
+                <div class="cal-push-prefs">
+                  <label class="cal-push-chk-label">
+                    <input type="checkbox" id="cal-push-eve-chk" ${p.notifyEve ? "checked" : ""} ${p.busy ? "disabled" : ""}>
+                    <span>전날 저녁 21:00 (내일 일정 요약)</span>
+                  </label>
+                  <label class="cal-push-chk-label">
+                    <input type="checkbox" id="cal-push-morning-chk" ${p.notifyMorning ? "checked" : ""} ${p.busy ? "disabled" : ""}>
+                    <span>당일 아침 08:30 (오늘 일정 요약)</span>
+                  </label>
+                </div>
+                <div class="cal-push-actions">
+                  ${
+                    p.subscribed
+                      ? `<button type="button" class="sim-btn" id="cal-push-test-btn" ${p.busy || !isAuth ? "disabled" : ""}>${
+                          p.busy ? "처리 중..." : "테스트 알림 보내기"
+                        }</button>
+                         <button type="button" class="filter-btn danger" id="cal-push-disable-btn" ${p.busy ? "disabled" : ""}>알림 끄기</button>`
+                      : `<button type="button" class="sim-btn" id="cal-push-enable-btn" ${p.busy ? "disabled" : ""}>${
+                          p.busy ? "설정 중..." : "이 기기에서 일정 알림 켜기"
+                        }</button>`
+                  }
+                </div>
+                ${
+                  !isAuth
+                    ? `<p class="cal-push-sub-note">* 로컬 미리보기에서는 UI만 표시됩니다. 배포 사이트에서 GitHub 로그인 시 실제 푸시가 연결됩니다.</p>`
+                    : p.deviceCount > 0
+                      ? `<p class="cal-push-sub-note">현재 내 계정에 등록된 알림 기기: <strong>${p.deviceCount}대</strong></p>`
+                      : ""
+                }
+              `
+        }
+        <div class="cal-ics-bar">
+          <button type="button" class="filter-btn" id="cal-export-ics-btn">이번 달 일정 .ics 내보내기</button>
+          <span class="cal-ics-hint">아이폰·갤럭시·Google 캘린더에 바로 추가 (전날·1시간 전 알림 포함)</span>
+        </div>
+      </div>
+    `;
+  }
 
   let activeRoot = null;
   let activePopupWin = null;
@@ -873,6 +1285,7 @@
                                 ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
                               </div>
                               <div class="cal-row-actions">
+                                <button type="button" class="filter-btn" data-cal-ics="${esc(ev.id)}" title="아이폰·구글 캘린더(.ics)에 추가">ICS</button>
                                 <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
                                 <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
                               </div>
@@ -1015,6 +1428,7 @@
                                 ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
                               </div>
                               <div class="cal-row-actions">
+                                <button type="button" class="filter-btn" data-cal-ics="${esc(ev.id)}" title="아이폰·구글 캘린더(.ics)에 추가">ICS</button>
                                 <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
                                 <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
                               </div>
@@ -1154,6 +1568,8 @@
               }
             </p>
           </div>
+
+          ${renderPushCardHtml()}
 
           <details class="admin-card cal-pwa-details" id="cal-pwa-details">
             <summary class="cal-pwa-summary">아이폰 · 갤럭시 홈 화면(웹앱) 추가 방법</summary>
@@ -1454,6 +1870,76 @@
         openEventForEdit(btn.getAttribute("data-cal-presenter-edit") || "", true);
       });
     });
+
+    activeRoot.querySelectorAll("[data-cal-ics]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-cal-ics") || "";
+        const targetEv = calState.events.find((ev) => ev.id === id);
+        if (!targetEv) return;
+        const safeTitle = String(targetEv.title || "event").replace(/[^a-zA-Z0-9가-힣_-]+/g, "_").slice(0, 32);
+        downloadIcsFile([targetEv], `dilab_${targetEv.date}_${safeTitle}.ics`);
+        setStatus(`'${targetEv.title}' 일정의 .ics 파일을 다운로드했습니다. 파일을 열면 기본 캘린더에 추가됩니다.`, "ok");
+        renderCalendar();
+      });
+    });
+
+    const exportIcsBtn = document.getElementById("cal-export-ics-btn");
+    if (exportIcsBtn) {
+      exportIcsBtn.addEventListener("click", () => {
+        const monthPrefix = `${calState.viewYear}-${String(calState.viewMonth + 1).padStart(2, "0")}`;
+        const monthEnd = formatDateISO(new Date(calState.viewYear, calState.viewMonth + 1, 0));
+        const monthStart = `${monthPrefix}-01`;
+        const list = calState.events.filter((ev) => {
+          const s = String(ev.date || "");
+          const e = String(ev.endDate || ev.date || "");
+          return (calState.catFilter === "all" || ev.category === calState.catFilter) && s <= monthEnd && e >= monthStart;
+        });
+        if (list.length === 0) {
+          setStatus(`${calState.viewYear}년 ${calState.viewMonth + 1}월에 내보낼 일정이 없습니다.`, "info");
+          renderCalendar();
+          return;
+        }
+        downloadIcsFile(list, `dilab_calendar_${monthPrefix}.ics`);
+        setStatus(`${calState.viewYear}년 ${calState.viewMonth + 1}월 일정 ${list.length}건을 .ics 파일로 내보냈습니다.`, "ok");
+        renderCalendar();
+      });
+    }
+
+    const pushOpenPwaBtn = document.getElementById("cal-push-open-pwa-btn");
+    if (pushOpenPwaBtn) {
+      pushOpenPwaBtn.addEventListener("click", () => {
+        const det = document.getElementById("cal-pwa-details");
+        if (det) {
+          det.open = true;
+          det.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    }
+    const pushEnableBtn = document.getElementById("cal-push-enable-btn");
+    if (pushEnableBtn) pushEnableBtn.addEventListener("click", enablePushNotifications);
+    const pushDisableBtn = document.getElementById("cal-push-disable-btn");
+    if (pushDisableBtn) pushDisableBtn.addEventListener("click", disablePushNotifications);
+    const pushTestBtn = document.getElementById("cal-push-test-btn");
+    if (pushTestBtn) pushTestBtn.addEventListener("click", sendTestPushNotification);
+
+    const pushEveChk = document.getElementById("cal-push-eve-chk");
+    if (pushEveChk) {
+      pushEveChk.addEventListener("change", () => {
+        calState.push.notifyEve = Boolean(pushEveChk.checked);
+        syncPushPreferences();
+      });
+    }
+    const pushMorningChk = document.getElementById("cal-push-morning-chk");
+    if (pushMorningChk) {
+      pushMorningChk.addEventListener("change", () => {
+        calState.push.notifyMorning = Boolean(pushMorningChk.checked);
+        syncPushPreferences();
+      });
+    }
+
+    if (calState.stage === "authorized" && !calState.push.checked && !calState.push.busy) {
+      refreshPushStatus();
+    }
 
     const updateFormPresenters = (nextList) => {
       captureFormDraft();
@@ -1795,6 +2281,16 @@
     calState.notifications = [];
     saveCachedNotifications([]);
     calState.events = [];
+    calState.push = {
+      checked: false,
+      busy: false,
+      subscribed: false,
+      endpoint: "",
+      notifyEve: true,
+      notifyMorning: true,
+      deviceCount: 0,
+      error: ""
+    };
     setStatus("", "info");
   };
 

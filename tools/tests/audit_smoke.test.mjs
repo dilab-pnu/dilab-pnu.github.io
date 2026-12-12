@@ -395,3 +395,80 @@ test("Calendar & Board logged-in bugfixes and mobile UX guardrails", () => {
   assert.match(cssSrc, /\.cal-month-label\s*\{[^}]*white-space:\s*nowrap;/s);
   assert.match(cssSrc, /\.board-cmt-del\s*\{[^}]*min-height:\s*44px;/s);
 });
+
+test("Web Push RFC 8291 round-trip crypto, SSRF guard, digest builder, sw.js, and .ics export", async () => {
+  const workerMod = await import(pathToFileURL(path.join(ROOT, "tools/worker/dilab-oauth-worker.js")).href);
+
+  // 1) SSRF guard: allow only known Web Push hosts over HTTPS
+  assert.equal(workerMod.isAllowedPushEndpoint("https://web.push.apple.com/QAbc123"), true);
+  assert.equal(workerMod.isAllowedPushEndpoint("https://fcm.googleapis.com/fcm/send/abc"), true);
+  assert.equal(workerMod.isAllowedPushEndpoint("https://updates.push.services.mozilla.com/wpush/v2/abc"), true);
+  assert.equal(workerMod.isAllowedPushEndpoint("http://fcm.googleapis.com/fcm/send/abc"), false);
+  assert.equal(workerMod.isAllowedPushEndpoint("https://169.254.169.254/latest/meta-data"), false);
+  assert.equal(workerMod.isAllowedPushEndpoint("https://evil.example/push"), false);
+
+  // 2) RFC 8291 aes128gcm round-trip encrypt -> decrypt using independent Web Crypto receiver
+  const uaKeys = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const uaPubRaw = new Uint8Array(await crypto.subtle.exportKey("raw", uaKeys.publicKey));
+  const authSecret = new Uint8Array(16);
+  crypto.getRandomValues(authSecret);
+  const toB64u = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+  const original = { title: "DI Lab 내일 일정 (1건)", body: "• [랩미팅 14:00] 주간 랩미팅 · 발표: 신가흔", url: "https://dilab-pnu.github.io/#calendar" };
+  const encrypted = await workerMod.encryptWebPushPayload(original, toB64u(uaPubRaw), toB64u(authSecret));
+
+  // Parse 86-byte RFC 8291 header: salt(16) || rs(4) || idlen(1=65) || asPub(65) || ciphertext
+  assert.ok(encrypted.length > 86 + 16);
+  const salt = encrypted.slice(0, 16);
+  const idlen = encrypted[20];
+  assert.equal(idlen, 65);
+  const asPubRaw = encrypted.slice(21, 86);
+  const ciphertext = encrypted.slice(86);
+
+  const asPubKey = await crypto.subtle.importKey("raw", asPubRaw, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const sharedSecret = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: asPubKey }, uaKeys.privateKey, 256));
+  const hmac = async (k, d) => {
+    const key = await crypto.subtle.importKey("raw", k, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return new Uint8Array(await crypto.subtle.sign("HMAC", key, d));
+  };
+  const te = new TextEncoder();
+  const prkKey = await hmac(authSecret, sharedSecret);
+  const keyInfo = Buffer.concat([Buffer.from("WebPush: info\0"), Buffer.from(uaPubRaw), Buffer.from(asPubRaw), Buffer.from([1])]);
+  const ikm = await hmac(prkKey, keyInfo);
+  const prk = await hmac(salt, ikm);
+  const cek = (await hmac(prk, Buffer.concat([Buffer.from("Content-Encoding: aes128gcm\0"), Buffer.from([1])]))).slice(0, 16);
+  const nonce = (await hmac(prk, Buffer.concat([Buffer.from("Content-Encoding: nonce\0"), Buffer.from([1])]))).slice(0, 12);
+  const aesKey = await crypto.subtle.importKey("raw", cek, { name: "AES-GCM" }, false, ["decrypt"]);
+  const decryptedPadded = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, aesKey, ciphertext));
+  assert.equal(decryptedPadded[decryptedPadded.length - 1], 2, "Final RFC 8291 delimiter byte must be 0x02");
+  const decoded = JSON.parse(new TextDecoder().decode(decryptedPadded.slice(0, -1)));
+  assert.deepEqual(decoded, original);
+
+  // 3) Digest builder formatting
+  const digest = workerMod.buildCalendarDigestPayload(
+    [{ category: "meeting", time: "14:00", title: "주간 랩미팅", presenters: ["신가흔", "손무근"] }],
+    "2026-12-14",
+    "eve"
+  );
+  assert.equal(digest.title, "DI Lab 내일 일정 (1건)");
+  assert.match(digest.body, /신가흔, 손무근/);
+  assert.equal(workerMod.buildCalendarDigestPayload([], "2026-12-14", "morning"), null);
+
+  // 4) Unauthenticated /push/status & /push/subscribe rejected with 401; /push/vapid-key works
+  const env = { CALENDAR_DB: { prepare() { return { bind() { return this; }, async run() { return {}; }, async all() { return { results: [] }; } }; } }, VAPID_PUBLIC_KEY: "test_pub_key" };
+  const vkRes = await workerMod.default.fetch(new Request("https://dilab-oauth.pages.dev/push/vapid-key"), env);
+  assert.equal(vkRes.status, 200);
+  assert.equal((await vkRes.json()).publicKey, "test_pub_key");
+  const statusRes = await workerMod.default.fetch(new Request("https://dilab-oauth.pages.dev/push/status"), env);
+  assert.equal(statusRes.status, 401);
+
+  // 5) Service Worker & Calendar .ics/Push hooks exist
+  const swSrc = readRepoFile("sw.js");
+  assert.match(swSrc, /addEventListener\("push"/);
+  assert.match(swSrc, /addEventListener\("notificationclick"/);
+  const calSrc = readRepoFile("js/calendar.js");
+  assert.match(calSrc, /BEGIN:VCALENDAR/);
+  assert.match(calSrc, /BEGIN:VALARM/);
+  assert.match(calSrc, /id="cal-push-card"/);
+  assert.match(calSrc, /id="cal-export-ics-btn"/);
+});

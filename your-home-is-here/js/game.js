@@ -3433,18 +3433,18 @@
       if (!authState.isGuest) {
         ghUserName.textContent = `${authState.name}${authState.ghLogin ? ` (@${authState.ghLogin})` : ""}`;
       } else if (authState.isGoogleVisitor) {
-        ghUserName.textContent = `${authState.name} (방문자)`;
+        ghUserName.textContent = `${authState.name} (게스트)`;
       } else {
-        ghUserName.textContent = "311동 디지털 트윈 방문자 입장";
+        ghUserName.textContent = "311동 디지털 트윈 입장";
       }
     }
     if (ghUserSub) {
       if (!authState.isGuest) {
         ghUserSub.textContent = "GitHub 인증 완료 · 311호 방 배정 · 내 얼굴 아바타 · 영구 건축 가능";
       } else if (authState.isGoogleVisitor) {
-        ghUserSub.textContent = `Google 방문자 출입증 발급됨 (${authState.guestEmailMasked || "24시간 유지"}) · 탐험·채팅 가능`;
+        ghUserSub.textContent = `Google 게스트 출입증 발급됨 (${authState.guestEmailMasked || "24시간 유지"}) · 탐험·채팅 가능`;
       } else {
-        ghUserSub.textContent = "교수님·외부 방문자는 Google 1클릭, 연구실 멤버는 GitHub로 바로 입장";
+        ghUserSub.textContent = "게스트는 Google 1클릭, 연구실 멤버는 GitHub로 바로 입장";
       }
     }
     if (ghAvatarImg) {
@@ -3466,7 +3466,7 @@
         : !authState.isGuest
         ? "MEMBER"
         : authState.isGoogleVisitor
-        ? "VISITOR"
+        ? "GUEST"
         : "출입증";
       authRoleBadge.classList.toggle("admin", isSignedIn);
     }
@@ -3478,7 +3478,7 @@
       } else if (!authState.isGuest && wsAuthTicket) {
         btnPlay.textContent = "311동 입장하기 (GitHub)";
       } else if (authState.isGoogleVisitor && wsAuthTicket) {
-        btnPlay.textContent = "311동 입장하기 (방문자)";
+        btnPlay.textContent = "311동 입장하기 (게스트)";
       } else {
         btnPlay.textContent = "로그인 후 311동 입장";
       }
@@ -7441,7 +7441,7 @@
   function startOrResumeGame() {
     if (idleKicked || clientOutdated) return;
     if (!hasVerifiedAccess()) {
-      showToast("연구실 멤버는 GitHub, 외부 방문자·교수님은 Google 로그인 후 입장해 주세요.");
+      showToast("연구실 멤버는 GitHub, 게스트는 Google 로그인 후 입장해 주세요.");
       setMenuOpen(true);
       return;
     }

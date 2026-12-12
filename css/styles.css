@@ -5455,6 +5455,11 @@ body.pg-immersive-active .main-content {
   padding: 10px;
 }
 
+.sw-gallery-card-dark img {
+  background: #0d1014;
+  padding: 0;
+}
+
 .sw-gallery-cap {
   padding: 10px 12px;
   border-top: 1px solid var(--border);
@@ -5668,6 +5673,24 @@ body.pg-immersive-active .main-content {
   }
   .sw-req-cell:last-child {
     border-bottom: none;
+  }
+  .sw-tabs {
+    gap: 8px;
+  }
+  .sw-tabs .filter-btn,
+  .sw-copy-btn,
+  .sw-pack-zip-btn,
+  .sw-file-pill {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sw-pack-files {
+    gap: 8px;
+  }
+  .sw-code-block {
+    padding-right: 76px;
   }
 }
 

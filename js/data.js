@@ -2357,14 +2357,14 @@ window.LAB_DATA = {
     "atmos": {
       "name": "ATMOS",
       "subtitle": "Atomic Modeling Studio",
-      "version": "v0.1.0",
+      "version": "v1.0.0",
       "license": "MIT License",
-      "badge3": "Desktop GUI · CLI · Blender",
-      "badge4": "Built-in AI Agent",
-      "switcherDescKo": "CIF · POSCAR · XYZ 파일을 끌어다 놓으면 논문용 3D 원자구조 그림을 바로 렌더링하는 시각화 스튜디오",
-      "switcherDescEn": "Drag-and-drop 3D atomic & crystal visualization studio for publication-ready figures, with AI and CLI support.",
-      "heroDescKo": "VASP(POSCAR), CIF, XYZ, LAMMPS 파일을 끌어다 놓으면 3D 화면에서 바로 돌려보고, 재질·다면체·조명·심도(Bokeh)를 조절해 투명 배경 논문용 고해상도 PNG로 저장하는 원자구조 시각화 스튜디오입니다. 자연어 AI 제어와 CLI 일괄 렌더링도 지원합니다.",
-      "heroDescEn": "Drop VASP (POSCAR), CIF, XYZ, or LAMMPS files to inspect in 3D, tune materials, polyhedra, lighting, and depth of field, and export publication-grade transparent PNGs—via desktop GUI, natural-language AI, or batch CLI.",
+      "badge3": "GUI · CLI · MCP · Blender",
+      "badge4": "AI-Led Studio Agent",
+      "switcherDescKo": "CIF · POSCAR · XYZ · CUBE 파일을 끌어다 놓으면 3D 시각화·전하밀도·힘 벡터·AI 가이드로 논문 그림을 완성하는 스튜디오",
+      "switcherDescEn": "Drag-and-drop 3D atomic studio for publication figures, charge-density isosurfaces, force vectors, and AI-led styling.",
+      "heroDescKo": "VASP(POSCAR/CHGCAR), CIF, XYZ/extxyz, LAMMPS, Gaussian .cube 파일을 끌어다 놓으면 실시간 OpenGL 3.3과 Blender Cycles 프리뷰로 돌려보고, 재질·배위 다면체·전하밀도 등치면(Δρ)·3D 힘 벡터를 조절해 논문용 고해상도 PNG와 멀티패널 그림으로 출력하는 원자구조 스튜디오입니다. 내장 AI 디렉터(Guide Me · 참고 그림 스타일 복제), 헤드리스 atmos look 2×2 검수, MCP 연동을 지원합니다.",
+      "heroDescEn": "Drop VASP (POSCAR/CHGCAR), CIF, XYZ/extxyz, LAMMPS, or Gaussian .cube files to inspect with live OpenGL 3.3 and Blender Cycles previews, style coordination polyhedra, volumetric charge-density isosurfaces, and 3D force vectors, and export publication-grade PNGs or multi-panel figures—with an AI-led Studio Agent, zero-Blender atmos look diagnostics, and native MCP support.",
       "pipCmd": "pip install git+https://github.com/dilab-pnu/atmos.git",
       "repoUrl": "https://github.com/dilab-pnu/atmos",
       "secondaryUrl": "https://github.com/polar2251/atmos-studio",
@@ -2373,32 +2373,32 @@ window.LAB_DATA = {
       "citeBibtex": "@software{lee2026atmos,\n  author       = {Lee, Huiyeol and Kang, Joonhee},\n  title        = {{ATMOS}: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization},\n  year         = {2026},\n  organization = {Data Intelligence Lab, Pusan National University},\n  url          = {https://github.com/polar2251/atmos-studio},\n  note         = {Organization mirror: https://github.com/dilab-pnu/atmos}\n}",
       "features": [
         {
-          "kicker": "DRAG & DROP 3D STUDIO",
-          "titleKo": "파일 드래그 앤 드롭 · 실시간 3D 편집 & 자동 프리뷰",
-          "titleEn": "Drag-and-Drop 3D Editing & Auto Preview",
-          "descKo": "VASP(POSCAR/CONTCAR), CIF, XYZ/extxyz, LAMMPS 파일을 창에 끌어다 놓으면 바로 회전·확대·거리/각도 측정을 할 수 있고, 화면을 멈추면 논문용 고화질 프리뷰가 자동으로 업데이트됩니다.",
-          "descEn": "Drop VASP (POSCAR/CONTCAR), CIF, XYZ/extxyz, or LAMMPS files to orbit, zoom, and measure bond lengths/angles interactively, with automatic publication-grade preview updates."
+          "kicker": "REAL-TIME 3D & CYCLES PARITY",
+          "titleKo": "OpenGL 3.3 실시간 뷰포트 ↔ Blender Cycles 자동 프리뷰",
+          "titleEn": "Live OpenGL 3.3 Viewport ↔ Blender Cycles Parity",
+          "descKo": "POSCAR, CIF, XYZ/extxyz, LAMMPS, .cube 파일을 창에 끌어다 놓으면 60 Hz로 부드럽게 회전·측정하고, 화면을 멈추면 논문용 Blender Cycles 프리뷰가 자동 업데이트됩니다(IoU ≥ 0.97 정합).",
+          "descEn": "Drop POSCAR, CIF, XYZ/extxyz, LAMMPS, or .cube files to orbit and measure at 60 Hz, with automatic Blender Cycles raytraced previews matched to sub-pixel parity (IoU ≥ 0.97)."
         },
         {
-          "kicker": "STYLING, POLYHEDRA & LIGHTING",
-          "titleKo": "원자별 재질 · 배위 다면체 · 조명 & 심도(Bokeh)",
-          "titleEn": "Per-Atom Finishes, Polyhedra & Lighting",
-          "descKo": "VdW / Ball & Stick / Licorice 전환, 선택한 원자만 색상·광택(Studio/Chalk/Flat/Metallic/Glossy) 강조, 배위 다면체 자동 표시, 원자 발광 효과와 피사계 심도(Bokeh)를 클릭 몇 번으로 설정합니다.",
-          "descEn": "Switch between VdW, Ball & Stick, and Licorice, highlight selected atoms with custom colors or finishes (Studio, Chalk, Flat, Metallic, Glossy), toggle coordination polyhedra, and dial in lighting and Bokeh."
+          "kicker": "VOLUMETRICS, VECTORS & POLYHEDRA",
+          "titleKo": "전하밀도 등치면(Δρ) · 3D 힘 벡터 · 배위 다면체",
+          "titleEn": "Charge-Density Isosurfaces, 3D Forces & Polyhedra",
+          "descKo": "Gaussian .cube와 VASP CHGCAR에서 양/음 전하밀도 등치면을 순수 NumPy Marching Cubes로 추출하고, MLIP 힘·자기모멘트 3D 화살표, 베벨 배위 다면체, 원자별 재질·발광·심도(Bokeh)를 정밀 제어합니다.",
+          "descEn": "Extract dual ± charge-density isosurfaces from .cube and CHGCAR via pure-NumPy Marching Cubes, render 3D MLIP force/magmom vector arrows, beveled polyhedra, per-atom finishes, atom glow, and Bokeh DoF."
         },
         {
-          "kicker": "REPRODUCIBLE EXPORT & BATCH",
-          "titleKo": "동일 시점·스타일 재현 & 논문 규격 출력",
-          "titleEn": "Reproducible Views & Journal-Ready Export",
-          "descKo": "현재 스타일(.style.json)과 카메라 시점(.view.json)을 저장해 다른 구조에도 똑같이 적용할 수 있으며, 투명 배경 고해상도 PNG(300–600 DPI), Top+Side 2면 그림, 일괄 렌더링, .blend 저장을 지원합니다.",
-          "descEn": "Save .style.json and .view.json to reproduce the exact look across structures, and export transparent 300–600 DPI PNGs, Top+Side stitched panels, multi-file batches, or editable .blend files."
+          "kicker": "AI-LED STUDIO AGENT & GUIDE ME",
+          "titleKo": "AI 주도 스튜디오 에이전트 (FINDINGS · Guide Me · Ref)",
+          "titleEn": "AI-Led Studio Agent, Guide Me & Style Cloning",
+          "descKo": "흡착물·표면층·단일원자 활성점(CoN₄)·고힘 원자를 50 ms 이내 자동 진단하고, 맞춤형 Guide Me 제안 카드, 참고 그림(Ctrl+V) 스타일 복제, 연구 프로필 기억, 1단계 Ctrl+Z 되돌리기를 제공합니다.",
+          "descEn": "Auto-detects adsorbates, surface layers, SAC metal centers (CoN₄), and high-force atoms in < 50 ms, then drives tailored Guide Me proposal cards, Ctrl+V reference style cloning, and Research Profile memory with 1-step Ctrl+Z undo."
         },
         {
-          "kicker": "NATURAL-LANGUAGE AI AGENT",
-          "titleKo": "자연어 AI 제어 (내장 Agent + 외부 도구 연동)",
-          "titleEn": "Natural-Language AI Control",
-          "descKo": "앱 안의 Agent 탭(Gemini · Codex · Claude)이나 외부 AI 코딩 에이전트에서 자연어 지시만으로 스타일 변경·특정 원자 강조·렌더링을 자동화하고, 마음에 들지 않으면 Ctrl+Z로 바로 되돌립니다.",
-          "descEn": "Adjust styles, highlight active sites, tweak lighting, and export figures using natural language via the built-in Agent tab (Gemini, Codex, Claude) or external AI tools—with one-step Ctrl+Z undo."
+          "kicker": "HEADLESS LOOK, MCP & MULTI-PANEL",
+          "titleKo": "헤드리스 atmos look · MCP 서버 · 멀티패널 조합",
+          "titleEn": "Zero-Blender atmos look, MCP & Multi-Panel Export",
+          "descKo": "Blender 없는 Linux/HPC 환경에서도 atmos look --auto --check로 2×2 물리 진단 시트를 생성하고, atmos mcp로 외부 AI 도구와 연동하며, 300–600 DPI PNG·Top+Side·atmos compose 멀티패널을 일괄 출력합니다.",
+          "descEn": "Generate 2×2 physics-annotated inspection sheets headlessly via atmos look --auto --check without Blender, connect Antigravity/Claude/Codex/Cursor via atmos mcp, and export 300–600 DPI PNGs, Top+Side views, or multi-panel figures."
         }
       ]
     },

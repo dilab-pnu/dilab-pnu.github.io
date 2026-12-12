@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed42";
+  const ASSET_VER = "ed43";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -2363,29 +2363,29 @@
       gui: {
         labelKo: "데스크탑 GUI",
         labelEn: "Desktop GUI",
-        code: `${pipCmd}\natmos gui\n# Windows standalone executable & desktop shortcut:\natmos install-desktop --build-exe`,
+        code: `pip install "atmos-studio[gui] @ git+${authorRepoUrl}.git"\natmos gui\n# Windows standalone executable & desktop shortcut:\natmos install-desktop --build-exe`,
         noteKo:
-          "CIF · POSCAR · XYZ · LAMMPS 파일을 창에 끌어다 놓으면 바로 3D로 돌려보며 재질·다면체·조명·심도를 조절하고, 투명 배경 고해상도 PNG나 Top+Side 2면 그림으로 저장합니다.",
+          "CIF · POSCAR · XYZ/extxyz · LAMMPS · .cube/CHGCAR 파일을 끌어다 놓으면 60 Hz OpenGL 3.3 뷰포트와 자동 Blender Cycles 프리뷰로 편집하고, 투명 배경 고해상도 PNG나 Top+Side 2면 그림으로 저장합니다.",
         noteEn:
-          "Drag and drop CIF, POSCAR, XYZ, or LAMMPS files to inspect in 3D, adjust materials, polyhedra, lighting, and depth of field, and export high-res transparent PNGs or Top+Side panels."
+          "Drag and drop CIF, POSCAR, XYZ/extxyz, LAMMPS, or .cube/CHGCAR files to edit with a 60 Hz OpenGL 3.3 viewport and automatic Blender Cycles preview, then export transparent PNGs or Top+Side panels."
       },
       agent: {
-        labelKo: "AI 에이전트",
-        labelEn: "AI Agent",
-        code: `# Connect with Antigravity, Claude Code & Codex\natmos install-skill\n\n# Or install via skills CLI\nnpx skills add polar2251/atmos-studio`,
+        labelKo: "AI 에이전트 & MCP",
+        labelEn: "AI Agent & MCP",
+        code: `# Zero-Blender headless 2x2 physics inspection sheet (~100 ms)\natmos look structure.vasp --auto --check\n\n# Start zero-dependency MCP server (Antigravity · Claude Code · Codex · Cursor)\natmos mcp\n\n# Install Agent Skill for external AI tools\natmos install-skill`,
         noteKo:
-          "앱 내 Agent 탭(Gemini · Codex · Claude)이나 외부 AI 도구에 \"MnO₆ 다면체 켜고 배경 투명하게 저장해 줘\"처럼 말로 지시해 스타일과 렌더링을 조작하며, Ctrl+Z로 바로 되돌릴 수 있습니다.",
+          "GUI 내 Agent 탭의 자동 구조 진단(FINDINGS), Guide Me 제안 카드, 참고 그림(Ctrl+V) 스타일 복제, 연구 프로필 기억으로 그림을 완성하며, 외부 AI 도구는 atmos look과 atmos mcp로 직접 연동됩니다.",
         noteEn:
-          "Describe the figure you want in plain language inside the Agent tab (Gemini, Codex, Claude) or from external AI tools—with single-step Ctrl+Z undo."
+          "Use automatic Structure Findings, interactive Guide Me cards, Ctrl+V reference style cloning, and Research Profile memory inside the GUI Agent tab, or connect external AI tools via atmos look and atmos mcp."
       },
       cli: {
-        labelKo: "CLI 일괄 렌더링",
-        labelEn: "Batch CLI",
-        code: `# Highlight adsorbate atoms over a VdW slab\natmos render examples/co_on_pt111.vasp --atom-style vdw --atom-style-override 100,101=ball-and-stick --atom-material 100,101=glossy --out co_hybrid.png\n\n# Reuse saved style & camera across multiple structures\natmos render fcc_cu_bulk.cif --style studio --view iso --out cu.png`,
+        labelKo: "CLI 일괄 · 패널 조합",
+        labelEn: "Batch CLI & Compose",
+        code: `# Validate strict v1.0 style/view schemas & render with Cycles\natmos validate --strict style.json view.json\natmos render structure.extxyz --style style.json --view view.json -o fig.png\n\n# Stitch multi-panel (a)-(d) figures with locked camera & scale (no Blender)\natmos compose ./traj_frames/ --layout 2x2 -o panel_300dpi.png`,
         noteKo:
-          "저장해 둔 스타일(.style.json)과 카메라 각도(.view.json)를 명령줄에서 그대로 불러와, 여러 구조나 시뮬레이션 프레임에 완전히 동일한 구도와 색감을 일괄 적용합니다.",
+          "v1.0 스키마로 검증된 .style.json · .view.json을 여러 구조와 궤적에 일괄 적용하거나, atmos patch 1줄 편집과 atmos compose 멀티패널 조합으로 논문 그림을 자동 생성합니다.",
         noteEn:
-          "Reuse saved style (.style.json) and camera (.view.json) files from the command line to batch-render multiple structures or trajectory frames with identical framing and lighting."
+          "Reuse schema-validated .style.json and .view.json files across structures and trajectories, apply 1-line atmos patch edits, or stitch aligned (a)–(d) multi-panel figures headlessly with atmos compose."
       },
       addon: {
         labelKo: "Blender 애드온",
@@ -2404,67 +2404,71 @@
         ? swAtmos.features
         : [
             {
-              kicker: "DRAG & DROP 3D STUDIO",
-              titleKo: "파일 드래그 앤 드롭 · 실시간 3D 편집 & 자동 프리뷰",
-              titleEn: "Drag-and-Drop 3D Editing & Auto Preview",
+              kicker: "REAL-TIME 3D & CYCLES PARITY",
+              titleKo: "OpenGL 3.3 실시간 뷰포트 ↔ Blender Cycles 자동 프리뷰",
+              titleEn: "Live OpenGL 3.3 Viewport ↔ Blender Cycles Parity",
               descKo:
-                "VASP(POSCAR/CONTCAR), CIF, XYZ/extxyz, LAMMPS 파일을 창에 끌어다 놓으면 바로 회전·확대·거리/각도 측정을 할 수 있고, 화면을 멈추면 논문용 고화질 프리뷰가 자동으로 업데이트됩니다.",
+                "POSCAR, CIF, XYZ/extxyz, LAMMPS, .cube 파일을 창에 끌어다 놓으면 60 Hz로 부드럽게 회전·측정하고, 화면을 멈추면 논문용 Blender Cycles 프리뷰가 자동 업데이트됩니다(IoU ≥ 0.97 정합).",
               descEn:
-                "Drop VASP (POSCAR/CONTCAR), CIF, XYZ/extxyz, or LAMMPS files to orbit, zoom, and measure bond lengths/angles interactively, with automatic publication-grade preview updates."
+                "Drop POSCAR, CIF, XYZ/extxyz, LAMMPS, or .cube files to orbit and measure at 60 Hz, with automatic Blender Cycles raytraced previews matched to sub-pixel parity (IoU ≥ 0.97)."
             },
             {
-              kicker: "STYLING, POLYHEDRA & LIGHTING",
-              titleKo: "원자별 재질 · 배위 다면체 · 조명 & 심도(Bokeh)",
-              titleEn: "Per-Atom Finishes, Polyhedra & Lighting",
+              kicker: "VOLUMETRICS, VECTORS & POLYHEDRA",
+              titleKo: "전하밀도 등치면(Δρ) · 3D 힘 벡터 · 배위 다면체",
+              titleEn: "Charge-Density Isosurfaces, 3D Forces & Polyhedra",
               descKo:
-                "VdW / Ball & Stick / Licorice 전환, 선택한 원자만 색상·광택(Studio/Chalk/Flat/Metallic/Glossy) 강조, 배위 다면체 자동 표시, 원자 발광 효과와 피사계 심도(Bokeh)를 클릭 몇 번으로 설정합니다.",
+                "Gaussian .cube와 VASP CHGCAR에서 양/음 전하밀도 등치면을 순수 NumPy Marching Cubes로 추출하고, MLIP 힘·자기모멘트 3D 화살표, 베벨 배위 다면체, 원자별 재질·발광·심도(Bokeh)를 정밀 제어합니다.",
               descEn:
-                "Switch between VdW, Ball & Stick, and Licorice, highlight selected atoms with custom colors or finishes (Studio, Chalk, Flat, Metallic, Glossy), toggle coordination polyhedra, and dial in lighting and Bokeh."
+                "Extract dual ± charge-density isosurfaces from .cube and CHGCAR via pure-NumPy Marching Cubes, render 3D MLIP force/magmom vector arrows, beveled polyhedra, per-atom finishes, atom glow, and Bokeh DoF."
             },
             {
-              kicker: "REPRODUCIBLE EXPORT & BATCH",
-              titleKo: "동일 시점·스타일 재현 & 논문 규격 출력",
-              titleEn: "Reproducible Views & Journal-Ready Export",
+              kicker: "AI-LED STUDIO AGENT & GUIDE ME",
+              titleKo: "AI 주도 스튜디오 에이전트 (FINDINGS · Guide Me · Ref)",
+              titleEn: "AI-Led Studio Agent, Guide Me & Style Cloning",
               descKo:
-                "현재 스타일(.style.json)과 카메라 시점(.view.json)을 저장해 다른 구조에도 똑같이 적용할 수 있으며, 투명 배경 고해상도 PNG(300–600 DPI), Top+Side 2면 그림, 일괄 렌더링, .blend 저장을 지원합니다.",
+                "흡착물·표면층·단일원자 활성점(CoN₄)·고힘 원자를 50 ms 이내 자동 진단하고, 맞춤형 Guide Me 제안 카드, 참고 그림(Ctrl+V) 스타일 복제, 연구 프로필 기억, 1단계 Ctrl+Z 되돌리기를 제공합니다.",
               descEn:
-                "Save .style.json and .view.json to reproduce the exact look across structures, and export transparent 300–600 DPI PNGs, Top+Side stitched panels, multi-file batches, or editable .blend files."
+                "Auto-detects adsorbates, surface layers, SAC metal centers (CoN₄), and high-force atoms in < 50 ms, then drives tailored Guide Me proposal cards, Ctrl+V reference style cloning, and Research Profile memory with 1-step Ctrl+Z undo."
             },
             {
-              kicker: "NATURAL-LANGUAGE AI AGENT",
-              titleKo: "자연어 AI 제어 (내장 Agent + 외부 도구 연동)",
-              titleEn: "Natural-Language AI Control",
+              kicker: "HEADLESS LOOK, MCP & MULTI-PANEL",
+              titleKo: "헤드리스 atmos look · MCP 서버 · 멀티패널 조합",
+              titleEn: "Zero-Blender atmos look, MCP & Multi-Panel Export",
               descKo:
-                "앱 안의 Agent 탭(Gemini · Codex · Claude)이나 외부 AI 코딩 에이전트에서 자연어 지시만으로 스타일 변경·특정 원자 강조·렌더링을 자동화하고, 마음에 들지 않으면 Ctrl+Z로 바로 되돌립니다.",
+                "Blender 없는 Linux/HPC 환경에서도 atmos look --auto --check로 2×2 물리 진단 시트를 생성하고, atmos mcp로 외부 AI 도구와 연동하며, 300–600 DPI PNG·Top+Side·atmos compose 멀티패널을 일괄 출력합니다.",
               descEn:
-                "Adjust styles, highlight active sites, tweak lighting, and export figures using natural language via the built-in Agent tab (Gemini, Codex, Claude) or external AI tools—with one-step Ctrl+Z undo."
+                "Generate 2×2 physics-annotated inspection sheets headlessly via atmos look --auto --check without Blender, connect Antigravity/Claude/Codex/Cursor via atmos mcp, and export 300–600 DPI PNGs, Top+Side views, or multi-panel figures."
             }
           ];
 
     const gallery = [
       {
-        src: `assets/atmos_cu_bulk.webp?v=${ASSET_VER}`,
-        title: "3×3×3 FCC Cu Supercell",
-        subKo: "Van der Waals · 등각 투영 · 주기 격자 박스",
-        subEn: "Van der Waals · Isometric ortho framing"
+        src: `assets/atmos_chgdiff.webp?v=${ASSET_VER}`,
+        title: "CO / Pt(111) Δρ Charge-Density Isosurface",
+        subKo: "Gaussian .cube · 양/음 등치면 ±0.015 e/Bohr³ · Cycles 투명 그림자",
+        subEn: "Volumetric .cube · Dual ±0.015 e/Bohr³ lobes · Transparent Shadow",
+        dark: false
       },
       {
-        src: `assets/atmos_co_pt111.webp?v=${ASSET_VER}`,
-        title: "5×5×4 CO / Pt(111) Slab Interface",
-        subKo: "넓은 5×5 테라스 중앙 흡착 · --crop-z auto",
-        subEn: "Centered CO on 5×5×4 terrace · Auto Z crop"
+        src: `assets/atmos_forces.webp?v=${ASSET_VER}`,
+        title: "CO / Pt(111) MLIP 3D Force Vectors",
+        subKo: "3D 힘 벡터 화살표 (teal_burgundy) · 하이브리드 VdW + Ball & Stick",
+        subEn: "Synchronized 3D force arrows · Hybrid VdW slab + Ball & Stick CO",
+        dark: false
       },
       {
-        src: `assets/atmos_water_box.webp?v=${ASSET_VER}`,
-        title: "Periodic H2O Liquid Box",
-        subKo: "수소 결합 · 이색 공유결합 렌더링",
-        subEn: "Hydrogen contacts · Bicolor bonds"
+        src: `assets/atmos_look.webp?v=${ASSET_VER}`,
+        title: "Headless atmos look (2×2 Physics Sheet)",
+        subKo: "Blender 없이 Top/Side/Iso/Focus 2×2 시트 + PBC 물리 오류 진단",
+        subEn: "Zero-Blender 2×2 Top/Side/Iso/Focus sheet + PBC diagnostics",
+        dark: true
       },
       {
-        src: `assets/home_q3.webp?v=${ASSET_VER}`,
-        title: "Monoclinic Li₂MnO₃ (Chem. Mater. 2024)",
-        subKo: "MnO₆ 배위 다면체 · 실제 랩 논문 출판 렌더링",
-        subEn: "MnO₆ polyhedra · DI Lab publication figure"
+        src: `assets/atmos_agent_gui.webp?v=${ASSET_VER}`,
+        title: "AI-Led Studio Agent (FINDINGS + Guide Me)",
+        subKo: "CoN₄ 활성점 자동 감지 · Guide Me 제안 카드 · 참고 그림 스타일 복제",
+        subEn: "Auto-detected CoN₄ active site · Guide Me cards · Ref style cloning",
+        dark: true
       }
     ];
 
@@ -2661,10 +2665,10 @@
               <div>
                 <h2 class="sw-app-name">${escapeHtml(swAtmos.name || "ATMOS")} <span style="font-weight:500;font-size:0.62em;color:#94a3b8;">· ${escapeHtml(swAtmos.subtitle || "Atomic Modeling Studio")}</span></h2>
                 <div class="sw-badge-row">
-                  <span class="sw-badge">${escapeHtml(swAtmos.version || "v0.1.0")}</span>
+                  <span class="sw-badge">${escapeHtml(swAtmos.version || "v1.0.0")}</span>
                   <span class="sw-badge">${escapeHtml(swAtmos.license || "MIT License")}</span>
-                  <span class="sw-badge muted">${escapeHtml(swAtmos.badge3 || "Desktop GUI · CLI · Blender")}</span>
-                  <span class="sw-badge muted">${escapeHtml(swAtmos.badge4 || "Built-in AI Agent")}</span>
+                  <span class="sw-badge muted">${escapeHtml(swAtmos.badge3 || "GUI · CLI · MCP · Blender")}</span>
+                  <span class="sw-badge muted">${escapeHtml(swAtmos.badge4 || "AI-Led Studio Agent")}</span>
                 </div>
               </div>
             </div>
@@ -2700,19 +2704,19 @@
         <div class="sw-req-strip">
           <div class="sw-req-cell">
             <div class="sw-req-lbl">Input Formats</div>
-            <div class="sw-req-val">POSCAR · CIF · XYZ · LAMMPS</div>
+            <div class="sw-req-val">POSCAR · CIF · XYZ · LAMMPS · .cube</div>
           </div>
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">Export Outputs</div>
-            <div class="sw-req-val">Transparent PNG · .blend · Top+Side</div>
+            <div class="sw-req-lbl">Physics &amp; Export</div>
+            <div class="sw-req-val">Δρ Iso · 3D Forces · PNG · Multi-Panel</div>
           </div>
           <div class="sw-req-cell">
             <div class="sw-req-lbl">Interfaces</div>
-            <div class="sw-req-val">GUI · Batch CLI · Blender</div>
+            <div class="sw-req-val">Desktop GUI · Headless CLI · MCP · Blender</div>
           </div>
           <div class="sw-req-cell">
-            <div class="sw-req-lbl">AI Assistant</div>
-            <div class="sw-req-val">Gemini · Codex · Claude</div>
+            <div class="sw-req-lbl">AI Studio Agent</div>
+            <div class="sw-req-val">Guide Me · Ref Clone · Gemini · Codex · Claude</div>
           </div>
         </div>
 
@@ -2796,12 +2800,12 @@
           </div>
         </section>
 
-        <h2 class="group-heading">${ko ? "렌더링 예시 갤러리" : "Example Publication Renders"}</h2>
+        <h2 class="group-heading">${ko ? "기능 & 렌더링 쇼케이스" : "Feature & Render Showcase"}</h2>
         <div class="sw-gallery-grid">
           ${gallery
             .map(
               (g) => `
-            <div class="sw-gallery-card" data-cover-img="${escapeHtml(g.src)}" data-cover-title="${escapeHtml(g.title)}" role="button" tabindex="0">
+            <div class="sw-gallery-card${g.dark ? " sw-gallery-card-dark" : ""}" data-cover-img="${escapeHtml(g.src)}" data-cover-title="${escapeHtml(g.title)}" role="button" tabindex="0">
               <img src="${escapeHtml(g.src)}" alt="${escapeHtml(g.title)}" loading="lazy">
               <div class="sw-gallery-cap">
                 <div>${escapeHtml(g.title)}</div>
@@ -2962,7 +2966,7 @@
           <button type="button" role="tab" aria-selected="${activeTool === "atmos"}" class="sw-tool-card ${activeTool === "atmos" ? "active" : ""}" data-sw-tool="atmos">
             <div class="sw-tool-card-head">
               <span class="sw-tool-idx">01 · VISUALIZATION STUDIO</span>
-              <span class="sw-tool-ver">${escapeHtml(swAtmos.version || "v0.1.0")} · ${escapeHtml((swAtmos.license || "MIT").replace(/\s+License$/i, ""))}</span>
+              <span class="sw-tool-ver">${escapeHtml(swAtmos.version || "v1.0.0")} · ${escapeHtml((swAtmos.license || "MIT").replace(/\s+License$/i, ""))}</span>
             </div>
             <div class="sw-tool-title">${escapeHtml(swAtmos.name || "ATMOS")} <span class="sw-tool-sub">${escapeHtml(swAtmos.subtitle || "Atomic Modeling Studio")}</span></div>
             <p class="sw-tool-desc">${escapeHtml(

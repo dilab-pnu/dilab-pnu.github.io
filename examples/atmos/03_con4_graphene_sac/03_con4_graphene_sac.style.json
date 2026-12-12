@@ -1,6 +1,7 @@
 {
+  "schema_version": "1.0",
   "name": "di_lab_con4_graphene_sac",
-  "description": "DI Lab Nanoscale 2026: Planar Co-N4 single-atom catalyst on graphene with royal-blue Co radial halo and surface-split bicolor bonds.",
+  "description": "ATMOS Cycles visualization of planar Co-N4 single-atom catalyst on graphene coordinates (Nanoscale 2026, 18, 8720) with radial glow underlay and surface-split bicolor bonds.",
   "elements": {
     "colors": {
       "Co": "#243AC5",

@@ -1,6 +1,7 @@
 {
+  "schema_version": "1.0",
   "name": "di_lab_lips_synthesis_md",
-  "description": "DI Lab Chem. Eng. J. 2026: Li2S nanocrystal reacting with melted PxSy thiophosphate clusters under MLIP MD.",
+  "description": "ATMOS Cycles visualization of Li2S nanocrystal + melted PxSy MLIP MD coordinates (Chem. Eng. J. 2026, 549, 183130).",
   "elements": {
     "colors": {
       "Li": "#FAFCFA",

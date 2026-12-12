@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed43";
+  const ASSET_VER = "ed44";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -2529,20 +2529,20 @@
 
     // --- KANG-D3 data (editable via #admin -> D.software.kangd3) ---
     const kdRepoUrl = swKd.repoUrl || "https://github.com/dilab-pnu/KANG-D3";
-    const kdZenodoUrl = swKd.secondaryUrl || "https://doi.org/10.5281/zenodo.24855089";
+    const kdZenodoUrl = swKd.secondaryUrl || "https://doi.org/10.5281/zenodo.24855088";
     const kdPipCmd = swKd.pipCmd || `pip install "git+${kdRepoUrl}.git"`;
     const kdCiteSentence =
       swKd.citeSentence ||
-      "H. Lee, U. H. Lee, and J. Kang, KANG-D3: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python (v0.1.0), Zenodo (2026), https://doi.org/10.5281/zenodo.24855089";
+      "H. Lee, U. H. Lee, and J. Kang, KANG-D3: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python (v0.1.2), Zenodo (2026), https://doi.org/10.5281/zenodo.24855088";
     const kdCiteBibtex =
       swKd.citeBibtex ||
       `@software{lee2026kangd3,
   author       = {Lee, Huiyeol and Lee, Un Hwan and Kang, Joonhee},
   title        = {{KANG-D3}: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python},
-  version      = {0.1.0},
+  version      = {0.1.2},
   year         = {2026},
   publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.24855089},
+  doi          = {10.5281/zenodo.24855088},
   url          = {https://github.com/dilab-pnu/KANG-D3}
 }`;
 
@@ -2550,38 +2550,38 @@
       python: {
         labelKo: "Python & ASE (pip)",
         labelEn: "Python & ASE (pip)",
-        code: `${kdPipCmd}\n\nfrom kangd3 import D3, KangD3Calculator\nd3 = D3(damping="bj", functional="pbe", device="gpu")\nr = d3.compute(numbers, positions, cell, pbc=True)   # energy, forces, stress\n\n# ASE calculator (pass atm=True for 3-body Axilrod-Teller-Muto)\natoms.calc = KangD3Calculator(damping="bj", functional="pbe", atm=False)`,
+        code: `${kdPipCmd}\n\nfrom kangd3 import D3, KangD3Calculator\nd3 = D3(damping="bj", functional="pbe", device="gpu")\nr = d3.compute(numbers, positions, cell, pbc=True)      # energy, forces, stress\nf = d3.compute(numbers, positions, cell, pbc=True, energy=False)  # forces-only\n\n# ASE calculator (pass atm=True for 3-body Axilrod-Teller-Muto)\natoms.calc = KangD3Calculator(damping="bj", functional="pbe", atm=False)`,
         noteKo:
-          "pip 한 줄로 설치해 Python 함수나 ASE Calculator(KangD3Calculator)로 에너지·힘·응력을 바로 계산합니다. GPU가 없는 로그인 노드에서는 CUDAARCHS=89만 붙여 빌드할 수 있습니다.",
+          "pip 한 줄로 libkangd3.so를 빌드하고 Python 함수나 ASE Calculator(KangD3Calculator)로 에너지·힘·응력을 계산합니다. GPU가 없는 로그인 노드에서는 CUDAARCHS=89처럼 아키텍처만 지정해 빌드하면 됩니다.",
         noteEn:
-          "Install with a single pip command to evaluate DFT-D3 energy, forces, and stress directly in Python or as an ASE calculator (KangD3Calculator). On GPU-less login nodes, set CUDAARCHS=<arch>."
+          "A single pip install builds libkangd3.so and exposes both the Python API and ASE KangD3Calculator. On GPU-less login nodes, set CUDAARCHS=<arch> (for example, 89 for Ada or 120 for Blackwell)."
       },
       lammps: {
         labelKo: "LAMMPS (pair_style d3/kang)",
         labelEn: "LAMMPS (pair_style d3/kang)",
         code: `git clone --depth 1 https://github.com/lammps/lammps.git\ngit clone ${kdRepoUrl}.git\nbash KANG-D3/install.sh lammps\n\ncd lammps && cmake -S cmake -B build -D CMAKE_BUILD_TYPE=Release -D CMAKE_CUDA_ARCHITECTURES=89 -D PKG_MOLECULE=ON -D BUILD_MPI=ON\ncmake --build build -j 8 && ./build/lmp -h | grep d3/kang`,
         noteKo:
-          "install.sh로 LAMMPS에 d3/kang을 추가한 뒤, 입력 스크립트에 pair_style d3/kang bj pbe 한 줄만 넣으면 별도 튜닝 없이 GPU에서 바로 실행됩니다.",
+          "install.sh로 LAMMPS 소스에 d3/kang을 패치한 뒤 입력 스크립트에 pair_style d3/kang bj pbe를 넣으면 GPU에서 바로 돌아갑니다. 기본값은 mixed 정밀도와 자동 튜닝이고 비열역학 스텝에서는 힘 전용(NOEV) 커널이 자동 선택됩니다.",
         noteEn:
-          "Add pair_style d3/kang to LAMMPS with install.sh, then add a single line (pair_style d3/kang bj pbe) to your input script—no manual GPU tuning required."
+          "Patch a LAMMPS source tree with install.sh and add pair_style d3/kang bj pbe to your input script. Mixed precision, live autotuning, and forces-only evaluation on non-thermo steps are active by default."
       },
       mlip: {
         labelKo: "MLIP + D3 결합",
         labelEn: "MLIP + D3 Coupling",
         code: `# Combine MACE / Symmetrix-XL / Kokkos ML-IAP / SevenNet with GPU DFT-D3\npair_style hybrid/overlay symmetrix/mace/kk ... d3/kang bj pbe\npair_coeff * * symmetrix/mace/kk model.json Cr Mn Fe Co Ni\npair_coeff * * d3/kang Cr Mn Fe Co Ni`,
         noteKo:
-          "pair_style hybrid/overlay로 MACE·Symmetrix·SevenNet 같은 머신러닝 포텐셜에 D3 분산 보정을 그대로 얹을 수 있습니다. 추가 메모리 부담이 거의 없어 대형 시스템도 안정적으로 돌아갑니다.",
+          "pair_style hybrid/overlay로 MACE·Symmetrix·SevenNet 같은 MLIP 위에 d3/kang 분산 보정을 그대로 얹습니다. 11만~13만 원자 MD에서도 추가 VRAM은 0–70 MiB에 그칩니다.",
         noteEn:
-          "Layer DFT-D3 onto MACE, Symmetrix, or SevenNet via LAMMPS hybrid/overlay with minimal extra VRAM or runtime overhead—even for 100k+ atom MLIP simulations."
+          "Combine d3/kang with MACE, Symmetrix, or SevenNet through LAMMPS pair_style hybrid/overlay. At 112k–131k atoms, two-body mixed D3 adds 11.9–13.9% step time and 0–70 MiB of VRAM."
       },
       clib: {
         labelKo: "C 라이브러리 (libkangd3.so)",
         labelEn: "C Library (libkangd3.so)",
         code: `cmake -S lib -B build-lib -D CMAKE_CUDA_ARCHITECTURES=89\ncmake --build build-lib -j          # builds libkangd3.so\nexport PYTHONPATH=$PWD/python\n\n# Verify accuracy against simple-dftd3:\npython3 python/tests/test_kangd3.py gpu`,
         noteKo:
-          "자체 C/C++/Fortran 시뮬레이션 코드에 libkangd3.so를 직접 링크해 D3 에너지·힘·응력 계산을 호출할 수 있습니다.",
+          "자체 C·C++·Fortran 시뮬레이션 코드에 libkangd3.so와 lib/kangd3.h를 링크해 D3 에너지·힘·응력을 직접 호출합니다. 내장 테스트로 simple-dftd3와의 수치 정합성도 바로 검증합니다.",
         noteEn:
-          "Link libkangd3.so directly from custom C, C++, or Fortran MD codes via lib/kangd3.h, and verify numerical agreement with simple-dftd3 using the included test suite."
+          "Link libkangd3.so against custom C, C++, or Fortran codes via lib/kangd3.h, then run python/tests/test_kangd3.py to verify agreement with simple-dftd3."
       }
     };
     const activeKdTab = kdTabData[state.kdTab] || kdTabData.python;
@@ -2592,39 +2592,39 @@
         : [
             {
               kicker: "MILLION-ATOM SCALE",
-              titleKo: "100만 원자 이상도 가볍게 도는 저메모리 GPU 계산",
-              titleEn: "Million-Atom Scale Under 700 MiB VRAM",
+              titleKo: "이웃 리스트 없는 셀 순회 · 105만 원자 697 MiB",
+              titleEn: "Cell-Indexed Traversal Past 1M Atoms",
               descKo:
-                "기존 GPU D3 코드들이 메모리 부족(OOM)으로 멈추는 수십만~100만 원자 이상 대형 시스템도 단일 GPU 메모리 700 MiB 미만으로 빠르고 안정적으로 계산합니다.",
+                "쌍별 이웃 리스트를 메모리에 올리지 않아 기존 GPU D3 코드가 OOM으로 멈추는 수십만~105만 원자 시스템도 끝까지 계산합니다. RTX 4090 기준 105만 원자 1스텝이 204–432 ms(mixed)이며 피크 VRAM은 697 MiB 이하입니다.",
               descEn:
-                "Run systems beyond one million atoms on a single GPU in under 700 MiB of VRAM—avoiding the out-of-memory ceiling of conventional GPU D3 implementations."
+                "Skipping materialized pair lists lets a single 24 GB GPU run 1,048,576 atoms where pair-list codes hit OOM. On an RTX 4090, mixed-precision two-body steps finish in 204–432 ms with peak VRAM at 397–697 MiB (397–879 MiB in fp64)."
             },
             {
-              kicker: "PLUG-AND-PLAY WITH MLIP",
-              titleKo: "MACE · SevenNet 등 MLIP와 간편한 결합",
-              titleEn: "Drop-In Dispersion for MLIP Simulations",
+              kicker: "MLIP COUPLING",
+              titleKo: "MACE · SevenNet · Symmetrix와 바로 결합",
+              titleEn: "Direct Coupling with MACE, SevenNet, and Symmetrix",
               descKo:
-                "LAMMPS hybrid/overlay 한 줄로 MACE·Symmetrix·SevenNet 같은 범용 머신러닝 포텐셜에 분산 보정을 추가할 수 있으며, 10만 원자급 MD에서도 시간·메모리 부담이 작습니다.",
+                "LAMMPS의 pair_style hybrid/overlay에 d3/kang 한 줄만 추가하면 범용 MLIP에 반데르발스 보정이 붙습니다. 11만~13만 원자 MACE-MPA-0 MD 기준 스텝 시간 증가는 11.9–13.9%, 추가 VRAM은 0–70 MiB 수준입니다.",
               descEn:
-                "Pair seamlessly with MACE, Symmetrix, or SevenNet via LAMMPS hybrid/overlay, adding dispersion corrections with low runtime and memory overhead."
+                "Add d3/kang to LAMMPS pair_style hybrid/overlay to run dispersion alongside MACE, Symmetrix, or SevenNet. Across 112k–131k atom MACE-MPA-0 NVE runs, two-body mixed D3 adds 11.9–13.9% step time and 0–70 MiB on top of the 8.7–11.1 GiB MLIP footprint."
             },
             {
-              kicker: "STANDARD D3 ACCURACY & OPTIONS",
-              titleKo: "표준 DFT-D3 정확도 · 전체 댐핑 & 삼체(ATM) 지원",
-              titleEn: "Reference D3 Accuracy, All Dampings & 3-Body ATM",
+              kicker: "ACCURACY & 3-BODY ATM",
+              titleKo: "표준 DFT-D3 정합 · 전 댐핑 & 3체 ATM 지원",
+              titleEn: "Reference Parity, All Dampings, and Tiled ATM",
               descKo:
-                "표준 simple-dftd3와 동일한 수준의 에너지·힘 정확도를 유지하며, BJ · Zero · BJM · ZeroM 댐핑, 주요 DFT 범함수, 선택적 삼체(ATM) 분산, 주기/비주기 경계 조건을 모두 지원합니다.",
+                "simple-dftd3 대비 fp64 오차가 1.63×10⁻⁹ eV/atom 이하(mixed vs fp64는 7.49×10⁻⁸ eV/atom 이하)로 맞습니다. BJ·Zero·BJM·ZeroM 댐핑과 주요 범함수, 비주기·삼사정계 셀, 선택적 3체 ATM(three_body yes)과 힘 전용 모드(NOEV)까지 지원합니다.",
               descEn:
-                "Matches reference simple-dftd3 energies and forces while supporting BJ, Zero, BJM, and ZeroM dampings, major DFT functionals, optional 3-body ATM, and general periodic/non-periodic boxes."
+                "System-scale fp64 energies agree with simple-dftd3 within 1.63e-9 eV/atom (mixed vs. fp64 within 7.49e-8 eV/atom up to 1.05M atoms). Supports BJ, Zero, BJM, and ZeroM dampings, major functionals, triclinic and non-periodic cells, forces-only evaluation, and optional tiled three-body ATM."
             },
             {
-              kicker: "ZERO-TUNING SETUP",
-              titleKo: "별도 설정 없는 자동 실행 & 다양한 인터페이스",
-              titleEn: "Zero-Tuning Setup Across Interfaces",
+              kicker: "LIVE AUTOTUNING & APIS",
+              titleKo: "실행 중 자동 튜닝 & 4가지 인터페이스",
+              titleEn: "Live Cross-GPU Autotuning Across Four Interfaces",
               descKo:
-                "사용 중인 NVIDIA GPU(RTX · A6000 · H100 · Blackwell 등)에 맞춰 실행 설정을 자동으로 잡아 주며, LAMMPS · Python · ASE · C 라이브러리 중 원하는 환경에서 바로 쓸 수 있습니다.",
+                "첫 스텝들에서 실제 에너지·힘을 계산하면서 스레드 수와 셀 크기를 자동으로 찾습니다. RTX 4090·A6000·RTX PRO 6000 Blackwell에서 오라클 대비 중앙값 1.001–1.003배 속도를 냅니다. 같은 CUDA 엔진을 LAMMPS·Python·ASE·C 라이브러리에서 그대로 씁니다.",
               descEn:
-                "Automatically adapts to your NVIDIA GPU without manual parameter tuning, and works across LAMMPS, Python, ASE, and C."
+                "A dual-anchor autotuner picks thread count and cell width during live MD steps, reaching 1.001–1.003x of oracle runtime (median) across RTX 4090, A6000, and RTX PRO 6000 Blackwell. Use the same CUDA engine from LAMMPS, Python, ASE, or the C API."
             }
           ];
 
@@ -2632,26 +2632,26 @@
       {
         src: `assets/kangd3_lammps.webp?v=${ASSET_VER}`,
         title: "LAMMPS Two-Body Speed (up to 1.05M Atoms)",
-        subKo: "RTX 4090 기준 100만 원자 0.21–0.44초/스텝 (유기물·물·고엔트로피 합금)",
-        subEn: "0.21–0.44 s/step at 1.05M atoms on RTX 4090 across alkane, water, and HEA systems"
+        subKo: "RTX 4090 기준 105만 원자 204–432 ms/스텝 (Al-알케인·물·CrMnFeCoNi HEA, mixed)",
+        subEn: "204–432 ms/step at 1,048,576 atoms on RTX 4090 across Al-alkane, water, and HEA (mixed)"
       },
       {
         src: `assets/kangd3_memory.webp?v=${ASSET_VER}`,
-        title: "GPU Memory & Maximum System Size",
-        subKo: "100만 원자 이상에서도 700 MiB 이하 VRAM 유지 (기존 GPU D3 대비 대폭 절감)",
-        subEn: "Stays under 700 MiB VRAM past 1.05M atoms where existing GPU D3 codes run out of memory"
+        title: "GPU Memory & Maximum System Reach",
+        subKo: "105만 원자에서 397–697 MiB(mixed) / 397–879 MiB(fp64) 유지, 타 GPU 코드 OOM 구간 돌파",
+        subEn: "397–697 MiB (mixed) and 397–879 MiB (fp64) at 1.05M atoms, past the OOM limits of pair-list codes"
       },
       {
         src: `assets/kangd3_atm.webp?v=${ASSET_VER}`,
         title: "Three-Body ATM Dispersion Scaling",
-        subKo: "10만 원자급 시스템에서 3체 ATM 분산 고속 평가 (600 MiB 이하 VRAM)",
-        subEn: "Fast 3-body ATM dispersion up to 131k atoms within 600 MiB VRAM"
+        subKo: "11만~13만 원자 3체 ATM 2.10–5.26초/스텝(LAMMPS), 437–607 MiB VRAM (LASP-D3 대비 107–253배)",
+        subEn: "2.10–5.26 s/step (LAMMPS) at 112k–131k atoms in 437–607 MiB VRAM (107–253x faster than LASP-D3 ATM)"
       },
       {
         src: `assets/kangd3_mace.webp?v=${ASSET_VER}`,
         title: "Coupled MACE-MPA-0 MD Overhead",
-        subKo: "10만 원자급 MACE MD에 결합 시 스텝 시간 +13–14%, 추가 VRAM 0–70 MiB",
-        subEn: "Adds ~13–14% step time and 0–70 MiB extra VRAM on top of 100k+ atom MACE MD"
+        subKo: "11만~13만 원자 MACE-MPA-0 MD 결합 시 2B +11.9–13.9% 시간, 추가 VRAM 0–70 MiB",
+        subEn: "+11.9–13.9% step time and 0–70 MiB extra VRAM on 112k–131k atom MACE-MPA-0 NVE MD"
       }
     ];
 
@@ -2835,7 +2835,7 @@
               <div>
                 <h2 class="sw-app-name">${escapeHtml(swKd.name || "KANG-D3")} <span style="font-weight:500;font-size:0.60em;color:#94a3b8;">· ${escapeHtml(swKd.subtitle || "GPU DFT-D3 Engine")}</span></h2>
                 <div class="sw-badge-row">
-                  <span class="sw-badge">${escapeHtml(swKd.version || "v0.1.0")}</span>
+                  <span class="sw-badge">${escapeHtml(swKd.version || "v0.1.2")}</span>
                   <span class="sw-badge">${escapeHtml(swKd.license || "GPL-2.0")}</span>
                   <span class="sw-badge muted">${escapeHtml(swKd.badge3 || "LAMMPS · Python / ASE · C")}</span>
                   <span class="sw-badge muted">${escapeHtml(swKd.badge4 || "Zenodo DOI")}</span>
@@ -2846,9 +2846,9 @@
             <p class="sw-hero-desc">${escapeHtml(
               ko
                 ? swKd.heroDescKo ||
-                    "LAMMPS와 Python/ASE에서 수십만~100만 원자 이상 규모의 분자동역학에 DFT-D3 반데르발스 분산 보정을 바로 적용할 수 있는 GPU 엔진입니다. 메모리 사용량이 매우 적어(100만 원자 기준 700 MiB 미만) MACE·SevenNet 같은 머신러닝 포텐셜(MLIP)과 함께 쓰기 좋습니다."
+                    "LAMMPS와 Python/ASE에서 쓰는 단일 GPU용 DFT-D3 분산 보정 엔진입니다. 이웃 리스트를 따로 저장하지 않고 공간 셀 순회로 계산해 105만 원자 규모에서도 GPU 메모리가 697 MiB(mixed) 이하에 머뭅니다. MACE·Symmetrix·SevenNet 같은 머신러닝 포텐셜(MLIP)에 pair_style hybrid/overlay로 바로 결합됩니다. 선택적 3체 ATM 분산과 자동 커널 튜닝도 기본으로 켜져 있습니다."
                 : swKd.heroDescEn ||
-                    "A GPU-accelerated DFT-D3 dispersion correction engine for LAMMPS and Python/ASE. Designed for large-scale MD and machine-learning potentials (MACE, SevenNet, Symmetrix), it scales past one million atoms in under 700 MiB of GPU memory with reference-level accuracy."
+                    "KANG-D3 computes real-space DFT-D3 dispersion on a single NVIDIA GPU for LAMMPS, Python/ASE, and C. Spatial cell traversal replaces pair-list storage, holding two-body memory at 397–697 MiB (mixed) and 397–879 MiB (fp64) past one million atoms. It couples directly to MACE, Symmetrix, and SevenNet via hybrid/overlay, with optional three-body ATM dispersion and live GPU autotuning enabled by default."
             )}</p>
 
             <div class="sw-cmd-bar">
@@ -2858,14 +2858,14 @@
 
             <div class="sw-cta-row">
               <a href="${escapeHtml(safeUrl(kdRepoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-primary">GitHub (dilab-pnu/KANG-D3) &nearr;</a>
-              <a href="${escapeHtml(safeUrl(kdZenodoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">${escapeHtml(swKd.secondaryLabel || "Zenodo Archive (v0.1.0 DOI)")} &nearr;</a>
+              <a href="${escapeHtml(safeUrl(kdZenodoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">${escapeHtml(swKd.secondaryLabel || "Zenodo Archive (v0.1.2 DOI)")} &nearr;</a>
             </div>
           </div>
 
-          <div class="sw-gui-frame sw-gui-frame-light" data-cover-img="assets/kangd3_arch.webp?v=${ASSET_VER}" data-cover-title="KANG-D3 — Overview & Cross-GPU Scaling" role="button" tabindex="0">
-            <img src="assets/kangd3_arch.webp?v=${ASSET_VER}" alt="KANG-D3 Overview and Cross-GPU Scaling">
+          <div class="sw-gui-frame sw-gui-frame-light" data-cover-img="assets/kangd3_arch.webp?v=${ASSET_VER}" data-cover-title="KANG-D3 · Architecture, Autotuning & Cross-GPU Scaling" role="button" tabindex="0">
+            <img src="assets/kangd3_arch.webp?v=${ASSET_VER}" alt="KANG-D3 Architecture, Autotuning, and Cross-GPU Scaling">
             <div class="sw-gui-caption">
-              <span>Overview · Scaling &amp; Accuracy</span>
+              <span>Architecture · Autotuning &amp; Scaling</span>
               <span>${ko ? "클릭해 확대" : "Click to enlarge"}</span>
             </div>
           </div>
@@ -2882,7 +2882,7 @@
           </div>
           <div class="sw-req-cell">
             <div class="sw-req-lbl">Scale &amp; Memory</div>
-            <div class="sw-req-val">1M+ Atoms · &lt; 700 MiB</div>
+            <div class="sw-req-val">1.05M Atoms · &le; 697 MiB</div>
           </div>
           <div class="sw-req-cell">
             <div class="sw-req-lbl">MLIP Ready</div>
@@ -2940,8 +2940,8 @@
           <h2 class="group-heading" style="margin-top:0;">${ko ? "논문 인용 안내 (How to Cite KANG-D3)" : "Citation (How to Cite KANG-D3)"}</h2>
           <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);line-height:1.6;">${
             ko
-              ? "분자동역학이나 MLIP 계산에 KANG-D3를 사용하신 경우, 원 DFT-D3 논문(Grimme et al., J. Chem. Phys. 2010; J. Comput. Chem. 2011)과 함께 아래 소프트웨어 아카이브를 인용해 주시기 바랍니다:"
-              : "If you use KANG-D3 in your simulations, please cite this release together with the original DFT-D3 papers (Grimme et al., J. Chem. Phys. 2010; J. Comput. Chem. 2011):"
+              ? "분자동역학이나 MLIP 시뮬레이션에 KANG-D3를 사용했다면 원 DFT-D3 논문(Grimme et al., J. Chem. Phys. 2010; J. Comput. Chem. 2011)과 함께 아래 소프트웨어 아카이브를 인용해 주세요."
+              : "If KANG-D3 contributes to your simulations, please cite this release along with the original DFT-D3 papers (Grimme et al., J. Chem. Phys. 2010; J. Comput. Chem. 2011):"
           }<br><em style="color:var(--ink);">${escapeHtml(kdCiteSentence)}</em></p>
           <pre class="sw-code-block"><code>${escapeHtml(kdCiteBibtex)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(kdCiteBibtex)}">${ko ? "복사" : "Copy"}</button></pre>
         </section>
@@ -2956,8 +2956,8 @@
             getPageDesc(
               "software",
               ko,
-              "Data Intelligence Lab에서 개발·공개하는 원자구조 시각화 스튜디오(ATMOS)와 초고속 GPU DFT-D3 엔진(KANG-D3)입니다.",
-              "Open-source computational materials software developed at DI Lab @ PNU — atomistic visualization (ATMOS) and GPU-accelerated dispersion corrections (KANG-D3)."
+              "Data Intelligence Lab에서 개발해 공개하는 원자구조 시각화 스튜디오 ATMOS와 GPU 기반 DFT-D3 분산 보정 엔진 KANG-D3입니다.",
+              "Open-source computational materials tools from DI Lab @ PNU: ATMOS for atomistic visualization and KANG-D3 for GPU DFT-D3 dispersion."
             )
           )}</p>
         </div>
@@ -2979,13 +2979,13 @@
           <button type="button" role="tab" aria-selected="${activeTool === "kangd3"}" class="sw-tool-card ${activeTool === "kangd3" ? "active" : ""}" data-sw-tool="kangd3">
             <div class="sw-tool-card-head">
               <span class="sw-tool-idx">02 · GPU DISPERSION ENGINE</span>
-              <span class="sw-tool-ver">${escapeHtml(swKd.version || "v0.1.0")} · ${escapeHtml(swKd.license || "GPL-2.0")}</span>
+              <span class="sw-tool-ver">${escapeHtml(swKd.version || "v0.1.2")} · ${escapeHtml(swKd.license || "GPL-2.0")}</span>
             </div>
             <div class="sw-tool-title">${escapeHtml(swKd.name || "KANG-D3")} <span class="sw-tool-sub">${escapeHtml(swKd.subtitle || "GPU DFT-D3 Engine")}</span></div>
             <p class="sw-tool-desc">${escapeHtml(
               ko
-                ? swKd.switcherDescKo || "대규모 분자동역학·MLIP 계산에 바로 붙이는 초고속 GPU DFT-D3 분산 보정 엔진 (LAMMPS · Python/ASE)"
-                : swKd.switcherDescEn || "Fast, low-memory GPU DFT-D3 dispersion correction for large-scale MD and MLIP simulations (LAMMPS & Python/ASE)."
+                ? swKd.switcherDescKo || "100만 원자 이상 분자동역학과 MLIP 시뮬레이션에 바로 붙는 저메모리 GPU DFT-D3 엔진 (LAMMPS · Python/ASE)"
+                : swKd.switcherDescEn || "Neighbor-list-free GPU DFT-D3 dispersion engine for million-atom MD and MLIP simulations (LAMMPS, Python/ASE, C)."
             )}</p>
           </button>
         </div>

@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed45";
+  const ASSET_VER = "ed46";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -773,6 +773,22 @@
     if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(s)) return s;
     return "#";
   }
+
+  window.DILabUtil = {
+    esc: escapeHtml,
+    escapeHtml,
+    safeUrl,
+    getOAuthRelayUrl() {
+      if (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) {
+        return window.LAB_DATA.adminConfig.oauthRelayUrl;
+      }
+      try {
+        const local = window.localStorage.getItem("dilab_oauth_relay_url");
+        if (local) return local;
+      } catch (_) {}
+      return "";
+    }
+  };
 
   function resolveAsset(src) {
     const raw = window.__dilabResolveAsset ? window.__dilabResolveAsset(src) : src;
@@ -5814,11 +5830,32 @@
   }
 
   function syncRouteFromHash() {
-    closeLightbox();
-    closeMemberDossier();
     const hash = (window.location.hash || "#home").replace("#", "").toLowerCase();
     const valid = ["home", "members", "research", "publications", "software", "news", "photo", "location", "playground", "calendar", "board", "admin"];
-    state.route = valid.includes(hash) ? hash : "home";
+    const nextRoute = valid.includes(hash) ? hash : "home";
+    if (
+      state.route === "admin" &&
+      nextRoute !== "admin" &&
+      typeof window.__dilabAdminHasUnsavedChanges === "function" &&
+      window.__dilabAdminHasUnsavedChanges()
+    ) {
+      const okLeave = window.confirm(
+        state.lang === "ko"
+          ? "관리자 스튜디오에 배포하지 않은 변경사항이 있습니다. 저장하지 않고 이동할까요?"
+          : "You have unpublished changes in Admin Studio. Leave without publishing?"
+      );
+      if (!okLeave) {
+        try {
+          window.history.replaceState(null, "", "#admin");
+        } catch (_) {
+          window.location.hash = "#admin";
+        }
+        return;
+      }
+    }
+    closeLightbox();
+    closeMemberDossier();
+    state.route = nextRoute;
     navEl.classList.remove("open");
     navToggle.setAttribute("aria-expanded", "false");
     render();
@@ -5904,7 +5941,7 @@
     searchInput.type = "search";
     searchInput.placeholder = "이름, 소속, 이메일, 월드 검색...";
     searchInput.style.cssText =
-      "flex:1;min-width:0;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;color:#0f172a;background:#f8fafc;outline:none;";
+      "flex:1;min-width:0;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;color:#0f172a;background:#f8fafc;";
     toolbar.appendChild(searchInput);
 
     const bodyEl = document.createElement("div");
@@ -6004,13 +6041,18 @@
           if (!window.confirm(`${item.name} (${item.email})의 활성 세션을 즉시 차단할까요?`)) return;
           btnRevoke.disabled = true;
           try {
-            await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
+            const res = await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
               body: JSON.stringify({ action: "revoke", email: item.email })
             });
+            const j = await res.json().catch(() => null);
+            if (!res.ok || (j && j.ok === false)) {
+              throw new Error((j && j.error) || `HTTP ${res.status}`);
+            }
             await loadLogs();
-          } catch (_) {
+          } catch (err) {
+            summaryEl.textContent = `세션 차단 실패: ${err && err.message ? err.message : "네트워크 오류"}`;
             btnRevoke.disabled = false;
           }
         });
@@ -6024,13 +6066,18 @@
           if (!window.confirm(`${item.name} (${item.email})의 방문 기록을 삭제할까요?`)) return;
           btnDel.disabled = true;
           try {
-            await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
+            const res = await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
               body: JSON.stringify({ action: "delete", id: item.id })
             });
+            const j = await res.json().catch(() => null);
+            if (!res.ok || (j && j.ok === false)) {
+              throw new Error((j && j.error) || `HTTP ${res.status}`);
+            }
             await loadLogs();
-          } catch (_) {
+          } catch (err) {
+            summaryEl.textContent = `기록 삭제 실패: ${err && err.message ? err.message : "네트워크 오류"}`;
             btnDel.disabled = false;
           }
         });
@@ -6096,7 +6143,7 @@
   // Shared GitHub OAuth & token helper (used by calendar.js, board.js, admin.js, race.js)
   window.DILabAuth = {
     getRelayUrl() {
-      return (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) || "";
+      return window.DILabUtil ? window.DILabUtil.getOAuthRelayUrl() : "";
     },
     readToken() {
       try {

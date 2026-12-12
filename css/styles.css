@@ -9,7 +9,8 @@
   --obsidian-border: rgba(148, 163, 184, 0.16);
   --ink: #0b1320;
   --ink-secondary: #3e4c63;
-  --ink-muted: #64748b;
+  --ink-muted: #4f5f76;
+  --ink-muted-dark: #94a3b8;
   --navy: #0a192f;
   --navy-light: #162e52;
   --accent: #005bac;
@@ -51,6 +52,44 @@ body {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.skip-link {
+  position: fixed;
+  left: 12px;
+  top: -100px;
+  z-index: 2000;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--navy);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(10, 25, 47, 0.25);
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus {
+  top: 12px;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+html[lang="ko"] body {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+html[lang="ko"] .quote-text {
+  font-style: normal;
+}
+
+h1,
+h2,
+.page-title,
+.band-title {
+  text-wrap: balance;
 }
 
 @keyframes routeFadeIn {
@@ -2478,7 +2517,7 @@ video.pillar-fig {
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .pg-back-btn:hover {
@@ -2515,7 +2554,7 @@ video.pillar-fig {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .station-chip:hover {
@@ -11392,7 +11431,6 @@ body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 170px;
   }
 
   body.members-app-mode .site-footer {
@@ -11544,7 +11582,7 @@ body {
 
   #calendar-app-root .sim-btn,
   #board-app-root .sim-btn {
-    min-height: 42px;
+    min-height: 44px;
   }
 
   /* Board Mobile Optimization */
@@ -11636,7 +11674,7 @@ body {
 
   .board-comment-form .sim-btn {
     flex: 0 0 auto;
-    height: 42px;
+    height: 44px;
     padding: 0 14px;
     white-space: nowrap;
   }
@@ -12165,4 +12203,138 @@ body {
   color: #0f5c57;
   font-weight: 700;
   font-size: 11.5px;
+}
+
+/* ==========================================================================
+   Performance, Dark-Surface Contrast & Mobile UX Polish (P0/P1/P2 Audit)
+   ========================================================================== */
+.pub-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+.site-footer .footer-meta,
+.site-footer .footer-sub,
+.site-footer .footer-copy {
+  color: var(--ink-muted-dark);
+}
+
+@media (max-width: 768px) {
+  .site-header .container {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .header-inner {
+    min-height: 58px;
+    gap: 10px;
+  }
+
+  .brand {
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .brand-mark-slot,
+  .brand-mark-slot svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .brand-text {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .brand-name {
+    font-size: 14.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .header-actions {
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  .lang-btn,
+  .header-icon-btn,
+  .nav-toggle {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .hero-spec-tab,
+  .filter-btn,
+  .sim-btn,
+  .members-hub-tab,
+  .pg-like-btn,
+  .flagship-pub-link,
+  .pub-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .search-input {
+    min-height: 44px;
+  }
+
+  .cover-mini-btn {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .cover-dots {
+    gap: 8px;
+  }
+
+  .cover-dot {
+    height: 44px;
+    padding: 20px 0;
+    background-clip: content-box;
+    border-radius: 0;
+  }
+
+  .footer-nav-col a,
+  .footer-right a,
+  .band-link,
+  .obsidian-more {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .cal-pwa-opt-label {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  .brand-sub {
+    display: none;
+  }
+
+  .brand-name {
+    font-size: 14px;
+  }
 }

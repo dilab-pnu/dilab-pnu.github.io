@@ -290,10 +290,10 @@
   };
 
   function getOAuthRelayUrl() {
-    if (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) {
-      return window.LAB_DATA.adminConfig.oauthRelayUrl;
+    if (window.DILabUtil && typeof window.DILabUtil.getOAuthRelayUrl === "function") {
+      return window.DILabUtil.getOAuthRelayUrl();
     }
-    return "";
+    return (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) || "";
   }
 
   function normalizePresenters(rawVal) {
@@ -372,6 +372,7 @@
   }
 
   function esc(str) {
+    if (window.DILabUtil && typeof window.DILabUtil.esc === "function") return window.DILabUtil.esc(str);
     return String(str == null ? "" : str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")

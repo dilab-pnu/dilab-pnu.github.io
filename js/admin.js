@@ -15,17 +15,11 @@
   const REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
   const EDITORS_TEAM = "website-editors";
 
-  // Set this URL once the 1-minute Cloudflare Worker (dilab-oauth-worker/worker.js) is deployed,
-  // or configure it dynamically in the Maintainer settings box (saved in data.js config so all users share it!).
   function getOAuthRelayUrl() {
-    if (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) {
-      return window.LAB_DATA.adminConfig.oauthRelayUrl;
+    if (window.DILabUtil && typeof window.DILabUtil.getOAuthRelayUrl === "function") {
+      return window.DILabUtil.getOAuthRelayUrl();
     }
-    try {
-      const local = localStorage.getItem("dilab_oauth_relay_url");
-      if (local) return local;
-    } catch (_) {}
-    return "";
+    return (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) || "";
   }
 
   function utf8ToBase64(str) {
@@ -47,12 +41,21 @@
   }
 
   function esc(s) {
+    if (window.DILabUtil && typeof window.DILabUtil.esc === "function") return window.DILabUtil.esc(s);
     return String(s == null ? "" : s)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+
+  function inferGraduateDegree(groupObj, gi) {
+    const label = `${(groupObj && groupObj.titleEn) || ""} ${(groupObj && groupObj.titleKo) || ""}`;
+    if (/Ph\.?\s*D|박사/i.test(label)) return { degree: "Ph.D.", degreeKo: "박사" };
+    if (/M\.?\s*S|석사/i.test(label)) return { degree: "M.S.", degreeKo: "석사" };
+    if (/B\.?\s*S|학부|학사/i.test(label)) return { degree: "B.S.", degreeKo: "학사" };
+    return gi <= 1 ? { degree: "Ph.D.", degreeKo: "박사" } : gi === 2 ? { degree: "M.S.", degreeKo: "석사" } : { degree: "B.S.", degreeKo: "학사" };
   }
 
   function safeUrlInput(u) {
@@ -3030,28 +3033,30 @@
     document.querySelectorAll("[data-grad-mem]").forEach((b) => {
       b.addEventListener("click", () => {
         const [gi, mi] = b.getAttribute("data-grad-mem").split(",").map(Number);
-        const m = D.memberGroups[gi].members[mi];
-        const pos = prompt(`${m.nameKo} 님의 졸업 후 현 소속(예: 삼성SDI)을 입력하세요:`, "—");
-        if (pos === null) return;
-        const deg = gi === 0 ? "Ph.D." : gi <= 2 ? "M.S." : "B.S.";
-        const degKo = gi === 0 ? "박사" : gi <= 2 ? "석사" : "학사";
+        const grp = D.memberGroups[gi];
+        const m = grp && grp.members[mi];
+        if (!m) return;
+        if (!confirm(`${m.nameKo} 연구원을 졸업생(Alumni) 명단으로 전환할까요?\n전환 후 아래 졸업생 편집창에서 학위와 현 소속(국·영문)을 바로 수정할 수 있습니다.`)) return;
+        const { degree, degreeKo } = inferGraduateDegree(grp, gi);
         D.alumni.unshift({
-          name: m.name.replace(/\s*\(.*?\)/g, ""),
-          nameKo: m.nameKo.replace(/\s*\(.*?\)/g, ""),
-          degree: deg,
-          degreeKo: degKo,
-          position: pos || "—",
-          positionKo: pos || "—"
+          name: m.name.replace(/\s*\(.*?\)/g, "").trim(),
+          nameKo: m.nameKo.replace(/\s*\(.*?\)/g, "").trim(),
+          degree,
+          degreeKo,
+          position: "—",
+          positionKo: "—"
         });
-        D.memberGroups[gi].members.splice(mi, 1);
+        grp.members.splice(mi, 1);
         if (adminState.editingMem && adminState.editingMem.gi === gi) {
           if (adminState.editingMem.mi === mi) adminState.editingMem = null;
           else if (adminState.editingMem.mi > mi) adminState.editingMem.mi -= 1;
         }
-        if (adminState.editingAlumIdx >= 0) adminState.editingAlumIdx += 1;
+        adminState.editingAlumIdx = 0;
         adminState.dirty = true;
-        setBanner(`${m.nameKo} 님이 졸업생(Alumni) 명단으로 이동되었습니다.`, "ok");
+        setBanner(`${m.nameKo} 님이 졸업생(${degreeKo}) 명단으로 이동되었습니다. 아래 폼에서 현 소속과 학위를 확인·저장하세요.`, "ok");
         rerender();
+        const alumCard = document.getElementById("adm-alum-editor-card");
+        if (alumCard) alumCard.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     });
 
@@ -3543,4 +3548,18 @@
       });
     }
   };
+
+  window.__dilabAdminHasUnsavedChanges = function () {
+    return Boolean(adminState.stage === "editor" && adminState.dirty);
+  };
+
+  if (!window.__dilabAdminBeforeUnloadBound) {
+    window.__dilabAdminBeforeUnloadBound = true;
+    window.addEventListener("beforeunload", (ev) => {
+      if (window.__dilabAdminHasUnsavedChanges && window.__dilabAdminHasUnsavedChanges()) {
+        ev.preventDefault();
+        ev.returnValue = "";
+      }
+    });
+  }
 })();

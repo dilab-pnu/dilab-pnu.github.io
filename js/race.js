@@ -47,6 +47,9 @@
   }
 
   function readStoredToken() {
+    if (window.DILabAuth && typeof window.DILabAuth.getHubToken === "function") {
+      return window.DILabAuth.getHubToken();
+    }
     try {
       return window.localStorage.getItem("dilab_gh_token") || window.sessionStorage.getItem("dilab_gh_token") || "";
     } catch (_) {

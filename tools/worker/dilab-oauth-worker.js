@@ -14,6 +14,11 @@ const ALLOWED_CATEGORIES = new Set(["meeting", "conference", "class", "deadline"
 const ALLOWED_BOARD_CATEGORIES = new Set(["suggestion", "equipment", "environment", "seminar", "free"]);
 const ALLOWED_BOARD_STATUSES = new Set(["open", "reviewing", "resolved"]);
 const ALLOWED_NEXT = new Set(["admin", "calendar", "board"]);
+const SESSION_TOKEN_PREFIX = "dls_";
+const SESSION_TTL_DAYS = 180;
+const SESSION_MAX_LIFETIME_DAYS = 365;
+const SESSION_ROLLING_REFRESH_MS = 24 * 60 * 60 * 1000;
+const SESSION_MAX_PER_USER = 20;
 const ALLOWED_ORIGINS = [
   "https://dilab-pnu.github.io",
   "https://dilab.pusan.ac.kr",
@@ -42,63 +47,158 @@ async function sha256Hex(input) {
 }
 
 async function ghApi(path, token) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "dilab-oauth-worker"
-    }
-  });
+  let res;
+  try {
+    res = await fetch(`https://api.github.com${path}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "dilab-oauth-worker"
+      }
+    });
+  } catch (_) {
+    return { ok: false, status: 0, data: null, networkError: true };
+  }
   let data = null;
   try {
     data = await res.json();
   } catch (_) {}
-  return { ok: res.ok, status: res.status, data };
+  return { ok: res.ok, status: res.status, data, networkError: false };
 }
 
-async function verifyLabMember(request, env) {
-  const auth = request.headers.get("Authorization") || "";
-  const m = auth.match(/^Bearer\s+(.+)$/i);
-  const token = m ? m[1].trim() : "";
-  if (!token) {
-    return { ok: false, status: 401, error: "Missing Authorization token" };
+function isTransientGitHubStatus(res) {
+  if (!res) return true;
+  if (res.networkError || res.status === 0) return true;
+  if (res.status === 429 || res.status >= 500) return true;
+  if (res.status === 403 && res.data && /rate limit/i.test(String(res.data.message || ""))) {
+    return true;
   }
+  return false;
+}
 
+const sessionSchemaPromises = new WeakMap();
+async function ensureSessionsSchema(db) {
+  if (!db) return;
+  let p = sessionSchemaPromises.get(db);
+  if (!p) {
+    p = (async () => {
+      await db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS lab_sessions (
+            token_hash TEXT PRIMARY KEY,
+            user_login TEXT NOT NULL,
+            user_name TEXT NOT NULL DEFAULT '',
+            avatar_url TEXT NOT NULL DEFAULT '',
+            is_maintainer INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            last_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+            expires_at TEXT NOT NULL
+          )`
+        )
+        .run();
+      await db
+        .prepare("CREATE INDEX IF NOT EXISTS idx_lab_sessions_login ON lab_sessions (user_login)")
+        .run();
+      await db
+        .prepare("CREATE INDEX IF NOT EXISTS idx_lab_sessions_expires ON lab_sessions (expires_at)")
+        .run();
+    })().catch((err) => {
+      sessionSchemaPromises.delete(db);
+      throw err;
+    });
+    sessionSchemaPromises.set(db, p);
+  }
+  return p;
+}
+
+async function issueLabSession(db, member) {
+  if (!db || !member || !member.login) return "";
+  await ensureSessionsSchema(db);
+  const sessionToken = `${SESSION_TOKEN_PREFIX}${generateHexNonce(32)}`;
+  const tokenHash = await sha256Hex(sessionToken);
+  const ttlModifier = `+${SESSION_TTL_DAYS} days`;
+  await db
+    .prepare(
+      "INSERT INTO lab_sessions (token_hash, user_login, user_name, avatar_url, is_maintainer, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'), datetime('now', ?))"
+    )
+    .bind(
+      tokenHash,
+      String(member.login),
+      String(member.name || member.login),
+      String(member.avatarUrl || ""),
+      member.isMaintainer ? 1 : 0,
+      ttlModifier
+    )
+    .run();
+  try {
+    await db.prepare("DELETE FROM lab_sessions WHERE expires_at <= datetime('now')").run();
+    await db
+      .prepare(
+        "DELETE FROM lab_sessions WHERE user_login = ? AND token_hash NOT IN (SELECT token_hash FROM lab_sessions WHERE user_login = ? ORDER BY last_seen_at DESC LIMIT ?)"
+      )
+      .bind(String(member.login), String(member.login), SESSION_MAX_PER_USER)
+      .run();
+  } catch (err) {
+    console.warn("[lab_sessions] prune failed:", err && err.message ? err.message : String(err));
+  }
+  return sessionToken;
+}
+
+async function verifyGitHubToken(token, env, opts) {
+  const bypassCache = Boolean(opts && opts.bypassCache);
   const tokenHash = await sha256Hex(token);
   const cacheKey = `lab_auth_v2:${tokenHash}`;
-  if (env.LIKES_KV) {
+  if (!bypassCache && env.LIKES_KV) {
     try {
       const cached = await env.LIKES_KV.get(cacheKey, "json");
       if (cached && cached.login) {
-        return { ok: true, member: cached };
+        return { ok: true, member: cached, authType: "github" };
       }
     } catch (_) {}
   }
 
   const userRes = await ghApi("/user", token);
-  if (!userRes.ok || !userRes.data || !userRes.data.login) {
+  if (isTransientGitHubStatus(userRes)) {
+    return { ok: false, status: 503, error: "GitHub API temporarily unavailable", transient: true };
+  }
+  if (userRes.status === 401) {
     return { ok: false, status: 401, error: "Invalid GitHub session token" };
+  }
+  if (!userRes.ok || !userRes.data || !userRes.data.login) {
+    return { ok: false, status: 503, error: "GitHub API unexpected response", transient: true };
   }
   const user = userRes.data;
 
   let authorized = false;
   let isMaintainer = user.login.toLowerCase() === "polar2251";
+  let upstreamError = false;
 
   const memRes = await ghApi(`/user/memberships/orgs/${ORG_NAME}`, token);
   if (memRes.ok && memRes.data && memRes.data.state === "active") {
     authorized = true;
     if (memRes.data.role === "admin") isMaintainer = true;
+  } else if (isTransientGitHubStatus(memRes)) {
+    upstreamError = true;
   }
+
   if (!authorized) {
     const pubMem = await ghApi(`/orgs/${ORG_NAME}/members/${encodeURIComponent(user.login)}`, token);
-    if (pubMem.status === 204) authorized = true;
+    if (pubMem.status === 204) {
+      authorized = true;
+    } else if (isTransientGitHubStatus(pubMem)) {
+      upstreamError = true;
+    }
   }
   if (!authorized || !isMaintainer) {
     const repoRes = await ghApi(`/repos/${REPO_SLUG}`, token);
-    const perms = (repoRes.ok && repoRes.data && repoRes.data.permissions) || {};
-    if (perms.admin || perms.maintain || perms.push) authorized = true;
-    if (perms.admin || perms.maintain) isMaintainer = true;
+    if (repoRes.ok && repoRes.data && repoRes.data.permissions) {
+      const perms = repoRes.data.permissions;
+      if (perms.admin || perms.maintain || perms.push) authorized = true;
+      if (perms.admin || perms.maintain) isMaintainer = true;
+    } else if (isTransientGitHubStatus(repoRes)) {
+      upstreamError = true;
+    }
   }
   if (authorized && !isMaintainer) {
     const teamRes = await ghApi(`/orgs/${ORG_NAME}/teams/website-editors/memberships/${encodeURIComponent(user.login)}`, token);
@@ -108,6 +208,9 @@ async function verifyLabMember(request, env) {
   }
 
   if (!authorized) {
+    if (upstreamError) {
+      return { ok: false, status: 503, error: "GitHub membership verification temporarily unavailable", transient: true };
+    }
     return { ok: false, status: 403, error: `User @${user.login} is not an active ${ORG_NAME} member` };
   }
 
@@ -122,7 +225,60 @@ async function verifyLabMember(request, env) {
       await env.LIKES_KV.put(cacheKey, JSON.stringify(member), { expirationTtl: 600 });
     } catch (_) {}
   }
-  return { ok: true, member };
+  return { ok: true, member, authType: "github" };
+}
+
+async function verifyLabMember(request, env, opts) {
+  const auth = request.headers.get("Authorization") || "";
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  const token = m ? m[1].trim() : "";
+  if (!token) {
+    return { ok: false, status: 401, error: "Missing Authorization token" };
+  }
+
+  if (token.startsWith(SESSION_TOKEN_PREFIX)) {
+    if (!env.CALENDAR_DB) {
+      return { ok: false, status: 503, error: "Session storage temporarily unavailable", transient: true };
+    }
+    try {
+      await ensureSessionsSchema(env.CALENDAR_DB);
+      const tokenHash = await sha256Hex(token);
+      const row = await env.CALENDAR_DB
+        .prepare(
+          "SELECT user_login, user_name, avatar_url, is_maintainer, created_at, last_seen_at, expires_at FROM lab_sessions WHERE token_hash = ? AND expires_at > datetime('now')"
+        )
+        .bind(tokenHash)
+        .first();
+      if (!row || !row.user_login) {
+        return { ok: false, status: 401, error: "Session expired or revoked" };
+      }
+      const lastSeenMs = Date.parse(String(row.last_seen_at || "").replace(" ", "T") + "Z");
+      if (!Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs > SESSION_ROLLING_REFRESH_MS) {
+        try {
+          await env.CALENDAR_DB
+            .prepare(
+              "UPDATE lab_sessions SET last_seen_at = datetime('now'), expires_at = min(datetime(created_at, ?), datetime('now', ?)) WHERE token_hash = ?"
+            )
+            .bind(`+${SESSION_MAX_LIFETIME_DAYS} days`, `+${SESSION_TTL_DAYS} days`, tokenHash)
+            .run();
+        } catch (_) {}
+      }
+      return {
+        ok: true,
+        authType: "session",
+        member: {
+          login: row.user_login,
+          name: row.user_name || row.user_login,
+          avatarUrl: row.avatar_url || "",
+          isMaintainer: Boolean(row.is_maintainer)
+        }
+      };
+    } catch (_) {
+      return { ok: false, status: 503, error: "Session lookup temporarily unavailable", transient: true };
+    }
+  }
+
+  return verifyGitHubToken(token, env, opts);
 }
 
 function normalizePresentersList(rawVal) {
@@ -816,6 +972,94 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const corsHeaders = buildCorsHeaders(request);
+
+    if (url.pathname.startsWith("/session/")) {
+      if (request.method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: corsHeaders });
+      }
+      if (url.pathname === "/session/exchange" && request.method === "POST") {
+        if (!env.CALENDAR_DB) {
+          return Response.json(
+            { error: "Session database not configured" },
+            { status: 503, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+          );
+        }
+        const authCheck = await verifyLabMember(request, env, { bypassCache: true });
+        if (!authCheck.ok) {
+          return Response.json(
+            { error: authCheck.error },
+            { status: authCheck.status, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+          );
+        }
+        if (authCheck.authType === "session") {
+          return Response.json(
+            { ok: true, alreadySession: true, member: authCheck.member, expiresInDays: SESSION_TTL_DAYS },
+            { headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+          );
+        }
+        try {
+          const sessionToken = await issueLabSession(env.CALENDAR_DB, authCheck.member);
+          return Response.json(
+            { ok: true, sessionToken, member: authCheck.member, expiresInDays: SESSION_TTL_DAYS },
+            { headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+          );
+        } catch (_) {
+          return Response.json(
+            { error: "Session issuance temporarily unavailable" },
+            { status: 503, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+          );
+        }
+      }
+      if (url.pathname === "/session/logout" && request.method === "POST") {
+        let body = {};
+        try {
+          const txt = await request.text();
+          if (txt) body = JSON.parse(txt);
+        } catch (_) {}
+        const revokeAll = Boolean(body && body.all);
+        const targetLogin = String((body && body.login) || "").trim();
+        const auth = request.headers.get("Authorization") || "";
+        const m = auth.match(/^Bearer\s+(.+)$/i);
+        const token = m ? m[1].trim() : "";
+
+        if (env.CALENDAR_DB && (revokeAll || targetLogin)) {
+          const authCheck = await verifyLabMember(request, env, { bypassCache: true });
+          if (!authCheck.ok) {
+            return Response.json(
+              { error: authCheck.error },
+              { status: authCheck.status, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+            );
+          }
+          if (targetLogin && targetLogin.toLowerCase() !== authCheck.member.login.toLowerCase() && !authCheck.member.isMaintainer) {
+            return Response.json(
+              { error: "Maintainer permission required to revoke another member's sessions" },
+              { status: 403, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+            );
+          }
+          const loginToRevoke = targetLogin || authCheck.member.login;
+          try {
+            await ensureSessionsSchema(env.CALENDAR_DB);
+            await env.CALENDAR_DB.prepare("DELETE FROM lab_sessions WHERE lower(user_login) = lower(?)").bind(loginToRevoke).run();
+          } catch (_) {
+            return Response.json(
+              { error: "Session revocation temporarily unavailable" },
+              { status: 503, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
+            );
+          }
+          return Response.json({ ok: true, revokedAll: true }, { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+        }
+
+        if (token && token.startsWith(SESSION_TOKEN_PREFIX) && env.CALENDAR_DB) {
+          try {
+            await ensureSessionsSchema(env.CALENDAR_DB);
+            const tokenHash = await sha256Hex(token);
+            await env.CALENDAR_DB.prepare("DELETE FROM lab_sessions WHERE token_hash = ?").bind(tokenHash).run();
+          } catch (_) {}
+        }
+        return Response.json({ ok: true }, { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+      }
+      return new Response("Not Found", { status: 404, headers: corsHeaders });
+    }
 
     if (url.pathname.startsWith("/push/")) {
       if (request.method === "OPTIONS") {
@@ -1663,15 +1907,26 @@ export default {
         })
       });
       const data = await tokenRes.json();
+      let hubSession = "";
+      if (data.access_token && env.CALENDAR_DB && safeOrigin.startsWith("https://")) {
+        try {
+          const authCheck = await verifyGitHubToken(data.access_token, env, { bypassCache: true });
+          if (authCheck.ok && authCheck.member) {
+            hubSession = await issueLabSession(env.CALENDAR_DB, authCheck.member);
+          }
+        } catch (_) {}
+      }
       const payloadJson = serializeForInlineScript({
         type: "dilab_github_oauth",
         token: data.access_token || "",
+        hubSession,
         error: data.error_description || data.error || ""
       });
 
       const redirectUrl =
         `${safeOrigin}/#oauth_token=` +
         encodeURIComponent(data.access_token || "") +
+        (hubSession ? `&oauth_session=${encodeURIComponent(hubSession)}` : "") +
         `&oauth_next=${encodeURIComponent(nextRoute)}` +
         (isPopup ? "&oauth_popup=1" : "");
 

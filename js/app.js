@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed51";
+  const ASSET_VER = "ed52";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -2085,7 +2085,7 @@
             )
           )}</p>
           ${
-            window.DILabAuth && window.DILabAuth.readToken()
+            window.DILabAuth && window.DILabAuth.getHubToken()
               ? `<div class="members-edit-shortcut-row">
                   <button type="button" class="filter-btn" id="members-edit-shortcut-btn">${
                     ko ? "멤버 정보 편집 (조직원)" : "Edit Member Profiles (Org)"
@@ -5901,7 +5901,11 @@
     let tok = String(tokenOpt || "").trim();
     if (!tok) {
       try {
-        tok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
+        tok =
+          (window.DILabAuth && window.DILabAuth.readToken()) ||
+          localStorage.getItem("dilab_gh_token") ||
+          sessionStorage.getItem("dilab_gh_token") ||
+          "";
       } catch (_) {}
     }
 
@@ -6163,37 +6167,332 @@
     loadLogs();
   };
 
-  // Shared GitHub OAuth & token helper (used by calendar.js, board.js, admin.js, race.js)
+  // Shared GitHub OAuth & persistent auto-login helper (used by calendar.js, board.js, admin.js, race.js)
+  const AUTH_GH_KEY = "dilab_gh_token";
+  const AUTH_HUB_KEY = "dilab_hub_session";
+  const AUTH_MEMBER_KEY = "dilab_member_profile_v1";
+  const AUTH_COOKIE_MAX_AGE = 180 * 24 * 60 * 60;
+  const AUTH_IDB_NAME = "dilab_auth_store_v1";
+  const AUTH_IDB_STORE = "kv";
+  let authPersistRequested = false;
+  let authExchangeInFlight = null;
+
+  function requestPersistentStorageOnce() {
+    if (authPersistRequested) return;
+    authPersistRequested = true;
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === "function") {
+        navigator.storage.persist().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function readCookieValue(name) {
+    try {
+      const prefix = `${name}=`;
+      const parts = String(document.cookie || "").split(";");
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i].trim();
+        if (part.startsWith(prefix)) {
+          return decodeURIComponent(part.slice(prefix.length));
+        }
+      }
+    } catch (_) {}
+    return "";
+  }
+
+  function writeCookieValue(name, value, maxAgeSec) {
+    try {
+      const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+      const encoded = value ? encodeURIComponent(value) : "";
+      document.cookie = `${name}=${encoded}; Path=/; Max-Age=${maxAgeSec}; SameSite=Lax${secureFlag}`;
+    } catch (_) {}
+  }
+
+  function openAuthIdb() {
+    return new Promise((resolve) => {
+      try {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        const req = window.indexedDB.open(AUTH_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          try {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(AUTH_IDB_STORE)) {
+              db.createObjectStore(AUTH_IDB_STORE);
+            }
+          } catch (_) {}
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  async function idbGet(key) {
+    const db = await openAuthIdb();
+    if (!db) return "";
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(AUTH_IDB_STORE, "readonly");
+        const req = tx.objectStore(AUTH_IDB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result || "");
+        req.onerror = () => resolve("");
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+        };
+      } catch (_) {
+        try { db.close(); } catch (_) {}
+        resolve("");
+      }
+    });
+  }
+
+  async function idbSet(key, value) {
+    const db = await openAuthIdb();
+    if (!db) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(AUTH_IDB_STORE, "readwrite");
+        tx.objectStore(AUTH_IDB_STORE).put(value, key);
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+          resolve();
+        };
+        tx.onerror = () => {
+          try { db.close(); } catch (_) {}
+          resolve();
+        };
+      } catch (_) {
+        try { db.close(); } catch (_) {}
+        resolve();
+      }
+    });
+  }
+
+  async function idbDel(key) {
+    const db = await openAuthIdb();
+    if (!db) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(AUTH_IDB_STORE, "readwrite");
+        tx.objectStore(AUTH_IDB_STORE).delete(key);
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+          resolve();
+        };
+        tx.onerror = () => {
+          try { db.close(); } catch (_) {}
+          resolve();
+        };
+      } catch (_) {
+        try { db.close(); } catch (_) {}
+        resolve();
+      }
+    });
+  }
+
+  function readSyncedSecret(key) {
+    let val = "";
+    try {
+      val = window.localStorage.getItem(key) || "";
+    } catch (_) {}
+    if (!val) {
+      try {
+        val = window.sessionStorage.getItem(key) || "";
+      } catch (_) {}
+    }
+    if (!val) {
+      val = readCookieValue(key);
+    }
+    if (val) {
+      try {
+        window.localStorage.setItem(key, val);
+      } catch (_) {}
+      try {
+        window.sessionStorage.setItem(key, val);
+      } catch (_) {}
+      if (!readCookieValue(key)) {
+        writeCookieValue(key, val, AUTH_COOKIE_MAX_AGE);
+      }
+    }
+    return val;
+  }
+
+  function saveSyncedSecret(key, rawVal) {
+    const val = String(rawVal || "").trim();
+    if (!val) return;
+    try {
+      window.localStorage.setItem(key, val);
+    } catch (_) {}
+    try {
+      window.sessionStorage.setItem(key, val);
+    } catch (_) {}
+    writeCookieValue(key, val, AUTH_COOKIE_MAX_AGE);
+    idbSet(key, val).catch(() => {});
+    requestPersistentStorageOnce();
+  }
+
+  function removeSyncedSecret(key) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch (_) {}
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch (_) {}
+    writeCookieValue(key, "", 0);
+    idbDel(key).catch(() => {});
+  }
+
   window.DILabAuth = {
     getRelayUrl() {
       return window.DILabUtil ? window.DILabUtil.getOAuthRelayUrl() : "";
     },
+    isSessionToken(tok) {
+      return typeof tok === "string" && tok.startsWith("dls_");
+    },
     readToken() {
-      try {
-        const tok = window.localStorage.getItem("dilab_gh_token") || window.sessionStorage.getItem("dilab_gh_token") || "";
-        if (tok) {
-          window.localStorage.setItem("dilab_gh_token", tok);
-          window.sessionStorage.setItem("dilab_gh_token", tok);
-        }
-        return tok;
-      } catch (_) {
-        return "";
-      }
+      return readSyncedSecret(AUTH_GH_KEY);
     },
     saveToken(tok) {
+      saveSyncedSecret(AUTH_GH_KEY, tok);
+    },
+    readHubSession() {
+      return readSyncedSecret(AUTH_HUB_KEY);
+    },
+    saveHubSession(tok) {
+      if (this.isSessionToken(String(tok || "").trim())) {
+        saveSyncedSecret(AUTH_HUB_KEY, tok);
+      }
+    },
+    getHubToken() {
+      return this.readHubSession() || this.readToken();
+    },
+    saveCachedMember(member) {
+      if (!member || !member.login) return;
       try {
-        window.localStorage.setItem("dilab_gh_token", tok);
-        window.sessionStorage.setItem("dilab_gh_token", tok);
+        const json = JSON.stringify(member);
+        window.localStorage.setItem(AUTH_MEMBER_KEY, json);
+        idbSet(AUTH_MEMBER_KEY, json).catch(() => {});
       } catch (_) {}
     },
-    clearToken(extraKeys) {
+    readCachedMember() {
       try {
-        window.localStorage.removeItem("dilab_gh_token");
-        window.sessionStorage.removeItem("dilab_gh_token");
+        const raw = window.localStorage.getItem(AUTH_MEMBER_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        return parsed && parsed.login ? parsed : null;
+      } catch (_) {
+        return null;
+      }
+    },
+    async restoreSessionAsync() {
+      let hubSession = this.readHubSession();
+      let ghToken = this.readToken();
+      let member = this.readCachedMember();
+
+      if (!hubSession) {
+        const fromIdb = String((await idbGet(AUTH_HUB_KEY)) || "").trim();
+        if (this.isSessionToken(fromIdb)) {
+          hubSession = fromIdb;
+          this.saveHubSession(hubSession);
+        }
+      }
+      if (!ghToken) {
+        const fromIdb = String((await idbGet(AUTH_GH_KEY)) || "").trim();
+        if (fromIdb) {
+          ghToken = fromIdb;
+          this.saveToken(ghToken);
+        }
+      }
+      if (!member) {
+        const rawMember = await idbGet(AUTH_MEMBER_KEY);
+        if (rawMember) {
+          try {
+            const parsed = typeof rawMember === "string" ? JSON.parse(rawMember) : rawMember;
+            if (parsed && parsed.login) {
+              member = parsed;
+              window.localStorage.setItem(AUTH_MEMBER_KEY, JSON.stringify(member));
+            }
+          } catch (_) {}
+        }
+      }
+      return {
+        hubSession,
+        ghToken,
+        hubToken: hubSession || ghToken,
+        member
+      };
+    },
+    async exchangeHubSession(ghToken) {
+      const cleanTok = String(ghToken || "").trim();
+      if (!cleanTok || this.isSessionToken(cleanTok)) return cleanTok;
+      const existing = this.readHubSession();
+      if (existing) return existing;
+      const relay = this.getRelayUrl();
+      if (!relay) return "";
+      if (authExchangeInFlight) return authExchangeInFlight;
+      authExchangeInFlight = (async () => {
+        try {
+          const res = await fetch(`${relay.replace(/\/+$/, "")}/session/exchange`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${cleanTok}`
+            }
+          });
+          if (!res.ok) return "";
+          const data = await res.json().catch(() => null);
+          if (data && data.sessionToken && this.isSessionToken(data.sessionToken)) {
+            this.saveHubSession(data.sessionToken);
+            if (data.member && data.member.login) {
+              this.saveCachedMember(data.member);
+            }
+            return data.sessionToken;
+          }
+          return "";
+        } catch (_) {
+          return "";
+        } finally {
+          authExchangeInFlight = null;
+        }
+      })();
+      return authExchangeInFlight;
+    },
+    clearHubSessionOnly() {
+      removeSyncedSecret(AUTH_HUB_KEY);
+    },
+    clearGhTokenOnly() {
+      removeSyncedSecret(AUTH_GH_KEY);
+    },
+    clearToken(extraKeys) {
+      removeSyncedSecret(AUTH_GH_KEY);
+      removeSyncedSecret(AUTH_HUB_KEY);
+      try {
+        window.localStorage.removeItem(AUTH_MEMBER_KEY);
+        idbDel(AUTH_MEMBER_KEY).catch(() => {});
         if (Array.isArray(extraKeys)) {
           extraKeys.forEach((k) => window.localStorage.removeItem(k));
         }
       } catch (_) {}
+    },
+    async revokeHubSession(extraKeys) {
+      const sessionTok = this.readHubSession();
+      const relay = this.getRelayUrl();
+      this.clearToken(extraKeys);
+      if (sessionTok && relay) {
+        try {
+          await fetch(`${relay.replace(/\/+$/, "")}/session/logout`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${sessionTok}`
+            },
+            keepalive: true
+          });
+        } catch (_) {}
+      }
     },
     openOAuth(nextRoute, onMissingRelay) {
       const relay = this.getRelayUrl();
@@ -6224,7 +6523,19 @@
       return win;
     },
     bindOAuthListener(opts) {
-      const { getPopup, clearPopup, isActive, isLoggedOut, onToken, onError } = opts || {};
+      const { getPopup, clearPopup, isActive, isLoggedOut, preferHub, onToken, onError } = opts || {};
+      const dispatchAuth = (token, hubSession) => {
+        if (hubSession && this.isSessionToken(hubSession)) {
+          this.saveHubSession(hubSession);
+        }
+        if (token) {
+          this.saveToken(token);
+        }
+        const chosen = preferHub ? hubSession || token : token;
+        if (chosen && typeof onToken === "function") {
+          onToken(chosen);
+        }
+      };
       window.addEventListener("message", (ev) => {
         if (typeof isActive === "function" && !isActive()) return;
         if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
@@ -6239,15 +6550,18 @@
         const popup = typeof getPopup === "function" ? getPopup() : null;
         if (popup && ev.source !== popup) return;
         if (typeof clearPopup === "function") clearPopup();
-        if (ev.data.token && typeof onToken === "function") {
-          onToken(ev.data.token);
+        if (ev.data.token || ev.data.hubSession) {
+          dispatchAuth(ev.data.token || "", ev.data.hubSession || "");
         } else if (ev.data.error && typeof onError === "function") {
           onError(ev.data.error);
         }
       });
       window.addEventListener("storage", (ev) => {
+        const keyMatched = preferHub
+          ? ev.key === AUTH_HUB_KEY || ev.key === AUTH_GH_KEY
+          : ev.key === AUTH_GH_KEY;
         if (
-          ev.key === "dilab_gh_token" &&
+          keyMatched &&
           ev.newValue &&
           (typeof isLoggedOut !== "function" || isLoggedOut()) &&
           (typeof isActive !== "function" || isActive()) &&
@@ -6263,12 +6577,11 @@
             if (
               ev.data &&
               ev.data.type === "dilab_github_oauth" &&
-              ev.data.token &&
+              (ev.data.token || ev.data.hubSession) &&
               (typeof isLoggedOut !== "function" || isLoggedOut()) &&
-              (typeof isActive !== "function" || isActive()) &&
-              typeof onToken === "function"
+              (typeof isActive !== "function" || isActive())
             ) {
-              onToken(ev.data.token);
+              dispatchAuth(ev.data.token || "", ev.data.hubSession || "");
             }
           });
         } catch (_) {}
@@ -6282,18 +6595,21 @@
   let skipVisitBeacon = false;
   try {
     const rawHash = (window.location.hash || "").replace(/^#/, "");
-    const hashParams = rawHash.includes("oauth_token=") ? new URLSearchParams(rawHash) : null;
+    const hashParams =
+      rawHash.includes("oauth_token=") || rawHash.includes("oauth_session=") ? new URLSearchParams(rawHash) : null;
     const urlParams = new URLSearchParams(initialSearchForBeacon);
     const oauthTok = (hashParams && hashParams.get("oauth_token")) || urlParams.get("oauth_token");
+    const oauthSession = (hashParams && hashParams.get("oauth_session")) || urlParams.get("oauth_session");
     const oauthNext = (hashParams && hashParams.get("oauth_next")) || urlParams.get("oauth_next");
     const oauthPopup = ((hashParams && hashParams.get("oauth_popup")) || urlParams.get("oauth_popup")) === "1";
-    if (oauthTok) {
+    if (oauthTok || oauthSession) {
       skipVisitBeacon = true;
-      window.DILabAuth.saveToken(oauthTok);
+      if (oauthSession) window.DILabAuth.saveHubSession(oauthSession);
+      if (oauthTok) window.DILabAuth.saveToken(oauthTok);
       if (typeof BroadcastChannel === "function") {
         try {
           const bc = new BroadcastChannel("dilab_auth");
-          bc.postMessage({ type: "dilab_github_oauth", token: oauthTok });
+          bc.postMessage({ type: "dilab_github_oauth", token: oauthTok || "", hubSession: oauthSession || "" });
           bc.close();
         } catch (_) {}
       }

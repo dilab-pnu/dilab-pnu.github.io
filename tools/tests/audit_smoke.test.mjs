@@ -472,3 +472,405 @@ test("Web Push RFC 8291 round-trip crypto, SSRF guard, digest builder, sw.js, an
   assert.match(calSrc, /id="cal-push-card"/);
   assert.match(calSrc, /id="cal-export-ics-btn"/);
 });
+
+test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilience, and multi-layer client", async () => {
+  const workerMod = await import(pathToFileURL(path.join(ROOT, "tools/worker/dilab-oauth-worker.js")).href);
+
+  // In-memory D1 mock for lab_sessions + calendar_events
+  const sessions = new Map();
+  let updateTouchCount = 0;
+  const fakeDb = {
+    prepare(sql) {
+      let args = [];
+      return {
+        bind(...b) {
+          args = b;
+          return this;
+        },
+        async run() {
+          if (/INSERT INTO lab_sessions/i.test(sql)) {
+            const [tokenHash, login, name, avatarUrl, isMaintainer] = args;
+            const nowIso = new Date().toISOString().replace("T", " ").slice(0, 19);
+            const expIso = new Date(Date.now() + 180 * 86400000).toISOString().replace("T", " ").slice(0, 19);
+            sessions.set(tokenHash, {
+              token_hash: tokenHash,
+              user_login: login,
+              user_name: name,
+              avatar_url: avatarUrl,
+              is_maintainer: isMaintainer,
+              created_at: nowIso,
+              last_seen_at: nowIso,
+              expires_at: expIso
+            });
+          } else if (/UPDATE lab_sessions SET last_seen_at/i.test(sql)) {
+            const tokenHash = args[args.length - 1];
+            const row = sessions.get(tokenHash);
+            if (row) {
+              updateTouchCount += 1;
+              row.last_seen_at = new Date().toISOString().replace("T", " ").slice(0, 19);
+              row.expires_at = new Date(Date.now() + 180 * 86400000).toISOString().replace("T", " ").slice(0, 19);
+            }
+          } else if (/DELETE FROM lab_sessions WHERE token_hash = \?/i.test(sql)) {
+            sessions.delete(args[0]);
+          } else if (/DELETE FROM lab_sessions WHERE lower\(user_login\) = lower\(\?\)/i.test(sql)) {
+            const target = String(args[0] || "").toLowerCase();
+            for (const [k, v] of sessions.entries()) {
+              if (String(v.user_login || "").toLowerCase() === target) sessions.delete(k);
+            }
+          }
+          return { success: true };
+        },
+        async first() {
+          if (/FROM lab_sessions WHERE token_hash = \?/i.test(sql)) {
+            const row = sessions.get(args[0]);
+            if (!row) return null;
+            const nowIso = new Date().toISOString().replace("T", " ").slice(0, 19);
+            return row.expires_at > nowIso ? { ...row } : null;
+          }
+          return null;
+        },
+        async all() {
+          return { results: [] };
+        }
+      };
+    }
+  };
+  const env = { CALENDAR_DB: fakeDb };
+
+  const origFetch = globalThis.fetch;
+  let ghMode = "ok";
+  let ghCallCount = 0;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (!u.startsWith("https://api.github.com")) {
+      throw new Error(`Unexpected outbound fetch in test: ${u}`);
+    }
+    ghCallCount += 1;
+    if (ghMode === "502") {
+      return new Response(JSON.stringify({ message: "Bad Gateway" }), { status: 502 });
+    }
+    if (ghMode === "429") {
+      return new Response(JSON.stringify({ message: "API rate limit exceeded" }), { status: 403 });
+    }
+    if (ghMode === "401") {
+      return new Response(JSON.stringify({ message: "Bad credentials" }), { status: 401 });
+    }
+    if (ghMode === "outsider") {
+      if (u.endsWith("/user")) {
+        return new Response(JSON.stringify({ login: "outsider_user", name: "Outsider", avatar_url: "" }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+    }
+    if (u.endsWith("/user")) {
+      return new Response(JSON.stringify({ login: "polar2251", name: "Huiyeol Lee", avatar_url: "" }), { status: 200 });
+    }
+    if (u.includes("/user/memberships/orgs/dilab-pnu")) {
+      return new Response(JSON.stringify({ state: "active", role: "admin" }), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 404 });
+  };
+
+  try {
+    // 1) Transient GitHub 502 or rate-limit 403 must return 503 (NOT 401/403) so client never logs out
+    ghMode = "502";
+    const res502 = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/session/exchange", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_test_token_502" }
+      }),
+      env
+    );
+    assert.equal(res502.status, 503, "GitHub 502 must map to transient 503");
+
+    ghMode = "429";
+    const resRl = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/session/exchange", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_test_token_rl" }
+      }),
+      env
+    );
+    assert.equal(resRl.status, 503, "GitHub rate-limit 403 must map to transient 503");
+
+    // 2) Real invalid GitHub token returns 401; non-member returns 403 with zero sessions minted
+    ghMode = "401";
+    const res401 = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/session/exchange", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_invalid" }
+      }),
+      env
+    );
+    assert.equal(res401.status, 401);
+
+    ghMode = "outsider";
+    const res403 = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/session/exchange", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_outsider" }
+      }),
+      env
+    );
+    assert.equal(res403.status, 403);
+    assert.equal(sessions.size, 0, "Non-member must not mint a session");
+
+    // 3) Valid GitHub token exchanges for a 180-day dls_ session stored hashed in D1
+    ghMode = "ok";
+    const exRes = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/session/exchange", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_valid_member_token" }
+      }),
+      env
+    );
+    assert.equal(exRes.status, 200);
+    const exJson = await exRes.json();
+    assert.equal(exJson.ok, true);
+    assert.ok(exJson.sessionToken && exJson.sessionToken.startsWith("dls_"));
+    assert.equal(exJson.expiresInDays, 180);
+    assert.equal(sessions.size, 1);
+    assert.equal(sessions.has(exJson.sessionToken), false, "Raw session token must never be stored unhashed");
+
+    // 3b) Exchanging an existing dls_ token returns alreadySession: true without minting duplicate
+    const reEx = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/session/exchange", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${exJson.sessionToken}` }
+      }),
+      env
+    );
+    assert.equal(reEx.status, 200);
+    assert.equal((await reEx.json()).alreadySession, true);
+    assert.equal(sessions.size, 1);
+
+    // 4) dls_ session authenticates even when GitHub API is completely down (0 GitHub calls!)
+    ghMode = "502";
+    const beforeGhCalls = ghCallCount;
+    const calRes = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/push/status", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${exJson.sessionToken}` }
+      }),
+      env
+    );
+    assert.equal(calRes.status, 200);
+    assert.equal(ghCallCount, beforeGhCalls, "dls_ session must not call GitHub API");
+
+    // 5) Rolling TTL renewal fires when last_seen_at is >24h old
+    for (const row of sessions.values()) {
+      row.last_seen_at = new Date(Date.now() - 3 * 86400000).toISOString().replace("T", " ").slice(0, 19);
+    }
+    const renewRes = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/push/status", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${exJson.sessionToken}` }
+      }),
+      env
+    );
+    assert.equal(renewRes.status, 200);
+    assert.equal(updateTouchCount, 1, "Rolling TTL update must fire when last_seen_at > 24h");
+
+    // 5b) Expired session is rejected with 401
+    for (const row of sessions.values()) {
+      row.expires_at = "2020-01-01 00:00:00";
+    }
+    const expRes = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/push/status", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${exJson.sessionToken}` }
+      }),
+      env
+    );
+    assert.equal(expRes.status, 401);
+    for (const row of sessions.values()) {
+      row.expires_at = new Date(Date.now() + 180 * 86400000).toISOString().replace("T", " ").slice(0, 19);
+    }
+
+    // 6) Mint a second session and test /session/logout { all: true } revokes all sessions for the user
+    ghMode = "ok";
+    const ex2 = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/session/exchange", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_valid_member_token" }
+      }),
+      env
+    );
+    assert.equal(ex2.status, 200);
+    assert.equal(sessions.size, 2);
+
+    const logoutAllRes = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/session/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${exJson.sessionToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ all: true })
+      }),
+      env
+    );
+    assert.equal(logoutAllRes.status, 200);
+    assert.equal((await logoutAllRes.json()).revokedAll, true);
+    assert.equal(sessions.size, 0);
+
+    const afterLogout = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/push/status", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${exJson.sessionToken}` }
+      }),
+      env
+    );
+    assert.equal(afterLogout.status, 401);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 7) Frontend multi-layer persistence & optimistic restore contracts
+  const appSrc = readRepoFile("js/app.js");
+  const calSrc = readRepoFile("js/calendar.js");
+  const boardSrc = readRepoFile("js/board.js");
+  const adminSrc = readRepoFile("js/admin.js");
+  const raceSrc = readRepoFile("js/race.js");
+
+  assert.match(appSrc, /const AUTH_HUB_KEY = "dilab_hub_session"/);
+  assert.match(appSrc, /const AUTH_IDB_NAME = "dilab_auth_store_v1"/);
+  assert.match(appSrc, /restoreSessionAsync\(/);
+  assert.match(appSrc, /exchangeHubSession\(/);
+  assert.match(appSrc, /revokeHubSession\(/);
+  assert.match(appSrc, /oauth_session/);
+  assert.match(calSrc, /preferHub:\s*true/);
+  assert.match(calSrc, /verifyLabMemberToken\(tok,\s*\{\s*silent:\s*true\s*\}\)/);
+  assert.match(calSrc, /window\.DILabAuth\.revokeHubSession/);
+  assert.match(boardSrc, /preferHub:\s*true/);
+  assert.match(boardSrc, /verifyLabMemberToken\(tok,\s*\{\s*silent:\s*true\s*\}\)/);
+  assert.match(boardSrc, /window\.DILabAuth\.revokeHubSession/);
+  assert.match(adminSrc, /if \(e && e\.status === 401\)/);
+  assert.match(adminSrc, /clearGhTokenOnly/);
+  assert.match(raceSrc, /window\.DILabAuth\.getHubToken/);
+
+  // 8) Runtime behavioral test of window.DILabAuth (4-layer persistence, IndexedDB recovery, exchange, revoke)
+  const vm = await import("node:vm");
+  const authStart = appSrc.indexOf("  const AUTH_GH_KEY =");
+  const authEnd = appSrc.indexOf("  window.addEventListener(\"hashchange\", syncRouteFromHash);");
+  assert.ok(authStart > 0 && authEnd > authStart, "DILabAuth block bounds not found");
+  const authSnippet = appSrc.slice(authStart, authEnd);
+
+  const lsMap = new Map();
+  const ssMap = new Map();
+  const idbMap = new Map();
+  const cookieJar = new Map();
+  const fetchCalls = [];
+  const makeStorage = (m) => ({
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => m.set(k, String(v)),
+    removeItem: (k) => m.delete(k)
+  });
+  const fakeIndexedDB = {
+    open() {
+      const req = {};
+      queueMicrotask(() => {
+        req.result = {
+          objectStoreNames: { contains: () => true },
+          createObjectStore() {},
+          close() {},
+          transaction() {
+            const tx = {};
+            const store = {
+              get(k) {
+                const r = {};
+                queueMicrotask(() => {
+                  r.result = idbMap.get(k);
+                  if (r.onsuccess) r.onsuccess();
+                  if (tx.oncomplete) tx.oncomplete();
+                });
+                return r;
+              },
+              put(v, k) {
+                idbMap.set(k, v);
+                queueMicrotask(() => { if (tx.oncomplete) tx.oncomplete(); });
+              },
+              delete(k) {
+                idbMap.delete(k);
+                queueMicrotask(() => { if (tx.oncomplete) tx.oncomplete(); });
+              }
+            };
+            return Object.assign(tx, { objectStore: () => store });
+          }
+        };
+        if (req.onsuccess) req.onsuccess();
+      });
+      return req;
+    }
+  };
+  const fakeDoc = {
+    get cookie() {
+      return Array.from(cookieJar.entries()).map(([k, v]) => `${k}=${v}`).join("; ");
+    },
+    set cookie(raw) {
+      const parts = String(raw).split(";").map((s) => s.trim());
+      const [kv] = parts;
+      const eq = kv.indexOf("=");
+      const k = kv.slice(0, eq);
+      const v = kv.slice(eq + 1);
+      if (parts.some((p) => /^Max-Age=0$/i.test(p)) || v === "") cookieJar.delete(k);
+      else cookieJar.set(k, v);
+    }
+  };
+  const fakeWin = {
+    localStorage: makeStorage(lsMap),
+    sessionStorage: makeStorage(ssMap),
+    indexedDB: fakeIndexedDB,
+    location: { protocol: "https:", origin: "https://dilab-pnu.github.io" },
+    DILabUtil: { getOAuthRelayUrl: () => "https://dilab-oauth.pages.dev" },
+    addEventListener() {}
+  };
+  const sandbox = {
+    window: fakeWin,
+    document: fakeDoc,
+    navigator: { storage: { persist: async () => true }, userAgent: "Test" },
+    URL,
+    fetch: async (url, init) => {
+      fetchCalls.push({ url: String(url), method: init && init.method, auth: init && init.headers && init.headers.Authorization });
+      if (String(url).endsWith("/session/exchange")) {
+        return { ok: true, json: async () => ({ ok: true, sessionToken: "dls_exchanged_999", member: { login: "polar2251", name: "Huiyeol Lee" } }) };
+      }
+      return { ok: true, json: async () => ({ ok: true }) };
+    }
+  };
+  vm.runInNewContext(authSnippet, sandbox);
+  const auth = fakeWin.DILabAuth;
+
+  // Save token + hub session -> mirrored across all 4 layers
+  auth.saveToken("gho_initial_123");
+  auth.saveHubSession("dls_session_abc");
+  auth.saveCachedMember({ login: "polar2251", name: "Huiyeol Lee" });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(lsMap.get("dilab_hub_session"), "dls_session_abc");
+  assert.equal(ssMap.get("dilab_hub_session"), "dls_session_abc");
+  assert.equal(cookieJar.get("dilab_hub_session"), "dls_session_abc");
+  assert.equal(idbMap.get("dilab_hub_session"), "dls_session_abc");
+  assert.equal(auth.getHubToken(), "dls_session_abc");
+
+  // Simulate iOS Safari ITP eviction: wipe localStorage + sessionStorage + cookie, keep IndexedDB only
+  lsMap.clear();
+  ssMap.clear();
+  cookieJar.clear();
+  assert.equal(auth.getHubToken(), "");
+  const restored = await auth.restoreSessionAsync();
+  assert.equal(restored.hubSession, "dls_session_abc");
+  assert.equal(restored.ghToken, "gho_initial_123");
+  assert.equal(restored.member.login, "polar2251");
+  assert.equal(lsMap.get("dilab_hub_session"), "dls_session_abc", "restoreSessionAsync must re-hydrate localStorage");
+  assert.equal(cookieJar.get("dilab_hub_session"), "dls_session_abc", "restoreSessionAsync must re-hydrate cookie");
+
+  // Explicit logout revokes server session and wipes all 4 layers
+  await auth.revokeHubSession();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(lsMap.size, 0);
+  assert.equal(ssMap.size, 0);
+  assert.equal(cookieJar.size, 0);
+  assert.equal(idbMap.size, 0);
+  assert.ok(fetchCalls.some((c) => c.url.endsWith("/session/logout") && c.auth === "Bearer dls_session_abc"));
+
+  // Legacy gho_ token silently upgrades via /session/exchange
+  const exchanged = await auth.exchangeHubSession("gho_legacy_token");
+  assert.equal(exchanged, "dls_exchanged_999");
+  assert.equal(auth.readHubSession(), "dls_exchanged_999");
+});

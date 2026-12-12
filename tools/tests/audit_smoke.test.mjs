@@ -364,4 +364,7 @@ test("Cache-version sync, accessibility, and Admin/Visitor guardrails", () => {
   assert.match(cssSrc, /--ink-muted:\s*#4f5f76;/);
   assert.match(cssSrc, /html\[lang="ko"\]\s+body\s*\{[^}]*word-break:\s*keep-all;/s);
   assert.doesNotMatch(cssSrc, /transition:\s*all\b/);
+  // Lab member authors share PI bold + underline highlight styling and dynamic matching
+  assert.match(cssSrc, /\.pub-author-pi,\s*\r?\n\.pub-author-member\s*\{[^}]*text-decoration:\s*underline;/s);
+  assert.match(appSrc, /function getLabAuthorHighlightRegex\(/);
 });

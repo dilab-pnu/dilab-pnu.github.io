@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed46";
+  const ASSET_VER = "ed47";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -386,10 +386,8 @@
     } catch (_) {}
   }
 
-  function formatAuthorsHtml(authorsStr) {
-    let html = escapeHtml(authorsStr);
-    html = html.replace(/\bJoonhee Kang[*†]*/g, (m) => `<span class="pub-author-pi">${m}</span>`);
-    const memberNames = [
+  function getLabAuthorHighlightRegex() {
+    const names = new Set([
       "Un Hwan Lee",
       "Gaheun Shin",
       "Hyeonji Shin",
@@ -399,6 +397,7 @@
       "Seongho Lee",
       "Bokyeong Kim",
       "Huiyeol Lee",
+      "Sohyun Suk",
       "Sohyun Seok",
       "Hyeok Jin Seo",
       "Chaeyun Jin",
@@ -406,9 +405,33 @@
       "Yeongsik Hwa",
       "Seonhye Park",
       "Yewon Yang"
-    ];
-    const reMembers = new RegExp(`\\b(${memberNames.join("|")})(?:[*†]*)`, "g");
-    html = html.replace(reMembers, (m) => `<span class="pub-author-member">${m}</span>`);
+    ]);
+    const addName = (raw) => {
+      const clean = String(raw || "").replace(/\s*\([^)]*\)/g, "").trim();
+      if (clean && !/^Joonhee Kang$/i.test(clean)) names.add(clean);
+    };
+    const groups = (D && Array.isArray(D.memberGroups)) ? D.memberGroups : [];
+    for (const g of groups) {
+      for (const m of (g && Array.isArray(g.members) ? g.members : [])) {
+        addName(m && m.name);
+        if (m && Array.isArray(m.aliases)) m.aliases.forEach(addName);
+      }
+    }
+    const alumni = (D && Array.isArray(D.alumni)) ? D.alumni : [];
+    for (const a of alumni) {
+      addName(a && a.name);
+      if (a && Array.isArray(a.aliases)) a.aliases.forEach(addName);
+    }
+    const escaped = Array.from(names)
+      .sort((a, b) => b.length - a.length)
+      .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return new RegExp(`\\b(${escaped.join("|")})(?:[*†]*)`, "g");
+  }
+
+  function formatAuthorsHtml(authorsStr) {
+    let html = escapeHtml(authorsStr);
+    html = html.replace(/\bJoonhee Kang[*†]*/g, (m) => `<span class="pub-author-pi">${m}</span>`);
+    html = html.replace(getLabAuthorHighlightRegex(), (m) => `<span class="pub-author-member">${m}</span>`);
     return html;
   }
 

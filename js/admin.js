@@ -316,10 +316,14 @@
         return;
       }
 
-      try {
-        localStorage.setItem("dilab_gh_token", cleanTok);
-        sessionStorage.setItem("dilab_gh_token", cleanTok);
-      } catch (_) {}
+      if (window.DILabAuth && typeof window.DILabAuth.saveToken === "function") {
+        window.DILabAuth.saveToken(cleanTok);
+      } else {
+        try {
+          localStorage.setItem("dilab_gh_token", cleanTok);
+          sessionStorage.setItem("dilab_gh_token", cleanTok);
+        } catch (_) {}
+      }
 
       if (!isApprovedEditor) {
         // Active member of dilab-pnu, waiting for Maintainer approval!
@@ -396,31 +400,50 @@
     } catch (e) {
       adminState.token = "";
       adminState.stage = "logged_out";
-      if (e && (e.status === 401 || e.status === 403)) {
-        try {
-          sessionStorage.removeItem("dilab_gh_token");
-          localStorage.removeItem("dilab_gh_token");
-        } catch (_) {}
+      if (e && e.status === 401) {
+        if (window.DILabAuth && typeof window.DILabAuth.clearGhTokenOnly === "function") {
+          window.DILabAuth.clearGhTokenOnly();
+        } else {
+          try {
+            sessionStorage.removeItem("dilab_gh_token");
+            localStorage.removeItem("dilab_gh_token");
+          } catch (_) {}
+        }
       }
       setBanner(`로그인 확인 실패: ${e.message}`, "err");
       rerender();
     }
   }
 
-  // Auto-restore saved session token (persistent across PWA restarts)
+  // Auto-restore saved session token (persistent across PWA restarts & multi-layer storage)
   try {
-    const savedTok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token");
+    const savedTok =
+      (window.DILabAuth && window.DILabAuth.readToken()) ||
+      localStorage.getItem("dilab_gh_token") ||
+      sessionStorage.getItem("dilab_gh_token");
     if (savedTok) {
-      try {
-        localStorage.setItem("dilab_gh_token", savedTok);
-        sessionStorage.setItem("dilab_gh_token", savedTok);
-      } catch (_) {}
+      if (window.DILabAuth) {
+        window.DILabAuth.saveToken(savedTok);
+      } else {
+        try {
+          localStorage.setItem("dilab_gh_token", savedTok);
+          sessionStorage.setItem("dilab_gh_token", savedTok);
+        } catch (_) {}
+      }
       setTimeout(() => {
         if (activeRerender && adminState.stage === "logged_out" && savedTok !== adminState.lastAutoCheckedToken) {
           adminState.lastAutoCheckedToken = savedTok;
           authenticateWithToken(savedTok, activeRerender);
         }
       }, 60);
+    } else if (window.DILabAuth && typeof window.DILabAuth.restoreSessionAsync === "function") {
+      window.DILabAuth.restoreSessionAsync().then((restored) => {
+        const ghTok = restored && restored.ghToken;
+        if (ghTok && activeRerender && adminState.stage === "logged_out" && ghTok !== adminState.lastAutoCheckedToken) {
+          adminState.lastAutoCheckedToken = ghTok;
+          authenticateWithToken(ghTok, activeRerender);
+        }
+      });
     }
   } catch (_) {}
 
@@ -2449,10 +2472,20 @@
         adminState.visitsLoading = false;
         adminState.visitsError = "";
         adminState.visitsData = null;
-        try {
-          sessionStorage.removeItem("dilab_gh_token");
-          localStorage.removeItem("dilab_gh_token");
-        } catch (_) {}
+        if (window.DILabAuth && typeof window.DILabAuth.revokeHubSession === "function") {
+          window.DILabAuth.revokeHubSession();
+        } else {
+          try {
+            sessionStorage.removeItem("dilab_gh_token");
+            localStorage.removeItem("dilab_gh_token");
+          } catch (_) {}
+        }
+        if (typeof window.__resetDILabCalendarAuth === "function") {
+          window.__resetDILabCalendarAuth();
+        }
+        if (typeof window.__resetDILabBoardAuth === "function") {
+          window.__resetDILabBoardAuth();
+        }
         setBanner("로그아웃되었습니다.", "info");
         rerender();
       });

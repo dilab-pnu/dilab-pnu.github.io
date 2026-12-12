@@ -30,6 +30,9 @@
   }
 
   function readStoredToken() {
+    if (window.DILabAuth && typeof window.DILabAuth.getHubToken === "function") {
+      return window.DILabAuth.getHubToken();
+    }
     try {
       const tok = window.localStorage.getItem("dilab_gh_token") || window.sessionStorage.getItem("dilab_gh_token") || "";
       if (tok) {
@@ -43,13 +46,27 @@
   }
 
   function saveStoredToken(tok) {
+    const clean = String(tok || "").trim();
+    if (!clean) return;
+    if (window.DILabAuth) {
+      if (window.DILabAuth.isSessionToken(clean)) {
+        window.DILabAuth.saveHubSession(clean);
+      } else {
+        window.DILabAuth.saveToken(clean);
+      }
+      return;
+    }
     try {
-      window.localStorage.setItem("dilab_gh_token", tok);
-      window.sessionStorage.setItem("dilab_gh_token", tok);
+      window.localStorage.setItem("dilab_gh_token", clean);
+      window.sessionStorage.setItem("dilab_gh_token", clean);
     } catch (_) {}
   }
 
   function clearStoredToken() {
+    if (window.DILabAuth && typeof window.DILabAuth.clearToken === "function") {
+      window.DILabAuth.clearToken([MEMBER_PROFILE_KEY]);
+      return;
+    }
     try {
       window.localStorage.removeItem("dilab_gh_token");
       window.sessionStorage.removeItem("dilab_gh_token");
@@ -58,6 +75,10 @@
   }
 
   function saveCachedMember(member) {
+    if (window.DILabAuth && typeof window.DILabAuth.saveCachedMember === "function") {
+      window.DILabAuth.saveCachedMember(member);
+      return;
+    }
     try {
       if (member && member.login) {
         window.localStorage.setItem(MEMBER_PROFILE_KEY, JSON.stringify(member));
@@ -66,6 +87,9 @@
   }
 
   function readCachedMember() {
+    if (window.DILabAuth && typeof window.DILabAuth.readCachedMember === "function") {
+      return window.DILabAuth.readCachedMember();
+    }
     try {
       const raw = window.localStorage.getItem(MEMBER_PROFILE_KEY);
       const parsed = raw ? JSON.parse(raw) : null;
@@ -859,8 +883,10 @@
     return json;
   }
 
-  async function verifyLabMemberToken(rawToken) {
+  async function verifyLabMemberToken(rawToken, opts) {
     const cleanTok = String(rawToken || "").trim();
+    const silent = Boolean(opts && opts.silent);
+    const isFallbackRetry = Boolean(opts && opts.isFallbackRetry);
     if (!cleanTok) {
       setStatus("인증 토큰이 비어 있습니다.", "err");
       renderCalendar();
@@ -868,15 +894,19 @@
     }
 
     calState.token = cleanTok;
-    calState.stage = "checking";
-    setStatus("GitHub dilab-pnu 연구실 구성원 소속 여부를 확인하고 있습니다...", "info");
-    renderCalendar();
+    if (silent) {
+      calState.syncing = true;
+    } else {
+      calState.stage = "checking";
+      setStatus("GitHub dilab-pnu 연구실 구성원 소속 여부를 확인하고 있습니다...", "info");
+    }
+    renderCalendar(silent);
 
     try {
       const legacyItems = CalendarStore.loadLocal();
       let res = await CalendarStore.fetchRemoteFull(cleanTok);
       let member = res.member;
-      if (!member || !member.login) {
+      if ((!member || !member.login) && !(window.DILabAuth && window.DILabAuth.isSessionToken(cleanTok))) {
         const user = await ghFetch("/user");
         member = { login: user.login, name: user.name || user.login, avatarUrl: user.avatar_url || "" };
       }
@@ -892,9 +922,12 @@
 
       calState.user = member;
       calState.stage = "authorized";
-      calState.editingId = "";
-      calState.draft = null;
-      calState.formPresenters = [];
+      calState.syncing = false;
+      if (!silent) {
+        calState.editingId = "";
+        calState.draft = null;
+        calState.formPresenters = [];
+      }
       calState.events = events;
       calState.notifications = Array.isArray(res.notifications) ? res.notifications : [];
       saveCachedNotifications(calState.notifications);
@@ -905,8 +938,31 @@
           : "",
         migratedCount > 0 ? "ok" : "info"
       );
-      renderCalendar(true);
+      renderCalendar(!silent);
+
+      // Silently upgrade legacy GitHub OAuth token to a 180-day rolling DI Lab session
+      if (window.DILabAuth && !window.DILabAuth.isSessionToken(cleanTok)) {
+        window.DILabAuth.exchangeHubSession(cleanTok).then((sessionTok) => {
+          if (sessionTok && calState.stage === "authorized" && calState.token === cleanTok) {
+            calState.token = sessionTok;
+          }
+        });
+      }
     } catch (err) {
+      calState.syncing = false;
+      if (
+        err &&
+        err.status === 401 &&
+        !isFallbackRetry &&
+        window.DILabAuth &&
+        window.DILabAuth.isSessionToken(cleanTok)
+      ) {
+        window.DILabAuth.clearHubSessionOnly();
+        const fallbackGh = window.DILabAuth.readToken();
+        if (fallbackGh && fallbackGh !== cleanTok) {
+          return verifyLabMemberToken(fallbackGh, { silent, isFallbackRetry: true });
+        }
+      }
       if (err && (err.status === 401 || err.status === 403)) {
         clearStoredToken();
         calState.token = "";
@@ -921,15 +977,16 @@
         renderCalendar();
         return;
       }
-      const cachedMember = readCachedMember();
+      const cachedMember = calState.user || readCachedMember();
       if (cachedMember) {
         saveStoredToken(cleanTok);
         calState.user = cachedMember;
         calState.stage = "authorized";
-        calState.editingId = "";
-        calState.events = CalendarStore.loadRemoteCache();
-        setStatus("오프라인 또는 일시적 연결 오류 — 마지막으로 저장된 일정을 표시합니다.", "info");
-        renderCalendar();
+        if (!calState.events || calState.events.length === 0) {
+          calState.events = CalendarStore.loadRemoteCache();
+        }
+        setStatus("일시적 연결 지연 — 자동 로그인 유지 중 (저장된 일정을 표시합니다).", "info");
+        renderCalendar(true);
         return;
       }
       calState.token = "";
@@ -964,7 +1021,19 @@
         migratedCount > 0 ? "ok" : "info"
       );
     } catch (err) {
-      setStatus(`공유 DB 동기화 실패: ${err.message} (새로고침 또는 ↻ 동기화 버튼을 눌러주세요)`, "err");
+      if (err && err.status === 401 && window.DILabAuth && window.DILabAuth.isSessionToken(calState.token)) {
+        const ghTok = window.DILabAuth.readToken();
+        if (ghTok) {
+          window.DILabAuth.clearHubSessionOnly();
+          const refreshed = await window.DILabAuth.exchangeHubSession(ghTok);
+          if (refreshed) {
+            calState.token = refreshed;
+            calState.syncing = false;
+            return syncFromRemote(allowMigrate);
+          }
+        }
+      }
+      setStatus(`일시적 동기화 지연: ${err.message} (로그인은 유지됩니다 · ↻ 동기화로 재시도)`, "info");
     } finally {
       calState.syncing = false;
       renderCalendar();
@@ -996,6 +1065,7 @@
       clearPopup: () => { activePopupWin = null; },
       isActive: () => Boolean(activeRoot && document.body.contains(activeRoot)),
       isLoggedOut: () => calState.stage === "logged_out",
+      preferHub: true,
       onToken: (tok) => verifyLabMemberToken(tok),
       onError: (errMsg) => {
         setStatus(`GitHub 로그인 실패: ${errMsg}`, "err");
@@ -1052,7 +1122,7 @@
       <div class="admin-card cal-gate-card">
         <h2 class="admin-sec-title">DI Lab Members Only · 연구실 구성원 인증</h2>
         <p class="cal-gate-desc">
-          <strong>${ORG_NAME}</strong> GitHub Organization에 소속된 구성원 계정으로 1초 로그인하면 캘린더와 건의 게시판이 모두 열립니다.
+          <strong>${ORG_NAME}</strong> GitHub Organization에 소속된 구성원 계정으로 한 번 로그인하면 <strong>180일 자동 로그인</strong>이 유지되며 캘린더와 건의 게시판이 모두 열립니다.
           (${calState.stage === "checking" ? "소속 확인 중..." : "외부 방문자에게는 일정과 게시글이 공개되지 않습니다."})
         </p>
         <div class="cal-gate-actions">
@@ -1336,7 +1406,7 @@
                 ? "로컬 미리보기 · Huiyeol Lee (@polar2251)"
                 : `${esc((calState.user && calState.user.name) || (calState.user && calState.user.login))} (@${esc(
                     calState.user && calState.user.login
-                  )}) · ${ORG_NAME} 공유 DB${
+                  )}) · 자동 로그인 유지${
                     calState.lastSyncedAt ? ` · ${esc(calState.lastSyncedAt)} 동기화` : ""
                   }`
             }
@@ -1736,7 +1806,8 @@
     if (visitorLogsBtn) {
       visitorLogsBtn.addEventListener("click", () => {
         if (typeof window.openDILabVisitorLogsModal === "function") {
-          window.openDILabVisitorLogsModal(calState.token);
+          const ghTok = (window.DILabAuth && window.DILabAuth.readToken()) || calState.token;
+          window.openDILabVisitorLogsModal(ghTok);
         }
       });
     }
@@ -1750,7 +1821,11 @@
         if (typeof window.__resetDILabBoardAuth === "function") {
           window.__resetDILabBoardAuth();
         }
-        clearStoredToken();
+        if (window.DILabAuth && typeof window.DILabAuth.revokeHubSession === "function") {
+          window.DILabAuth.revokeHubSession([MEMBER_PROFILE_KEY]);
+        } else {
+          clearStoredToken();
+        }
         try {
           sessionStorage.removeItem("dilab_hub_local_preview");
         } catch (_) {}
@@ -2315,13 +2390,29 @@
     }
 
     if (calState.stage === "logged_out") {
+      const startAutoLogin = (tok, cachedMember) => {
+        if (!tok) return false;
+        if (cachedMember && cachedMember.login) {
+          calState.token = tok;
+          calState.user = cachedMember;
+          calState.stage = "authorized";
+          calState.events = CalendarStore.loadRemoteCache();
+          calState.notifications = readCachedNotifications();
+          renderCalendar(true);
+          verifyLabMemberToken(tok, { silent: true });
+          return true;
+        }
+        verifyLabMemberToken(tok);
+        return true;
+      };
+
       const savedTok = readStoredToken();
       let hubPreview = false;
       try {
         hubPreview = sessionStorage.getItem("dilab_hub_local_preview") === "1";
       } catch (_) {}
       if (savedTok) {
-        verifyLabMemberToken(savedTok);
+        startAutoLogin(savedTok, readCachedMember());
         return;
       }
       if (isLocalhostEnv() && hubPreview) {
@@ -2330,6 +2421,19 @@
         calState.events = CalendarStore.loadLocal();
         renderCalendar();
         return;
+      }
+      if (window.DILabAuth && typeof window.DILabAuth.restoreSessionAsync === "function") {
+        window.DILabAuth.restoreSessionAsync().then((restored) => {
+          if (
+            restored &&
+            restored.hubToken &&
+            calState.stage === "logged_out" &&
+            activeRoot &&
+            document.body.contains(activeRoot)
+          ) {
+            startAutoLogin(restored.hubToken, restored.member || readCachedMember());
+          }
+        });
       }
     }
     renderCalendar();

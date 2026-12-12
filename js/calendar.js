@@ -405,6 +405,7 @@
     viewMode: "month", // month | list
     catFilter: "all",
     syncing: false,
+    busy: false,
     lastSyncedAt: "",
     editingId: "",
     draft: null,
@@ -633,7 +634,7 @@
       ${renderHubTabsHtml("calendar", 0)}
       ${
         calState.statusMsg
-          ? `<div class="admin-banner ${esc(calState.statusType)}">${esc(calState.statusMsg)}</div>`
+          ? `<div class="admin-banner ${esc(calState.statusType)}" role="status" aria-live="polite">${esc(calState.statusMsg)}</div>`
           : ""
       }
       <div class="admin-card cal-gate-card">
@@ -756,16 +757,40 @@
     );
 
     const byDate = {};
+    const addDateSlot = (iso, ev) => {
+      if (!iso) return;
+      if (!byDate[iso]) byDate[iso] = [];
+      byDate[iso].push(ev);
+    };
     visibleEvents.forEach((ev) => {
-      if (!byDate[ev.date]) byDate[ev.date] = [];
-      byDate[ev.date].push(ev);
+      const startIso = String(ev.date || "").trim();
+      const endIso = String(ev.endDate || "").trim();
+      if (!startIso) return;
+      if (endIso && endIso > startIso) {
+        const cur = new Date(`${startIso}T00:00:00`);
+        const end = new Date(`${endIso}T00:00:00`);
+        if (!Number.isNaN(cur.getTime()) && !Number.isNaN(end.getTime())) {
+          let guard = 0;
+          while (cur <= end && guard < 60) {
+            addDateSlot(formatDateISO(cur), ev);
+            cur.setDate(cur.getDate() + 1);
+            guard += 1;
+          }
+          return;
+        }
+      }
+      addDateSlot(startIso, ev);
     });
 
     const selectedEvents = byDate[calState.selectedDate] || [];
-    const monthPrefix = `${calState.viewYear}-${String(calState.viewMonth + 1).padStart(2, "0")}`;
-    const upcomingMonthEvents = visibleEvents.filter(
-      (ev) => String(ev.date || "").startsWith(monthPrefix) && String(ev.endDate || ev.date || "") >= todayIso
-    );
+    const monthStart = `${calState.viewYear}-${String(calState.viewMonth + 1).padStart(2, "0")}-01`;
+    const monthEndDate = new Date(calState.viewYear, calState.viewMonth + 1, 0);
+    const monthEnd = formatDateISO(monthEndDate);
+    const upcomingMonthEvents = visibleEvents.filter((ev) => {
+      const s = String(ev.date || "");
+      const e = String(ev.endDate || ev.date || "");
+      return s <= monthEnd && e >= monthStart && e >= todayIso;
+    });
 
     const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -836,23 +861,27 @@
                     ${upcomingMonthEvents
                       .map((ev) => {
                         const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
+                        const dateRange =
+                          ev.endDate && ev.endDate > ev.date ? `${ev.date} ~ ${ev.endDate}` : ev.date;
                         return `
-                          <div class="cal-agenda-row">
-                            <span class="cal-cat-dot" style="background:${cat.color}"></span>
-                            <div class="cal-agenda-main">
+                          <div class="cal-agenda-row compact">
+                            <div class="cal-agenda-top">
                               <div class="cal-agenda-meta">
-                                <span class="mono">${esc(ev.date)}</span>
-                                ${ev.time ? `<span>· ${esc(ev.time)}</span>` : ""}
+                                <span class="cal-cat-dot" style="background:${cat.color}"></span>
                                 <span class="cal-cat-tag" style="color:${cat.color}">${esc(cat.label)}</span>
+                                <span class="mono">${esc(dateRange)}</span>
+                                ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
                               </div>
+                              <div class="cal-row-actions">
+                                <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
+                                <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
+                              </div>
+                            </div>
+                            <div class="cal-agenda-main">
                               <div class="cal-agenda-title">${esc(ev.title)}</div>
                               ${renderPresentersRowHtml(ev)}
                               ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
                               ${renderAuthorMetaHtml(ev)}
-                            </div>
-                            <div class="cal-row-actions">
-                              <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
-                              <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
                             </div>
                           </div>
                         `;
@@ -926,7 +955,7 @@
 
       ${
         calState.statusMsg
-          ? `<div class="admin-banner ${esc(calState.statusType)}">${esc(calState.statusMsg)}</div>`
+          ? `<div class="admin-banner ${esc(calState.statusType)}" role="status" aria-live="polite">${esc(calState.statusMsg)}</div>`
           : ""
       }
 
@@ -978,6 +1007,11 @@
                               <div class="cal-agenda-meta">
                                 <span class="cal-cat-dot" style="background:${cat.color}"></span>
                                 <span class="cal-cat-tag" style="color:${cat.color}">${esc(cat.label)}</span>
+                                ${
+                                  ev.endDate && ev.endDate > ev.date
+                                    ? `<span class="mono">· ${esc(ev.date)} ~ ${esc(ev.endDate)}</span>`
+                                    : ""
+                                }
                                 ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
                               </div>
                               <div class="cal-row-actions">
@@ -1007,12 +1041,20 @@
                 : ""
             }
             <form id="cal-add-form" class="cal-add-form">
-              <label class="admin-field">
-                <span>날짜</span>
-                <input type="date" id="cal-in-date" value="${esc(
-                  (calState.draft && calState.draft.date) || (editingEv ? editingEv.date : calState.selectedDate)
-                )}" required>
-              </label>
+              <div class="cal-form-row2">
+                <label class="admin-field">
+                  <span>시작 날짜 *</span>
+                  <input type="date" id="cal-in-date" value="${esc(
+                    (calState.draft && calState.draft.date) || (editingEv ? editingEv.date : calState.selectedDate)
+                  )}" required>
+                </label>
+                <label class="admin-field">
+                  <span>종료 날짜 (선택)</span>
+                  <input type="date" id="cal-in-end-date" value="${esc(
+                    calState.draft ? calState.draft.endDate || "" : editingEv ? editingEv.endDate || "" : ""
+                  )}">
+                </label>
+              </div>
               <div class="cal-form-row2">
                 <label class="admin-field">
                   <span>일정 분류</span>
@@ -1094,9 +1136,9 @@
                 )}" placeholder="예: 공동연구기기동 410B호 / 삼성산학협력관 101호 / Zoom">
               </label>
               <div style="display:flex;gap:8px;">
-                <button type="submit" class="sim-btn" id="cal-submit-btn" style="flex:1 1 auto;">${
-                  editingEv ? "수정 저장" : "+ 일정 추가"
-                }</button>
+                <button type="submit" class="sim-btn" id="cal-submit-btn" style="flex:1 1 auto;" ${
+                  calState.busy ? "disabled" : ""
+                }>${calState.busy ? "저장 중..." : editingEv ? "수정 저장" : "+ 일정 추가"}</button>
                 ${
                   editingEv
                     ? `<button type="button" class="filter-btn" id="cal-cancel-edit-btn">취소</button>`
@@ -1546,13 +1588,22 @@
       addForm.addEventListener("change", captureFormDraft);
       addForm.addEventListener("submit", async (e) => {
         e.preventDefault();
+        if (calState.busy) return;
         const dateVal = (document.getElementById("cal-in-date").value || "").trim();
+        const endDateInput = document.getElementById("cal-in-end-date");
+        const endDateVal = endDateInput ? (endDateInput.value || "").trim() : "";
         const catVal = (document.getElementById("cal-in-cat").value || "general").trim();
         const timeVal = (document.getElementById("cal-in-time").value || "").trim();
         const titleVal = (document.getElementById("cal-in-title").value || "").trim();
         const locVal = (document.getElementById("cal-in-loc").value || "").trim();
         const pendingPresInput = document.getElementById("cal-in-presenter");
         if (!dateVal || !titleVal) return;
+        if (endDateVal && endDateVal < dateVal) {
+          captureFormDraft();
+          setStatus("종료 날짜는 시작 날짜와 같거나 이후여야 합니다.", "err");
+          renderCalendar(true);
+          return;
+        }
 
         let presentersVal = [];
         if (catVal === "meeting") {
@@ -1568,10 +1619,11 @@
         const isEdit = Boolean(calState.editingId);
         const existing = isEdit ? calState.events.find((ev) => ev.id === calState.editingId) : null;
         const currentLogin = (calState.user && calState.user.login) || "localhost";
+        const normalizedEndDate = endDateVal && endDateVal > dateVal ? endDateVal : "";
         const item = {
           id: existing ? existing.id : `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           date: dateVal,
-          endDate: (existing && existing.endDate) || "",
+          endDate: normalizedEndDate,
           category: CALENDAR_CATEGORIES[catVal] ? catVal : "general",
           time: timeVal,
           title: titleVal,
@@ -1582,8 +1634,10 @@
         };
 
         if (calState.stage === "authorized" && calState.token) {
+          calState.busy = true;
           const submitBtn = document.getElementById("cal-submit-btn");
           if (submitBtn) submitBtn.disabled = true;
+          let savedOk = false;
           try {
             calState.events = await CalendarStore.saveRemoteEvent(calState.token, item);
             calState.editingId = "";
@@ -1596,14 +1650,28 @@
               calState.viewMonth = (Number(parts[1]) || 1) - 1;
               calState.selectedDate = dateVal;
             }
+            savedOk = true;
             setStatus(
               isEdit ? `'${titleVal}' 일정이 수정되었습니다.` : `'${titleVal}' 일정이 공유 DB에 저장되었습니다.`,
               "ok"
             );
           } catch (err) {
+            calState.formPresenters = presentersVal;
+            calState.draft = {
+              editingId: calState.editingId || "",
+              date: dateVal,
+              endDate: normalizedEndDate,
+              category: item.category,
+              time: timeVal,
+              title: titleVal,
+              location: locVal,
+              presenters: presentersVal
+            };
             setStatus(`일정 저장 실패: ${err.message}`, "err");
+          } finally {
+            calState.busy = false;
           }
-          renderCalendar(true);
+          renderCalendar(savedOk);
           return;
         }
 
@@ -1628,11 +1696,13 @@
     const form = activeRoot.querySelector("#cal-add-form");
     if (!form) return;
     const dateEl = form.querySelector("#cal-in-date");
+    const endDateEl = form.querySelector("#cal-in-end-date");
     const catEl = form.querySelector("#cal-in-cat");
     const timeEl = form.querySelector("#cal-in-time");
     const titleEl = form.querySelector("#cal-in-title");
     const locEl = form.querySelector("#cal-in-loc");
     const date = dateEl ? dateEl.value : calState.selectedDate;
+    const endDate = endDateEl ? endDateEl.value : "";
     const category = catEl ? catEl.value : "meeting";
     const time = timeEl ? timeEl.value : "";
     const title = titleEl ? titleEl.value : "";
@@ -1642,6 +1712,7 @@
     const hasCustomTitle = Boolean(title.trim()) && !isDefaultMeetingTitle;
     const hasTyped = Boolean(
       calState.editingId ||
+        endDate.trim() ||
         time.trim() ||
         hasCustomTitle ||
         location.trim() ||
@@ -1651,7 +1722,7 @@
         (document.activeElement && form.contains(document.activeElement))
     );
     if (hasTyped) {
-      calState.draft = { editingId: calState.editingId || "", date, category, time, title, location, presenters };
+      calState.draft = { editingId: calState.editingId || "", date, endDate, category, time, title, location, presenters };
     } else {
       calState.draft = null;
     }

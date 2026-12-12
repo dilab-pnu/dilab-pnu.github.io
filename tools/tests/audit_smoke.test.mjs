@@ -155,7 +155,8 @@ test("yhih-multiplayer-worker: canEditBooth blocks GitHub display-name spoofing"
 
 test("Frontend regression checks: endDate preservation, delete confirms, board edit/image, fragment OAuth, and deduplicated Three.js", () => {
   const calSrc = readRepoFile("js/calendar.js");
-  assert.match(calSrc, /endDate:\s*\(existing && existing\.endDate\)\s*\|\|\s*""/);
+  assert.match(calSrc, /endDate:\s*normalizedEndDate/);
+  assert.match(calSrc, /editingEv \? editingEv\.endDate \|\| ""/);
   assert.match(calSrc, /window\.confirm\(/);
 
   const boardSrc = readRepoFile("js/board.js");
@@ -367,4 +368,30 @@ test("Cache-version sync, accessibility, and Admin/Visitor guardrails", () => {
   // Lab member authors share PI bold + underline highlight styling and dynamic matching
   assert.match(cssSrc, /\.pub-author-pi,\s*\r?\n\.pub-author-member\s*\{[^}]*text-decoration:\s*underline;/s);
   assert.match(appSrc, /function getLabAuthorHighlightRegex\(/);
+});
+
+test("Calendar & Board logged-in bugfixes and mobile UX guardrails", () => {
+  const calSrc = readRepoFile("js/calendar.js");
+  const boardSrc = readRepoFile("js/board.js");
+  const cssSrc = readRepoFile("css/styles.css");
+
+  // Calendar: endDate input, endDate < date validation, busy double-submit guard, multi-day expansion, aria-live
+  assert.match(calSrc, /id="cal-in-end-date"/);
+  assert.match(calSrc, /if \(endDateVal && endDateVal < dateVal\)/);
+  assert.match(calSrc, /if \(calState\.busy\) return;/);
+  assert.match(calSrc, /while \(cur <= end && guard < 60\)/);
+  assert.match(calSrc, /role="status" aria-live="polite"/);
+
+  // Board: do not wipe pendingImageData before runBoardMutation, renderBoard on image error, case-insensitive author check
+  assert.doesNotMatch(boardSrc, /body = `\$\{body\}\\n\[IMG:\$\{boardState\.pendingImageData\}\]`;\s*\r?\n\s*}\s*\r?\n\s*boardState\.pendingImageData = "";/);
+  assert.match(boardSrc, /사진 처리 실패: \$\{err\.message\}`\s*,\s*"err"\);\s*\r?\n\s*renderBoard\(\);/);
+  assert.match(boardSrc, /myLoginLower === String\(post\.authorLogin \|\| ""\)\.toLowerCase\(\)/);
+  assert.match(boardSrc, /myLoginLower === String\(c\.authorLogin \|\| ""\)\.toLowerCase\(\)/);
+  assert.match(boardSrc, /role="status" aria-live="polite"/);
+
+  // Mobile CSS: wrapped top actions & category chips, nowrap month label, 44px touch targets
+  assert.match(cssSrc, /\.cal-top-actions\s*\{[^}]*flex-wrap:\s*wrap;/s);
+  assert.match(cssSrc, /\.cal-cat-chips\s*\{[^}]*flex-wrap:\s*wrap;/s);
+  assert.match(cssSrc, /\.cal-month-label\s*\{[^}]*white-space:\s*nowrap;/s);
+  assert.match(cssSrc, /\.board-cmt-del\s*\{[^}]*min-height:\s*44px;/s);
 });

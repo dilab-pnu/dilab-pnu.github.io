@@ -516,7 +516,7 @@
       ${renderHubTabsHtml("board", 0)}
       ${
         boardState.statusMsg
-          ? `<div class="admin-banner ${esc(boardState.statusType)}">${esc(boardState.statusMsg)}</div>`
+          ? `<div class="admin-banner ${esc(boardState.statusType)}" role="status" aria-live="polite">${esc(boardState.statusMsg)}</div>`
           : ""
       }
       <div class="admin-card cal-gate-card">
@@ -597,7 +597,10 @@
       .map((post) => {
         const cat = BOARD_CATEGORIES[post.category] || BOARD_CATEGORIES.suggestion;
         const st = BOARD_STATUSES[post.status] || BOARD_STATUSES.open;
-        const canModify = Boolean(user.isMaintainer || user.login === post.authorLogin);
+        const myLoginLower = String(user.login || "").toLowerCase();
+        const canModify = Boolean(
+          user.isMaintainer || (myLoginLower && myLoginLower === String(post.authorLogin || "").toLowerCase())
+        );
         const canPin = Boolean(user.isMaintainer);
         const comments = Array.isArray(post.comments) ? post.comments : [];
         const isExpanded =
@@ -703,7 +706,10 @@
                         ? `<div class="board-comment-list">
                             ${comments
                               .map((c) => {
-                                const canDelCmt = Boolean(user.isMaintainer || user.login === c.authorLogin);
+                                const canDelCmt = Boolean(
+                                  user.isMaintainer ||
+                                    (myLoginLower && myLoginLower === String(c.authorLogin || "").toLowerCase())
+                                );
                                 return `
                                   <div class="board-comment-item">
                                     <div class="board-comment-head">
@@ -734,7 +740,8 @@
                         type="text"
                         class="board-cmt-input"
                         maxlength="1500"
-                        placeholder="${esc(user.name)} (@${esc(user.login)}) 실명으로 댓글 남기기..."
+                        placeholder="실명으로 댓글 남기기..."
+                        aria-label="${esc(user.name)} (@${esc(user.login)}) 실명으로 댓글 남기기"
                         required
                       >
                       <button type="submit" class="sim-btn" ${boardState.busy ? "disabled" : ""}>등록</button>
@@ -882,7 +889,7 @@
 
       ${
         boardState.statusMsg
-          ? `<div class="admin-banner ${esc(boardState.statusType)}">${esc(boardState.statusMsg)}</div>`
+          ? `<div class="admin-banner ${esc(boardState.statusType)}" role="status" aria-live="polite">${esc(boardState.statusMsg)}</div>`
           : ""
       }
 
@@ -1337,6 +1344,7 @@
           if (imgPreviewWrap) imgPreviewWrap.style.display = "";
         } catch (err) {
           setStatus(`사진 처리 실패: ${err.message}`, "err");
+          renderBoard();
         }
       });
     }
@@ -1362,7 +1370,6 @@
         if (boardState.pendingImageData) {
           body = `${body}\n[IMG:${boardState.pendingImageData}]`;
         }
-        boardState.pendingImageData = "";
         if (boardState.editingPostId) {
           runBoardMutation(
             { action: "update_post", id: boardState.editingPostId, category: cat, title, body },

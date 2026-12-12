@@ -227,13 +227,18 @@
     expandedHistoryIds: new Set(),
     saveStatus: "",
     historyNotice: "",
-    saving: false
+    saving: false,
+    currentLeaderId: "",
+    lastCalloutAt: 0,
+    lastSpurtCalled: false,
+    standingsAccum: 0
   };
 
   let activeRoot = null;
   let cachedNpcs = null;
   let rafId = null;
   let countdownTimer = null;
+  let drawCalloutTimer = null;
   let lastFrameTs = 0;
   let imageCache = {};
   let scene3d = null;
@@ -293,6 +298,10 @@
     if (countdownTimer) {
       clearInterval(countdownTimer);
       countdownTimer = null;
+    }
+    if (drawCalloutTimer) {
+      clearTimeout(drawCalloutTimer);
+      drawCalloutTimer = null;
     }
   }
 
@@ -486,7 +495,7 @@
     // Header bar
     ctx.fillStyle = "rgba(255,255,255,0.06)";
     ctx.fillRect(0, 0, W, 94);
-    ctx.fillStyle = "#38bdf8";
+    ctx.fillStyle = "#93c5fd";
     ctx.font = "700 13px 'JetBrains Mono', monospace";
     ctx.textAlign = "left";
     ctx.fillText("DATA INTELLIGENCE LAB @ PNU · PROCTOR SPRINT CEREMONY", 36, 32);
@@ -502,7 +511,7 @@
     ctx.fillText(`${dateStr} · ${rankings.length}명 참가`, W - 36, 66);
 
     if (isPhotoFinishRecord(rankings)) {
-      ctx.fillStyle = "#0d9488";
+      ctx.fillStyle = "#0f5c57";
       ctx.beginPath();
       ctx.roundRect(W - 210, 18, 174, 26, 13);
       ctx.fill();
@@ -772,7 +781,7 @@
     ctx.fillStyle = "#94a3b8";
     ctx.font = "600 13px 'Noto Sans KR', sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("🏆 TOP 3 명예의 전당  &  🗑 꼴등 쓰레기통 입성식", 52, 152);
+    ctx.fillText("TOP 3 명예의 전당  ·  꼴등 쓰레기통 입성식", 52, 152);
 
     // Right Panel: Full Roster & Records
     ctx.fillStyle = "#f8fafc";
@@ -810,7 +819,7 @@
         ctx.fill();
       }
 
-      ctx.fillStyle = r.rank <= 3 ? "#0284c7" : r.isPicked ? "#be123c" : "#475569";
+      ctx.fillStyle = r.rank <= 3 ? "#005bac" : r.isPicked ? "#9f1239" : "#475569";
       ctx.font = "700 13px 'JetBrains Mono', monospace";
       ctx.textAlign = "left";
       ctx.fillText(`${r.rank}등`, 756, ry + rowH * 0.62);
@@ -820,7 +829,7 @@
       ctx.fillText(String(r.nameKo || r.nameEn).slice(0, 10), 806, ry + rowH * 0.62);
 
       if (r.isPicked) {
-        ctx.fillStyle = "#be123c";
+        ctx.fillStyle = "#9f1239";
         ctx.beginPath();
         ctx.roundRect(898, ry + 7, 38, 20, 6);
         ctx.fill();
@@ -833,7 +842,7 @@
       ctx.fillStyle = "#64748b";
       ctx.font = "500 11.5px 'JetBrains Mono', monospace";
       ctx.textAlign = "right";
-      ctx.fillText(`⚡${r.boosts || 0} 💥${r.trips || 0}`, 1066, ry + rowH * 0.62);
+      ctx.fillText(`B${r.boosts || 0} / T${r.trips || 0}`, 1066, ry + rowH * 0.62);
 
       ctx.fillStyle = "#0f2942";
       ctx.font = "700 12.5px 'JetBrains Mono', monospace";
@@ -854,6 +863,44 @@
     document.body.removeChild(a);
   }
 
+  function getLogKindLabel(kind) {
+    if (kind === "boost") return "BOOST";
+    if (kind === "trip") return "STUMBLE";
+    if (kind === "finish") return "1ST";
+    if (kind === "start") return "START";
+    return "INFO";
+  }
+
+  function showDrawCallout(title, sub, kind) {
+    const el = document.getElementById("race-draw-callout");
+    if (!el) return;
+    if (drawCalloutTimer) {
+      clearTimeout(drawCalloutTimer);
+      drawCalloutTimer = null;
+    }
+    raceState.lastCalloutAt = performance.now();
+    el.className = `race-draw-callout show is-${kind || "info"}`;
+    el.innerHTML = `<span class="race-draw-callout-title">${esc(title)}</span>${
+      sub ? `<span class="race-draw-callout-sub">${esc(sub)}</span>` : ""
+    }`;
+    drawCalloutTimer = setTimeout(() => {
+      el.classList.remove("show");
+      drawCalloutTimer = null;
+    }, 2200);
+  }
+
+  function clearDrawCallout() {
+    if (drawCalloutTimer) {
+      clearTimeout(drawCalloutTimer);
+      drawCalloutTimer = null;
+    }
+    const el = document.getElementById("race-draw-callout");
+    if (el) {
+      el.className = "race-draw-callout";
+      el.innerHTML = "";
+    }
+  }
+
   function pushCommentary(text, kind) {
     const timeLabel = `${raceState.elapsed.toFixed(1)}s`;
     raceState.logs.unshift({ time: timeLabel, text, kind: kind || "info" });
@@ -861,15 +908,69 @@
     const ticker = document.getElementById("race-live-ticker");
     if (ticker) {
       ticker.innerHTML = raceState.logs
-        .slice(0, 4)
+        .slice(0, 3)
         .map(
           (l) =>
             `<div class="race-log-item ${esc(l.kind)}"><span class="mono race-log-t">${esc(
               l.time
-            )}</span><span>${esc(l.text)}</span></div>`
+            )}</span><span class="mono race-log-badge">${esc(getLogKindLabel(l.kind))}</span><span class="race-log-msg">${esc(
+              l.text
+            )}</span></div>`
         )
         .join("");
     }
+  }
+
+  function updateDrawStandingsUI() {
+    const strip = document.getElementById("race-live-standings");
+    const progFill = document.getElementById("race-progress-fill");
+    const progDist = document.getElementById("race-progress-dist");
+    const runners = raceState.runners || [];
+    if (runners.length < 2) {
+      if (strip) {
+        strip.innerHTML = `<span class="race-stand-empty">참가자를 2명 이상 선택하면 실시간 순위와 당첨권이 표시됩니다.</span>`;
+      }
+      if (progFill) progFill.style.width = "0%";
+      if (progDist) progDist.textContent = "0m / 300m";
+      return;
+    }
+
+    const ordered = runners.slice().sort((a, b) => {
+      const aFin = a.state === "finished";
+      const bFin = b.state === "finished";
+      if (aFin && bFin) return a.rank - b.rank;
+      if (aFin) return -1;
+      if (bFin) return 1;
+      return b.x - a.x;
+    });
+    const leadRatio = Math.max(0, Math.min(1, (ordered[0] ? ordered[0].x : 0) / TRACK_LEN));
+    if (progFill) progFill.style.width = `${(leadRatio * 100).toFixed(1)}%`;
+    if (progDist) progDist.textContent = `${Math.round(leadRatio * 300)}m / 300m`;
+
+    if (!strip) return;
+    const total = ordered.length;
+    const pickCnt = Math.min(total, Math.max(1, Number(raceState.pickCount) || 1));
+    const chips = [];
+    const topShow = Math.min(3, total);
+    for (let i = 0; i < topShow; i++) {
+      const r = ordered[i];
+      const rank = i + 1;
+      const inPickZone = raceState.pickMode === "bottom" ? rank > total - pickCnt : rank <= pickCnt;
+      chips.push(
+        `<span class="race-stand-chip rank-${rank}${inPickZone ? " is-danger" : ""}"><span class="mono race-stand-pos">${rank}위</span><span class="race-stand-name">${esc(
+          r.nameKo
+        )}</span>${inPickZone ? `<span class="race-stand-flag">당첨권</span>` : ""}</span>`
+      );
+    }
+    if (total > 3 && raceState.pickMode === "bottom") {
+      const tail = ordered[total - 1];
+      chips.push(
+        `<span class="race-stand-sep" aria-hidden="true">·</span><span class="race-stand-chip is-danger"><span class="mono race-stand-pos">${total}위</span><span class="race-stand-name">${esc(
+          tail.nameKo
+        )}</span><span class="race-stand-flag">당첨권</span></span>`
+      );
+    }
+    strip.innerHTML = chips.join("");
   }
 
   function initRunnersFromSelection() {
@@ -903,11 +1004,99 @@
     raceState.elapsed = 0;
     raceState.logs = [];
     raceState.saveStatus = "";
+    raceState.currentLeaderId = "";
+    raceState.lastCalloutAt = 0;
+    raceState.lastSpurtCalled = false;
+    raceState.standingsAccum = 0;
+  }
+
+  function syncSetupBusyUI() {
+    const isBusy = raceState.phase === "countdown" || raceState.phase === "running";
+    const selCount = raceState.selectedIds.size;
+    ["race-title-input", "race-pick-mode", "race-pick-count", "race-sel-grad", "race-sel-all", "race-sel-none"].forEach(
+      (id) => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = isBusy;
+      }
+    );
+    if (activeRoot) {
+      activeRoot.querySelectorAll("[data-race-member]").forEach((btn) => {
+        btn.disabled = isBusy;
+      });
+    }
+    const startBtn = document.getElementById("race-start-btn");
+    if (startBtn) {
+      startBtn.disabled = isBusy || selCount < 2;
+      startBtn.textContent =
+        raceState.phase === "running"
+          ? "레이스 진행 중..."
+          : raceState.phase === "countdown"
+          ? "카운트다운..."
+          : selCount < 2
+          ? "START (2명 이상 선택)"
+          : raceState.phase === "finished"
+          ? `다시 달리기 (${selCount}명)`
+          : `START (${selCount}명 레이스 시작)`;
+    }
+  }
+
+  function syncSetupSelectionUI() {
+    if (raceState.phase === "countdown" || raceState.phase === "running") return;
+    if (raceState.phase === "finished") {
+      raceState.phase = "setup";
+      const resSlot = document.getElementById("race-results-slot");
+      if (resSlot) resSlot.innerHTML = "";
+    }
+    const selCount = raceState.selectedIds.size;
+    const countEl = document.getElementById("race-sel-count");
+    if (countEl) countEl.textContent = String(selCount);
+    if (activeRoot) {
+      activeRoot.querySelectorAll("[data-race-member]").forEach((btn) => {
+        const id = btn.getAttribute("data-race-member");
+        const isSel = Boolean(id && raceState.selectedIds.has(id));
+        btn.classList.toggle("selected", isSel);
+        btn.setAttribute("aria-pressed", isSel ? "true" : "false");
+      });
+    }
+    const hintEl = document.getElementById("race-preview-hint");
+    if (hintEl) {
+      if (selCount === 0) {
+        hintEl.textContent = "참가 선수를 2명 이상 고르거나 [전체 선택]을 누르면 출발선에 배치됩니다.";
+        hintEl.style.display = "inline-flex";
+      } else if (selCount === 1) {
+        hintEl.textContent = "1명 더 선택하면 START 버튼이 활성화됩니다.";
+        hintEl.style.display = "inline-flex";
+      } else {
+        hintEl.style.display = "none";
+      }
+    }
+    const timerEl = document.getElementById("race-timer-val");
+    if (timerEl) timerEl.textContent = "0.0s";
+    const spurtPill = document.getElementById("race-spurt-pill");
+    if (spurtPill) spurtPill.style.display = "none";
+    clearDrawCallout();
+
+    initRunnersFromSelection();
+    syncSetupBusyUI();
+    updateDrawStandingsUI();
+    const ticker = document.getElementById("race-live-ticker");
+    if (ticker) {
+      ticker.innerHTML =
+        selCount >= 2
+          ? `<div class="race-log-item info"><span class="mono race-log-t">READY</span><span class="mono race-log-badge">GRID</span><span class="race-log-msg">${selCount}명의 선수가 311동 스타디움 출발선에 대기 중입니다. START를 눌러 주세요.</span></div>`
+          : `<div class="race-log-item info"><span class="mono race-log-t">WAIT</span><span class="mono race-log-badge">GRID</span><span class="race-log-msg">위 명단에서 참가자를 선택하거나 [전체 선택]을 눌러 레이스를 준비하세요.</span></div>`;
+    }
+    if (scene3d && typeof scene3d.rebuildAvatars === "function") {
+      scene3d.rebuildAvatars(raceState.runners);
+    } else if (document.getElementById("race-canvas")) {
+      initRace3DScene();
+    }
   }
 
   function startCountdownAndRace() {
     if (raceState.selectedIds.size < 2) return;
     stopTimers();
+    clearDrawCallout();
     const titleInp = document.getElementById("race-title-input");
     if (titleInp) {
       raceState.raceTitle = titleInp.value.trim() || "311 Grand Prix 시험감독 결정전";
@@ -915,17 +1104,56 @@
     initRunnersFromSelection();
     raceState.phase = "countdown";
     raceState.countdownVal = 3;
-    renderAll();
+
+    const canvasExists = Boolean(document.getElementById("race-canvas") && scene3d && typeof scene3d.rebuildAvatars === "function");
+    if (!canvasExists) {
+      renderAll();
+    } else {
+      const resSlot = document.getElementById("race-results-slot");
+      if (resSlot) resSlot.innerHTML = "";
+      const hintEl = document.getElementById("race-preview-hint");
+      if (hintEl) hintEl.style.display = "none";
+      const spurtPill = document.getElementById("race-spurt-pill");
+      if (spurtPill) spurtPill.style.display = "none";
+      const timerEl = document.getElementById("race-timer-val");
+      if (timerEl) timerEl.textContent = "0.0s";
+      const ticker = document.getElementById("race-live-ticker");
+      if (ticker) {
+        ticker.innerHTML = `<div class="race-log-item start"><span class="mono race-log-t">READY</span><span class="mono race-log-badge">GRID</span><span class="race-log-msg">${raceState.runners.length}명의 선수가 출발선에 정렬했습니다. 카운트다운 시작!</span></div>`;
+      }
+      scene3d.rebuildAvatars(raceState.runners);
+      scene3d.camInitialized = false;
+      const overlay = document.getElementById("race-countdown-overlay");
+      const cdEl = document.getElementById("race-countdown-num");
+      const cdSub = document.getElementById("race-countdown-sub");
+      if (cdEl) {
+        cdEl.textContent = "3";
+        cdEl.classList.remove("is-go");
+      }
+      if (cdSub) cdSub.textContent = "출발선 정렬 완료 · 잠시 후 출발합니다";
+      if (overlay) overlay.style.display = "flex";
+      syncSetupBusyUI();
+      updateDrawStandingsUI();
+      const arenaEl = document.querySelector(".race-arena-card");
+      if (arenaEl && arenaEl.scrollIntoView) {
+        arenaEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
     playTone(520, 0.12, "triangle", 0.08);
 
     countdownTimer = setInterval(() => {
       raceState.countdownVal -= 1;
       const cdEl = document.getElementById("race-countdown-num");
+      const cdSub = document.getElementById("race-countdown-sub");
       if (raceState.countdownVal > 0) {
         if (cdEl) cdEl.textContent = String(raceState.countdownVal);
         playTone(520, 0.12, "triangle", 0.08);
       } else if (raceState.countdownVal === 0) {
-        if (cdEl) cdEl.textContent = "GO!";
+        if (cdEl) {
+          cdEl.textContent = "GO!";
+          cdEl.classList.add("is-go");
+        }
+        if (cdSub) cdSub.textContent = "전 선수 출발!";
         playTone(880, 0.24, "triangle", 0.11);
       } else {
         clearInterval(countdownTimer);
@@ -933,9 +1161,8 @@
         raceState.phase = "running";
         const overlay = document.getElementById("race-countdown-overlay");
         if (overlay) overlay.style.display = "none";
-        const startBtn = document.getElementById("race-start-btn");
-        if (startBtn) startBtn.textContent = "레이스 진행 중...";
-        pushCommentary("🏁 출발! 30초 3D 스타디움 레이스 시작!", "start");
+        syncSetupBusyUI();
+        pushCommentary("출발! 311동 스타디움 300m 스프린트 시작!", "start");
         lastFrameTs = performance.now();
         rafId = requestAnimationFrame(stepRaceLoop);
       }
@@ -949,7 +1176,7 @@
     const btn = document.getElementById("race-ff-btn");
     if (btn) {
       btn.classList.toggle("active", next);
-      btn.textContent = next ? "⏩ 2.5x 가속 중" : "Space 꾹: 2.5x 가속";
+      btn.textContent = next ? "2.5x 가속 중" : "2.5x 가속 (Space)";
     }
   }
 
@@ -1019,6 +1246,10 @@
     if (spurtPill) {
       spurtPill.style.display = isLastSpurt && !hasWinner ? "inline-flex" : "none";
     }
+    if (isLastSpurt && !hasWinner && !raceState.lastSpurtCalled) {
+      raceState.lastSpurtCalled = true;
+      showDrawCallout("LAST SPURT!", "결승선 직전 막판 스퍼트", "spurt");
+    }
 
     for (let i = 0; i < runners.length; i++) {
       const r = runners[i];
@@ -1041,13 +1272,13 @@
           r.state = "boost";
           r.stateTimer = 1.25 + Math.random() * 0.55;
           r.boosts += 1;
-          pushCommentary(`⚡ ${r.nameKo} 부스트 발동! 폭풍 질주!`, "boost");
+          pushCommentary(`${r.nameKo} 부스트 발동! 폭풍 질주!`, "boost");
           playTone(760, 0.14, "sawtooth", 0.05);
         } else if (roll < (boostProb + tripProb) * dt) {
           r.state = "trip";
           r.stateTimer = 1.15 + Math.random() * 0.4;
           r.trips += 1;
-          pushCommentary(`💥 ${r.nameKo} 헛디뎌 넘어졌다!`, "trip");
+          pushCommentary(`${r.nameKo} 헛디뎌 넘어졌다!`, "trip");
           playTone(170, 0.16, "square", 0.06);
         }
       }
@@ -1080,10 +1311,40 @@
         raceState.finishOrder.push(r);
         r.rank = raceState.finishOrder.length;
         if (r.rank === 1) {
-          pushCommentary(`🏆 1등 결승선 통과: ${r.nameKo} (${r.finishTime.toFixed(2)}s)!`, "finish");
+          pushCommentary(`1등 결승선 통과: ${r.nameKo} (${r.finishTime.toFixed(2)}s)`, "finish");
+          showDrawCallout("1ST FINISH!", `${r.nameKo} · ${r.finishTime.toFixed(2)}s`, "finish");
           playTone(988, 0.25, "triangle", 0.1);
+          if (scene3d && scene3d.fx && scene3d.avatarMap) {
+            const winEntry = scene3d.avatarMap.get(r.id);
+            const wx = winEntry ? winEntry.laneX : 0;
+            const confettiColors = [0x005bac, 0xd97706, 0x0f766e, 0xf8fafc];
+            for (let ci = 0; ci < 16; ci++) {
+              scene3d.fx.spawnBoostSpark(
+                new THREE.Vector3(wx + (Math.random() - 0.5) * 3.0, 1.4 + Math.random() * 1.4, TRACK_WORLD_LEN),
+                confettiColors[ci % confettiColors.length]
+              );
+            }
+          }
         } else {
-          pushCommentary(`🎯 ${r.rank}등: ${r.nameKo} (${r.finishTime.toFixed(2)}s)`, "info");
+          pushCommentary(`${r.rank}등: ${r.nameKo} (${r.finishTime.toFixed(2)}s)`, "info");
+        }
+      }
+    }
+
+    if (raceState.finishOrder.length === 0 && raceState.elapsed > 2.0) {
+      let leadRunner = null;
+      for (let i = 0; i < runners.length; i++) {
+        if (!leadRunner || runners[i].x > leadRunner.x) leadRunner = runners[i];
+      }
+      if (leadRunner) {
+        if (!raceState.currentLeaderId) {
+          raceState.currentLeaderId = leadRunner.id;
+        } else if (leadRunner.id !== raceState.currentLeaderId) {
+          raceState.currentLeaderId = leadRunner.id;
+          const nowMs = performance.now();
+          if (nowMs - raceState.lastCalloutAt > 1800) {
+            showDrawCallout("LEAD CHANGE", `${leadRunner.nameKo} 선두 역전!`, "lead");
+          }
         }
       }
     }
@@ -1091,6 +1352,11 @@
     const timerEl = document.getElementById("race-timer-val");
     if (timerEl) {
       timerEl.textContent = `${raceState.elapsed.toFixed(1)}s`;
+    }
+    raceState.standingsAccum += baseDt;
+    if (raceState.standingsAccum >= 0.12) {
+      raceState.standingsAccum = 0;
+      updateDrawStandingsUI();
     }
 
     updateRace3D(dt);
@@ -1137,7 +1403,21 @@
       createdAt: new Date().toISOString()
     };
 
-    renderAll();
+    const spurtPill = document.getElementById("race-spurt-pill");
+    if (spurtPill) spurtPill.style.display = "none";
+    clearDrawCallout();
+    if (isPhotoFinishRecord(rankings)) {
+      showDrawCallout("PHOTO FINISH!", "0.30초 이내 초박빙 결승", "finish");
+    } else if (raceState.finishOrder[0]) {
+      showDrawCallout("RACE COMPLETE", `1등 ${raceState.finishOrder[0].nameKo} · ${winnerTime.toFixed(2)}s`, "finish");
+    }
+    if (document.getElementById("race-results-slot") && scene3d) {
+      syncSetupBusyUI();
+      updateDrawStandingsUI();
+      renderDrawResultsSlot();
+    } else {
+      renderAll();
+    }
     saveRaceResult(raceState.raceTitle, winnerTime, rankings);
   }
 
@@ -1159,7 +1439,9 @@
     if (scene3d.idleRafId) {
       cancelAnimationFrame(scene3d.idleRafId);
     }
-    if (scene3d.avatarMap) {
+    if (typeof scene3d.clearAvatars === "function") {
+      scene3d.clearAvatars();
+    } else if (scene3d.avatarMap) {
       scene3d.avatarMap.forEach((entry) => {
         if (window.YHIHAvatar) window.YHIHAvatar.disposeAvatar(entry.av, scene3d.scene);
       });
@@ -1183,18 +1465,16 @@
     const reg = window.YHIHRegistry;
     if (!canvas || typeof THREE === "undefined" || !core || !avatarApi || !reg) return;
 
-    const runners = raceState.runners;
-    const laneCount = Math.max(2, runners.length);
-    const laneW = laneCount > 9 ? 1.85 : 2.15;
-    const trackW = laneCount * laneW;
+    const visualLanes = 10;
+    const trackW = 20.4;
     const halfTrackW = trackW * 0.5;
 
     const kit = core.createSceneKit({
       canvas,
       mode: "outdoor",
       bgHex: 0x8bc4f9,
-      fogNear: 52,
-      fogFar: 175,
+      fogNear: 58,
+      fogFar: 210,
       fov: 46,
       shadows: false,
       celestialFaces: true
@@ -1206,7 +1486,7 @@
     const vb = core.createVoxelBuilder(scene, track);
 
     // 1) Voxel Grass Stadium Field & Tartan Track
-    vb.addFloorPlane(0, -0.05, TRACK_WORLD_LEN * 0.5, 140, TRACK_WORLD_LEN + 80, "grass", { repU: 60, repV: 90 });
+    vb.addFloorPlane(0, -0.05, TRACK_WORLD_LEN * 0.5 + 8, 150, TRACK_WORLD_LEN + 110, "grass", { repU: 64, repV: 96 });
 
     // Photorealistic EPDM rubber athletic track surface with aggregate PBR normal/roughness + crisp lane lines
     const tartanBase = core.getPbrTextureSet ? core.getPbrTextureSet("tartan_track") : null;
@@ -1225,18 +1505,18 @@
             tctx.fillStyle = "#8c3b3b";
             tctx.fillRect(0, 0, w, h);
           }
-          const colW = w / laneCount;
-          for (let i = 0; i < laneCount; i++) {
+          const colW = w / visualLanes;
+          for (let i = 0; i < visualLanes; i++) {
             if (i % 2 === 1) {
               tctx.fillStyle = "rgba(0,0,0,0.06)";
               tctx.fillRect(i * colW, 0, colW, h);
             }
             if (i > 0) {
-              tctx.fillStyle = "rgba(248,250,252,0.92)";
-              tctx.fillRect(i * colW - 2, 0, 4, h);
+              tctx.fillStyle = "rgba(248,250,252,0.88)";
+              tctx.fillRect(i * colW - 1.5, 0, 3, h);
             }
           }
-          tctx.fillStyle = "rgba(248,250,252,0.95)";
+          tctx.fillStyle = "rgba(248,250,252,0.96)";
           tctx.fillRect(0, 0, 8, h);
           tctx.fillRect(w - 8, 0, 8, h);
         },
@@ -1287,7 +1567,7 @@
     });
 
     const stripeMat = track(new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-    const startLine = new THREE.Mesh(track(new THREE.PlaneGeometry(trackW, 0.4)), stripeMat);
+    const startLine = new THREE.Mesh(track(new THREE.PlaneGeometry(trackW, 0.44)), stripeMat);
     startLine.rotation.x = -Math.PI * 0.5;
     startLine.position.set(0, 0.01, 0);
     scene.add(startLine);
@@ -1299,8 +1579,8 @@
       lineM.position.set(0, 0.009, zPos);
       scene.add(lineM);
       [-1, 1].forEach((side) => {
-        const sp = core.makeBillboardSprite(`${(idx + 1) * 50}m`, { border: "#2dd4bf", worldHeight: 0.72 });
-        sp.position.set(side * (halfTrackW + 1.5), 1.05, zPos);
+        const sp = core.makeBillboardSprite(`${(idx + 1) * 50}m`, { border: "#005bac", worldHeight: 0.74 });
+        sp.position.set(side * (halfTrackW + 1.55), 1.08, zPos);
         scene.add(sp);
         track(sp.material);
         if (sp.userData.tex) track(sp.userData.tex);
@@ -1334,7 +1614,7 @@
     scene.add(finishMatMesh);
 
     const updatables = [];
-    const gantry = reg.createObject("stadium_gantry", { trackWidth: trackW, title: "DI LAB PROCTOR SPRINT · FINISH" });
+    const gantry = reg.createObject("stadium_gantry", { trackWidth: trackW, title: "PNU 311 · PROCTOR SPRINT FINISH" });
     if (gantry) {
       gantry.group.position.set(0, 0, TRACK_WORLD_LEN);
       scene.add(gantry.group);
@@ -1348,6 +1628,55 @@
         updatables.push(bl);
       }
     });
+
+    // Building 311 Campus Horizon Landmark behind Finish Line
+    const b311Group = new THREE.Group();
+    const b311WallMat = track(new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+    const b311AccentMat = track(new THREE.MeshLambertMaterial({ color: 0x005bac }));
+    const b311WinMat = track(new THREE.MeshLambertMaterial({ color: 0x334155 }));
+    const b311Body = new THREE.Mesh(track(new THREE.BoxGeometry(36, 15, 11)), b311WallMat);
+    b311Body.position.set(0, 7.5, 0);
+    b311Group.add(b311Body);
+    const b311Crown = new THREE.Mesh(track(new THREE.BoxGeometry(36.8, 1.5, 11.6)), b311AccentMat);
+    b311Crown.position.set(0, 15.6, 0);
+    b311Group.add(b311Crown);
+    const b311WinGeo = track(new THREE.BoxGeometry(31, 1.4, 0.35));
+    [4.2, 8.2, 12.0].forEach((wy) => {
+      const wBand = new THREE.Mesh(b311WinGeo, b311WinMat);
+      wBand.position.set(0, wy, -5.65);
+      b311Group.add(wBand);
+    });
+    const b311Sign = core.makeBillboardSprite("PNU 311 · 공동연구기기동", { border: "#005bac", worldHeight: 2.0 });
+    b311Sign.position.set(0, 18.6, -4.5);
+    b311Group.add(b311Sign);
+    track(b311Sign.material);
+    if (b311Sign.userData.tex) track(b311Sign.userData.tex);
+    b311Group.position.set(0, 0, TRACK_WORLD_LEN + 26);
+    scene.add(b311Group);
+
+    // Perimeter Voxel Trees behind bleachers (skipped in Low GFX)
+    if (!isLowGfx) {
+      const trunkGeo = track(new THREE.BoxGeometry(0.65, 2.8, 0.65));
+      const canopyGeo = track(new THREE.BoxGeometry(2.9, 2.6, 2.9));
+      const trunkMat = track(new THREE.MeshLambertMaterial({ color: 0x6b4f3a }));
+      const canopyMatA = track(new THREE.MeshLambertMaterial({ color: 0x15803d }));
+      const canopyMatB = track(new THREE.MeshLambertMaterial({ color: 0x0f766e }));
+      [-1, 1].forEach((side) => {
+        for (let ti = 0; ti < 8; ti++) {
+          const tz = 6 + ti * 16.5;
+          const tx = side * (halfTrackW + 12.2 + (ti % 2) * 2.1);
+          const sc = 0.88 + (ti % 3) * 0.16;
+          const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+          trunk.position.set(tx, 1.4 * sc, tz);
+          trunk.scale.set(sc, sc, sc);
+          scene.add(trunk);
+          const canopy = new THREE.Mesh(canopyGeo, ti % 2 === 0 ? canopyMatA : canopyMatB);
+          canopy.position.set(tx, 3.6 * sc, tz);
+          canopy.scale.set(sc, sc, sc);
+          scene.add(canopy);
+        }
+      });
+    }
 
     [
       { id: "vending_machine", x: -(halfTrackW + 2.2), z: 6, rotY: Math.PI * 0.5 },
@@ -1363,29 +1692,80 @@
       }
     });
 
+    // Shared starting-block geometry/materials + dynamic avatar container (zero WebGL churn on chip toggle)
+    const blockRailGeo = track(new THREE.BoxGeometry(0.18, 0.08, 0.95));
+    const blockPedalGeo = track(new THREE.BoxGeometry(0.38, 0.22, 0.16));
+    const blockMetalMat = track(new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
+    const blockPadMat = track(new THREE.MeshLambertMaterial({ color: 0x0f2942 }));
+    const startBlocksGroup = new THREE.Group();
+    scene.add(startBlocksGroup);
+
     const avatarMap = new Map();
     const myStoredName = core.normKey(core.getStoredPlayerName());
-    runners.forEach((r) => {
-      const isSelfMatch = Boolean(myStoredName && (core.normKey(r.nameKo) === myStoredName || core.normKey(r.nameEn) === myStoredName));
-      const av = avatarApi.createAvatar({
-        scene,
-        shirtHex: r.color,
-        label: r.nameKo,
-        name: r.nameKo,
-        isPI: Boolean(r.isPI),
-        faceUrl: r.faceUrl || "",
-        memberPhoto: r.photo || "",
-        preferCustomForSelf: isSelfMatch,
-        withBoostFx: true,
-        withTripFx: true,
-        scale: 1.02
-      });
-      const laneX = (r.lane - (laneCount - 1) * 0.5) * laneW;
-      av.root.position.set(laneX, 0, 0);
-      avatarMap.set(r.id, { laneX, av, fxAccum: 0, wasTripped: false });
-    });
 
-    const camTarget = new THREE.Vector3(0, 1.0, 2);
+    function clearAvatars() {
+      avatarMap.forEach((entry) => {
+        if (entry.tagSprite) {
+          if (entry.tagSprite.parent) entry.tagSprite.parent.remove(entry.tagSprite);
+          if (entry.tagSprite.userData && entry.tagSprite.userData.tex) entry.tagSprite.userData.tex.dispose();
+          if (entry.tagSprite.material) entry.tagSprite.material.dispose();
+        }
+        avatarApi.disposeAvatar(entry.av, scene);
+      });
+      avatarMap.clear();
+      while (startBlocksGroup.children.length > 0) {
+        startBlocksGroup.remove(startBlocksGroup.children[0]);
+      }
+    }
+
+    function rebuildAvatars(nextRunners) {
+      clearAvatars();
+      const list = Array.isArray(nextRunners) ? nextRunners : [];
+      const count = list.length;
+      const laneW = count > 0 ? Math.min(2.1, (trackW - 1.8) / Math.max(2, count)) : 2.0;
+      if (scene3d) scene3d.laneW = laneW;
+      list.forEach((r, idx) => {
+        r.lane = idx;
+        const isSelfMatch = Boolean(myStoredName && (core.normKey(r.nameKo) === myStoredName || core.normKey(r.nameEn) === myStoredName));
+        const av = avatarApi.createAvatar({
+          scene,
+          shirtHex: r.color,
+          label: "",
+          name: r.nameKo,
+          isPI: Boolean(r.isPI),
+          faceUrl: r.faceUrl || "",
+          memberPhoto: r.photo || "",
+          preferCustomForSelf: isSelfMatch,
+          withBoostFx: true,
+          withTripFx: true,
+          scale: 1.02
+        });
+        const tagSprite = core.makeBillboardSprite(r.isPI ? `★ ${r.nameKo}` : r.nameKo, {
+          bg: "rgba(255, 255, 255, 0.96)",
+          fg: "#0f172a",
+          border: r.isPI ? "#b45309" : (r.color || "#005bac"),
+          fontSize: 46,
+          worldHeight: 0.92,
+          alwaysOnTop: true
+        });
+        const tagBaseY = 2.38 + (idx % 3) * 0.44;
+        tagSprite.position.set(0, tagBaseY, 0);
+        av.root.add(tagSprite);
+        const laneX = (idx - (count - 1) * 0.5) * laneW;
+        av.root.position.set(laneX, 0, 0);
+        avatarMap.set(r.id, { laneX, av, tagSprite, tagBaseY, fxAccum: 0, wasTripped: false });
+
+        const rail = new THREE.Mesh(blockRailGeo, blockMetalMat);
+        rail.position.set(laneX, 0.045, -0.55);
+        startBlocksGroup.add(rail);
+        const pedal = new THREE.Mesh(blockPedalGeo, blockPadMat);
+        pedal.position.set(laneX, 0.12, -0.82);
+        pedal.rotation.x = 0.32;
+        startBlocksGroup.add(pedal);
+      });
+    }
+
+    const camTarget = new THREE.Vector3(0, 1.0, 4);
     const camPosDesired = new THREE.Vector3();
     const camLookDesired = new THREE.Vector3();
 
@@ -1398,7 +1778,9 @@
       finishTape: gantry ? gantry.finishTape : null,
       updatables,
       avatarMap,
-      laneW,
+      clearAvatars,
+      rebuildAvatars,
+      laneW: 2.0,
       halfTrackW,
       camTarget,
       camPosDesired,
@@ -1407,6 +1789,7 @@
       idleRafId: null
     };
 
+    rebuildAvatars(raceState.runners);
     updateRace3D(0.016);
 
     function idleRenderLoop() {
@@ -1414,7 +1797,7 @@
         disposeRace3D();
         return;
       }
-      if (raceState.phase === "countdown" || raceState.phase === "finished") {
+      if (raceState.phase === "setup" || raceState.phase === "countdown" || raceState.phase === "finished") {
         updateRace3D(0.016);
       }
       scene3d.idleRafId = requestAnimationFrame(idleRenderLoop);
@@ -1426,12 +1809,7 @@
     if (!scene3d) return;
     const { renderer, scene, camera, fx, finishTape, updatables, avatarMap, halfTrackW, camTarget, camPosDesired, camLookDesired, kit } = scene3d;
     const avatarApi = window.YHIHAvatar;
-    const runners = raceState.runners;
-    if (!runners || runners.length === 0) {
-      renderer.render(scene, camera);
-      return;
-    }
-
+    const runners = raceState.runners || [];
     const nowSec = performance.now() * 0.001;
     let leadZ = 0;
     let avgZ = 0;
@@ -1450,7 +1828,7 @@
       av.root.position.set(laneX, 0, zDisplay);
 
       let poseMode = "run";
-      if (raceState.phase === "countdown") poseMode = "countdown";
+      if (raceState.phase === "setup" || raceState.phase === "countdown") poseMode = "countdown";
       else if (r.state === "finished") poseMode = "victory";
       else if (r.state === "trip") poseMode = "trip";
       else if (r.state === "boost") poseMode = "boost";
@@ -1463,7 +1841,8 @@
         entry.fxAccum += dt;
         if (entry.fxAccum >= 0.09) {
           entry.fxAccum = 0;
-          fx.spawnBoostSpark(new THREE.Vector3(laneX, 0.55, zDisplay - 0.35), 0x38bdf8);
+          fx.spawnBoostSpark(new THREE.Vector3(laneX, 0.55, zDisplay - 0.35), 0xd97706);
+          fx.spawnBoostSpark(new THREE.Vector3(laneX, 0.42, zDisplay - 0.45), 0x005bac);
         }
       }
       if (poseMode === "trip" && !entry.wasTripped) {
@@ -1472,7 +1851,7 @@
       entry.wasTripped = poseMode === "trip";
     });
 
-    avgZ /= Math.max(1, runners.length);
+    avgZ = runners.length > 0 ? avgZ / runners.length : 0;
     if (finishTape) finishTape.visible = raceState.finishOrder.length === 0;
     updatables.forEach((u) => {
       if (u && typeof u.update === "function") u.update(dt, nowSec);
@@ -1480,17 +1859,36 @@
     fx.update(dt);
     if (kit && kit.cloudMesh) kit.cloudMesh.material.map.offset.x = (nowSec * 0.005) % 1;
 
-    const packFocusZ = raceState.phase === "finished" ? TRACK_WORLD_LEN + 0.5 : leadZ * 0.68 + avgZ * 0.32;
-    if (raceState.camMode === "chase") {
-      camPosDesired.set(0, 6.0 + Math.min(3.5, runners.length * 0.2), packFocusZ - 12.2);
-      camLookDesired.set(0, 1.1, Math.min(TRACK_WORLD_LEN + 6, packFocusZ + 9.5));
-    } else if (raceState.camMode === "overview") {
-      const spanMid = Math.max(12, Math.min(TRACK_WORLD_LEN - 8, (leadZ + minZ) * 0.5));
-      camPosDesired.set(halfTrackW + 18.0, 14.0 + Math.min(5, runners.length * 0.35), spanMid - 8);
-      camLookDesired.set(0, 0.8, spanMid + 6);
+    const canvasEl = renderer && renderer.domElement ? renderer.domElement : null;
+    const canvasW = canvasEl ? (canvasEl.clientWidth || 800) : 800;
+    const canvasH = canvasEl ? (canvasEl.clientHeight || 400) : 400;
+    const isNarrowView = canvasW <= 560;
+
+    if (raceState.phase === "setup") {
+      // Sunlit panoramic starting-grid showcase sweep toward finish gantry & Building 311
+      const sweepX = Math.sin(nowSec * 0.32) * (isNarrowView ? 5.2 : 8.5);
+      camPosDesired.set(sweepX, isNarrowView ? 5.4 : 6.2 + Math.sin(nowSec * 0.24) * 0.5, isNarrowView ? -9.5 : -11.5);
+      camLookDesired.set(0, 1.4, isNarrowView ? 12.0 : 18.0);
+    } else if (raceState.phase === "countdown") {
+      camPosDesired.set(halfTrackW + (isNarrowView ? 1.8 : 3.2), 4.2, isNarrowView ? 6.8 : 8.2);
+      camLookDesired.set(0, 1.1, 0.5);
     } else {
-      camPosDesired.set(halfTrackW + 7.0, 5.2 + Math.min(2.4, runners.length * 0.16), packFocusZ + 11.0);
-      camLookDesired.set(0, 1.0, packFocusZ - 1.8);
+      const packFocusZ = raceState.phase === "finished" ? TRACK_WORLD_LEN + 0.5 : leadZ * 0.68 + avgZ * 0.32;
+      const isPhotoZone = raceState.phase === "running" && raceState.finishOrder.length === 0 && leadZ >= TRACK_WORLD_LEN * 0.9;
+      if (raceState.camMode === "chase") {
+        camPosDesired.set(0, 5.8 + Math.min(3.0, runners.length * 0.16), packFocusZ - (isNarrowView ? 10.2 : 12.2));
+        camLookDesired.set(0, 1.1, Math.min(TRACK_WORLD_LEN + 6, packFocusZ + 9.5));
+      } else if (raceState.camMode === "overview") {
+        const spanMid = Math.max(12, Math.min(TRACK_WORLD_LEN - 8, (leadZ + minZ) * 0.5));
+        camPosDesired.set(halfTrackW + (isNarrowView ? 14.5 : 17.5), 13.5 + Math.min(4.5, runners.length * 0.3), spanMid - 8);
+        camLookDesired.set(0, 0.8, spanMid + 6);
+      } else if (isPhotoZone) {
+        camPosDesired.set(halfTrackW + (isNarrowView ? 3.8 : 5.8), 3.8, TRACK_WORLD_LEN + 5.2);
+        camLookDesired.set(0, 1.1, TRACK_WORLD_LEN - 1.5);
+      } else {
+        camPosDesired.set(halfTrackW + (isNarrowView ? 3.4 : 6.8), isNarrowView ? 4.8 : 5.2 + Math.min(2.2, runners.length * 0.15), packFocusZ + (isNarrowView ? 8.8 : 11.0));
+        camLookDesired.set(0, 1.0, packFocusZ - 1.4);
+      }
     }
 
     if (!scene3d.camInitialized) {
@@ -1503,6 +1901,21 @@
       camTarget.lerp(camLookDesired, camLerp);
     }
     camera.lookAt(camTarget);
+
+    // Distance- & viewport-adaptive nameplate scaling so runner names stay sharp on mobile & desktop
+    const desiredTagPx = isNarrowView ? 27 : 22;
+    const minTagH = isNarrowView ? 0.82 : 0.66;
+    const maxTagH = isNarrowView ? 1.38 : 1.12;
+    const tagAspect = 512 / 96;
+    runners.forEach((r) => {
+      const entry = avatarMap.get(r.id);
+      if (!entry || !entry.tagSprite) return;
+      const dist = camera.position.distanceTo(entry.av.root.position);
+      const worldH = Math.min(maxTagH, Math.max(minTagH, (desiredTagPx / Math.max(220, canvasH)) * 0.849 * dist));
+      entry.tagSprite.scale.set(worldH * tagAspect, worldH, 1);
+      entry.tagSprite.position.y = entry.tagBaseY + (worldH - 0.78) * 0.48;
+    });
+
     renderer.render(scene, camera);
   }
 
@@ -2059,6 +2472,15 @@
       { sOff: -2.6, d: 0 },
       { sOff: -2.6, d: 4.2 }
     ];
+    function boostArcadeNameplate(av) {
+      if (!av || !av.nameSprite) return;
+      const mul = window.innerWidth <= 720 ? 2.1 : 1.55;
+      av.nameSprite.scale.multiplyScalar(mul);
+      av.nameSprite.position.y += 0.22 * (mul - 1);
+      if (av.nameSprite.material) av.nameSprite.material.depthTest = false;
+      av.nameSprite.renderOrder = 10;
+    }
+
     const aiPool = raceState.roster.slice(0, 5);
     const aiRacers = aiPool.map((m, idx) => {
       const av = avatarApi.createAvatar({
@@ -2074,6 +2496,7 @@
         withTripFx: true,
         scale: 1.0
       });
+      boostArcadeNameplate(av);
       const slot = aiGridSlots[idx] || { sOff: -2.6 - idx * 1.4, d: ((idx - 2) * 2.4) || 3.4 };
       const d0 = slot.d;
       const s0 = ((slot.sOff % CIRCUIT_LEN) + CIRCUIT_LEN) % CIRCUIT_LEN;
@@ -2409,6 +2832,7 @@
           withTripFx: true,
           scale: 1.0
         });
+        boostArcadeNameplate(av);
         const initX = (Number(p.x) || 0) === 0 && (Number(p.z) || 0) === 0 ? startFrame.x : Number(p.x);
         const initZ = (Number(p.x) || 0) === 0 && (Number(p.z) || 0) === 0 ? startFrame.z : Number(p.z);
         entry = {
@@ -3673,7 +4097,7 @@
                   <div class="race-history-meta mono">${esc(formatTimestamp(rec.createdAt))} · ${ranks.length}명 참가</div>
                 </div>
                 <div class="race-history-actions">
-                  <button type="button" class="filter-btn" data-race-png-hist="${esc(rec.id)}">&#128248; 시상식 사진</button>
+                  <button type="button" class="filter-btn" data-race-png-hist="${esc(rec.id)}">시상식 PNG</button>
                   <button type="button" class="filter-btn" data-race-toggle-hist="${esc(rec.id)}">${
                     expanded ? "접기" : "전체 순위"
                   }</button>
@@ -3703,7 +4127,7 @@
                             <span class="race-rk-name">${esc(r.nameKo || r.nameEn)} ${
                               r.isPicked ? `<span class="race-picked-tag">당첨</span>` : ""
                             }</span>
-                            <span class="mono race-rk-stats">⚡${r.boosts || 0} · 💥${r.trips || 0}</span>
+                            <span class="mono race-rk-stats">부스트 ${r.boosts || 0} · 넘어짐 ${r.trips || 0}</span>
                             <span class="mono race-rk-time">${Number(r.finishTime || 0).toFixed(2)}s${
                               r.rank > 1 && r.gapSec != null ? ` (+${Number(r.gapSec).toFixed(2)}s)` : ""
                             }</span>
@@ -3782,10 +4206,10 @@
 
     wrap.innerHTML = `
       <div class="race-stat-highlights">
-        ${topWinner && topWinner.wins > 0 ? `<span class="race-stat-pill">🏆 최다 1등: <strong>${esc(topWinner.name)}</strong> (${topWinner.wins}회)</span>` : ""}
-        ${topPicked && topPicked.picked > 0 ? `<span class="race-stat-pill picked">🎯 최다 당첨: <strong>${esc(topPicked.name)}</strong> (${topPicked.picked}회)</span>` : ""}
-        ${topTrip && topTrip.trips > 0 ? `<span class="race-stat-pill">💥 넘어짐 왕: <strong>${esc(topTrip.name)}</strong> (${topTrip.trips}회)</span>` : ""}
-        ${topBoost && topBoost.boosts > 0 ? `<span class="race-stat-pill">⚡ 부스트 왕: <strong>${esc(topBoost.name)}</strong> (${topBoost.boosts}회)</span>` : ""}
+        ${topWinner && topWinner.wins > 0 ? `<span class="race-stat-pill is-winner">최다 1등: <strong>${esc(topWinner.name)}</strong> (${topWinner.wins}회)</span>` : ""}
+        ${topPicked && topPicked.picked > 0 ? `<span class="race-stat-pill picked">최다 당첨: <strong>${esc(topPicked.name)}</strong> (${topPicked.picked}회)</span>` : ""}
+        ${topTrip && topTrip.trips > 0 ? `<span class="race-stat-pill">최다 넘어짐: <strong>${esc(topTrip.name)}</strong> (${topTrip.trips}회)</span>` : ""}
+        ${topBoost && topBoost.boosts > 0 ? `<span class="race-stat-pill">최다 부스트: <strong>${esc(topBoost.name)}</strong> (${topBoost.boosts}회)</span>` : ""}
       </div>
       <div class="race-stats-grid">
         ${rows
@@ -3793,7 +4217,7 @@
             (s) => `
           <div class="race-stat-row">
             <span class="race-stat-name">${esc(s.name)}</span>
-            <span class="mono race-stat-vals">출전 ${s.races} · 1등 ${s.wins} · 당첨 ${s.picked} · ⚡${s.boosts} · 💥${s.trips}</span>
+            <span class="mono race-stat-vals">출전 ${s.races} · 1등 ${s.wins} · 당첨 ${s.picked} · B${s.boosts} · T${s.trips}</span>
           </div>
         `
           )
@@ -3802,15 +4226,105 @@
     `;
   }
 
+  function renderDrawResultsSlot() {
+    const slot = document.getElementById("race-results-slot");
+    if (!slot) return;
+    if (raceState.gameMode !== "draw" || raceState.phase !== "finished" || !raceState.finishOrder.length) {
+      slot.innerHTML = "";
+      return;
+    }
+    const finishedPf =
+      raceState.lastFinishedRecord && isPhotoFinishRecord(raceState.lastFinishedRecord.rankings);
+    const pickedRunners = raceState.finishOrder.filter((r) => r.isPicked);
+    const topThree = raceState.finishOrder.slice(0, 3);
+
+    slot.innerHTML = `
+      <div class="admin-card race-results-card">
+        <div class="race-results-head">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+            <h2 class="admin-sec-title" style="margin:0;">경기 최종 순위 · ${esc(raceState.raceTitle)}</h2>
+            ${finishedPf ? `<span class="race-pf-badge">PHOTO FINISH!</span>` : ""}
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+            <button type="button" class="sim-btn race-btn-primary" id="race-download-png-btn">시상식 사진 저장 (PNG)</button>
+          </div>
+        </div>
+        <div class="race-save-banner" id="race-save-banner" style="${
+          raceState.saveStatus ? "" : "display:none;"
+        }">${esc(raceState.saveStatus)}</div>
+
+        <div class="race-result-summary-grid">
+          <div class="race-result-highlight is-picked">
+            <div class="race-rh-kicker mono">${raceState.pickMode === "bottom" ? "SELECTED · 당첨 확정 (하위)" : "SELECTED · 당첨 확정 (상위)"}</div>
+            <div class="race-rh-chips">
+              ${pickedRunners
+                .map(
+                  (r) => `
+                  <span class="race-rh-person is-picked">
+                    <img src="${esc(r.photo)}" alt="${esc(r.nameKo)}">
+                    <span><strong>${esc(r.nameKo)}</strong> <span class="mono">${r.rank}등</span></span>
+                  </span>`
+                )
+                .join("")}
+            </div>
+          </div>
+          <div class="race-result-highlight is-podium">
+            <div class="race-rh-kicker mono">PODIUM · TOP ${topThree.length}</div>
+            <div class="race-rh-chips">
+              ${topThree
+                .map(
+                  (r) => `
+                  <span class="race-rh-person rank-${r.rank}">
+                    <span class="mono race-rh-rank">${r.rank}위</span>
+                    <span><strong>${esc(r.nameKo)}</strong> <span class="mono">${r.finishTime.toFixed(2)}s</span></span>
+                  </span>`
+                )
+                .join("")}
+            </div>
+          </div>
+        </div>
+
+        <div class="race-rank-table">
+          ${raceState.finishOrder
+            .map(
+              (r) => `
+              <div class="race-rank-row rank-${r.rank} ${r.isPicked ? "picked" : ""}">
+                <div class="race-rank-pos mono">${r.rank}등</div>
+                <div class="race-rank-runner">
+                  <img src="${esc(r.photo)}" alt="${esc(r.nameKo)}">
+                  <div>
+                    <div class="race-rank-name">${esc(r.nameKo)} ${
+                      r.isPicked ? `<span class="race-picked-tag">당첨</span>` : ""
+                    }</div>
+                    <div class="race-rank-en">${esc(r.nameEn)}</div>
+                  </div>
+                </div>
+                <div class="race-rank-events mono">부스트 ${r.boosts} · 넘어짐 ${r.trips}</div>
+                <div class="race-rank-time mono">
+                  ${r.finishTime.toFixed(2)}s
+                  ${r.rank > 1 ? `<span class="race-gap-sub">(+${Number(r.gapSec || 0).toFixed(2)}s)</span>` : ""}
+                </div>
+              </div>
+            `
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+
+    const dlBtn = document.getElementById("race-download-png-btn");
+    if (dlBtn && raceState.lastFinishedRecord) {
+      dlBtn.addEventListener("click", () => {
+        generateCeremonyPng(raceState.lastFinishedRecord);
+      });
+    }
+  }
+
   function renderAll() {
     if (!activeRoot) return;
     disposeRace3D();
     const isBusy = raceState.phase === "countdown" || raceState.phase === "running";
     const selCount = raceState.selectedIds.size;
-    const finishedPf =
-      raceState.phase === "finished" &&
-      raceState.lastFinishedRecord &&
-      isPhotoFinishRecord(raceState.lastFinishedRecord.rankings);
 
     const isArcade = raceState.gameMode === "arcade";
     const vehiclesList = window.YHIHRegistry ? window.YHIHRegistry.listVehicles() : [];
@@ -3965,16 +4479,22 @@
       document.exitFullscreen?.().catch(() => {});
     }
 
+    if (raceState.phase === "setup") {
+      initRunnersFromSelection();
+    }
+
     activeRoot.innerHTML = `
       <div class="race-top-bar">
-        <div>
-          <div class="page-eyebrow">DI Lab Playground · Mini-Game #02 · YHIH Voxel Racing</div>
-          <h1 class="page-title" style="margin-bottom:4px;">311 Grand Prix</h1>
-          <p class="page-desc" style="margin-bottom:0;">빠른 시험감독 뽑기 미니게임 · 참가자와 당첨 기준을 고르고 START를 누르면 30초 자동 복셀 레이스로 순위를 정합니다.</p>
+        <div class="race-top-copy">
+          <div class="page-eyebrow">PNU 311 · DI LAB PLAYGROUND · QUICK PROCTOR DRAW</div>
+          <h1 class="page-title" style="margin-bottom:4px;">311 Grand Prix · 빠른 뽑기</h1>
+          <p class="page-desc" style="margin-bottom:0;">참가 선수와 당첨 기준을 선택한 뒤 START를 누르면 311동 3D 스타디움에서 30초 자동 스프린트로 순위를 결정합니다.</p>
         </div>
         <div class="race-top-actions">
-          <button type="button" class="filter-btn" data-race-mode="arcade">복셀 레이싱 (전체화면)</button>
-          <button type="button" class="filter-btn active" data-race-mode="draw">빠른 뽑기 (30초)</button>
+          <div class="race-mode-seg race-draw-mode-seg" role="group" aria-label="게임 모드 선택">
+            <button type="button" class="race-seg-btn" data-race-mode="arcade">카트 레이싱</button>
+            <button type="button" class="race-seg-btn active" data-race-mode="draw">빠른 뽑기 (30초)</button>
+          </div>
           <button type="button" class="filter-btn" id="race-gfx-btn">${gfxLabel}</button>
           <button type="button" class="filter-btn" id="race-sfx-btn">${raceState.muted ? "SFX Off" : "SFX On"}</button>
           <button type="button" class="filter-btn" id="pg-back-to-hub">&larr; 나가기</button>
@@ -3983,13 +4503,13 @@
 
       <div class="admin-card race-setup-card">
         <div class="race-setup-row">
-          <div class="admin-field" style="flex:1; min-width:200px;">
-            <label for="race-title-input">경기 이름 (저장·시상식 사진용)</label>
+          <div class="admin-field" style="flex:1; min-width:210px;">
+            <label for="race-title-input">경기 이름 (기록·시상식 PNG용)</label>
             <input type="text" id="race-title-input" maxlength="120" value="${esc(raceState.raceTitle)}" ${
               isBusy ? "disabled" : ""
             }>
           </div>
-          <div class="admin-field" style="min-width:170px;">
+          <div class="admin-field" style="min-width:175px;">
             <label for="race-pick-mode">당첨 기준</label>
             <select id="race-pick-mode" ${isBusy ? "disabled" : ""}>
               <option value="bottom" ${raceState.pickMode === "bottom" ? "selected" : ""}>꼴찌부터 당첨 (시험감독)</option>
@@ -4008,12 +4528,12 @@
 
         <div class="race-quick-row">
           <div class="race-roster-head" style="margin:0;">
-            <span>참가 선수 선택 (<strong>${selCount}</strong> / ${raceState.roster.length}명)</span>
-            <span class="race-roster-hint">· 자동 넘어짐(💥) &amp; 부스트(⚡) 적용</span>
+            <span>참가 선수 선택 (<strong id="race-sel-count">${selCount}</strong> / ${raceState.roster.length}명)</span>
+            <span class="race-roster-hint">· 랜덤 부스트·넘어짐 이벤트 자동 발생</span>
           </div>
           <div class="race-quick-btns">
+            <button type="button" class="filter-btn race-sel-all-btn" id="race-sel-all" ${isBusy ? "disabled" : ""}>전체 선택</button>
             <button type="button" class="filter-btn" id="race-sel-grad" ${isBusy ? "disabled" : ""}>대학원생만</button>
-            <button type="button" class="filter-btn" id="race-sel-all" ${isBusy ? "disabled" : ""}>전체 선택</button>
             <button type="button" class="filter-btn" id="race-sel-none" ${isBusy ? "disabled" : ""}>전체 해제</button>
             <button type="button" class="sim-btn race-start-cta" id="race-start-btn" ${
               isBusy || selCount < 2 ? "disabled" : ""
@@ -4022,14 +4542,16 @@
                 ? "레이스 진행 중..."
                 : raceState.phase === "countdown"
                 ? "카운트다운..."
+                : selCount < 2
+                ? "START (2명 이상 선택)"
                 : raceState.phase === "finished"
-                ? "다시 달리기 (START)"
-                : "START (레이스 시작)"
+                ? `다시 달리기 (${selCount}명)`
+                : `START (${selCount}명 레이스 시작)`
             }</button>
           </div>
         </div>
 
-        <div class="race-roster-grid">
+        <div class="race-roster-grid" role="group" aria-label="참가 선수 명단">
           ${raceState.roster
             .map((m) => {
               const checked = raceState.selectedIds.has(m.id);
@@ -4038,10 +4560,12 @@
                   type="button"
                   class="race-member-chip ${checked ? "selected" : ""}"
                   data-race-member="${esc(m.id)}"
+                  aria-pressed="${checked ? "true" : "false"}"
                   ${isBusy ? "disabled" : ""}
                 >
                   <img src="${esc(m.photo)}" alt="${esc(m.nameKo)}" loading="lazy">
                   <span class="race-chip-name">${esc(m.nameKo)}</span>
+                  <span class="race-chip-check" aria-hidden="true"></span>
                 </button>
               `;
             })
@@ -4049,98 +4573,76 @@
         </div>
       </div>
 
-      ${
-        raceState.phase !== "setup"
-          ? `<div class="admin-card race-arena-card">
-              <div class="race-arena-hud">
-                <div class="race-hud-left">
-                  <span class="race-timer-badge mono" id="race-timer-val">${raceState.elapsed.toFixed(1)}s</span>
-                  <button type="button" class="race-ff-btn ${raceState.fastForward ? "active" : ""}" id="race-ff-btn">${
-                    raceState.fastForward ? "⏩ 2.5x 가속 중" : "Space 꾹: 2.5x 가속"
-                  }</button>
-                  <span class="race-spurt-pill" id="race-spurt-pill" style="display:none;">LAST SPURT!</span>
-                </div>
-                <div class="race-hud-legend">
-                  <div class="race-cam-group" role="group" aria-label="카메라 시점">
-                    <button type="button" class="race-cam-btn ${raceState.camMode === "broadcast" ? "active" : ""}" data-race-cam="broadcast">중계뷰</button>
-                    <button type="button" class="race-cam-btn ${raceState.camMode === "chase" ? "active" : ""}" data-race-cam="chase">추적뷰</button>
-                    <button type="button" class="race-cam-btn ${raceState.camMode === "overview" ? "active" : ""}" data-race-cam="overview">전체뷰</button>
-                  </div>
-                  <span>⚡ 부스트</span>
-                  <span>💥 넘어짐</span>
-                </div>
-              </div>
+      <div class="admin-card race-arena-card">
+        <div class="race-arena-hud">
+          <div class="race-hud-left">
+            <span class="race-timer-badge mono" id="race-timer-val">${raceState.elapsed.toFixed(1)}s</span>
+            <button type="button" class="race-ff-btn ${raceState.fastForward ? "active" : ""}" id="race-ff-btn">${
+              raceState.fastForward ? "2.5x 가속 중" : "2.5x 가속 (Space)"
+            }</button>
+            <span class="race-spurt-pill" id="race-spurt-pill" style="display:none;">LAST SPURT</span>
+          </div>
+          <div class="race-hud-legend">
+            <div class="race-cam-group" role="group" aria-label="카메라 시점">
+              <button type="button" class="race-cam-btn ${raceState.camMode === "broadcast" ? "active" : ""}" data-race-cam="broadcast">중계뷰</button>
+              <button type="button" class="race-cam-btn ${raceState.camMode === "chase" ? "active" : ""}" data-race-cam="chase">추적뷰</button>
+              <button type="button" class="race-cam-btn ${raceState.camMode === "overview" ? "active" : ""}" data-race-cam="overview">전체뷰</button>
+            </div>
+            <span class="race-legend-item"><span class="race-legend-dot is-boost" aria-hidden="true"></span>부스트</span>
+            <span class="race-legend-item"><span class="race-legend-dot is-trip" aria-hidden="true"></span>넘어짐</span>
+          </div>
+        </div>
 
-              <div class="race-canvas-wrap">
-                <canvas id="race-canvas"></canvas>
-                ${
-                  raceState.phase === "countdown"
-                    ? `<div class="race-countdown-overlay" id="race-countdown-overlay">
-                        <div class="race-countdown-num" id="race-countdown-num">${raceState.countdownVal}</div>
-                        <div class="race-countdown-sub">잠시 후 출발합니다!</div>
-                      </div>`
-                    : ""
-                }
-              </div>
+        <div class="race-broadcast-strip">
+          <div class="race-live-standings" id="race-live-standings" aria-live="polite"></div>
+          <div class="race-progress-wrap">
+            <div class="race-progress-track" aria-hidden="true"><div class="race-progress-fill" id="race-progress-fill" style="width:0%;"></div></div>
+            <span class="mono race-progress-dist" id="race-progress-dist">0m / 300m</span>
+          </div>
+        </div>
 
-              <div class="race-live-ticker" id="race-live-ticker">
-                ${raceState.logs
-                  .slice(0, 4)
+        <div class="race-canvas-wrap">
+          <canvas id="race-canvas"></canvas>
+          <div class="race-draw-callout" id="race-draw-callout" aria-live="polite"></div>
+          <div class="race-preview-hint" id="race-preview-hint" style="${
+            raceState.phase === "setup" && selCount < 2 ? "display:inline-flex;" : "display:none;"
+          }">${
+            selCount === 1
+              ? "1명 더 선택하면 START 버튼이 활성화됩니다."
+              : "참가 선수를 2명 이상 고르거나 [전체 선택]을 누르면 출발선에 배치됩니다."
+          }</div>
+          <div class="race-countdown-overlay" id="race-countdown-overlay" style="${
+            raceState.phase === "countdown" ? "display:flex;" : "display:none;"
+          }">
+            <div class="race-countdown-card">
+              <div class="race-countdown-num" id="race-countdown-num">${raceState.countdownVal}</div>
+              <div class="race-countdown-sub" id="race-countdown-sub">출발선 정렬 완료 · 잠시 후 출발합니다</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="race-live-ticker" id="race-live-ticker">
+          ${
+            raceState.logs.length > 0
+              ? raceState.logs
+                  .slice(0, 3)
                   .map(
                     (l) =>
                       `<div class="race-log-item ${esc(l.kind)}"><span class="mono race-log-t">${esc(
                         l.time
-                      )}</span><span>${esc(l.text)}</span></div>`
+                      )}</span><span class="mono race-log-badge">${esc(getLogKindLabel(l.kind))}</span><span class="race-log-msg">${esc(
+                        l.text
+                      )}</span></div>`
                   )
-                  .join("")}
-              </div>
-            </div>`
-          : ""
-      }
+                  .join("")
+              : selCount >= 2
+              ? `<div class="race-log-item info"><span class="mono race-log-t">READY</span><span class="mono race-log-badge">GRID</span><span class="race-log-msg">${selCount}명의 선수가 311동 스타디움 출발선에 대기 중입니다. START를 눌러 주세요.</span></div>`
+              : `<div class="race-log-item info"><span class="mono race-log-t">WAIT</span><span class="mono race-log-badge">GRID</span><span class="race-log-msg">위 명단에서 참가자를 선택하거나 [전체 선택]을 눌러 레이스를 준비하세요.</span></div>`
+          }
+        </div>
+      </div>
 
-      ${
-        !isArcade && raceState.phase === "finished"
-          ? `<div class="admin-card race-results-card">
-              <div class="race-results-head">
-                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-                  <h2 class="admin-sec-title" style="margin:0;">경기 최종 순위 · ${esc(raceState.raceTitle)}</h2>
-                  ${finishedPf ? `<span class="race-pf-badge">PHOTO FINISH!</span>` : ""}
-                </div>
-                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-                  <button type="button" class="sim-btn" id="race-download-png-btn">&#128248; 시상식 사진 저장 (PNG)</button>
-                </div>
-              </div>
-              <div class="race-save-banner" id="race-save-banner" style="${
-                raceState.saveStatus ? "" : "display:none;"
-              }">${esc(raceState.saveStatus)}</div>
-              <div class="race-rank-table">
-                ${raceState.finishOrder
-                  .map(
-                    (r) => `
-                    <div class="race-rank-row rank-${r.rank} ${r.isPicked ? "picked" : ""}">
-                      <div class="race-rank-pos mono">${r.rank}등</div>
-                      <div class="race-rank-runner">
-                        <img src="${esc(r.photo)}" alt="${esc(r.nameKo)}">
-                        <div>
-                          <div class="race-rank-name">${esc(r.nameKo)} ${
-                            r.isPicked ? `<span class="race-picked-tag">당첨</span>` : ""
-                          }</div>
-                          <div class="race-rank-en">${esc(r.nameEn)}</div>
-                        </div>
-                      </div>
-                      <div class="race-rank-events mono">⚡ 부스트 ${r.boosts} · 💥 넘어짐 ${r.trips}</div>
-                      <div class="race-rank-time mono">
-                        ${r.finishTime.toFixed(2)}s
-                        ${r.rank > 1 ? `<span class="race-gap-sub">(+${Number(r.gapSec || 0).toFixed(2)}s)</span>` : ""}
-                      </div>
-                    </div>
-                  `
-                  )
-                  .join("")}
-              </div>
-            </div>`
-          : ""
-      }
+      <div id="race-results-slot"></div>
 
       <div class="admin-card race-history-wrap">
         <h2 class="admin-sec-title">역대 누적 통계</h2>
@@ -4154,11 +4656,11 @@
     `;
 
     bindEvents();
+    updateDrawStandingsUI();
+    renderDrawResultsSlot();
     renderStatsSection();
     renderHistorySection();
-    if (raceState.phase !== "setup") {
-      initRace3DScene();
-    }
+    initRace3DScene();
   }
 
   function bindEvents() {
@@ -4288,6 +4790,7 @@
     if (pickModeSel) {
       pickModeSel.addEventListener("change", () => {
         raceState.pickMode = pickModeSel.value === "top" ? "top" : "bottom";
+        updateDrawStandingsUI();
       });
     }
 
@@ -4295,6 +4798,7 @@
     if (pickCntSel) {
       pickCntSel.addEventListener("change", () => {
         raceState.pickCount = Math.max(1, Math.min(5, parseInt(pickCntSel.value, 10) || 2));
+        updateDrawStandingsUI();
       });
     }
 
@@ -4302,7 +4806,7 @@
     if (selGrad) {
       selGrad.addEventListener("click", () => {
         raceState.selectedIds = new Set(raceState.roster.filter((m) => m.isGrad).map((m) => m.id));
-        renderAll();
+        syncSetupSelectionUI();
       });
     }
 
@@ -4310,7 +4814,7 @@
     if (selAll) {
       selAll.addEventListener("click", () => {
         raceState.selectedIds = new Set(raceState.roster.map((m) => m.id));
-        renderAll();
+        syncSetupSelectionUI();
       });
     }
 
@@ -4318,7 +4822,7 @@
     if (selNone) {
       selNone.addEventListener("click", () => {
         raceState.selectedIds = new Set();
-        renderAll();
+        syncSetupSelectionUI();
       });
     }
 
@@ -4328,20 +4832,13 @@
         if (!id) return;
         if (raceState.selectedIds.has(id)) raceState.selectedIds.delete(id);
         else raceState.selectedIds.add(id);
-        renderAll();
+        syncSetupSelectionUI();
       });
     });
 
     const startBtn = document.getElementById("race-start-btn");
     if (startBtn) {
       startBtn.addEventListener("click", startCountdownAndRace);
-    }
-
-    const dlBtn = document.getElementById("race-download-png-btn");
-    if (dlBtn && raceState.lastFinishedRecord) {
-      dlBtn.addEventListener("click", () => {
-        generateCeremonyPng(raceState.lastFinishedRecord);
-      });
     }
   }
 
@@ -4363,11 +4860,9 @@
       cachedNpcs = opts.npcs;
     }
     const freshRoster = buildLabRoster(cachedNpcs);
-    const validIds = new Set(freshRoster.map((m) => m.id));
     raceState.roster = freshRoster;
-    const kept = new Set(Array.from(raceState.selectedIds).filter((id) => validIds.has(id)));
-    raceState.selectedIds =
-      kept.size > 0 ? kept : new Set(raceState.roster.filter((m) => m.isGrad).map((m) => m.id));
+    raceState.selectedIds = new Set();
+    raceState.runners = [];
     raceState.gameMode = "arcade";
     raceState.phase = "setup";
     renderAll();

@@ -394,6 +394,13 @@ test("Calendar & Board logged-in bugfixes and mobile UX guardrails", () => {
   assert.match(cssSrc, /\.cal-cat-chips\s*\{[^}]*flex-wrap:\s*wrap;/s);
   assert.match(cssSrc, /\.cal-month-label\s*\{[^}]*white-space:\s*nowrap;/s);
   assert.match(cssSrc, /\.board-cmt-del\s*\{[^}]*min-height:\s*44px;/s);
+
+  // Mobile bottom tab bar: 캘린더 -> 게시판 -> 게임 -> 일정 추가/글쓰기 across calendar, board, and playground
+  const appSrc = readRepoFile("js/app.js");
+  assert.match(calSrc, /href="#calendar"[\s\S]*href="#board"[\s\S]*href="#playground"[\s\S]*id="cal-mobile-add-btn"/);
+  assert.match(boardSrc, /href="#calendar"[\s\S]*href="#board"[\s\S]*href="#playground"[\s\S]*id="board-mobile-compose-btn"/);
+  assert.match(appSrc, /href="#calendar"[\s\S]*href="#board"[\s\S]*href="#playground"[\s\S]*id="pg-mobile-compose-btn"/);
+  assert.match(boardSrc, /dilab_board_open_compose/);
 });
 
 test("Web Push RFC 8291 round-trip crypto, SSRF guard, digest builder, sw.js, and .ics export", async () => {

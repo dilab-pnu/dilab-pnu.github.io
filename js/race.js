@@ -1769,19 +1769,199 @@
       }
     });
 
-    // 2) Boost Pads & Rotating '?' Item Cubes along the Circuit
+    // 2) Animated Chevron Boost Pads, Corner Warning Boards, 311 Campus Landmark & Rotating '?' Item Cubes
     const boostPads = [];
-    const padMat = track(new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x22d3ee, emissiveIntensity: 0.85 }));
+    const padTex = track(
+      core.makeCanvasTex(64, 128, (ctx, w, h) => {
+        ctx.fillStyle = "#0f5c57";
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        for (let y = 24; y < h + 24; y += 42) {
+          ctx.beginPath();
+          ctx.moveTo(12, y + 14);
+          ctx.lineTo(w * 0.5, y - 6);
+          ctx.lineTo(w - 12, y + 14);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(2, 0); ctx.lineTo(2, h);
+        ctx.moveTo(w - 2, 0); ctx.lineTo(w - 2, h);
+        ctx.stroke();
+      })
+    );
+    padTex.wrapS = THREE.RepeatWrapping;
+    padTex.wrapT = THREE.RepeatWrapping;
+    const padMat = track(new THREE.MeshStandardMaterial({ map: padTex, emissive: 0x0f5c57, emissiveIntensity: 0.35, roughness: 0.35 }));
+    const padGeo = track(new THREE.BoxGeometry(2.8, 0.08, 4.4));
     [0.12, 0.30, 0.50, 0.72, 0.88].forEach((ratio, idx) => {
       const s = ratio * CIRCUIT_LEN;
       const d = ((idx % 3) - 1) * 3.2;
       const f = sampleCircuit(s);
-      const mesh = new THREE.Mesh(track(new THREE.BoxGeometry(2.8, 0.08, 4.2)), padMat);
+      const mesh = new THREE.Mesh(padGeo, padMat);
       mesh.position.set(f.x + f.rx * d, 0.05, f.z + f.rz * d);
-      mesh.rotation.y = f.heading;
+      mesh.rotation.y = f.heading + Math.PI;
       scene.add(mesh);
-      boostPads.push({ s, d, hw: 1.65, hl: 2.4 });
+      boostPads.push({ s, d, hw: 1.65, hl: 2.5 });
     });
+
+    // Corner Warning Chevron Signs (outside sharp curves so turns are readable from afar)
+    const chevTex = track(
+      core.makeCanvasTex(128, 64, (ctx, w, h) => {
+        ctx.fillStyle = "#005bac";
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#ffffff";
+        for (let x = 14; x < w; x += 40) {
+          ctx.beginPath();
+          ctx.moveTo(x, 10);
+          ctx.lineTo(x + 18, 10);
+          ctx.lineTo(x + 32, h * 0.5);
+          ctx.lineTo(x + 18, h - 10);
+          ctx.lineTo(x, h - 10);
+          ctx.lineTo(x + 14, h * 0.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+      })
+    );
+    const chevMat = track(new THREE.MeshStandardMaterial({ map: chevTex, roughness: 0.48 }));
+    const chevPostMat = track(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.4 }));
+    const chevBoardGeo = track(new THREE.BoxGeometry(2.6, 1.05, 0.14));
+    const chevPostGeo = track(new THREE.BoxGeometry(0.14, 1.5, 0.14));
+    for (let i = 0; i < SEG_COUNT; i += 6) {
+      const f0 = sampleCircuit((i / SEG_COUNT) * CIRCUIT_LEN);
+      const f1 = sampleCircuit((((i + 4) % SEG_COUNT) / SEG_COUNT) * CIRCUIT_LEN);
+      const dH = Math.atan2(Math.sin(f1.heading - f0.heading), Math.cos(f1.heading - f0.heading));
+      if (Math.abs(dH) < 0.19) continue;
+      const outSign = dH > 0 ? 1 : -1;
+      const lat = outSign * (HALF_W + 2.35);
+      const grp = new THREE.Group();
+      const board = new THREE.Mesh(chevBoardGeo, chevMat);
+      board.position.y = 1.65;
+      if (outSign > 0) board.rotation.z = Math.PI;
+      const postL = new THREE.Mesh(chevPostGeo, chevPostMat);
+      postL.position.set(-0.85, 0.75, 0);
+      const postR = new THREE.Mesh(chevPostGeo, chevPostMat);
+      postR.position.set(0.85, 0.75, 0);
+      grp.add(board, postL, postR);
+      grp.position.set(f0.x + f0.rx * lat, 0, f0.z + f0.rz * lat);
+      grp.rotation.y = f0.heading + Math.PI;
+      scene.add(grp);
+    }
+
+    // Start/Finish Grandstands & 311 Building Infield Landmark
+    const standBaseMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 }));
+    const standRoofMat = track(new THREE.MeshStandardMaterial({ color: 0x0f2942, roughness: 0.55 }));
+    const standAccentMat = track(new THREE.MeshStandardMaterial({ color: 0x005bac, roughness: 0.5 }));
+    const standGeoBase = track(new THREE.BoxGeometry(4.2, 2.6, 18.0));
+    const standGeoStep = track(new THREE.BoxGeometry(2.6, 1.4, 17.6));
+    const standGeoRoof = track(new THREE.BoxGeometry(4.8, 0.35, 18.6));
+    const standGeoBanner = track(new THREE.BoxGeometry(0.18, 0.9, 17.6));
+    const grandstandCenters = [];
+    [-1, 1].forEach((side) => {
+      const f = sampleCircuit(10);
+      const grp = new THREE.Group();
+      const base = new THREE.Mesh(standGeoBase, standBaseMat);
+      base.position.set(0, 1.3, 0);
+      const step = new THREE.Mesh(standGeoStep, standAccentMat);
+      step.position.set(side * 1.1, 0.7, 0);
+      const roof = new THREE.Mesh(standGeoRoof, standRoofMat);
+      roof.position.set(side * 0.2, 4.4, 0);
+      const banner = new THREE.Mesh(standGeoBanner, standAccentMat);
+      banner.position.set(side * 2.35, 4.1, 0);
+      grp.add(base, step, roof, banner);
+      const lat = side * (HALF_W + 7.2);
+      const gx = f.x + f.rx * lat;
+      const gz = f.z + f.rz * lat;
+      grp.position.set(gx, 0, gz);
+      grp.rotation.y = f.heading;
+      scene.add(grp);
+      grandstandCenters.push({ x: gx, z: gz });
+    });
+
+    // Stylized Building 311 Infield Campus Landmark
+    const b311Tex = track(
+      core.makeCanvasTex(256, 128, (ctx, w, h) => {
+        ctx.fillStyle = "#e8edf3";
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#1e3a5f";
+        for (let row = 0; row < 4; row++) {
+          for (let col = 0; col < 8; col++) {
+            ctx.fillRect(12 + col * 30, 16 + row * 26, 20, 16);
+          }
+        }
+        ctx.fillStyle = "#005bac";
+        ctx.fillRect(0, 0, w, 10);
+      })
+    );
+    const b311SignTex = track(
+      core.makeCanvasTex(256, 64, (ctx, w, h) => {
+        ctx.fillStyle = "#0f2942";
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "800 28px 'Plus Jakarta Sans', 'Inter', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("311 · DI LAB", w * 0.5, h * 0.52);
+      })
+    );
+    const b311Mat = track(new THREE.MeshStandardMaterial({ map: b311Tex, roughness: 0.65 }));
+    const b311RoofMat = track(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 }));
+    const b311SignMat = track(new THREE.MeshStandardMaterial({ map: b311SignTex, roughness: 0.4 }));
+    const b311Group = new THREE.Group();
+    const b311Body = new THREE.Mesh(track(new THREE.BoxGeometry(28, 15, 16)), b311Mat);
+    b311Body.position.y = 7.5;
+    const b311Cap = new THREE.Mesh(track(new THREE.BoxGeometry(29, 0.8, 17)), b311RoofMat);
+    b311Cap.position.y = 15.4;
+    const b311Sign = new THREE.Mesh(track(new THREE.BoxGeometry(12, 2.8, 0.6)), b311SignMat);
+    b311Sign.position.set(0, 17.2, -7.8);
+    const b311SignBack = new THREE.Mesh(track(new THREE.BoxGeometry(12, 2.8, 0.6)), b311SignMat);
+    b311SignBack.position.set(0, 17.2, 7.8);
+    b311SignBack.rotation.y = Math.PI;
+    b311Group.add(b311Body, b311Cap, b311Sign, b311SignBack);
+    b311Group.position.set(2, 0, 74);
+    scene.add(b311Group);
+
+    // Stylized Low-Poly Campus Trees (safely outside circuit perimeter; skipped in Low GFX mode)
+    const isLowGfx = core.getGraphicsQuality && core.getGraphicsQuality() === "low";
+    if (!isLowGfx) {
+      const trunkGeo = track(new THREE.CylinderGeometry(0.28, 0.38, 2.4, 6));
+      const foliageGeo = track(new THREE.DodecahedronGeometry(1.75, 0));
+      const trunkMat = track(new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.9 }));
+      const foliageMatA = track(new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.85 }));
+      const foliageMatB = track(new THREE.MeshStandardMaterial({ color: 0x40916c, roughness: 0.85 }));
+      const minClearSq = (HALF_W + 6.5) * (HALF_W + 6.5);
+      for (let t = 0; t < 36; t++) {
+        const ratio = (t + 0.35) / 36;
+        const f = sampleCircuit(ratio * CIRCUIT_LEN);
+        const side = t % 2 === 0 ? 1 : -1;
+        const distOut = HALF_W + 9.5 + (t % 3) * 4.5;
+        const tx = f.x + f.rx * side * distOut;
+        const tz = f.z + f.rz * side * distOut;
+        let clear = true;
+        for (let k = 0; k < SEG_COUNT; k += 2) {
+          const dx = tx - rawPts[k].x;
+          const dz = tz - rawPts[k].z;
+          if (dx * dx + dz * dz < minClearSq) { clear = false; break; }
+        }
+        const nearStand = grandstandCenters.some((gs) => Math.hypot(tx - gs.x, tz - gs.z) < 13.5);
+        if (!clear || nearStand || (Math.abs(tx - 2) < 18 && Math.abs(tz - 74) < 12)) continue;
+        const tree = new THREE.Group();
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.y = 1.2;
+        const crown = new THREE.Mesh(foliageGeo, t % 3 === 0 ? foliageMatB : foliageMatA);
+        crown.position.y = 3.2;
+        const sc = 0.85 + (t % 4) * 0.14;
+        tree.scale.set(sc, sc, sc);
+        tree.position.set(tx, 0, tz);
+        tree.add(trunk, crown);
+        scene.add(tree);
+      }
+    }
 
     const qTex = track(
       core.makeCanvasTex(64, 64, (ctx, w, h) => {
@@ -1923,6 +2103,25 @@
     let currentRoomCode = String(raceState.arcadeRoomCode || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
     let rematchTimer = null;
     let lapBannerTimer = null;
+    let calloutTimer = null;
+    let rocketArmed = false;
+    let prevLiveRank = 0;
+    let lastOvertakeSec = -10;
+    const BEST_TIME_KEY = "dilab_gp311_best_sec";
+    function readBestSec() {
+      try {
+        const v = Number(window.localStorage.getItem(BEST_TIME_KEY));
+        return Number.isFinite(v) && v > 5 ? v : 0;
+      } catch (_) {
+        return 0;
+      }
+    }
+    function saveBestSec(sec) {
+      try {
+        window.localStorage.setItem(BEST_TIME_KEY, sec.toFixed(2));
+      } catch (_) {}
+    }
+    let personalBestSec = readBestSec();
 
     let running = false;
     let disposed = false;
@@ -1946,6 +2145,18 @@
     const hudOnlineEl = document.getElementById("arcade-hud-online");
     const hudItemBtn = document.getElementById("arcade-item-btn");
     const overlayEl = document.getElementById("arcade-overlay-msg");
+    const calloutEl = document.getElementById("arcade-callout");
+    const drawerRestartBtn = document.getElementById("arcade-drawer-restart-btn");
+    function showRaceCallout(msg, tone) {
+      if (!calloutEl || !msg) return;
+      calloutEl.textContent = msg;
+      calloutEl.className = `race-callout-pill show ${tone || ""}`.trim();
+      if (calloutTimer) clearTimeout(calloutTimer);
+      calloutTimer = setTimeout(() => {
+        calloutTimer = null;
+        if (calloutEl) calloutEl.classList.remove("show");
+      }, 1450);
+    }
     const miniCv = document.getElementById("arcade-minimap");
     const miniCtx = miniCv ? miniCv.getContext("2d") : null;
     const lobbyCardEl = document.getElementById("arcade-lobby-card");
@@ -1985,15 +2196,13 @@
       const lobbyIsOpen = Boolean(lobbyCardEl && lobbyCardEl.classList.contains("open"));
 
       if (hudOnlineEl) {
+        hudOnlineEl.classList.toggle("is-offline", !online);
         if (online) {
           hudOnlineEl.textContent = `● ${total}명`;
-          hudOnlineEl.style.color = "#34d399";
         } else if (connecting) {
           hudOnlineEl.textContent = "연결 중";
-          hudOnlineEl.style.color = "#94a3b8";
         } else {
           hudOnlineEl.textContent = "AI 연습";
-          hudOnlineEl.style.color = "#94a3b8";
         }
       }
       if (lobbySubEl) {
@@ -2057,11 +2266,11 @@
       }
 
       if (startBtn) {
-        if (lobbyIsOpen) {
+        if (lobbyIsOpen || inActiveRace) {
           startBtn.style.display = "none";
         } else if (online) {
           startBtn.disabled = othersRacing;
-          startBtn.style.display = inActiveRace ? "none" : "inline-flex";
+          startBtn.style.display = "inline-flex";
           startBtn.textContent = othersRacing
             ? "레이스 진행 중..."
             : localReady ? "준비 취소" : "준비 완료 (READY)";
@@ -2074,7 +2283,7 @@
         } else {
           startBtn.disabled = false;
           startBtn.style.display = "inline-flex";
-          startBtn.textContent = inActiveRace ? "다시 출발" : "혼자 바로 출발 (AI)";
+          startBtn.textContent = pState.finished ? "다시 달리기 (AI)" : "혼자 바로 출발 (AI)";
           startBtn.classList.remove("is-secondary");
         }
       }
@@ -2270,10 +2479,19 @@
         const logEl = document.getElementById("arcade-lobby-chat-log");
         if (!logEl) return;
         const row = document.createElement("div");
-        row.style.cssText = isSys ? "color:#94a3b8;font-size:11px;margin-bottom:3px;" : "margin-bottom:3px;word-break:break-word;";
+        row.style.cssText = isSys ? "color:var(--g-ink-muted, #475569);font-size:11.5px;margin-bottom:3px;" : "margin-bottom:3px;word-break:break-word;color:var(--g-ink, #0f172a);";
         if (!isSys) {
           const sp = document.createElement("span");
-          sp.style.cssText = `font-weight:700;margin-right:6px;color:${color || "#5eead4"};`;
+          const safeColor = /^#[0-9a-f]{6}$/i.test(String(color || "")) ? color : "";
+          let inkColor = "var(--g-pnu-blue, #005bac)";
+          if (safeColor) {
+            const r = parseInt(safeColor.slice(1, 3), 16);
+            const g = parseInt(safeColor.slice(3, 5), 16);
+            const b = parseInt(safeColor.slice(5, 7), 16);
+            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            if (lum < 145) inkColor = safeColor;
+          }
+          sp.style.cssText = `font-weight:700;margin-right:6px;color:${inkColor};`;
           sp.textContent = senderName || "Racer";
           row.appendChild(sp);
         }
@@ -2446,25 +2664,26 @@
 
     function updateItemButtonUI() {
       if (!hudItemBtn) return;
+      const boostReady = !pState.heldItem && pState.boostGauge >= 100;
+      hudItemBtn.classList.toggle("is-ready", boostReady);
       if (pState.heldItem === "nitro") {
         hudItemBtn.textContent = "니트로 사용";
-        hudItemBtn.style.borderColor = "rgba(56, 189, 248, 0.85)";
       } else if (pState.heldItem === "banana") {
         hudItemBtn.textContent = "바나나 투척";
-        hudItemBtn.style.borderColor = "rgba(234, 179, 8, 0.85)";
       } else if (pState.heldItem === "shield") {
         hudItemBtn.textContent = "쉴드 발동";
-        hudItemBtn.style.borderColor = "rgba(45, 212, 191, 0.85)";
-      } else if (pState.boostGauge >= 100) {
+      } else if (boostReady) {
         hudItemBtn.textContent = "N2O READY";
-        hudItemBtn.style.borderColor = "rgba(45, 212, 191, 0.92)";
       } else {
         hudItemBtn.textContent = `부스터 ${Math.round(pState.boostGauge)}%`;
-        hudItemBtn.style.borderColor = "";
       }
     }
 
     function useBoosterOrItem() {
+      if (running && countdown > 0 && countdown <= 0.85 && !pState.finished) {
+        rocketArmed = true;
+        return;
+      }
       if (!running || countdown > 0 || pState.finished) return;
       if (pState.heldItem === "nitro") {
         pState.heldItem = "";
@@ -2500,6 +2719,11 @@
     function resetArcadeRun(startImmediately, assignedGridD, customCountdown, explicitEndPerf, forceAiOpt) {
       if (rematchTimer) { clearTimeout(rematchTimer); rematchTimer = null; }
       if (lapBannerTimer) { clearTimeout(lapBannerTimer); lapBannerTimer = null; }
+      if (calloutTimer) { clearTimeout(calloutTimer); calloutTimer = null; }
+      if (calloutEl) calloutEl.classList.remove("show");
+      rocketArmed = false;
+      prevLiveRank = 0;
+      lastOvertakeSec = -10;
       const startD = Number.isFinite(assignedGridD) ? assignedGridD : 0;
       pState.s = 0; pState.d = startD; pState.segIdx = 0; pState.lap = 1; pState.checkpoint = 0;
       pState.wx = startFrame.x + startFrame.rx * startD;
@@ -2548,14 +2772,14 @@
       const w = miniCv.width;
       const h = miniCv.height;
       miniCtx.clearRect(0, 0, w, h);
-      miniCtx.fillStyle = "rgba(6, 13, 28, 0.78)";
+      miniCtx.fillStyle = "rgba(17, 24, 39, 0.86)";
       miniCtx.beginPath();
       core.drawRoundRect(miniCtx, 0, 0, w, h, 12);
       miniCtx.fill();
 
       const mapX = (wx) => w * 0.5 + wx * 0.62;
       const mapY = (wz) => 14 + wz * 0.62;
-      miniCtx.strokeStyle = "rgba(226, 232, 240, 0.55)";
+      miniCtx.strokeStyle = "rgba(226, 232, 240, 0.6)";
       miniCtx.lineWidth = 4;
       miniCtx.beginPath();
       rawPts.forEach((pt, idx) => {
@@ -2567,13 +2791,13 @@
 
       aiRacers.forEach((ai) => {
         if (!ai.active) return;
-        miniCtx.fillStyle = "#38bdf8";
+        miniCtx.fillStyle = "#93c5fd";
         miniCtx.beginPath();
         miniCtx.arc(mapX(ai.wx), mapY(ai.wz), 3, 0, Math.PI * 2);
         miniCtx.fill();
       });
       remoteRacers.forEach((rm) => {
-        miniCtx.fillStyle = "#2dd4bf";
+        miniCtx.fillStyle = "#34d399";
         miniCtx.beginPath();
         miniCtx.arc(mapX(rm.x), mapY(rm.z), 3.5, 0, Math.PI * 2);
         miniCtx.fill();
@@ -2803,11 +3027,16 @@
           pState.fxAccum += sdt;
           if (pState.fxAccum >= 0.055) {
             pState.fxAccum = 0;
-            const spCol = pState.driftTime > 0.65 ? 0x38bdf8 : 0xf97316;
+            const spCol = pState.driftTime >= 1.15 ? 0xf59e0b : (pState.driftTime >= 0.42 ? 0x38bdf8 : 0xe2e8f0);
             fx.spawnBoostSpark(new THREE.Vector3(pState.wx, 0.25, pState.wz), spCol);
           }
         } else {
-          if (pState.driftTime >= 0.42) {
+          if (pState.driftTime >= 1.15) {
+            pState.miniTurboTimer = 1.45;
+            sfx.boost();
+            sfx.tone(880, 1180, 0.12, "triangle", 0.05);
+            showRaceCallout("SUPER MINI-TURBO!", "gold");
+          } else if (pState.driftTime >= 0.42) {
             pState.miniTurboTimer = 0.85;
             sfx.boost();
           }
@@ -2918,15 +3147,26 @@
           if (pState.lap > TOTAL_LAPS) {
             pState.finished = true;
             pState.finishSec = elapsed;
+            pState.driftDir = 0;
+            pState.driftTime = 0;
+            pState.driftAngle = 0;
+            pState.boostTimer = 0;
+            pState.miniTurboTimer = 0;
             playerTotalDist = TOTAL_LAPS * CIRCUIT_LEN;
             sfx.finish();
             if (raceWs && raceWs.readyState === WebSocket.OPEN) {
               raceWs.send(JSON.stringify({ action: "race_finish", finishMs: Math.round(elapsed * 1000) }));
             }
             const finRk = computeArcadeRank();
+            const isNewBest = !personalBestSec || elapsed < personalBestSec;
+            if (isNewBest) {
+              personalBestSec = elapsed;
+              saveBestSec(elapsed);
+              showRaceCallout(`NEW BEST! ${elapsed.toFixed(2)}s`, "gold");
+            }
             if (overlayEl) {
               overlayEl.style.display = "flex";
-              overlayEl.textContent = `${finRk.rank}위 FINISH! ${elapsed.toFixed(2)}s`;
+              overlayEl.textContent = `${finRk.rank}위 FINISH! ${elapsed.toFixed(2)}s${isNewBest ? " · NEW BEST" : ""}`;
             }
             if (isRoomOnline()) {
               if (rematchTimer) clearTimeout(rematchTimer);
@@ -3095,6 +3335,9 @@
         pState.vz = 0;
         pState.speed = 0;
         if (countdown > 0) {
+          if (countdown <= 0.85 && (keys.Space || keys.KeyW || keys.ArrowUp)) {
+            rocketArmed = true;
+          }
           const tickNum = Math.min(3, Math.max(1, Math.ceil(countdown)));
           if (tickNum < lastCountdownBeep) {
             lastCountdownBeep = tickNum;
@@ -3106,6 +3349,12 @@
           }
         } else {
           goBannerTimer = 0.7;
+          if (rocketArmed) {
+            rocketArmed = false;
+            pState.boostTimer = 1.1;
+            sfx.boost();
+            showRaceCallout("PERFECT START!", "gold");
+          }
           if (overlayEl) {
             overlayEl.style.display = "flex";
             overlayEl.textContent = "GO!";
@@ -3240,36 +3489,78 @@
       if (hudBoostEl) hudBoostEl.textContent = `N2O ${boostPct}%`;
       const boostFillEl = document.getElementById("arcade-boost-fill");
       if (boostFillEl) boostFillEl.style.width = `${boostPct}%`;
-      if (hudRankEl) hudRankEl.textContent = `${rkInfo.rank}/${rkInfo.total}위`;
+      if (hudRankEl) {
+        hudRankEl.textContent = `${rkInfo.rank}/${rkInfo.total}위`;
+        hudRankEl.classList.toggle("rank-1", rkInfo.rank === 1);
+      }
+      if (running && countdown <= 0 && !pState.finished && elapsed > 1.5) {
+        if (prevLiveRank > 0 && rkInfo.rank < prevLiveRank && nowSec - lastOvertakeSec >= 1.8) {
+          lastOvertakeSec = nowSec;
+          showRaceCallout(`▲ ${rkInfo.rank}위 추월!`, "primary");
+          sfx.tone(660, 880, 0.08, "triangle", 0.04);
+        }
+        prevLiveRank = rkInfo.rank;
+      }
       if (hudLapEl) hudLapEl.textContent = `LAP ${Math.min(TOTAL_LAPS, pState.lap)}/${TOTAL_LAPS}`;
       if (hudTimerEl) hudTimerEl.textContent = `${elapsed.toFixed(2)}s`;
 
-      // Dynamic KartRider Chase Camera + Turbo FOV Zoom-Out
-      const targetFov = pState.boostTimer > 0 ? 76 : (pState.miniTurboTimer > 0 ? 70 : 62);
-      if (Math.abs(camera.fov - targetFov) > 0.1) {
-        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
-        camera.updateProjectionMatrix();
-      }
-      const camDesired = new THREE.Vector3(
-        pState.wx - pFwdX * 7.8 + pRightX * (pState.driftAngle * 1.8),
-        3.65,
-        pState.wz - pFwdZ * 7.8 + pRightZ * (pState.driftAngle * 1.8)
-      );
-      const lookDesired = new THREE.Vector3(
-        pState.wx + pFwdX * 11.5,
-        1.15,
-        pState.wz + pFwdZ * 11.5
-      );
-      if (!camInited) {
-        camPosCur.copy(camDesired);
-        camLookCur.copy(lookDesired);
-        camInited = true;
+      // Animate Boost Pad Chevrons
+      padTex.offset.y = -(nowSec * 1.8) % 1;
+
+      // Lobby 3D Kart Showcase Orbit vs Dynamic Chase Camera + Drift Banking
+      const postRaceLobbyOpen = Boolean(pState.finished && lobbyCardEl && lobbyCardEl.classList.contains("open"));
+      if (!running || postRaceLobbyOpen) {
+        const orbitAng = pState.heading + Math.PI + Math.sin(nowSec * 0.45) * 0.65;
+        const camDesired = new THREE.Vector3(
+          pState.wx + Math.sin(orbitAng) * 5.6,
+          2.35,
+          pState.wz + Math.cos(orbitAng) * 5.6
+        );
+        const lookDesired = new THREE.Vector3(pState.wx, 1.05, pState.wz);
+        camera.up.set(0, 1, 0);
+        if (Math.abs(camera.fov - 56) > 0.1) {
+          camera.fov += (56 - camera.fov) * Math.min(1, dt * 5);
+          camera.updateProjectionMatrix();
+        }
+        if (!camInited) {
+          camPosCur.copy(camDesired);
+          camLookCur.copy(lookDesired);
+          camInited = true;
+        } else {
+          camPosCur.lerp(camDesired, Math.min(1, dt * 4.5));
+          camLookCur.lerp(lookDesired, Math.min(1, dt * 5.5));
+        }
+        camera.position.copy(camPosCur);
+        camera.lookAt(camLookCur);
       } else {
-        camPosCur.lerp(camDesired, Math.min(1, dt * 9.5));
-        camLookCur.lerp(lookDesired, Math.min(1, dt * 11.0));
+        const targetFov = pState.boostTimer > 0 ? 74 : (pState.miniTurboTimer > 0 ? 68 : 62);
+        if (Math.abs(camera.fov - targetFov) > 0.1) {
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+          camera.updateProjectionMatrix();
+        }
+        const camDesired = new THREE.Vector3(
+          pState.wx - pFwdX * 7.8 + pRightX * (pState.driftAngle * 1.8),
+          3.65,
+          pState.wz - pFwdZ * 7.8 + pRightZ * (pState.driftAngle * 1.8)
+        );
+        const lookDesired = new THREE.Vector3(
+          pState.wx + pFwdX * 11.5,
+          1.15,
+          pState.wz + pFwdZ * 11.5
+        );
+        if (!camInited) {
+          camPosCur.copy(camDesired);
+          camLookCur.copy(lookDesired);
+          camInited = true;
+        } else {
+          camPosCur.lerp(camDesired, Math.min(1, dt * 9.5));
+          camLookCur.lerp(lookDesired, Math.min(1, dt * 11.0));
+        }
+        const bankTilt = Math.max(-0.04, Math.min(0.04, -pState.driftAngle * 0.085));
+        camera.up.set(pRightX * bankTilt, 1, pRightZ * bankTilt).normalize();
+        camera.position.copy(camPosCur);
+        camera.lookAt(camLookCur);
       }
-      camera.position.copy(camPosCur);
-      camera.lookAt(camLookCur);
 
       updatables.forEach((u) => { if (u && typeof u.update === "function") u.update(dt, nowSec); });
       fx.update(dt);
@@ -3284,6 +3575,14 @@
       renderer.render(scene, camera);
     }
 
+    const onDrawerRestart = () => {
+      const dr = document.getElementById("arcade-settings-drawer");
+      if (dr) dr.classList.remove("open");
+      onOfflinePractice();
+      resetArcadeRun(true, 0, 3.0, undefined, true);
+    };
+    if (drawerRestartBtn) drawerRestartBtn.addEventListener("click", onDrawerRestart);
+
     // Auto-join default Waiting Room on launch so players can click READY together immediately
     connectRaceRoom(currentRoomCode);
     rafId = requestAnimationFrame(stepArcade);
@@ -3292,6 +3591,7 @@
       disposed = true;
       if (rematchTimer) { clearTimeout(rematchTimer); rematchTimer = null; }
       if (lapBannerTimer) { clearTimeout(lapBannerTimer); lapBannerTimer = null; }
+      if (calloutTimer) { clearTimeout(calloutTimer); calloutTimer = null; }
       clearPingTimers();
       if (rafId) cancelAnimationFrame(rafId);
       canvas.removeEventListener("pointerdown", onSteerDown);
@@ -3308,6 +3608,7 @@
       if (lobbyReadyBtn) lobbyReadyBtn.removeEventListener("click", toggleLocalReady);
       if (lobbyForceStartBtn) lobbyForceStartBtn.removeEventListener("click", onForceStartReady);
       if (lobbyOfflineBtn) lobbyOfflineBtn.removeEventListener("click", onOfflinePractice);
+      if (drawerRestartBtn) drawerRestartBtn.removeEventListener("click", onDrawerRestart);
       if (wsBtn) wsBtn.removeEventListener("click", onWsJoin);
       if (hudItemBtn) hudItemBtn.removeEventListener("click", useBoosterOrItem);
       if (activeArcadeSetVehicle === setLocalVehicle) activeArcadeSetVehicle = null;
@@ -3580,6 +3881,7 @@
               <button type="button" class="pg-hud-btn race-btn-primary" id="arcade-ws-join-btn">접속</button>
             </div>
             <div class="mono race-drawer-status" id="arcade-ws-status">오프라인 (AI 대전)</div>
+            <button type="button" class="pg-hud-btn race-btn-subtle" id="arcade-drawer-restart-btn" style="width:100%;margin-bottom:10px;border-radius:10px;">혼자 다시 출발 (AI 연습)</button>
             <div class="race-drawer-utils">
               <button type="button" class="pg-hud-btn" id="race-gfx-btn">${gfxLabel}</button>
               <button type="button" class="pg-hud-btn" id="race-fs-btn">${fsLabel}</button>
@@ -3624,6 +3926,7 @@
 
           <canvas id="arcade-minimap" class="race-arcade-minimap" width="120" height="120" aria-hidden="true"></canvas>
 
+          <div id="arcade-callout" class="race-callout-pill" aria-live="polite"></div>
           <div id="arcade-overlay-msg" class="race-overlay-banner" aria-live="assertive"></div>
 
           <div class="race-fs-bottom">

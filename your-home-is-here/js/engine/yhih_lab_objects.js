@@ -222,27 +222,79 @@
     const hitMeshes = [];
 
     const core = window.YHIHCore;
-    const palette = core ? core.getVoxelMaterials().materials : {};
-    const steelMat = palette.dark_steel || new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.36, metalness: 0.72 });
-    const stripeMat =
-      core && core.createPbrMaterial
-        ? core.createPbrMaterial("brushed_steel", { color: 0x0f766e, unique: true })
-        : new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.38, metalness: 0.55 });
+    const isGlassAtrium = Boolean(o.glassStyle);
+    const palette = !isGlassAtrium && core ? core.getVoxelMaterials().materials : {};
+    const steelMat = !isGlassAtrium
+      ? (palette.dark_steel || new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.36, metalness: 0.72 }))
+      : null;
+    const stripeMat = !isGlassAtrium
+      ? (core && core.createPbrMaterial
+          ? core.createPbrMaterial("brushed_steel", { color: 0x0f766e, unique: true })
+          : new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.38, metalness: 0.55 }))
+      : null;
+    const frameMat = isGlassAtrium
+      ? new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.32, metalness: 0.65 })
+      : steelMat;
+    const glassLeafMat = isGlassAtrium
+      ? new THREE.MeshStandardMaterial({
+          color: 0xdbeafe,
+          roughness: 0.08,
+          metalness: 0.12,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false
+        })
+      : null;
+    const frostedBandMat = isGlassAtrium
+      ? new THREE.MeshStandardMaterial({
+          color: 0xf8fafc,
+          roughness: 0.45,
+          metalness: 0.05,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false
+        })
+      : stripeMat;
+    const handleMat = isGlassAtrium
+      ? new THREE.MeshStandardMaterial({ color: 0x005bac, roughness: 0.3, metalness: 0.5 })
+      : null;
+    const closedLedHex = isGlassAtrium ? 0x0f5c57 : 0xef4444;
     const ledMat = new THREE.MeshStandardMaterial({
-      color: 0xef4444,
-      emissive: 0xef4444,
-      emissiveIntensity: 0.9
+      color: closedLedHex,
+      emissive: closedLedHex,
+      emissiveIntensity: isGlassAtrium ? 0.45 : 0.9
     });
 
     function buildLeaf(sideSign) {
       const leaf = new THREE.Group();
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.5, doorH, 0.24), steelMat);
-      panel.position.set(sideSign * doorW * 0.25, doorH * 0.5, 0);
-      panel.userData.sharedMat = Boolean(palette.dark_steel);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.5 - 0.1, 0.28, 0.28), stripeMat);
-      band.position.set(sideSign * doorW * 0.25, doorH * 0.52, 0);
-      leaf.add(panel, band);
-      hitMeshes.push(panel);
+      const leafW = doorW * 0.5;
+      const cx = sideSign * leafW * 0.5;
+      if (isGlassAtrium) {
+        const glassPane = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.14, doorH - 0.18, 0.06), glassLeafMat);
+        glassPane.position.set(cx, doorH * 0.5, 0);
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.11, 0.12), frameMat);
+        topRail.position.set(cx, doorH - 0.055, 0);
+        const botRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.14, 0.12), frameMat);
+        botRail.position.set(cx, 0.07, 0);
+        const outerStile = new THREE.Mesh(new THREE.BoxGeometry(0.1, doorH, 0.12), frameMat);
+        outerStile.position.set(sideSign * (leafW - 0.05), doorH * 0.5, 0);
+        const innerStile = new THREE.Mesh(new THREE.BoxGeometry(0.06, doorH, 0.1), frameMat);
+        innerStile.position.set(sideSign * 0.03, doorH * 0.5, 0);
+        const frostBand = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.16, 0.22, 0.075), frostedBandMat);
+        frostBand.position.set(cx, 1.32, 0);
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.58, 0.16), handleMat);
+        handle.position.set(sideSign * 0.18, 1.32, 0);
+        leaf.add(glassPane, topRail, botRail, outerStile, innerStile, frostBand, handle);
+        hitMeshes.push(glassPane);
+      } else {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(leafW, doorH, 0.24), steelMat);
+        panel.position.set(cx, doorH * 0.5, 0);
+        panel.userData.sharedMat = Boolean(palette.dark_steel);
+        const band = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.1, 0.28, 0.28), stripeMat);
+        band.position.set(cx, doorH * 0.52, 0);
+        leaf.add(panel, band);
+        hitMeshes.push(panel);
+      }
       return leaf;
     }
 
@@ -250,21 +302,22 @@
     const rightLeaf = buildLeaf(1);
     grp.add(leftLeaf, rightLeaf);
 
-    const header = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.8, 0.36, 0.38), steelMat);
-    header.position.set(0, doorH + 0.18, 0);
-    header.userData.sharedMat = Boolean(palette.dark_steel);
-    const led = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.14, 0.42), ledMat);
-    led.position.set(0, doorH + 0.18, 0);
+    const header = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.6, 0.28, 0.36), frameMat);
+    header.position.set(0, doorH + 0.14, 0);
+    if (!isGlassAtrium) header.userData.sharedMat = Boolean(palette.dark_steel);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 0.40), ledMat);
+    led.position.set(0, doorH + 0.14, 0);
     grp.add(header, led);
 
     let promptSprite = null;
     if (window.YHIHCore) {
-      promptSprite = window.YHIHCore.makeBillboardSprite("클릭 / E 키로 연구실 입장", {
-        border: "#2dd4bf",
-        worldHeight: 0.38,
+      const spriteText = typeof o.promptText === "string" && o.promptText ? o.promptText : "클릭 / E 키로 연구실 입장";
+      promptSprite = window.YHIHCore.makeBillboardSprite(spriteText, {
+        border: isGlassAtrium ? "#005bac" : "#2dd4bf",
+        worldHeight: 0.34,
         alwaysOnTop: true
       });
-      promptSprite.position.set(0, 2.2, 0.32);
+      promptSprite.position.set(0, 2.35, 0.28);
       grp.add(promptSprite);
     }
 
@@ -278,8 +331,9 @@
     });
     obj.setOpen = (isOpen) => {
       openTarget = isOpen ? 1 : 0;
-      ledMat.color.setHex(isOpen ? 0x22c55e : 0xef4444);
-      ledMat.emissive.setHex(isOpen ? 0x22c55e : 0xef4444);
+      const nextHex = isOpen ? 0x22c55e : closedLedHex;
+      ledMat.color.setHex(nextHex);
+      ledMat.emissive.setHex(nextHex);
       if (promptSprite) promptSprite.visible = !isOpen;
     };
     obj.getSlide = () => slide;

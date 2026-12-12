@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -207,4 +207,66 @@ test("Admin Studio: full member & alumni profile editor and org-wide batch permi
   const appSrc = readRepoFile("js/app.js");
   assert.match(appSrc, /member\.email \|\| \(member\.links && member\.links\.length\)/);
   assert.match(appSrc, /members-edit-shortcut-btn/);
+});
+
+test("dilab-oauth-worker: /visits origin/bot/auth gates & Admin non-maintainer visitors isolation", async () => {
+  const workerMod = await import(pathToFileURL(path.join(ROOT, "tools/worker/dilab-oauth-worker.js")).href);
+  const fakeDb = {
+    prepare() {
+      return {
+        bind() { return this; },
+        async run() { return { success: true }; },
+        async all() { return { results: [] }; },
+        async first() { return { cnt: 0 }; }
+      };
+    }
+  };
+  const env = { CALENDAR_DB: fakeDb };
+
+  // Missing Origin on POST /visits must be rejected with 403
+  const noOriginRes = await workerMod.default.fetch(
+    new Request("https://dilab-oauth.pages.dev/visits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" },
+      body: JSON.stringify({ route: "#home", ref: "snu_kim" })
+    }),
+    env
+  );
+  assert.equal(noOriginRes.status, 403);
+
+  // Disallowed Origin on POST /visits must be rejected with 403
+  const badOriginRes = await workerMod.default.fetch(
+    new Request("https://dilab-oauth.pages.dev/visits", {
+      method: "POST",
+      headers: { Origin: "https://evil.example", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" },
+      body: JSON.stringify({ route: "#home" })
+    }),
+    env
+  );
+  assert.equal(badOriginRes.status, 403);
+
+  // Bot User-Agent with valid Origin should be skipped safely
+  const botRes = await workerMod.default.fetch(
+    new Request("https://dilab-oauth.pages.dev/visits", {
+      method: "POST",
+      headers: { Origin: "https://dilab-pnu.github.io", "Content-Type": "application/json", "User-Agent": "Googlebot/2.1" },
+      body: JSON.stringify({ route: "#home" })
+    }),
+    env
+  );
+  assert.equal(botRes.status, 200);
+  const botJson = await botRes.json();
+  assert.equal(botJson.skipped, true);
+
+  // Unauthenticated GET /visits must be rejected with 401
+  const unauthGet = await workerMod.default.fetch(
+    new Request("https://dilab-oauth.pages.dev/visits", { method: "GET" }),
+    env
+  );
+  assert.equal(unauthGet.status, 401);
+
+  // Admin JS must prevent non-maintainers from falling through to renderMaintainerAccessTab on visitors
+  const adminSrc = readRepoFile("js/admin.js");
+  assert.match(adminSrc, /if \(!isMaintainer && \(adminState\.tab === "access" \|\| adminState\.tab === "visitors"\)\)/);
+  assert.match(adminSrc, /else if \(adminState\.tab === "access" && isMaintainer\) tabHtml = renderMaintainerAccessTab\(D\);/);
 });

@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261209ui2">
+  <link rel="stylesheet" href="css/styles.css?v=20261212s3">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -65,6 +65,14 @@
             <button type="button" class="hud-btn" id="btn-hud-fullscreen" title="전체화면 전환">전체화면</button>
             <button type="button" class="hud-btn hidden" id="btn-admin-destroy" title="관리자 기본 구조물 파괴 허용 전환" style="border-color:#f43f5e;color:#fda4af;">관리자 파괴: OFF</button>
             <button type="button" class="hud-btn hidden" id="btn-hud-mode" title="전환"></button>
+            <div class="hud-tour-section" id="hud-tour-section" role="group" aria-label="311동 추천 투어">
+              <div class="hud-tour-lbl mono">311동 빠른 이동</div>
+              <div class="hud-tour-row">
+                <button type="button" class="hud-btn hud-tour-btn" data-tour-stop="lobby">1F 정문</button>
+                <button type="button" class="hud-btn hud-tour-btn" data-tour-stop="lab2f">2F 복도</button>
+                <button type="button" class="hud-btn hud-tour-btn" data-tour-stop="roof">옥상 뷰</button>
+              </div>
+            </div>
           </div>
         </div>
         <button type="button" class="hud-btn" id="btn-hud-menu" title="일시정지 및 메뉴 (ESC)">MENU</button>
@@ -173,44 +181,44 @@
     <!-- Translucent Start / Pause Menu Overlay -->
     <div id="menu-overlay" class="open" role="dialog" aria-modal="true" aria-labelledby="game-title">
       <div class="menu-panel">
-        <div class="menu-eyebrow mono">311 공동연구기기동 · MULTIVERSE LAB</div>
-        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono" style="font-size:13px;opacity:.75;font-weight:600;vertical-align:middle;">v0.4.0</span></h1>
-        <p class="menu-sub">128×128 311동 메인 월드 + 나만의 32×32 개인 월드! 전원 크리에이티브 모드로 모든 블록·가구·탈것을 자유롭게 사용하고, 포탈(P)로 서로의 개인 월드에 놀러가 보세요.</p>
+        <div class="menu-eyebrow mono">PNU 311 공동연구기기동 · 3D DIGITAL TWIN</div>
+        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono menu-ver-badge">v0.5.0</span></h1>
+        <p class="menu-sub">부산대 311동 2층 연구실과 128×128 복셀 캠퍼스를 자유롭게 탐험하고, 나만의 32×32 개인 월드도 꾸며보세요.</p>
 
         <div class="gh-auth-card">
           <div id="gh-user-chip">
-            <img id="gh-avatar-img" class="hidden" alt="GitHub avatar">
+            <img id="gh-avatar-img" class="hidden" alt="프로필 아바타">
             <div class="gh-user-meta">
-              <div id="gh-user-name">게스트 (Guest)</div>
-              <div id="gh-user-sub" class="mono">GitHub 로그인 시 방 배정 · 내 얼굴 아바타 · 영구 건축 가능</div>
+              <div id="gh-user-name">311동 디지털 트윈 방문자 입장</div>
+              <div id="gh-user-sub" class="mono">교수님·외부 방문자는 Google 1클릭, 연구실 멤버는 GitHub로 입장</div>
             </div>
-            <span id="auth-role-badge" class="role-badge mono">GUEST</span>
+            <span id="auth-role-badge" class="role-badge mono">출입증</span>
+          </div>
+          <div id="google-login-wrap" class="google-pass-box">
+            <div class="google-pass-lbl">교수님 · 외부 방문자 원클릭 입장 (Google · 24시간 유지)</div>
+            <div id="google-signin-btn" style="display:flex;justify-content:center;min-height:40px;"></div>
+            <div id="google-login-status" class="mono google-pass-status"></div>
           </div>
           <div class="gh-auth-btns">
-            <button type="button" class="menu-cta primary" id="btn-github-login">GitHub 로그인 (연구실 멤버)</button>
+            <button type="button" class="menu-cta gh-member-btn" id="btn-github-login">GitHub 로그인 (연구실 멤버)</button>
             <button type="button" class="menu-cta danger hidden" id="btn-github-logout">로그아웃</button>
           </div>
-          <div id="google-login-wrap" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.28);text-align:center;">
-            <div class="mono" style="font-size:11px;color:#cbd5e1;margin-bottom:6px;">교수님 · 외부 방문자 임시 입장 (Google 본인 확인 · 24시간 유지)</div>
-            <div id="google-signin-btn" style="display:flex;justify-content:center;min-height:40px;"></div>
-            <div id="google-login-status" class="mono" style="font-size:11px;color:#94a3b8;margin-top:4px;"></div>
-          </div>
-          <div id="member-link-box" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid rgba(45,212,191,0.35);">
-            <div id="member-link-status" class="mono" style="font-size:11.5px;color:#cbd5e1;line-height:1.45;margin-bottom:6px;"></div>
-            <div id="member-link-form" class="hidden" style="display:flex;gap:6px;align-items:center;">
-              <select id="member-link-select" style="flex:1;min-width:0;padding:6px 8px;border-radius:8px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:12px;"></select>
-              <button type="button" class="menu-cta primary" id="btn-member-link" style="padding:6px 10px;font-size:12px;white-space:nowrap;">본인 연동</button>
+          <div id="member-link-box" class="member-link-box hidden">
+            <div id="member-link-status" class="mono member-link-status"></div>
+            <div id="member-link-form" class="hidden menu-link-row">
+              <select id="member-link-select" class="menu-select"></select>
+              <button type="button" class="menu-cta primary menu-btn-compact" id="btn-member-link">본인 연동</button>
             </div>
-            <div id="member-admin-unlink-row" class="hidden" style="display:flex;gap:6px;align-items:center;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);">
-              <select id="member-unlink-select" style="flex:1;min-width:0;padding:5px 8px;border-radius:8px;background:#0f172a;color:#fda4af;border:1px solid #475569;font-size:11.5px;"></select>
-              <button type="button" class="menu-cta danger" id="btn-member-unlink" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;">연동 해제</button>
+            <div id="member-admin-unlink-row" class="hidden menu-link-row menu-link-sep">
+              <select id="member-unlink-select" class="menu-select"></select>
+              <button type="button" class="menu-cta danger menu-btn-compact" id="btn-member-unlink">연동 해제</button>
             </div>
-            <div id="member-admin-logs-row" class="hidden" style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);">
-              <button type="button" class="menu-cta" id="btn-visitor-logs" style="width:100%;padding:6px 10px;font-size:12px;border-color:rgba(45,212,191,0.5);color:#5eead4;">방문자 접속 기록 보기 (관리자 전용)</button>
+            <div id="member-admin-logs-row" class="hidden menu-link-sep">
+              <button type="button" class="menu-cta menu-btn-compact" id="btn-visitor-logs" style="width:100%;">방문자 접속 기록 보기 (관리자 전용)</button>
             </div>
           </div>
           <div class="face-picker-row">
-            <label for="face-select" class="mono">내 얼굴 (메타랩)</label>
+            <label for="face-select" class="mono">내 얼굴 아바타</label>
             <select id="face-select">
               <option value="">자동 매칭 (기본)</option>
               <option value="../assets/face_uv_01.jpg">강준희</option>
@@ -230,13 +238,13 @@
         </div>
 
         <div class="menu-actions">
-          <button type="button" class="menu-cta primary" id="btn-play">게스트로 입장</button>
+          <button type="button" class="menu-cta primary" id="btn-play">로그인 후 311동 입장</button>
           <div class="menu-row">
             <button type="button" class="menu-cta hidden" id="btn-gamemode"></button>
-            <button type="button" class="menu-cta hidden" id="btn-menu-admin-destroy" style="border-color:#f43f5e;color:#fda4af;">관리자 파괴: OFF</button>
+            <button type="button" class="menu-cta hidden" id="btn-menu-admin-destroy" style="border-color:#9f1239;color:#9f1239;">관리자 파괴: OFF</button>
             <button type="button" class="menu-cta" id="btn-toggle-time">TIME: DAY</button>
             <button type="button" class="menu-cta" id="btn-toggle-gfx">그래픽: 높음(PBR)</button>
-            <button type="button" class="menu-cta danger" id="btn-reset-world">RESET WORLD</button>
+            <button type="button" class="menu-cta danger-subtle" id="btn-reset-world">RESET WORLD</button>
           </div>
         </div>
 
@@ -256,7 +264,10 @@
             <div class="ctrl-item"><kbd>1-9, 0 / 휠</kbd><span>핫바 선택</span></div>
           </div>
         </details>
-        <p class="menu-note">메인 월드 128×128 (2층 8실 311동) · 개인 월드 32×32 · PC 및 모바일 지원</p>
+        <div class="menu-foot-row">
+          <p class="menu-note">311동 128×128 · 개인 월드 32×32 · PC·모바일 지원</p>
+          <button type="button" class="menu-patch-link" id="btn-open-patch-notes">업데이트 내역</button>
+        </div>
       </div>
     </div>
 
@@ -398,7 +409,7 @@
   <script>if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "../assets/" });</script>
   <script src="js/engine/yhih_avatar.js?v=20261208fix"></script>
   <script src="js/props.js?v=20261208fix"></script>
-  <script src="js/engine/yhih_lab_objects.js?v=20261208fix"></script>
-  <script src="js/game.js?v=20261209ui2"></script>
+  <script src="js/engine/yhih_lab_objects.js?v=20261212s3"></script>
+  <script src="js/game.js?v=20261212s3"></script>
 </body>
 </html>

@@ -3286,13 +3286,13 @@
     if (linkedName) {
       if (memberLinkStatus) {
         memberLinkStatus.textContent = `연구실 멤버 연동 완료: ${linkedName} (@${authState.ghLogin})`;
-        memberLinkStatus.style.color = "#5eead4";
+        memberLinkStatus.style.color = "#0f5c57";
       }
       if (memberLinkForm) memberLinkForm.classList.add("hidden");
     } else {
       if (memberLinkStatus) {
-        memberLinkStatus.textContent = "공식 연구실 명단에서 본인 이름을 선택해 1회 연동하세요 (명단 외 등록 불가)";
-        memberLinkStatus.style.color = "#fde68a";
+        memberLinkStatus.textContent = "공식 연구실 명단에서 본인 이름을 선택해 1회 연동하세요. (명단 외 등록 불가)";
+        memberLinkStatus.style.color = "#b45309";
       }
       if (memberLinkSelect) {
         const prevVal = memberLinkSelect.value;
@@ -3435,16 +3435,16 @@
       } else if (authState.isGoogleVisitor) {
         ghUserName.textContent = `${authState.name} (방문자)`;
       } else {
-        ghUserName.textContent = "로그인 필요 (연구실 멤버 · 방문자)";
+        ghUserName.textContent = "311동 디지털 트윈 방문자 입장";
       }
     }
     if (ghUserSub) {
       if (!authState.isGuest) {
         ghUserSub.textContent = "GitHub 인증 완료 · 311호 방 배정 · 내 얼굴 아바타 · 영구 건축 가능";
       } else if (authState.isGoogleVisitor) {
-        ghUserSub.textContent = `Google 방문자 확인됨 (${authState.guestEmailMasked || "24시간 유지"}) · 구경·채팅·야외 임시 건축 가능`;
+        ghUserSub.textContent = `Google 방문자 출입증 발급됨 (${authState.guestEmailMasked || "24시간 유지"}) · 탐험·채팅 가능`;
       } else {
-        ghUserSub.textContent = "어뷰징 방지 · 연구실 멤버는 GitHub, 외부 방문자는 Google 간편 로그인 후 입장";
+        ghUserSub.textContent = "교수님·외부 방문자는 Google 1클릭, 연구실 멤버는 GitHub로 바로 입장";
       }
     }
     if (ghAvatarImg) {
@@ -3464,21 +3464,23 @@
       authRoleBadge.textContent = authState.isHuiyeol
         ? "ADMIN"
         : !authState.isGuest
-        ? "GITHUB"
+        ? "MEMBER"
         : authState.isGoogleVisitor
         ? "VISITOR"
-        : "LOCKED";
+        : "출입증";
       authRoleBadge.classList.toggle("admin", isSignedIn);
     }
     if (btnPlay) {
-      if (hasStartedOnce && menuOverlay && menuOverlay.classList.contains("open") && hasVerifiedAccess()) {
-        btnPlay.textContent = "RESUME";
+      const canEnter = hasVerifiedAccess();
+      btnPlay.classList.toggle("is-locked", !canEnter);
+      if (hasStartedOnce && menuOverlay && menuOverlay.classList.contains("open") && canEnter) {
+        btnPlay.textContent = "계속 탐험하기 (RESUME)";
       } else if (!authState.isGuest && wsAuthTicket) {
-        btnPlay.textContent = "PLAY (GitHub 입장)";
+        btnPlay.textContent = "311동 입장하기 (GitHub)";
       } else if (authState.isGoogleVisitor && wsAuthTicket) {
-        btnPlay.textContent = "PLAY (Google 방문자 입장)";
+        btnPlay.textContent = "311동 입장하기 (방문자)";
       } else {
-        btnPlay.textContent = "로그인 후 입장하기";
+        btnPlay.textContent = "로그인 후 311동 입장";
       }
     }
     if (!authState.isHuiyeol) adminDestroyMode = false;
@@ -3493,8 +3495,8 @@
       if (!btn) return;
       btn.classList.toggle("hidden", !show);
       btn.textContent = label;
-      btn.style.background = adminDestroyMode ? "rgba(225, 29, 72, 0.85)" : "";
-      btn.style.color = adminDestroyMode ? "#ffffff" : "#fda4af";
+      btn.style.background = adminDestroyMode ? "#9f1239" : "";
+      btn.style.color = adminDestroyMode ? "#ffffff" : (btn === btnMenuAdminDestroy ? "#9f1239" : "#fda4af");
     });
   }
 
@@ -4136,6 +4138,20 @@
   }
 
   function applyLocalCameraAndAvatar(bobY, dt, isMoving, sprint) {
+    // Scenic Aerial Drone Orbit Camera over Building 311 while initial title menu is open
+    if (!isPlaying && !hasStartedOnce && menuOverlay && menuOverlay.classList.contains("open")) {
+      if (localPlayerAvatar) localPlayerAvatar.grp.visible = false;
+      if (heldMesh) heldMesh.visible = false;
+      const ang = performance.now() * 0.00014 + 0.55;
+      if (isPersonalWorld()) {
+        camera.position.set(Math.sin(ang) * 16.5, 8.8, 6.0 + Math.cos(ang) * 16.5);
+        camera.lookAt(0, 3.2, 6.0);
+      } else {
+        camera.position.set(Math.sin(ang) * 34.0, 16.5 + Math.sin(ang * 0.7) * 2.0, Math.cos(ang) * 34.0);
+        camera.lookAt(0, 7.5, 0);
+      }
+      return;
+    }
     if (cameraViewMode === 0) {
       if (localPlayerAvatar) localPlayerAvatar.grp.visible = false;
       if (heldMesh) heldMesh.visible = true;
@@ -7390,13 +7406,18 @@
     return Boolean(visitorLogsModal && !visitorLogsModal.classList.contains("hidden"));
   }
 
+  function isPatchNotesModalOpen() {
+    return Boolean(patchNotesModal && !patchNotesModal.classList.contains("hidden"));
+  }
+
   function isAnyModalOpen() {
     return Boolean(
       (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
       (typeof isShopModalOpen === "function" && isShopModalOpen()) ||
       (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) ||
       (typeof isPortalModalOpen === "function" && isPortalModalOpen()) ||
-      isVisitorLogsModalOpen()
+      isVisitorLogsModalOpen() ||
+      isPatchNotesModalOpen()
     );
   }
 
@@ -7748,6 +7769,11 @@
       return;
     }
     if (e.code === "Escape") {
+      if (isPatchNotesModalOpen()) {
+        e.preventDefault();
+        dismissPatchNotes();
+        return;
+      }
       if (isVisitorLogsModalOpen()) {
         e.preventDefault();
         visitorLogsModal.classList.add("hidden");
@@ -8154,7 +8180,7 @@
           const gsiAvail = (googleSigninBtn.clientWidth || (window.innerWidth - 76)) - 4;
           const gsiWidth = Math.max(196, Math.min(280, Math.floor(gsiAvail)));
           window.google.accounts.id.renderButton(googleSigninBtn, {
-            theme: "filled_black",
+            theme: "outline",
             size: "large",
             width: gsiWidth,
             text: "signin_with",
@@ -8604,6 +8630,44 @@
         setToolsOpen(false);
       }
     });
+  }
+  const hudTourSection = document.getElementById("hud-tour-section");
+  function syncTourSectionUI() {
+    if (hudTourSection) hudTourSection.classList.toggle("hidden", isPersonalWorld());
+  }
+  if (hudTourSection) {
+    const TOUR_STOPS = {
+      lobby: { x: 0, y: 3.05, z: 15.5, yaw: 0, label: "311동 1F 정문 로비" },
+      lab2f: { x: 0, y: 9.05, z: 0.0, yaw: -Math.PI * 0.5, label: "311동 2F DI Lab 중앙 복도" },
+      roof: { x: 0, y: 15.05, z: 6.0, yaw: 0, label: "311동 옥상 전망대" }
+    };
+    hudTourSection.querySelectorAll("[data-tour-stop]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        btn.blur();
+        if (!isPlaying || isPersonalWorld() || elevatorBusy) return;
+        const stop = TOUR_STOPS[btn.getAttribute("data-tour-stop")];
+        if (!stop) return;
+        if (sittingSeat) {
+          sittingSeat = null;
+          resetSmokingPose();
+          renderPropActionBar();
+        }
+        cancelGrabbedProp();
+        player.x = stop.x;
+        player.y = stop.y;
+        player.z = stop.z;
+        player.vx = 0;
+        player.vy = 0;
+        player.vz = 0;
+        player.yaw = stop.yaw;
+        player.pitch = -0.05;
+        fallPeakY = stop.y;
+        updateVisibleChunks(true);
+        if (multiplayerConnected) sendMove(true);
+        showToast(`${stop.label}로 이동했습니다.`);
+      });
+    });
+    syncTourSectionUI();
   }
   if (btnClaimRoom) btnClaimRoom.addEventListener("click", claimOrReleaseRoom);
   if (btnHudMode) btnHudMode.addEventListener("click", toggleGameMode);
@@ -10264,6 +10328,7 @@
     lastPlayerChunkZ = 999999;
 
     currentWorldId = targetId;
+    syncTourSectionUI();
     if (targetId === "main") {
       currentWorldMeta = { worldId: "main", ownerKey: "", ownerName: "311 메인 월드", allowVisitors: false };
     } else {
@@ -10571,16 +10636,18 @@
     if (vBadge) vBadge.textContent = `v${CLIENT_VERSION}`;
     const pTitle = document.getElementById("patch-notes-title");
     if (pTitle) pTitle.textContent = `UPDATE v${CLIENT_VERSION} · 업데이트 공지`;
-    try {
-      if (localStorage.getItem(PATCH_SEEN_KEY) === CLIENT_VERSION) return;
-    } catch (_) {}
-    if (patchNotesModal) patchNotesModal.classList.remove("hidden");
   }
   function dismissPatchNotes() {
     try {
       localStorage.setItem(PATCH_SEEN_KEY, CLIENT_VERSION);
     } catch (_) {}
     if (patchNotesModal) patchNotesModal.classList.add("hidden");
+  }
+  const btnOpenPatchNotes = document.getElementById("btn-open-patch-notes");
+  if (btnOpenPatchNotes) {
+    btnOpenPatchNotes.addEventListener("click", () => {
+      if (patchNotesModal) patchNotesModal.classList.remove("hidden");
+    });
   }
   if (btnPatchClose) btnPatchClose.addEventListener("click", dismissPatchNotes);
   if (btnPatchOk) btnPatchOk.addEventListener("click", dismissPatchNotes);

@@ -120,12 +120,23 @@
       vb.addBox(0, WALL_H - 0.08, z, 1.2, 0.16, 0.6, "lantern", { parent: ceilingGroup, repU: 1, repV: 1 });
     }
 
-    // Partition Wall + Hangar Sliding Door at PARTITION_Z
-    vb.addBox(-4.8, WALL_H * 0.5, PARTITION_Z, 4.8, WALL_H, 0.48, "concrete_gray", { repU: 5, repV: 4 });
-    vb.addBox(4.8, WALL_H * 0.5, PARTITION_Z, 4.8, WALL_H, 0.48, "concrete_gray", { repU: 5, repV: 4 });
-    vb.addBox(0, 4.2, PARTITION_Z, 4.8, 0.8, 0.48, "concrete_gray", { repU: 5, repV: 1 });
+    // Architectural Glass Vestibule Partition + Sliding Glass Atrium Door at PARTITION_Z
+    [-4.8, 4.8].forEach((px) => {
+      vb.addBox(px, 0.55, PARTITION_Z, 4.8, 1.1, 0.32, "plaster", { repU: 5, repV: 1 });
+      vb.addBox(px, 2.45, PARTITION_Z, 4.65, 2.7, 0.14, "glass", { repU: 3, repV: 2 });
+      vb.addBox(px, 4.2, PARTITION_Z, 4.8, 0.8, 0.32, "plaster", { repU: 5, repV: 1 });
+    });
+    vb.addBox(-2.45, WALL_H * 0.5, PARTITION_Z, 0.2, WALL_H, 0.36, "brushed_steel", { repU: 1, repV: 4 });
+    vb.addBox(2.45, WALL_H * 0.5, PARTITION_Z, 0.2, WALL_H, 0.36, "brushed_steel", { repU: 1, repV: 4 });
+    vb.addBox(0, 4.2, PARTITION_Z, 4.8, 0.8, 0.32, "plaster", { repU: 5, repV: 1 });
 
-    const hangarDoor = reg.createObject("hangar_door", { doorWidth: 4.8, doorHeight: 3.8 });
+    const koBoot = getState().lang === "ko";
+    const hangarDoor = reg.createObject("hangar_door", {
+      doorWidth: 4.8,
+      doorHeight: 3.8,
+      glassStyle: true,
+      promptText: koBoot ? "클릭 / E · DI Lab 입장" : "Click / E · Enter DI Lab"
+    });
     if (hangarDoor) {
       hangarDoor.group.position.set(0, 0, PARTITION_Z);
       scene.add(hangarDoor.group);
@@ -568,7 +579,7 @@
     const dreamYesBtn = document.getElementById("pg-dream-yes");
     const dreamNoBtn = document.getElementById("pg-dream-no");
     const fpToggleBtn = document.getElementById("pg-fp-toggle");
-    const camModeBtn = document.getElementById("pg-cam-mode-btn");
+    const dioramaBtn = document.getElementById("pg-diorama-btn");
     const crosshairEl = document.getElementById("pg-fp-crosshair");
     const matrixOverlay = document.getElementById("pg-matrix-overlay");
     const matrixLogEl = document.getElementById("pg-matrix-log");
@@ -605,19 +616,22 @@
 
     function syncCameraButtons() {
       const ko = getState().lang === "ko";
-      if (camModeBtn) {
-        camModeBtn.textContent = overviewMode ? (ko ? "시점: 전체뷰" : "CAM: OVERVIEW") : (ko ? "시점: 1인칭" : "CAM: 1ST PERSON");
-        camModeBtn.title = ko ? "교수님과 대화하면 전체뷰로 전환됩니다" : "Talk to Prof. Kang to unlock overview";
-      }
       if (fpToggleBtn) {
         fpToggleBtn.style.display = overviewMode ? "" : "none";
-        fpToggleBtn.textContent = ko ? "꿈속 재접속" : "Re-enter 1P";
+        fpToggleBtn.textContent = ko ? "1인칭으로 복귀" : "Return to 1st-Person";
+      }
+      if (dioramaBtn) {
+        dioramaBtn.textContent = overviewMode
+          ? (ko ? "시점: 1인칭 복귀" : "View: 1st-Person")
+          : (ko ? "상공 디오라마 뷰" : "Diorama Overview");
       }
       syncCrosshairVisibility();
     }
     syncCameraButtons();
 
     function enterOverviewWake() {
+      if (editorOpen && typeof setEditorOpen === "function") setEditorOpen(false);
+      if (isDreamModalOpen()) closeDreamModal();
       overviewMode = true;
       ceilingGroup.visible = false;
       playerAv.root.visible = true;
@@ -802,7 +816,21 @@
 
     if (dreamYesBtn) dreamYesBtn.addEventListener("click", onDreamYes);
     if (dreamNoBtn) dreamNoBtn.addEventListener("click", onDreamNo);
+    const onDioramaToggle = () => {
+      if (dioramaBtn) dioramaBtn.blur();
+      const pop = document.getElementById("pg-meta-settings-pop");
+      if (pop) pop.classList.remove("open");
+      const settingsBtn = document.getElementById("pg-meta-settings-btn");
+      if (settingsBtn) settingsBtn.setAttribute("aria-expanded", "false");
+      if (overviewMode) {
+        reenterFirstPerson();
+      } else {
+        if (!labDoorOpen) openHangarDoor();
+        enterOverviewWake();
+      }
+    };
     if (fpToggleBtn) fpToggleBtn.addEventListener("click", onFpReenter);
+    if (dioramaBtn) dioramaBtn.addEventListener("click", onDioramaToggle);
 
     // Lightweight Modular Booth Editor Overlay (injected inside viewport; cleaned up on exit)
     let activeBoothId = "kg";
@@ -817,40 +845,40 @@
     editorEl.className = "pg-booth-editor";
     editorEl.style.display = "none";
     editorEl.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-        <strong id="pg-be-title" style="color:#2dd4bf;">부스 꾸미기</strong>
-        <button type="button" id="pg-be-close" style="background:none;border:0;color:#cbd5e1;cursor:pointer;font-size:14px;">✕</button>
+      <div class="pg-be-head">
+        <strong id="pg-be-title" class="pg-be-title">부스 꾸미기</strong>
+        <button type="button" id="pg-be-close" class="pg-be-close" aria-label="닫기">✕</button>
       </div>
-      <div id="pg-be-status" style="color:#cbd5e1;margin-bottom:8px;line-height:1.4;"></div>
-      <div id="pg-be-link-wrap" style="display:none;margin-bottom:8px;padding:8px;border-radius:8px;background:rgba(15,118,110,0.18);border:1px solid rgba(45,212,191,0.35);">
-        <div style="font-size:11px;color:#fde68a;margin-bottom:5px;line-height:1.35;">공식 연구실 명단(${rosterCount}명)에서 본인 이름을 1회 연동하면 담당 부스를 바로 꾸밀 수 있습니다.</div>
-        <div style="display:flex;gap:5px;align-items:center;">
-          <select id="pg-be-link-select" style="flex:1;min-width:0;padding:5px 6px;border-radius:6px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:11.5px;"></select>
-          <button type="button" id="pg-be-link-btn" class="pg-hud-btn" style="background:#0f766e;border-color:#2dd4bf;color:#fff;white-space:nowrap;">본인 연동</button>
+      <div id="pg-be-status" class="pg-be-status"></div>
+      <div id="pg-be-link-wrap" class="pg-be-link-wrap" style="display:none;">
+        <div class="pg-be-link-note">공식 연구실 명단(${rosterCount}명)에서 본인 이름을 1회 연동하면 담당 부스를 바로 꾸밀 수 있습니다.</div>
+        <div class="pg-be-row">
+          <select id="pg-be-link-select" class="pg-be-field"></select>
+          <button type="button" id="pg-be-link-btn" class="pg-hud-btn pg-be-primary">본인 연동</button>
         </div>
       </div>
       <div id="pg-be-controls" style="display:none;">
-        <select id="pg-be-select" style="width:100%;padding:6px 8px;border-radius:6px;background:#1e293b;color:#f8fafc;border:1px solid #334155;margin-bottom:6px;"></select>
-        <div id="pg-be-screen-box" style="margin-bottom:8px;padding:8px;border-radius:8px;background:rgba(30,41,59,0.75);border:1px solid rgba(45,212,191,0.3);">
-          <div style="font-size:11px;color:#5eead4;font-weight:700;margin-bottom:5px;">삼탠바이미 화면 (글 · 사진)</div>
-          <input type="text" id="pg-be-stitle" maxlength="80" placeholder="제목 (예: 연구 소개 / 포스터)" style="width:100%;box-sizing:border-box;padding:5px 7px;border-radius:6px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:11.5px;margin-bottom:5px;">
-          <textarea id="pg-be-stext" rows="2" maxlength="500" placeholder="화면에 표시할 글 입력..." style="width:100%;box-sizing:border-box;padding:5px 7px;border-radius:6px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:11.5px;resize:vertical;margin-bottom:5px;"></textarea>
-          <div style="display:flex;gap:5px;align-items:center;margin-bottom:5px;">
-            <label class="pg-hud-btn" style="flex:1;text-align:center;cursor:pointer;font-size:11px;">
+        <select id="pg-be-select" class="pg-be-field" style="width:100%;margin-bottom:8px;"></select>
+        <div id="pg-be-screen-box" class="pg-be-screen-box">
+          <div class="pg-be-section-lbl">삼탠바이미 화면 (글 · 사진)</div>
+          <input type="text" id="pg-be-stitle" maxlength="80" placeholder="제목 (예: 연구 소개 / 포스터)" class="pg-be-field">
+          <textarea id="pg-be-stext" rows="2" maxlength="500" placeholder="화면에 표시할 글 입력..." class="pg-be-field" style="resize:vertical;"></textarea>
+          <div class="pg-be-row">
+            <label class="pg-hud-btn pg-be-btn-sm" style="flex:1;cursor:pointer;">
               사진 올리기
               <input type="file" id="pg-be-sfile" accept="image/*" style="display:none;">
             </label>
-            <button type="button" id="pg-be-sclearimg" class="pg-hud-btn" style="font-size:11px;">사진 지우기</button>
+            <button type="button" id="pg-be-sclearimg" class="pg-hud-btn pg-be-btn-sm">사진 지우기</button>
           </div>
-          <div id="pg-be-simg-status" style="font-size:10.5px;color:#94a3b8;margin-bottom:5px;">첨부 사진 없음 (텍스트 모드)</div>
-          <button type="button" id="pg-be-sapply" class="pg-hud-btn" style="width:100%;font-size:11px;border-color:#2dd4bf;color:#5eead4;">배치된 삼탠바이미 화면에 반영</button>
+          <div id="pg-be-simg-status" class="pg-be-hint">첨부 사진 없음 (텍스트 모드)</div>
+          <button type="button" id="pg-be-sapply" class="pg-hud-btn pg-be-btn-sm pg-be-secondary" style="width:100%;">배치된 삼탠바이미 화면에 반영</button>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-          <button type="button" id="pg-be-add" class="pg-hud-btn" style="flex:1;">+ 현재 위치 배치</button>
-          <button type="button" id="pg-be-rot" class="pg-hud-btn">회전 90°</button>
-          <button type="button" id="pg-be-undo" class="pg-hud-btn">마지막 삭제</button>
+        <div class="pg-be-row" style="flex-wrap:wrap;margin-bottom:8px;">
+          <button type="button" id="pg-be-add" class="pg-hud-btn pg-be-btn-sm" style="flex:1;">+ 현재 위치 배치</button>
+          <button type="button" id="pg-be-rot" class="pg-hud-btn pg-be-btn-sm">회전 90°</button>
+          <button type="button" id="pg-be-undo" class="pg-hud-btn pg-be-btn-sm">마지막 삭제</button>
         </div>
-        <button type="button" id="pg-be-save" class="pg-hud-btn" style="width:100%;background:#0f766e;border-color:#2dd4bf;color:#fff;font-weight:700;">서버에 영구 저장</button>
+        <button type="button" id="pg-be-save" class="pg-hud-btn pg-be-primary" style="width:100%;">서버에 영구 저장</button>
       </div>
     `;
     if (viewportEl) viewportEl.appendChild(editorEl);
@@ -861,13 +889,13 @@
     viewerEl.className = "pg-samtan-viewer";
     viewerEl.style.display = "none";
     viewerEl.innerHTML = `
-      <div style="width:min(640px,100%);max-height:86vh;overflow-y:auto;background:#0f172a;color:#f8fafc;border:1px solid rgba(45,212,191,0.45);border-radius:14px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <strong id="pg-sv-title" style="color:#5eead4;font-size:15px;">삼탠바이미 디스플레이</strong>
+      <div class="pg-sv-card">
+        <div class="pg-sv-head">
+          <strong id="pg-sv-title" class="pg-sv-title">삼탠바이미 디스플레이</strong>
           <button type="button" id="pg-sv-close" class="pg-hud-btn">닫기</button>
         </div>
-        <img id="pg-sv-img" style="display:none;width:100%;max-height:52vh;object-fit:contain;border-radius:8px;background:#020617;margin-bottom:10px;" alt="삼탠바이미 화면 이미지">
-        <div id="pg-sv-text" style="white-space:pre-wrap;line-height:1.6;font-size:13.5px;color:#e2e8f0;"></div>
+        <img id="pg-sv-img" class="pg-sv-img" style="display:none;" alt="삼탠바이미 화면 이미지">
+        <div id="pg-sv-text" class="pg-sv-text"></div>
       </div>
     `;
     if (viewportEl) viewportEl.appendChild(viewerEl);
@@ -937,7 +965,7 @@
       if (!beScreenBox) return;
       const bdata = boothDataMap.get(activeBoothId);
       const hasSamtan = Boolean(bdata && bdata.items.some((it) => it.id === "samtanbyme"));
-      beScreenBox.style.display = selectedPaletteEntry.id === "samtanbyme" || hasSamtan ? "block" : "none";
+      beScreenBox.style.display = selectedPaletteEntry.id === "samtanbyme" || hasSamtan ? "flex" : "none";
     }
 
     function readEditorScreenMeta() {
@@ -995,9 +1023,10 @@
 
     function updateBoothEditorAccessUI() {
       if (!editorOpen) return;
+      const ko = getState().lang === "ko";
       const st = stationList.find((s) => s.id === activeBoothId);
-      const label = st ? st.shortKo : activeBoothId.toUpperCase();
-      if (beTitle) beTitle.textContent = `부스 꾸미기 · ${label}`;
+      const label = st ? (ko ? st.shortKo : st.shortEn) : activeBoothId.toUpperCase();
+      if (beTitle) beTitle.textContent = ko ? `부스 꾸미기 · ${label}` : `Decorate Booth · ${label}`;
       const canEdit = canCurrentUserEditBooth(activeBoothId);
       const bdata = boothDataMap.get(activeBoothId);
       const count = bdata ? bdata.items.length : 0;
@@ -1508,16 +1537,6 @@
       player.pitch = 0;
       if (typeof onExploreZone === "function") onExploreZone(stationId);
     };
-    window.__pgCycleCam = () => {
-      if (overviewMode) reenterFirstPerson();
-      else {
-        const ko = getState().lang === "ko";
-        promptToastText = ko
-          ? "1인칭 전용 모드 · 안쪽 강준희 교수님과 대화하면 전체뷰로 전환됩니다"
-          : "1st-Person Mode · Talk to Prof. Kang inside to unlock Overview";
-        promptToastUntil = performance.now() + 2600;
-      }
-    };
     window.__pgNotifyJobSubmit = (job) => {
       sfx.discover();
       const hpcNpc = npcObjs.find((n) => n.boothId === "hpc");
@@ -1653,7 +1672,7 @@
             if (!pointerLocked && !kit.isTouch && window.innerWidth > 860) {
               promptText = ko ? "화면을 클릭하여 1인칭 탐험 시작 · [B] 부스 꾸미기 · [Tab] 연구실 HUD" : "Click to lock mouse (1st-Person) · [B] Decorate · [Tab] Lab HUD";
             } else if (!labDoorOpen && Math.abs(player.z - PARTITION_Z) < 4.5) {
-              promptText = ko ? "[E / 클릭] 격납고 연구실 문 열기" : "[E / Click] Open Lab Hangar Door";
+              promptText = ko ? "[E / 클릭] 유리 자동문 열고 DI Lab 입장" : "[E / Click] Open Glass Door & Enter DI Lab";
             } else if (Math.hypot(player.x, player.z - (-17.2)) < 4.2) {
               promptText = ko ? "[E / 클릭] 강준희 교수님과 대화하기" : "[E / Click] Talk to Prof. Kang";
             }
@@ -1753,10 +1772,24 @@
       renderer.render(scene, camera);
     }
 
+    const syncLangHook = () => {
+      const koNow = getState().lang === "ko";
+      syncCameraButtons();
+      syncMetaGfxBtn();
+      syncPikminBadge();
+      if (editorToggleBtn) editorToggleBtn.textContent = koNow ? "부스 꾸미기(B)" : "Decorate(B)";
+      updateBoothEditorAccessUI();
+      if (hangarDoor && hangarDoor.promptSprite && hangarDoor.promptSprite.userData && typeof hangarDoor.promptSprite.userData.setLabel === "function") {
+        hangarDoor.promptSprite.userData.setLabel(koNow ? "클릭 / E · DI Lab 입장" : "Click / E · Enter DI Lab");
+      }
+    };
+    window.__pgSyncLang = syncLangHook;
+
     rafId = requestAnimationFrame(animate);
 
     return function cleanup3D() {
       disposed = true;
+      if (window.__pgSyncLang === syncLangHook) window.__pgSyncLang = null;
       if (rafId) cancelAnimationFrame(rafId);
       activeTimers.forEach(clearTimeout);
       activeTimers.clear();
@@ -1780,6 +1813,7 @@
       if (dreamYesBtn) dreamYesBtn.removeEventListener("click", onDreamYes);
       if (dreamNoBtn) dreamNoBtn.removeEventListener("click", onDreamNo);
       if (fpToggleBtn) fpToggleBtn.removeEventListener("click", onFpReenter);
+      if (dioramaBtn) dioramaBtn.removeEventListener("click", onDioramaToggle);
       if (gfxBtn) gfxBtn.removeEventListener("click", onGfxToggle);
       if (interactBtn) interactBtn.removeEventListener("click", onInteractClick);
       if (whistleBtn) whistleBtn.removeEventListener("click", onWhistleClick);
@@ -1808,7 +1842,6 @@
       sfx.dispose();
       kit.dispose();
       delete window.__pgTeleport3D;
-      delete window.__pgCycleCam;
       delete window.__pgRunExitTerminal;
       delete window.__pgNotifyJobSubmit;
     };

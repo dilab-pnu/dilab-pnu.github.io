@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed44";
+  const ASSET_VER = "ed45";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -123,20 +123,48 @@
     ]
   };
 
-  function markZoneVisited(id) {
+  let stampToastTimer = null;
+  function showStampToast(msg, isComplete) {
+    const el = document.getElementById("pg-stamp-toast");
+    if (!el || !msg) return;
+    el.textContent = msg;
+    el.className = `pg-stamp-toast show${isComplete ? " complete" : ""}`;
+    if (stampToastTimer) clearTimeout(stampToastTimer);
+    stampToastTimer = setTimeout(() => {
+      stampToastTimer = null;
+      if (el) el.classList.remove("show");
+    }, isComplete ? 3600 : 2400);
+  }
+
+  function markZoneVisited(id, silent) {
     const RESEARCH_ZONES = ["kg", "robot", "aibat", "lime", "lmo", "sac", "hpc"];
     if (!RESEARCH_ZONES.includes(id)) return false;
     if (!state.pgVisitedZones.includes(id)) {
       state.pgVisitedZones = state.pgVisitedZones.concat(id);
+      const ko = state.lang === "ko";
+      const n = state.pgVisitedZones.length;
       const pill = document.getElementById("pg-explore-pill");
       if (pill) {
-        const ko = state.lang === "ko";
-        const n = state.pgVisitedZones.length;
-        pill.textContent = ko ? `탐험 ${n}/7` : `Explored ${n}/7`;
+        pill.textContent = ko ? `스탬프 ${n}/7` : `Stamps ${n}/7`;
         pill.classList.toggle("complete", n >= 7);
       }
       const chip = document.querySelector(`[data-pg-tp="${id}"]`);
       if (chip) chip.classList.add("visited");
+      if (!silent) {
+        const st = PG_STATIONS.find((s) => s.id === id);
+        const zoneName = st ? (ko ? st.shortKo : st.shortEn) : id.toUpperCase();
+        if (n >= 7) {
+          showStampToast(
+            ko ? "DI Lab 7/7 스탬프 완주! 설정에서 상공 디오라마 뷰를 즐겨보세요." : "7/7 Lab Stamps Complete! Try Diorama Overview in Settings.",
+            true
+          );
+        } else {
+          showStampToast(
+            ko ? `스탬프 획득 · ${zoneName} (${n}/7)` : `Stamp Collected · ${zoneName} (${n}/7)`,
+            false
+          );
+        }
+      }
       return true;
     }
     return false;
@@ -918,13 +946,18 @@
     const exitBtn = document.getElementById("pg-back-to-hub");
     if (exitBtn) exitBtn.innerHTML = `&larr; ${ko ? "나가기" : "Exit"}`;
     const pill = document.getElementById("pg-explore-pill");
-    if (pill) pill.textContent = ko ? `탐험 ${state.pgVisitedZones.length}/7` : `Explored ${state.pgVisitedZones.length}/7`;
-    setTxt("pg-fp-toggle", ko ? "꿈속 재접속" : "Dream");
-    setTxt("pg-cam-toggle", ko ? "전체뷰" : "Overview");
+    if (pill) pill.textContent = ko ? `스탬프 ${state.pgVisitedZones.length}/7` : `Stamps ${state.pgVisitedZones.length}/7`;
+    setTxt("pg-fp-toggle", ko ? "1인칭으로 복귀" : "Return to 1st-Person");
+    setTxt("pg-meta-settings-btn", ko ? "설정 ▾" : "Settings ▾");
+    setTxt("pg-booth-edit-btn", ko ? "부스 꾸미기(B)" : "Decorate(B)");
+    setTxt("pg-interact-btn", ko ? "상호작용(E)" : "Interact(E)");
     setTxt(
       "pg-fs-btn",
       document.fullscreenElement ? (ko ? "창모드" : "Windowed") : (ko ? "전체화면" : "Fullscreen")
     );
+    if (typeof window.__pgSyncLang === "function") {
+      try { window.__pgSyncLang(); } catch (_) {}
+    }
     document.querySelectorAll("[data-pg-tp]").forEach((btn) => {
       const s = PG_STATIONS.find((st) => st.id === btn.getAttribute("data-pg-tp"));
       if (s) btn.textContent = ko ? s.shortKo : s.shortEn;
@@ -3456,40 +3489,40 @@
     {
       id: "superliminal",
       thumb: "assets/pg_game_room101.webp?v=orb43",
-      badgeEn: "3D Corridor Metaverse · Interactive Lab",
-      badgeKo: "3D 복도형 메타버스 · 인터랙티브 연구실",
-      tagsEn: ["3D Exploration", "First-Person", "Metaverse"],
-      tagsKo: ["3D 탐험", "1인칭", "메타버스"],
+      badgeEn: "Interactive 3D Lab Tour · No Sign-In",
+      badgeKo: "인터랙티브 3D 연구실 투어 · 바로 입장",
+      tagsEn: ["7 Research Zones", "First-Person", "Diorama View"],
+      tagsKo: ["7개 연구존", "1인칭 투어", "상공 디오라마"],
       titleEn: "Superliminal Meta Laboratory",
       titleKo: "Superliminal Meta Laboratory",
-      descEn: "The virtual as reality, reality as virtual.",
-      descKo: "The virtual as reality, reality as virtual.",
+      descEn: "Walk through DI Lab's 7 live research booths, interact with crystal demos, and unlock the overhead diorama.",
+      descKo: "7개 연구 부스와 인터랙티브 결정 구조 데모를 1인칭으로 탐험하고, 스탬프를 모아 상공 디오라마 뷰를 즐겨보세요.",
       playable: true
     },
     {
       id: "proctor_race",
       thumb: "assets/pg_game_race.webp?v=gp311v5",
-      badgeEn: "Multiplayer Kart Racing · Proctor Draw",
-      badgeKo: "실시간 카트 레이싱 · 시험감독 결정전",
-      tagsEn: ["Kart Racing", "Multiplayer", "Proctor Draw"],
-      tagsKo: ["카트 레이싱", "실시간 멀티", "시험감독 뽑기"],
+      badgeEn: "Multiplayer Kart Racing · Instant AI Play",
+      badgeKo: "실시간 카트 레이싱 · AI 즉시 플레이",
+      tagsEn: ["Drift & Mini-Turbo", "Multiplayer", "Proctor Draw"],
+      tagsKo: ["드리프트·미니터보", "실시간 멀티", "시험감독 뽑기"],
       titleEn: "311 Grand Prix",
       titleKo: "311 Grand Prix",
-      descEn: "Drift through Building 311 — last place proctors the exam.",
-      descKo: "311동 서킷 드리프트 질주 · 실시간 멀티 카트 & 시험감독 결정전",
+      descEn: "Drift around Building 311 with rocket starts and mini-turbos — last place proctors the exam.",
+      descKo: "311동 서킷에서 로켓 스타트와 2단 드리프트로 질주하세요. 시험감독 뽑기 모드도 지원합니다.",
       playable: true
     },
     {
       id: "your_home_is_here",
       thumb: "assets/pg_game_yhih.webp?v=yhih4",
-      badgeEn: "Open Multiplayer · 311 Research Lab Voxel",
-      badgeKo: "실시간 멀티플레이 · 311 공동연구기기동 복셀",
-      tagsEn: ["Voxel Sandbox", "Housing", "Multiplayer"],
-      tagsKo: ["복셀 샌드박스", "하우징", "멀티플레이"],
+      badgeEn: "311 Building Digital Twin · Voxel World",
+      badgeKo: "311동 디지털 트윈 · 멀티플레이 복셀",
+      tagsEn: ["Building 311 Twin", "Personal World", "Google Pass"],
+      tagsKo: ["311동 복셀 재현", "개인 월드", "Google 출입증"],
       titleEn: "Your Home Is Here",
       titleKo: "Your Home Is Here",
-      descEn: "Prof. Kang: Come to the lab right now.",
-      descKo: "Prof. Kang: Come to the lab right now.",
+      descEn: "Explore the 128×128 voxel replica of PNU Building 311 with elevators, vehicles, and your own 32×32 lab world.",
+      descKo: "부산대 311동을 128×128 복셀로 재현한 디지털 트윈에서 엘리베이터·탈것·개인 월드를 체험해 보세요.",
       playable: true
     }
   ];
@@ -4315,12 +4348,13 @@
               &larr; ${ko ? "나가기" : "Exit"}
             </button>
             <span class="pg-explore-pill ${state.pgVisitedZones.length >= 7 ? "complete" : ""}" id="pg-explore-pill">
-              ${ko ? `탐험 ${state.pgVisitedZones.length}/7` : `Explored ${state.pgVisitedZones.length}/7`}
+              ${ko ? `스탬프 ${state.pgVisitedZones.length}/7` : `Stamps ${state.pgVisitedZones.length}/7`}
             </span>
-            <button type="button" class="pg-hud-btn" id="pg-fp-toggle" style="display:none;" title="Re-enter Dream View">${ko ? "꿈속 재접속" : "Dream"}</button>
+            <button type="button" class="pg-hud-btn" id="pg-fp-toggle" style="display:none;" title="Return to 1st-Person View">${ko ? "1인칭으로 복귀" : "Return to 1st-Person"}</button>
             <div class="pg-meta-settings-wrap">
               <button type="button" class="pg-hud-btn" id="pg-meta-settings-btn" aria-expanded="false" aria-controls="pg-meta-settings-pop" title="Display & Audio Settings">${ko ? "설정 ▾" : "Settings ▾"}</button>
               <div class="pg-meta-settings-pop" id="pg-meta-settings-pop" role="menu" aria-label="표시 및 오디오 설정">
+                <button type="button" class="pg-hud-btn" id="pg-diorama-btn" title="Toggle 3rd-Person Architectural Diorama View">${ko ? "상공 디오라마 뷰" : "Diorama Overview"}</button>
                 <button type="button" class="pg-hud-btn" id="pg-fs-btn" title="Toggle Browser Fullscreen">${ko ? "전체화면" : "Fullscreen"}</button>
                 <button type="button" class="pg-hud-btn" id="pg-gfx-toggle" title="Toggle Graphics Quality (PBR / Light)">${
                   window.YHIHCore && window.YHIHCore.getGraphicsQuality && window.YHIHCore.getGraphicsQuality() === "low"
@@ -4331,6 +4365,8 @@
               </div>
             </div>
           </div>
+
+          <div class="pg-stamp-toast" id="pg-stamp-toast" aria-live="polite"></div>
 
           <!-- Circular GTA-Style Rotating Radar -->
           <canvas id="pg-minimap" class="pg-minimap-radar" width="156" height="156" aria-hidden="true"></canvas>
@@ -4595,15 +4631,6 @@
       });
     }
 
-    const camModeBtn = document.getElementById("pg-cam-mode-btn");
-    if (camModeBtn) {
-      camModeBtn.addEventListener("click", () => {
-        if (typeof window.__pgCycleCam === "function") {
-          window.__pgCycleCam();
-        }
-      });
-    }
-
     const fsBtn = document.getElementById("pg-fs-btn");
     const updateFsLabel = () => {
       if (!fsBtn) return;
@@ -4656,6 +4683,10 @@
       document.removeEventListener("fullscreenchange", onFsChange);
       document.removeEventListener("click", closeMetaSettings);
       window.removeEventListener("keydown", onTabDrawerKey);
+      if (stampToastTimer) {
+        clearTimeout(stampToastTimer);
+        stampToastTimer = null;
+      }
     };
     document.addEventListener("fullscreenchange", onFsChange);
     document.addEventListener("click", closeMetaSettings);
@@ -4699,7 +4730,6 @@
 
     if (typeof window.initDILabPlayground3D === "function") {
       try {
-        markZoneVisited(state.pgStation);
         const rawCleanup = window.initDILabPlayground3D({
           canvas,
           getState: () => state,
@@ -6178,14 +6208,17 @@
 
   window.addEventListener("hashchange", syncRouteFromHash);
   fetchOpenAlexMetrics();
+  const initialSearchForBeacon = window.location.search || "";
+  let skipVisitBeacon = false;
   try {
     const rawHash = (window.location.hash || "").replace(/^#/, "");
     const hashParams = rawHash.includes("oauth_token=") ? new URLSearchParams(rawHash) : null;
-    const urlParams = new URLSearchParams(window.location.search);
+    const urlParams = new URLSearchParams(initialSearchForBeacon);
     const oauthTok = (hashParams && hashParams.get("oauth_token")) || urlParams.get("oauth_token");
     const oauthNext = (hashParams && hashParams.get("oauth_next")) || urlParams.get("oauth_next");
     const oauthPopup = ((hashParams && hashParams.get("oauth_popup")) || urlParams.get("oauth_popup")) === "1";
     if (oauthTok) {
+      skipVisitBeacon = true;
       window.DILabAuth.saveToken(oauthTok);
       if (typeof BroadcastChannel === "function") {
         try {
@@ -6218,5 +6251,33 @@
       window.history.replaceState(null, "", "#calendar");
     }
   } catch (_) {}
+  function sendSiteVisitBeacon(searchOverride) {
+    if (skipVisitBeacon) return;
+    try {
+      const host = String(window.location.hostname || "").toLowerCase();
+      if (!host || host === "localhost" || host === "127.0.0.1" || window.location.protocol === "file:") return;
+      const params = new URLSearchParams(searchOverride != null ? searchOverride : (window.location.search || ""));
+      const rawRef = String(params.get("ref") || "").trim();
+      const ref = /^[a-zA-Z0-9._-]{1,48}$/.test(rawRef) ? rawRef : "";
+      const key = "dilab_visit_pinged_v1";
+      const prev = sessionStorage.getItem(key) || "";
+      const marker = ref ? `ref:${ref}` : "base";
+      if (prev === marker || (!ref && prev)) return;
+      sessionStorage.setItem(key, marker);
+      const rawHash = String(window.location.hash || "#home").split("?")[0];
+      const route = /^#[a-z0-9_-]{1,32}$/i.test(rawHash) ? rawHash.toLowerCase() : "#home";
+      const relayBase =
+        (D && D.adminConfig && D.adminConfig.oauthRelayUrl) || "https://dilab-oauth.pages.dev";
+      const endpoint = `${String(relayBase).replace(/\/+$/, "")}/visits`;
+      fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ route, ref, referrer: document.referrer || "" }),
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
   syncRouteFromHash();
+  sendSiteVisitBeacon(initialSearchForBeacon);
 })();

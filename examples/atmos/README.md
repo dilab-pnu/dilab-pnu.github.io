@@ -1,6 +1,6 @@
 # DI Lab @ PNU — Reproducible ATMOS Specimen Packs
 
-Every specimen card featured on the [Data Intelligence Lab homepage](https://dilab-pnu.github.io/) can be reproduced 100% identically in **ATMOS** (`atmos-studio`, `v0.1+`).
+Every specimen card featured on the [Data Intelligence Lab homepage](https://dilab-pnu.github.io/) can be reproduced 100% identically in **ATMOS** (`atmos-studio`, `v1.0+`).
 
 | Pack | Structure | Style Features | Output Asset |
 |---|---|---|---|

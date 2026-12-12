@@ -1,6 +1,6 @@
-# 01 — Monoclinic Li2MnO3 (C2/m) Layered Cathode
+# 01 — Monoclinic Li₂MnO₃ (C2/m) Layered Cathode
 
-Publication figure from **Chem. Mater. 2024, 36, 11065** reproduced cleanly via **ATMOS**.
+Deterministic **ATMOS** Cycles visualization rendered from atomic coordinates reported by DI Lab (Son et al., *Chem. Mater.* **2024**, *36*, 11065–11074).
 
 ## Highlights
 - Wyckoff site-specific coloring (`Li_4h` blue, `Li_2c` orange, `Li_2b` green) via `site_label` + `site_colors`
@@ -11,7 +11,7 @@ Publication figure from **Chem. Mater. 2024, 36, 11065** reproduced cleanly via 
 
 ### Option A — 1-Drag Desktop GUI
 ```bash
-atmos-gui 01_li2mno3_c2m.extxyz
+atmos gui 01_li2mno3_c2m.extxyz
 ```
 *(Or drag & drop `01_li2mno3_c2m.extxyz` onto the ATMOS window — companion `.style.json` and `.view.json` load automatically.)*
 

@@ -1,6 +1,6 @@
-# 02 — Li2S + PxSy Reactive Melt Synthesis MD
+# 02 — Li₂S + PₓSᵧ Reactive Melt Synthesis MD
 
-MLIP molecular dynamics snapshot from **Chem. Eng. J. 2026** reproduced cleanly via **ATMOS**.
+Deterministic **ATMOS** Cycles visualization rendered from MLIP MD atomic coordinates reported by DI Lab (Park & Kang, *Chem. Eng. J.* **2026**, *549*, 183130).
 
 ## Highlights
 - Physical Ångström coordinates with `site_label` differentiation (`Li`, crystalline `S_cryst`, melt `S_melt`/`S_bridge`, `P`)
@@ -11,7 +11,7 @@ MLIP molecular dynamics snapshot from **Chem. Eng. J. 2026** reproduced cleanly 
 
 ### Option A — 1-Drag Desktop GUI
 ```bash
-atmos-gui 02_lips_synthesis_md.extxyz
+atmos gui 02_lips_synthesis_md.extxyz
 ```
 
 ### Option B — 1-Line Headless CLI

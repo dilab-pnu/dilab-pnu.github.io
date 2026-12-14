@@ -2727,7 +2727,7 @@
       }
     ];
 
-    const kdLogoMark = `<div class="sw-kd-logo-badge" aria-hidden="true"><span>K3</span><small>CUDA</small></div>`;
+    const kdLogoMark = `<img src="assets/kangd3_logo.webp?v=${ASSET_VER}" alt="KANG-D3 Icon" class="sw-app-icon">`;
 
     const atmosBodyHtml = `
         <section class="sw-hero-card">

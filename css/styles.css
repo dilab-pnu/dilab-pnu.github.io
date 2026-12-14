@@ -10718,7 +10718,7 @@ body {
 .sw-app-icon {
   border-radius: var(--radius-md);
   box-shadow: none;
-  border: 1px solid var(--obsidian-border);
+  border: none;
 }
 
 .sw-app-name {

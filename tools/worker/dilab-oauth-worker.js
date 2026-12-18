@@ -16,13 +16,12 @@ const ALLOWED_BOARD_STATUSES = new Set(["open", "reviewing", "resolved"]);
 const ALLOWED_NEXT = new Set(["admin", "calendar", "board"]);
 const SESSION_TOKEN_PREFIX = "dls_";
 const SESSION_TTL_DAYS = 180;
-const SESSION_MAX_LIFETIME_DAYS = 365;
+const SESSION_MAX_LIFETIME_DAYS = 180;
 const SESSION_ROLLING_REFRESH_MS = 24 * 60 * 60 * 1000;
 const SESSION_MAX_PER_USER = 20;
 const ALLOWED_ORIGINS = [
   "https://dilab-pnu.github.io",
   "https://dilab.pusan.ac.kr",
-  "http://dilab.pusan.ac.kr",
   "http://localhost:8090",
   "http://127.0.0.1:8090"
 ];

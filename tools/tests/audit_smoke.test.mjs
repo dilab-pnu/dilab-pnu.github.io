@@ -852,6 +852,7 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
   assert.equal(lsMap.get("dilab_hub_session"), "dls_session_abc");
   assert.equal(ssMap.get("dilab_hub_session"), "dls_session_abc");
   assert.equal(cookieJar.get("dilab_hub_session"), "dls_session_abc");
+  assert.equal(cookieJar.has("dilab_gh_token"), false, "GitHub OAuth token must never be mirrored into cookies");
   assert.equal(idbMap.get("dilab_hub_session"), "dls_session_abc");
   assert.equal(auth.getHubToken(), "dls_session_abc");
 
@@ -875,6 +876,26 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
   assert.equal(cookieJar.size, 0);
   assert.equal(idbMap.size, 0);
   assert.ok(fetchCalls.some((c) => c.url.endsWith("/session/logout") && c.auth === "Bearer dls_session_abc"));
+
+  // Legacy gh token cookie is migrated into localStorage and deleted on load
+  lsMap.clear();
+  cookieJar.set("dilab_gh_token", "gho_legacy_cookie");
+  vm.runInNewContext(authSnippet, { ...sandbox });
+  assert.equal(lsMap.get("dilab_gh_token"), "gho_legacy_cookie");
+  assert.equal(cookieJar.has("dilab_gh_token"), false);
+
+  // Worker: 6-month absolute session cap and HTTPS-only production origins
+  const workerSrc = readRepoFile("tools/worker/dilab-oauth-worker.js");
+  assert.match(workerSrc, /const SESSION_MAX_LIFETIME_DAYS = 180;/);
+  assert.doesNotMatch(workerSrc, /"http:\/\/dilab\.pusan\.ac\.kr"/);
+
+  // race.js must never send hub sessions (dls_) to the GitHub API
+  assert.match(raceSrc, /readCachedMember\(\)/);
+  assert.match(raceSrc, /!ghTok\.startsWith\("dls_"\)/);
+
+  // Real 401/403 during background sync logs out instead of looping on "temporary delay"
+  assert.match(calSrc, /calState\.token = refreshed \|\| ghTok;/);
+  assert.match(boardSrc, /boardState\.token = refreshed \|\| ghTok;/);
 
   // Legacy gho_ token silently upgrades via /session/exchange
   const exchanged = await auth.exchangeHubSession("gho_legacy_token");

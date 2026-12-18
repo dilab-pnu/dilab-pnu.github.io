@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed53";
+  const ASSET_VER = "ed54";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -6374,6 +6374,12 @@
     });
   }
 
+  // Only the low-privilege hub session is mirrored into a cookie. GitHub OAuth tokens (admin: repo/admin:org)
+  // must never ride along in Cookie headers on every github.io request.
+  function isCookieMirrored(key) {
+    return key === AUTH_HUB_KEY;
+  }
+
   function readSyncedSecret(key) {
     let val = "";
     try {
@@ -6384,7 +6390,7 @@
         val = window.sessionStorage.getItem(key) || "";
       } catch (_) {}
     }
-    if (!val) {
+    if (!val && isCookieMirrored(key)) {
       val = readCookieValue(key);
     }
     if (val) {
@@ -6394,7 +6400,7 @@
       try {
         window.sessionStorage.setItem(key, val);
       } catch (_) {}
-      if (!readCookieValue(key)) {
+      if (isCookieMirrored(key) && !readCookieValue(key)) {
         writeCookieValue(key, val, AUTH_COOKIE_MAX_AGE);
       }
     }
@@ -6410,7 +6416,9 @@
     try {
       window.sessionStorage.setItem(key, val);
     } catch (_) {}
-    writeCookieValue(key, val, AUTH_COOKIE_MAX_AGE);
+    if (isCookieMirrored(key)) {
+      writeCookieValue(key, val, AUTH_COOKIE_MAX_AGE);
+    }
     idbSet(key, val).catch(() => {});
     requestPersistentStorageOnce();
   }
@@ -6425,6 +6433,19 @@
     writeCookieValue(key, "", 0);
     idbDel(key).catch(() => {});
   }
+
+  // One-time migration: move any legacy GitHub token cookie into storage, then delete the cookie
+  (function migrateLegacyGhTokenCookie() {
+    const legacy = readCookieValue(AUTH_GH_KEY);
+    if (!legacy) return;
+    try {
+      if (!window.localStorage.getItem(AUTH_GH_KEY)) {
+        window.localStorage.setItem(AUTH_GH_KEY, legacy);
+        idbSet(AUTH_GH_KEY, legacy).catch(() => {});
+      }
+    } catch (_) {}
+    writeCookieValue(AUTH_GH_KEY, "", 0);
+  })();
 
   window.DILabAuth = {
     getRelayUrl() {

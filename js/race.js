@@ -2761,6 +2761,7 @@
     let elapsed = 0;
     let playerTotalDist = 0;
     let serverOffsetFromPerf = null;
+    const remoteTarget = new THREE.Vector3();
     let bestPingRttMs = Infinity;
     let pingIntervalId = null;
     const pingTimeouts = [];
@@ -3077,6 +3078,31 @@
         const px = Number(p.x) || 0;
         const pz = Number(p.z) || 0;
         if (px !== 0 || pz !== 0) {
+          // Receiver-side dead reckoning: estimate velocity from consecutive snapshots (worker only relays x/z/yaw)
+          const rxNow = performance.now();
+          if (entry.rxAt) {
+            const gapS = (rxNow - entry.rxAt) / 1000;
+            if (gapS > 0.02 && gapS < 0.5) {
+              const ivx = (px - entry.x) / gapS;
+              const ivz = (pz - entry.z) / gapS;
+              if (Math.hypot(ivx, ivz) < 60) {
+                entry.vx = (entry.vx || 0) * 0.4 + ivx * 0.6;
+                entry.vz = (entry.vz || 0) * 0.4 + ivz * 0.6;
+              } else {
+                entry.vx = 0;
+                entry.vz = 0;
+              }
+              if (p.y !== undefined && Number.isFinite(Number(p.y))) {
+                const idr = (Number(p.y) - (entry.totalDist || 0)) / gapS;
+                entry.distRate = idr >= 0 && idr < 60 ? idr : 0;
+              }
+            } else {
+              entry.vx = 0;
+              entry.vz = 0;
+              entry.distRate = 0;
+            }
+          }
+          entry.rxAt = rxNow;
           entry.x = px;
           entry.z = pz;
           entry.yaw = Number(p.yaw) || entry.yaw;
@@ -3256,6 +3282,10 @@
                 } else {
                   const rm = remoteRacers.get(g.cid);
                   if (rm) {
+                    rm.vx = 0;
+                    rm.vz = 0;
+                    rm.distRate = 0;
+                    rm.rxAt = 0;
                     rm.x = startFrame.x + startFrame.rx * gD;
                     rm.z = startFrame.z + startFrame.rz * gD;
                     rm.yaw = startFrame.heading;
@@ -3624,6 +3654,13 @@
     let lastPerf = performance.now();
     let miniAccum = 0;
 
+    function remoteLeadSec(rm, nowP) {
+      // How far ahead to project a remote kart: time since its last snapshot + approx. network delay (~my RTT)
+      if (!rm.rxAt || rm.finished || rm.lobbyState !== "racing" || !running || countdown > 0) return 0;
+      const netLead = Number.isFinite(bestPingRttMs) ? Math.min(0.15, bestPingRttMs / 1000) : 0.06;
+      return Math.min(0.25, Math.max(0, (nowP - rm.rxAt) / 1000) + netLead);
+    }
+
     function computeArcadeRank() {
       const participants = [
         { id: "self", finished: pState.finished, finishSec: pState.finishSec, dist: playerTotalDist }
@@ -3637,6 +3674,7 @@
           dist: Math.max(0, ai.totalDist)
         });
       });
+      const rankNowP = performance.now();
       remoteRacers.forEach((rm, cid) => {
         if (running && activeRaceCids.size > 0 && !activeRaceCids.has(cid)) return;
         if (rm.lobbyState === "lobby" || rm.lobbyState === "ready") return;
@@ -3644,7 +3682,7 @@
           id: cid,
           finished: Boolean(rm.finished),
           finishSec: rm.finishSec > 0 ? rm.finishSec : Infinity,
-          dist: Math.max(0, Number(rm.totalDist) || 0)
+          dist: Math.max(0, (Number(rm.totalDist) || 0) + (rm.distRate || 0) * remoteLeadSec(rm, rankNowP))
         });
       });
       participants.sort((a, b) => {
@@ -4110,8 +4148,15 @@
         const isActiveInRace = !running || pState.finished || activeRaceCids.size === 0 || activeRaceCids.has(cid);
         rm.av.root.visible = isActiveInRace;
         if (!isActiveInRace) return;
-        rm.av.root.position.lerp(new THREE.Vector3(rm.x, 0, rm.z), Math.min(1, rawDt * 12));
-        rm.av.bodyPivot.rotation.y = rm.yaw;
+        const leadS = remoteLeadSec(rm, perfNow);
+        remoteTarget.set(rm.x + (rm.vx || 0) * leadS, 0, rm.z + (rm.vz || 0) * leadS);
+        if (rm.av.root.position.distanceToSquared(remoteTarget) > 100) {
+          rm.av.root.position.copy(remoteTarget);
+        } else {
+          rm.av.root.position.lerp(remoteTarget, Math.min(1, rawDt * 14));
+        }
+        const yawDiff = Math.atan2(Math.sin(rm.yaw - rm.av.bodyPivot.rotation.y), Math.cos(rm.yaw - rm.av.bodyPivot.rotation.y));
+        rm.av.bodyPivot.rotation.y += yawDiff * Math.min(1, rawDt * 14);
         avatarApi.updateAvatarPose(rm.av, { mode: rm.pose === "kart_boost" ? "kart_boost" : rm.pose === "spinout" ? "spinout" : "drive" }, dt, nowSec, fx);
 
         // Real 2D kart-to-kart side bounce against actively racing multiplayer opponents only

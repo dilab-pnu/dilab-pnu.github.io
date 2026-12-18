@@ -8958,6 +8958,46 @@ body.pg-immersive-active .main-content {
   height: 100%;
 }
 
+/* Speed-line streak overlay (Quick Draw 2.5x / Kart boost). No z-index: paints above the canvas, below later HUD siblings. */
+.race-speedlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 52%,
+    rgba(255, 255, 255, 0) 0deg 4deg,
+    rgba(255, 255, 255, 0.7) 4.4deg 4.9deg,
+    rgba(255, 255, 255, 0) 5.3deg 11deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse 70% 62% at 50% 52%, transparent 0 46%, #000 100%);
+  mask-image: radial-gradient(ellipse 70% 62% at 50% 52%, transparent 0 46%, #000 100%);
+}
+
+.race-speedlines.is-on {
+  opacity: 0.4;
+  animation: race-speedlines-rush 0.24s steps(3) infinite;
+}
+
+.race-speedlines.is-strong {
+  opacity: 0.72;
+  animation-duration: 0.16s;
+}
+
+@keyframes race-speedlines-rush {
+  0% { transform: scale(1) rotate(0deg); }
+  100% { transform: scale(1.09) rotate(2.2deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .race-speedlines.is-on,
+  .race-speedlines.is-strong {
+    animation: none;
+    opacity: 0.3;
+  }
+}
+
 .race-draw-callout {
   position: absolute;
   top: 14px;

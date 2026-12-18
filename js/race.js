@@ -213,6 +213,27 @@
     }
   }
 
+  // Speed-line overlay helpers shared by Quick Draw (2.5x) and Kart Racing (boost / mini-turbo)
+  let reducedMotionMq = null;
+  function prefersReducedMotion() {
+    try {
+      if (!reducedMotionMq && window.matchMedia) reducedMotionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      return Boolean(reducedMotionMq && reducedMotionMq.matches);
+    } catch (_) {
+      return false;
+    }
+  }
+  function setSpeedLines(id, level) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const lv = String(level);
+    if (el.dataset.level === lv) return;
+    el.dataset.level = lv;
+    el.classList.toggle("is-on", level >= 1);
+    el.classList.toggle("is-strong", level >= 2);
+  }
+  let camShakeTmp = null;
+
   function cancelBgmFade() {
     if (bgmFadeRaf) {
       cancelAnimationFrame(bgmFadeRaf);
@@ -1316,6 +1337,7 @@
     if (raceState.phase === "running") {
       setRaceBgmDynamic({ rate: next ? 1.24 : (raceState.lastSpurtCalled ? 1.12 : 1.0) });
     }
+    setSpeedLines("race-speedlines", next ? 2 : 0);
   }
 
   let keyHandlersBound = false;
@@ -2071,7 +2093,19 @@
     }
     camera.lookAt(camTarget);
 
-    // Distance- & viewport-adaptive nameplate scaling so runner names stay sharp on mobile & desktop
+    // 2.5x fast-forward speed feel: FOV punch + light handheld shake (skipped for reduced-motion users)
+    const ffActive = raceState.fastForward && raceState.phase === "running";
+    const targetFov = ffActive ? 56 : 46;
+    if (Math.abs(camera.fov - targetFov) > 0.1) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 5);
+      camera.updateProjectionMatrix();
+    }
+    const shakeAmt = ffActive && !prefersReducedMotion() ? 0.07 : 0;
+    if (shakeAmt > 0) {
+      if (!camShakeTmp) camShakeTmp = new THREE.Vector3();
+      camShakeTmp.set((Math.random() - 0.5) * shakeAmt, (Math.random() - 0.5) * shakeAmt * 0.6, 0);
+      camera.position.add(camShakeTmp);
+    }
     const desiredTagPx = isNarrowView ? 27 : 22;
     const minTagH = isNarrowView ? 0.82 : 0.66;
     const maxTagH = isNarrowView ? 1.38 : 1.12;
@@ -2086,6 +2120,7 @@
     });
 
     renderer.render(scene, camera);
+    if (shakeAmt > 0) camera.position.sub(camShakeTmp);
   }
 
   // Mode 1: Pure KartRider-Style Voxel Circuit Kart Racing
@@ -4140,6 +4175,7 @@
         );
         const lookDesired = new THREE.Vector3(pState.wx, 1.05, pState.wz);
         camera.up.set(0, 1, 0);
+        setSpeedLines("arcade-speedlines", 0);
         if (Math.abs(camera.fov - 56) > 0.1) {
           camera.fov += (56 - camera.fov) * Math.min(1, dt * 5);
           camera.updateProjectionMatrix();
@@ -4182,6 +4218,14 @@
         camera.up.set(pRightX * bankTilt, 1, pRightZ * bankTilt).normalize();
         camera.position.copy(camPosCur);
         camera.lookAt(camLookCur);
+        // Speed feel: streak overlay + light shake while N2O boost / mini-turbo is active
+        const speedLv = pState.finished ? 0 : (pState.boostTimer > 0 ? 2 : (pState.miniTurboTimer > 0 ? 1 : 0));
+        setSpeedLines("arcade-speedlines", speedLv);
+        if (speedLv > 0 && !prefersReducedMotion()) {
+          const sh = speedLv === 2 ? 0.08 : 0.04;
+          camera.position.x += (Math.random() - 0.5) * sh;
+          camera.position.y += (Math.random() - 0.5) * sh * 0.6;
+        }
       }
 
       updatables.forEach((u) => { if (u && typeof u.update === "function") u.update(dt, nowSec); });
@@ -4548,6 +4592,7 @@
       activeRoot.innerHTML = `
         <div class="race-arcade-fullscreen">
           <canvas id="arcade-race-canvas"></canvas>
+          <div class="race-speedlines" id="arcade-speedlines" aria-hidden="true"></div>
 
           <div class="race-fs-hud-top">
             <div class="race-fs-hud-group">
@@ -4800,6 +4845,7 @@
 
         <div class="race-canvas-wrap">
           <canvas id="race-canvas"></canvas>
+          <div class="race-speedlines" id="race-speedlines" aria-hidden="true"></div>
           <div class="race-draw-callout" id="race-draw-callout" aria-live="polite"></div>
           <div class="race-preview-hint" id="race-preview-hint" style="${
             raceState.phase === "setup" && selCount < 2 ? "display:inline-flex;" : "display:none;"

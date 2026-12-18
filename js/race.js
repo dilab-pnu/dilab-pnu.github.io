@@ -188,6 +188,31 @@
     }
   }
 
+  // iOS Safari only allows later programmatic play() (e.g. a multiplayer race_start arriving over WebSocket)
+  // if the element was played once inside a user gesture. Prime it silently on READY clicks.
+  let bgmPrimed = false;
+  function primeRaceBgm() {
+    if (bgmPrimed || bgmDesiredActive || raceState.muted) return;
+    const a = ensureBgmAudio();
+    if (!a || !a.paused) return;
+    bgmPrimed = true;
+    try {
+      a.muted = true;
+      const p = a.play();
+      const restore = () => {
+        if (!bgmDesiredActive) {
+          try { a.pause(); a.currentTime = 0; } catch (_) {}
+        }
+        a.muted = false;
+      };
+      if (p && typeof p.then === "function") p.then(restore, () => { a.muted = false; bgmPrimed = false; });
+      else restore();
+    } catch (_) {
+      a.muted = false;
+      bgmPrimed = false;
+    }
+  }
+
   function cancelBgmFade() {
     if (bgmFadeRaf) {
       cancelAnimationFrame(bgmFadeRaf);
@@ -1067,12 +1092,16 @@
       );
     }
     if (total > 3 && raceState.pickMode === "bottom") {
-      const tail = ordered[total - 1];
-      chips.push(
-        `<span class="race-stand-sep" aria-hidden="true">·</span><span class="race-stand-chip is-danger"><span class="mono race-stand-pos">${total}위</span><span class="race-stand-name">${esc(
-          tail.nameKo
-        )}</span><span class="race-stand-flag">당첨권</span></span>`
-      );
+      // Show every bottom pick-zone runner not already in the top-3 chips (capped at 3 to keep the strip compact)
+      const tailStart = Math.max(topShow, total - Math.min(pickCnt, 3));
+      if (tailStart < total) chips.push(`<span class="race-stand-sep" aria-hidden="true">·</span>`);
+      for (let i = tailStart; i < total; i++) {
+        chips.push(
+          `<span class="race-stand-chip is-danger"><span class="mono race-stand-pos">${i + 1}위</span><span class="race-stand-name">${esc(
+            ordered[i].nameKo
+          )}</span><span class="race-stand-flag">당첨권</span></span>`
+        );
+      }
     }
     strip.innerHTML = chips.join("");
   }
@@ -1299,6 +1328,9 @@
     if (raceState.phase === "running" || raceState.phase === "countdown") {
       e.preventDefault();
       if (raceState.phase === "running") setFastForward(true);
+    } else if (tag !== "BUTTON" && tag !== "A") {
+      // Setup/finished: Space is the fast-forward key here, so don't let it scroll the page (focused buttons keep native Space activation)
+      e.preventDefault();
     }
   }
   function onRaceKeyUp(e) {
@@ -1546,12 +1578,17 @@
     raceState.arcadeWsConnected = false;
   }
 
-  function disposeRace3D() {
-    stopRaceBgm(0);
+  // keepBgm: rebuilding the stadium (not leaving the game) must not cut an in-progress finish fade-out
+  function disposeRace3D(keepBgm) {
+    if (!keepBgm) stopRaceBgm(0);
     disposeArcade3D();
     if (!scene3d) return;
     if (scene3d.idleRafId) {
       cancelAnimationFrame(scene3d.idleRafId);
+    }
+    if (scene3d.visObserver) {
+      try { scene3d.visObserver.disconnect(); } catch (_) {}
+      scene3d.visObserver = null;
     }
     if (typeof scene3d.clearAvatars === "function") {
       scene3d.clearAvatars();
@@ -1572,7 +1609,7 @@
 
   // Unified YHIH Voxel Stadium builder shared by Quick Proctor Draw (30s auto)
   function initRace3DScene() {
-    disposeRace3D();
+    disposeRace3D(true);
     const canvas = document.getElementById("race-canvas");
     const core = window.YHIHCore;
     const avatarApi = window.YHIHAvatar;
@@ -1900,19 +1937,37 @@
       camPosDesired,
       camLookDesired,
       camInitialized: false,
-      idleRafId: null
+      idleRafId: null,
+      canvasVisible: true,
+      visObserver: null
     };
+
+    // Skip idle (setup/countdown/finished) rendering while the stadium is scrolled off-screen to save mobile GPU/battery
+    if (typeof IntersectionObserver === "function") {
+      const sceneRef = scene3d;
+      sceneRef.visObserver = new IntersectionObserver((entries) => {
+        const e = entries[entries.length - 1];
+        if (e) sceneRef.canvasVisible = e.isIntersecting;
+      });
+      sceneRef.visObserver.observe(canvas);
+    }
 
     rebuildAvatars(raceState.runners);
     updateRace3D(0.016);
 
-    function idleRenderLoop() {
+    let idleLastTs = performance.now();
+    function idleRenderLoop(ts) {
       if (!scene3d || !document.body.contains(canvas)) {
         disposeRace3D();
         return;
       }
-      if (raceState.phase === "setup" || raceState.phase === "countdown" || raceState.phase === "finished") {
-        updateRace3D(0.016);
+      const nowTs = typeof ts === "number" ? ts : performance.now();
+      // Real frame delta (clamped) so 120Hz displays don't run victory poses / confetti / camera lerp at 2x speed
+      const idleDt = Math.min(0.05, Math.max(0.004, (nowTs - idleLastTs) / 1000));
+      idleLastTs = nowTs;
+      const isIdlePhase = raceState.phase === "setup" || raceState.phase === "countdown" || raceState.phase === "finished";
+      if (isIdlePhase && (scene3d.canvasVisible || raceState.phase === "countdown")) {
+        updateRace3D(idleDt);
       }
       scene3d.idleRafId = requestAnimationFrame(idleRenderLoop);
     }
@@ -3395,7 +3450,7 @@
     document.addEventListener("visibilitychange", onArcadeVisibility);
 
     const toggleLocalReady = () => {
-      ensureBgmAudio();
+      primeRaceBgm();
       if (isRoomOnline()) {
         localReady = !localReady;
         raceWs.send(JSON.stringify({ action: "race_ready", ready: localReady, vehicle: selectedVeh }));
@@ -4464,7 +4519,7 @@
 
   function renderAll() {
     if (!activeRoot) return;
-    disposeRace3D();
+    disposeRace3D(raceState.phase === "finished");
     const isBusy = raceState.phase === "countdown" || raceState.phase === "running";
     const selCount = raceState.selectedIds.size;
 

@@ -2888,8 +2888,27 @@
     (async function resolveAuthenticatedArcadeName() {
       if (userEditedName || !isPlaceholderName(core.getStoredPlayerName())) return;
       try {
-        const ghTok = readStoredToken();
-        if (ghTok) {
+        const cachedMember =
+          window.DILabAuth && typeof window.DILabAuth.readCachedMember === "function"
+            ? window.DILabAuth.readCachedMember()
+            : null;
+        if (cachedMember && cachedMember.login) {
+          if (core.fetchMemberLinks) await core.fetchMemberLinks().catch(() => null);
+          if (!disposed && !userEditedName) {
+            const linked = core.resolveLinkedMember ? core.resolveLinkedMember(cachedMember.login, cachedMember.name) : null;
+            const best = (linked && linked.nameKo) || cachedMember.name || cachedMember.login;
+            if (!isPlaceholderName(best)) {
+              applyLocalPlayerName(best, false);
+              return;
+            }
+          }
+        }
+        // GitHub API only accepts real GitHub OAuth tokens (never send dls_ hub sessions to GitHub)
+        const ghTok =
+          window.DILabAuth && typeof window.DILabAuth.readToken === "function"
+            ? window.DILabAuth.readToken()
+            : window.localStorage.getItem("dilab_gh_token") || "";
+        if (ghTok && !ghTok.startsWith("dls_")) {
           const [uRes] = await Promise.all([
             fetch("https://api.github.com/user", {
               headers: { Authorization: `Bearer ${ghTok}`, Accept: "application/vnd.github+json" },

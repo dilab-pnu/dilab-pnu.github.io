@@ -484,12 +484,23 @@
         if (ghTok) {
           window.DILabAuth.clearHubSessionOnly();
           const refreshed = await window.DILabAuth.exchangeHubSession(ghTok);
-          if (refreshed) {
-            boardState.token = refreshed;
-            boardState.syncing = false;
-            return syncFromRemote();
-          }
+          boardState.token = refreshed || ghTok;
+          boardState.syncing = false;
+          return syncFromRemote();
         }
+      }
+      if (err && (err.status === 401 || err.status === 403)) {
+        clearStoredToken();
+        boardState.token = "";
+        boardState.user = null;
+        boardState.stage = "logged_out";
+        setStatus(
+          err.status === 403
+            ? `접근 제한: ${err.message} (연구실 GitHub Organization 구성원만 이용할 수 있습니다.)`
+            : "로그인이 만료되었거나 유효하지 않습니다. 다시 로그인해 주세요.",
+          "err"
+        );
+        return;
       }
       setStatus(`일시적 동기화 지연: ${err.message} (로그인은 유지됩니다)`, "info");
     } finally {

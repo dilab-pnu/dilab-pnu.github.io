@@ -902,3 +902,247 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
   assert.equal(exchanged, "dls_exchanged_999");
   assert.equal(auth.readHubSession(), "dls_exchanged_999");
 });
+
+test("YHIH security permission matrix (cid impersonation, ownership, empty room, guest cap, pavilion) & client PBR/flight/minimap", async () => {
+  const vm = await import("node:vm");
+  const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const runnable = workerSrc
+    .replace(/import\s+\{\s*DurableObject\s*\}\s+from\s+"cloudflare:workers";/, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
+    .replace(/\bexport\s+class\s+/g, "class ")
+    .replace(/\bexport\s+default\s+\{/, "const _defaultExport = {");
+  const sandbox = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Set,
+    Map,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    Promise,
+    Uint8Array,
+    TextEncoder,
+    TextDecoder,
+    URL,
+    URLSearchParams,
+    Response,
+    Request,
+    Headers,
+    crypto: globalThis.crypto,
+    WebSocketRequestResponsePair: class { constructor(a, b) { this.a = a; this.b = b; } },
+    setTimeout,
+    clearTimeout
+  };
+  vm.runInNewContext(`${runnable}\nthis.WorldRoom = WorldRoom;`, sandbox);
+
+  function makeMockWorldRoom(opts = {}) {
+    const rooms = new Map(Object.entries(opts.rooms || {}));
+    const diffAdd = new Map(Object.entries(opts.diffAdd || {}));
+    const diffDel = new Set(opts.diffDel || []);
+    const props = new Map(Object.entries(opts.props || {}));
+    const meta = new Map(Object.entries(opts.meta || {
+      worldId: "main",
+      ownerKey: "",
+      ownerName: "",
+      title: "DI Lab Main World",
+      allowVisitors: "1"
+    }));
+    const sockets = opts.sockets || [];
+
+    const sql = {
+      exec(query, ...args) {
+        const q = String(query).trim();
+        if (/^SELECT value FROM meta WHERE k = \?/i.test(q)) {
+          const val = meta.get(args[0]);
+          const rows = val !== undefined ? [{ value: val }] : [];
+          return { toArray: () => rows, one: () => rows[0] };
+        }
+        if (/^INSERT OR REPLACE INTO meta/i.test(q)) {
+          meta.set(args[0], String(args[1]));
+          return { toArray: () => [] };
+        }
+        if (/^SELECT owner, owner_key FROM rooms WHERE id = \?/i.test(q)) {
+          const r = rooms.get(args[0]);
+          const rows = r ? [{ owner: r.owner, owner_key: r.owner_key }] : [];
+          return { toArray: () => rows };
+        }
+        if (/^SELECT owner_key FROM rooms WHERE id = \?/i.test(q)) {
+          const r = rooms.get(args[0]);
+          const rows = r ? [{ owner_key: r.owner_key }] : [];
+          return { toArray: () => rows };
+        }
+        if (/^SELECT COUNT\(\*\) AS c FROM diff_add WHERE guest_cid = \? AND expires_at > \? AND k != \?/i.test(q)) {
+          const [gKey, nowSec, skipK] = args;
+          let c = 0;
+          for (const row of diffAdd.values()) {
+            if (row.guest_cid === gKey && row.expires_at > nowSec && row.k !== skipK) c += 1;
+          }
+          return { one: () => ({ c }), toArray: () => [{ c }] };
+        }
+        if (/^DELETE FROM diff_del WHERE k = \?/i.test(q)) {
+          diffDel.delete(args[0]);
+          return { toArray: () => [] };
+        }
+        if (/^DELETE FROM diff_add WHERE k = \?/i.test(q)) {
+          diffAdd.delete(args[0]);
+          return { toArray: () => [] };
+        }
+        if (/^INSERT OR IGNORE INTO diff_del/i.test(q)) {
+          diffDel.add(args[0]);
+          return { toArray: () => [] };
+        }
+        if (/^INSERT OR REPLACE INTO diff_add/i.test(q)) {
+          diffAdd.set(args[0], { k: args[0], block_id: args[1], guest_cid: args[2], expires_at: args[3] });
+          return { toArray: () => [] };
+        }
+        if (/^SELECT owner_key, x, y, z FROM props WHERE id = \?/i.test(q)) {
+          const p = props.get(args[0]);
+          const rows = p ? [p] : [];
+          return { toArray: () => rows };
+        }
+        if (/^INSERT OR REPLACE INTO props/i.test(q)) {
+          const [id, type_id, x, y, z, rot_y, owner_key, screen_json] = args;
+          props.set(id, { id, type_id, x, y, z, rot_y, owner_key, screen_json });
+          return { toArray: () => [] };
+        }
+        if (/^DELETE FROM (diff_add|diff_del|props|rooms|world_uniques)/i.test(q)) {
+          if (/diff_add/i.test(q)) diffAdd.clear();
+          if (/diff_del/i.test(q)) diffDel.clear();
+          if (/props/i.test(q)) props.clear();
+          return { toArray: () => [] };
+        }
+        return { toArray: () => [], one: () => ({ c: 0 }) };
+      }
+    };
+
+    const ctx = {
+      storage: { sql, setAlarm: async () => {}, deleteAlarm: async () => {} },
+      getWebSockets: () => sockets,
+      blockConcurrencyWhile: (fn) => fn(),
+      setWebSocketAutoResponse: () => {}
+    };
+    const room = new sandbox.WorldRoom(ctx, {});
+    room.sql = sql;
+    room.broadcast = () => {};
+    room.scheduleNextGuestAlarm = async () => {};
+    room.getRoomsSnapshot = () => Object.fromEntries(rooms);
+    room.getWorldMeta = () => ({
+      worldId: meta.get("worldId") || "main",
+      ownerKey: meta.get("ownerKey") || "",
+      ownerName: meta.get("ownerName") || "",
+      title: meta.get("title") || "",
+      allowVisitors: meta.get("allowVisitors") === "1"
+    });
+    return { room, diffAdd, props, meta };
+  }
+
+  // 1) HTTP cid impersonation: guest sending an online admin's cid must NEVER inherit admin identity
+  const adminSock = {
+    deserializeAttachment: () => ({
+      cid: "admin_ws_cid",
+      authKind: "github",
+      verifiedGhLogin: "polar2251",
+      verifiedName: "Huiyeol Lee",
+      verifiedOwnerKey: "polar2251",
+      player: { cid: "admin_ws_cid", name: "Huiyeol Lee" }
+    })
+  };
+  const { room: mainRoom } = makeMockWorldRoom({
+    sockets: [adminSock],
+    rooms: { "101": { id: "101", owner: "신가흔", owner_key: "gaheun" } }
+  });
+  const guestAuth = { authKind: "guest", verifiedGhLogin: "", verifiedName: "Visitor", verifiedOwnerKey: "guest_abc" };
+  const impReset = await mainRoom.handleAction({ action: "reset", cid: "admin_ws_cid" }, null, guestAuth);
+  assert.equal(impReset.status, 403, "Guest impersonating admin cid must be blocked from reset");
+
+  // 2) cid equal to personal world's ownerKey must NOT pass ownership check
+  const { room: personalRoom } = makeMockWorldRoom({
+    meta: { worldId: "home-alicegh", ownerKey: "alicegh", ownerName: "Alice", title: "Alice Home", allowVisitors: "0" }
+  });
+  const cidSpoof = await personalRoom.handleAction(
+    { action: "world_settings", cid: "alicegh", allowVisitors: true },
+    null,
+    guestAuth
+  );
+  assert.equal(cidSpoof.status, 403, "Matching cid to ownerKey must not grant personal world ownership");
+
+  // 3) Display name spoofing: member with display name matching room owner must NOT edit room 101
+  const spoofMemberAuth = { authKind: "github", verifiedGhLogin: "attacker_gh", verifiedName: "신가흔", verifiedOwnerKey: "attackergh" };
+  const nameSpoofBlock = await mainRoom.handleAction(
+    { action: "block", op: "set", cid: "c_atk", x: -12, y: 4, z: -8, blockId: "stone" },
+    null,
+    spoofMemberAuth
+  );
+  assert.equal(nameSpoofBlock.status, 403, "Display name spoofing must not grant room edit permission");
+
+  // 4) Empty unclaimed room (ROOM 102) rejects non-admin block & prop edits, allows admin
+  const unclaimedBlock = await mainRoom.handleAction(
+    { action: "block", op: "set", cid: "c_mem", x: 8, y: 4, z: -8, blockId: "stone" },
+    null,
+    spoofMemberAuth
+  );
+  assert.equal(unclaimedBlock.status, 403, "Unclaimed 311 room must reject non-admin block edits");
+  const unclaimedProp = await mainRoom.handleAction(
+    { action: "prop_upsert", cid: "c_mem", prop: { id: "p_unclaimed", typeId: "lab_desk", x: 8, y: 3, z: -8, rotY: 0 } },
+    null,
+    spoofMemberAuth
+  );
+  assert.equal(unclaimedProp.status, 403, "Unclaimed 311 room must reject non-admin prop placement");
+
+  const adminAuth = { authKind: "github", verifiedGhLogin: "polar2251", verifiedName: "Huiyeol Lee", verifiedOwnerKey: "polar2251" };
+  const adminUnclaimed = await mainRoom.handleAction(
+    { action: "block", op: "set", cid: "admin_ws_cid", x: 8, y: 4, z: -8, blockId: "stone" },
+    null,
+    adminAuth
+  );
+  assert.equal(adminUnclaimed.status, 200, "Admin can edit unclaimed room");
+
+  // 5) Smoking pavilion south extension (z = 15) blocks non-admin placement
+  const pavSouth = await mainRoom.handleAction(
+    { action: "block", op: "set", cid: "c_mem", x: -24, y: 2, z: 15, blockId: "stone" },
+    null,
+    spoofMemberAuth
+  );
+  assert.equal(pavSouth.status, 403, "Smoking pavilion southern area (z=15) must be protected");
+
+  // 6) Guest 400-block cap enforced on main world outdoors
+  const prefilled = {};
+  const futureExp = Date.now() / 1000 + 500;
+  for (let i = 0; i < 400; i++) {
+    prefilled[`${40 + (i % 20)},4,${40 + Math.floor(i / 20)}`] = {
+      k: `${40 + (i % 20)},4,${40 + Math.floor(i / 20)}`,
+      block_id: "stone",
+      guest_cid: "guest_abc",
+      expires_at: futureExp
+    };
+  }
+  const { room: cappedRoom } = makeMockWorldRoom({ diffAdd: prefilled });
+  const overCap = await cappedRoom.handleAction(
+    { action: "block", op: "set", cid: "guest_other_cid", x: 50, y: 5, z: 50, blockId: "stone" },
+    null,
+    guestAuth
+  );
+  assert.equal(overCap.status, 403, "Guest 401st block must be rejected even with a different cid");
+
+  // 7) Client PBR anti-shimmer, universal flight, minimap scoping & version sync checks
+  const coreSrc = readRepoFile("your-home-is-here/js/engine/yhih_core.js");
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const yhihHtml = readRepoFile("your-home-is-here/index.html");
+  const verJson = JSON.parse(readRepoFile("your-home-is-here/version.json"));
+
+  assert.match(coreSrc, /let ny = dy \* str;/);
+  assert.match(coreSrc, /const roughFloor = isMetallic \? 0\.35 : isPolishedStone \? 0\.38 : 0\.60;/);
+  assert.match(coreSrc, /tex\.anisotropy = isTouchOnlyDevice \? 4 : 8;/);
+  assert.match(gameSrc, /function canFly\(\) \{ return gameMode === "creative"; \}/);
+  assert.match(gameSrc, /const flyingActive = isFlying && canFly\(\);/);
+  assert.doesNotMatch(gameSrc, /if \(isFlying && gameMode === "creative" && authState\.isHuiyeol\)/);
+  assert.match(gameSrc, /const sx0 = toMapX\(-29\);[\s\S]*const sy1 = toMapY\(16\);/);
+  assert.match(yhihHtml, /id="btn-fly-down"/);
+  assert.equal(verJson.version, "0.5.1");
+  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.1";/);
+});

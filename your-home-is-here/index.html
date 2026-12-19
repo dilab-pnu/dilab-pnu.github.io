@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261220b">
+  <link rel="stylesheet" href="css/styles.css?v=20261220c">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -192,7 +192,7 @@
     <div id="menu-overlay" class="open" role="dialog" aria-modal="true" aria-labelledby="game-title">
       <div class="menu-panel">
         <div class="menu-eyebrow mono">PNU 311 공동연구기기동 · 3D DIGITAL TWIN</div>
-        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono menu-ver-badge">v0.5.7</span></h1>
+        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono menu-ver-badge">v0.5.8</span></h1>
         <p class="menu-sub">부산대 311동 2층 연구실과 128×128 복셀 캠퍼스를 자유롭게 탐험하고, 나만의 64×64 개인 월드도 꾸며보세요.</p>
 
         <div class="gh-auth-card">
@@ -391,14 +391,14 @@
     <div id="patch-notes-modal" class="modal-backdrop hidden" style="z-index:220;" role="dialog" aria-label="업데이트 공지">
       <div class="modal-card">
         <div class="modal-hdr">
-          <span class="mono" id="patch-notes-title">UPDATE v0.5.7 · 업데이트 공지</span>
+          <span class="mono" id="patch-notes-title">UPDATE v0.5.8 · 업데이트 공지</span>
           <button type="button" class="hud-btn" id="btn-patch-close">확인</button>
         </div>
         <ul class="work-desc" style="padding-left:18px;margin:4px 0 8px;">
-          <li><strong>32px 픽셀 정렬 PBR &amp; 프리셋</strong>: 지형 블록 질감을 32px 격자로 정렬하고 4단계 높이 양자화·최대 35° 노멀 클램프를 적용해 자글거림을 줄였습니다(모바일 Clean / 데스크톱 Shader 기본).</li>
-          <li><strong>가구 지오메트리 병합 &amp; 조명 최적화</strong>: 모든 가구를 재질당 1메시(3드로우콜 이하)로 병합·공유 캐시하고 스탠드 조명을 발광 재질로 전환해 프레임을 개선했습니다.</li>
-          <li><strong>기존 가구 6종 리모델링</strong>: 자판기·에스프레소 머신·아케이드 오락기·트리플 모니터 데스크·Nature 트로피·화분(및 소파·의자 베벨)을 전면 개선했습니다.</li>
-          <li><strong>현대 연구실 가구 14종 추가</strong>: 작성 가능한 화이트보드, HPC 서버 랙, 스탠딩 데스크, 회의 테이블, 화학 실험대, 책장, 파일 캐비닛, 바 스툴, 빈백, 커피 테이블, 분리수거함, 모던 플랜터, 금속 난간, 스탠드 재떨이가 추가되었습니다.</li>
+          <li><strong>청크 면 병합·컬링 &amp; diff 공간 색인</strong>: 인접 블록의 숨겨진 면을 제거하고 평탄한 면을 병합해 드로우콜과 삼각형 수를 줄이고, 편집 블록 검색 범위를 청크 단위로 좁혔습니다.</li>
+          <li><strong>블록 모서리 음영(AO)</strong>: 블록 교차점·모서리에 부드러운 정점 음영(AO)을 적용해 건축 입체감을 높였습니다(Clean·Shader 모두 적용).</li>
+          <li><strong>데스크톱 실시간 그림자</strong>: 데스크톱 Shader 프리셋에서 태양광 방향 그림자를 텍셀 스냅과 0.5° 각도 단계로 안정적으로 렌더링합니다(모바일·Clean 꺼짐).</li>
+          <li><strong>흡연장 조명·시간대 연동 연기 색</strong>: 낮·노을·새벽·밤과 흡연장 램프 불빛에 따라 담배 연기와 연기 고리 색감이 자연스럽게 변합니다.</li>
         </ul>
         <button type="button" class="menu-cta primary" id="btn-patch-ok">확인하고 닫기</button>
       </div>
@@ -406,13 +406,13 @@
   </div>
 
   <script src="../js/three.min.js"></script>
-  <script src="../js/data.js?v=ed64"></script>
-  <script src="js/engine/yhih_registry.js?v=20261220b"></script>
-  <script src="js/engine/yhih_core.js?v=20261220b"></script>
+  <script src="../js/data.js?v=ed65"></script>
+  <script src="js/engine/yhih_registry.js?v=20261220c"></script>
+  <script src="js/engine/yhih_core.js?v=20261220c"></script>
   <script>if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "../assets/" });</script>
   <script src="js/engine/yhih_avatar.js?v=20261208fix"></script>
-  <script src="js/props.js?v=20261220b"></script>
+  <script src="js/props.js?v=20261220c"></script>
   <script src="js/engine/yhih_lab_objects.js?v=20261212s3"></script>
-  <script src="js/game.js?v=20261220b"></script>
+  <script src="js/game.js?v=20261220c"></script>
 </body>
 </html>

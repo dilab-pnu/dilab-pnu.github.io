@@ -1304,14 +1304,14 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.equal(guardedResets.length, 2, "Both reset buttons ask first");
   assert.equal((gameSrc.match(/action: "reset"/g) || []).length, 1);
 
-  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.7</);
-  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.7 /);
+  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.8</);
+  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.8 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220b"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220c"`), `${asset} must carry the release cache key`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed64"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed64";/);
-  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[0123]\b/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed65"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed65";/);
+  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[01234]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
 
@@ -1521,8 +1521,8 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
   assert.doesNotMatch(gameSrc, /if \(isFlying && gameMode === "creative" && authState\.isHuiyeol\)/);
   assert.match(gameSrc, /const sx0 = toMapX\(-29\);[\s\S]*const sy1 = toMapY\(16\);/);
   assert.match(yhihHtml, /id="btn-fly-down"/);
-  assert.equal(verJson.version, "0.5.7");
-  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.7";/);
+  assert.equal(verJson.version, "0.5.8");
+  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.8";/);
 });
 
 test("YHIH worker: smoke_puff needs a joined player and allows 6 puffs per 10 seconds", async () => {
@@ -2798,4 +2798,206 @@ test("YHIH worker & client: all 14 new modern props are accepted and writable wh
   assert.equal(typeof wbBuilt.group.userData.updateScreen, "function");
   wbBuilt.group.userData.updateScreen({ screenTitle: "Updated", screenText: "World" });
   assert.equal(wbBuilt.group.userData.screenMeta.screenTitle, "Updated");
+});
+
+test("YHIH chunks: face culling, greedy uniform-AO merging, smooth corner AO, and diff spatial index", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const { THREE } = loadThreeWithCoreAndProps({ withProps: false });
+
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x888888, vertexColors: true });
+  const grassSideMat = new THREE.MeshStandardMaterial({ color: 0x557744, vertexColors: true });
+  const grassTopMat = new THREE.MeshStandardMaterial({ color: 0x33aa33, vertexColors: true });
+  const dirtMat = new THREE.MeshStandardMaterial({ color: 0x775533, vertexColors: true });
+  const sceneMeshes = [];
+  const worldBlocks = new Map();
+  const kOf = (x, y, z) => `${x},${y},${z}`;
+  const parseKey = (k) => k.split(",").map(Number);
+
+  const fns = [
+    loadFunctionFromSource(gameSrc, /function ensureWhiteVertexColors\(/),
+    loadFunctionFromSource(gameSrc, /function setDiffEntry\(/),
+    loadFunctionFromSource(gameSrc, /function deleteDiffEntry\(/),
+    loadFunctionFromSource(gameSrc, /function clearDiffEntries\(/),
+    loadFunctionFromSource(gameSrc, /function getChunkDiffBounds\(/),
+    loadFunctionFromSource(gameSrc, /function getBlockFaceMaterial\(/),
+    loadFunctionFromSource(gameSrc, /function unloadChunk\(/),
+    loadFunctionFromSource(gameSrc, /function buildChunk\(/)
+  ].join("\n");
+
+  const faceAxesDecl = gameSrc.match(/const FACE_AXES = \[[\s\S]*?\n  \];/)[0];
+  const aoCurveDecl = gameSrc.match(/const AO_CURVE = \[[^\]]+\];/)[0];
+
+  const env = {
+    THREE,
+    Math,
+    Map,
+    Set,
+    Array,
+    Float32Array,
+    Uint8Array,
+    Number,
+    CHUNK_SIZE: 16,
+    WORLD_MIN_X: -32,
+    WORLD_MAX_X: 63,
+    WORLD_MIN_Z: -32,
+    WORLD_MAX_Z: 63,
+    WORLD_MIN_Y: 0,
+    WORLD_MAX_Y: 29,
+    diffMap: new Map(),
+    diffChunkIndex: new Map(),
+    loadedChunks: new Map(),
+    lanternPositions: new Map(),
+    BLOCK_BY_ID: { stone: { id: "stone" }, grass: { id: "grass" } },
+    blockMaterials: {
+      stone: stoneMat,
+      grass: [grassSideMat, grassSideMat, grassTopMat, dirtMat, grassSideMat, grassSideMat]
+    },
+    kOf,
+    parseKey,
+    chunkKey: (cx, cz) => `${cx},${cz}`,
+    getBlockAt: (x, y, z) => worldBlocks.get(kOf(x, y, z)) || null,
+    isOpaqueAt: (x, y, z) => worldBlocks.has(kOf(x, y, z)),
+    isTransparentBlock: () => false,
+    isLightBlock: () => false,
+    isExposed: () => true,
+    buildConnectedGlassMesh: () => null,
+    stairGeo: null,
+    tempMatrix: new THREE.Matrix4(),
+    scene: {
+      add: (m) => sceneMeshes.push(m),
+      remove: (m) => { const idx = sceneMeshes.indexOf(m); if (idx >= 0) sceneMeshes.splice(idx, 1); }
+    }
+  };
+  vm.runInNewContext(
+    `${faceAxesDecl}\n${aoCurveDecl}\n${fns}\n` +
+    "this.api = { ensureWhiteVertexColors, setDiffEntry, deleteDiffEntry, clearDiffEntries, getChunkDiffBounds, buildChunk, unloadChunk };",
+    env
+  );
+  const { ensureWhiteVertexColors, setDiffEntry, deleteDiffEntry, getChunkDiffBounds, buildChunk } = env.api;
+
+  // 1) Spatial diff index tracks exact per-chunk Y bounds for both positive and negative coordinates.
+  setDiffEntry("5,18,5", "stone");
+  setDiffEntry("5,22,5", "stone");
+  setDiffEntry("-1,5,-17", "stone");
+  assert.deepEqual(JSON.parse(JSON.stringify(getChunkDiffBounds(0, 0))), { hasAny: true, minY: 18, maxY: 22 });
+  assert.equal(getChunkDiffBounds(-1, -2).hasAny, true, "Negative coord (-1,5,-17) indexes into chunk (-1,-2)");
+  assert.equal(getChunkDiffBounds(0, -1).hasAny, true, "3x3 neighbor chunk (0,-1) sees negative diff in (-1,-2)");
+  assert.equal(getChunkDiffBounds(3, 3).hasAny, false);
+  deleteDiffEntry("-1,5,-17");
+  deleteDiffEntry("5,22,5");
+  assert.equal(getChunkDiffBounds(0, 0).maxY, 18);
+  deleteDiffEntry("5,18,5");
+  assert.equal(env.diffChunkIndex.size, 0);
+
+  // 2) Flat 16x16 slab merges into just 6 quads (12 triangles) instead of 256 cubes (3,072 triangles).
+  for (let x = 0; x < 16; x++) {
+    for (let z = 0; z < 16; z++) worldBlocks.set(kOf(x, 2, z), "stone");
+  }
+  buildChunk(0, 0);
+  assert.equal(sceneMeshes.length, 1, "Single material chunk merges into 1 draw call");
+  const flatGeo = sceneMeshes[0].geometry;
+  assert.equal(flatGeo.index.count / 3, 12, "16x16 flat slab collapses to 6 merged faces (12 triangles)");
+  assert.equal(sceneMeshes[0].castShadow, true);
+  assert.equal(sceneMeshes[0].receiveShadow, true);
+
+  // 3) Adding a pillar on top creates smooth corner AO (< 1.0) while preserving outward CCW winding on every triangle.
+  worldBlocks.set(kOf(4, 3, 4), "stone");
+  buildChunk(0, 0);
+  const aoGeo = sceneMeshes[0].geometry;
+  const cols = aoGeo.attributes.color.array;
+  let minAo = 1;
+  for (let i = 0; i < cols.length; i += 3) minAo = Math.min(minAo, cols[i]);
+  assert.ok(minAo <= 0.87 && minAo >= 0.55, `Expected darkened AO corner around pillar (minAo=${minAo})`);
+
+  const pos = aoGeo.attributes.position.array;
+  const norm = aoGeo.attributes.normal.array;
+  const idx = aoGeo.index.array;
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+    const e1x = pos[b] - pos[a], e1y = pos[b + 1] - pos[a + 1], e1z = pos[b + 2] - pos[a + 2];
+    const e2x = pos[c] - pos[a], e2y = pos[c + 1] - pos[a + 1], e2z = pos[c + 2] - pos[a + 2];
+    const cx = e1y * e2z - e1z * e2y;
+    const cy = e1z * e2x - e1x * e2z;
+    const cz = e1x * e2y - e1y * e2x;
+    const dot = cx * norm[a] + cy * norm[a + 1] + cz * norm[a + 2];
+    assert.ok(dot > 0, `Triangle ${t / 3} winding must match outward normal (dot=${dot})`);
+  }
+
+  // 3b) Multi-material grass block routes +Y top face to grassTopMat with U running along +X, -Y to dirtMat, sides to grassSideMat.
+  worldBlocks.clear();
+  worldBlocks.set(kOf(2, 4, 2), "grass");
+  buildChunk(0, 0);
+  const topMesh = sceneMeshes.find((m) => m.material === grassTopMat);
+  const dirtMesh = sceneMeshes.find((m) => m.material === dirtMat);
+  const sideMesh = sceneMeshes.find((m) => m.material === grassSideMat);
+  assert.ok(topMesh && dirtMesh && sideMesh, "Grass block routes top, bottom, and side faces to their exact materials");
+  const tNorm = topMesh.geometry.attributes.normal.array;
+  const tPos = topMesh.geometry.attributes.position.array;
+  const tUv = topMesh.geometry.attributes.uv.array;
+  assert.deepEqual([tNorm[0], tNorm[1], tNorm[2]], [0, 1, 0], "grassTopMat receives +Y face");
+  assert.ok(tPos[3] - tPos[0] > 0 && tUv[2] - tUv[0] > 0, "Top face UV U runs along +X");
+
+  // 4) Non-chunk geometries using blockMaterials receive white vertex colors so vertexColors:true never renders black.
+  const gBox = ensureWhiteVertexColors(new THREE.BoxGeometry(1, 1, 1));
+  assert.equal(gBox.attributes.color.count, gBox.attributes.position.count);
+  assert.equal(gBox.attributes.color.array[0], 1);
+  for (const sym of ["boxGeo", "stairGeo", "pebbleGeo", "pebbleProjGeo"]) {
+    assert.match(gameSrc, new RegExp(`const ${sym} = ensureWhiteVertexColors\\(`));
+  }
+  assert.doesNotMatch(
+    gameSrc.replace(/function (?:setDiffEntry|deleteDiffEntry|clearDiffEntries)[\s\S]*?\n  \}/g, ""),
+    /diffMap\.(?:set|delete|clear)\(/,
+    "All diffMap mutations must flow through spatial index helpers"
+  );
+});
+
+test("YHIH lighting & smoke: desktop-only shadows and dynamic day/night/pavilion smoke tint", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+
+  // 1) Desktop-only shadows: enabled only on desktop Shader ("high"), disabled on Clean ("low") and touch devices.
+  const shadowFns = [
+    loadFunctionFromSource(gameSrc, /function isDesktopShadowEnabled\(/),
+    loadFunctionFromSource(gameSrc, /function syncShadowSettings\(/)
+  ].join("\n");
+  const checkShadow = (gfxQuality, isTouchDevice) => {
+    const renderer = { shadowMap: { enabled: false, type: 0, needsUpdate: false } };
+    const sunLight = { castShadow: false };
+    vm.runInNewContext(`${shadowFns}\nsyncShadowSettings();`, {
+      gfxQuality,
+      isTouchDevice,
+      renderer,
+      sunLight,
+      THREE: { PCFSoftShadowMap: 2 }
+    });
+    return { enabled: renderer.shadowMap.enabled, castShadow: sunLight.castShadow };
+  };
+  assert.deepEqual(checkShadow("high", false), { enabled: true, castShadow: true });
+  assert.deepEqual(checkShadow("low", false), { enabled: false, castShadow: false });
+  assert.deepEqual(checkShadow("high", true), { enabled: false, castShadow: false });
+  assert.match(gameSrc, /buildLabAmenities\(\);\s+applyPropShadowFlags\(mainWorldOnlyGroup\);/);
+
+  // 2) Dynamic smoke tint reacts to pavilion warm lamps vs night/sunset/day outdoors.
+  const tintFnSrc = loadFunctionFromSource(gameSrc, /function getSmokeTint\(/);
+  const tintAt = (pos, state) => vm.runInNewContext(`(${tintFnSrc})(pos)`, {
+    pos,
+    isPersonalWorld: () => Boolean(state.personal),
+    isNight: Boolean(state.isNight),
+    lastTimePhaseLabel: state.phase || "DAY"
+  });
+  const pavPos = { x: -23.6, y: 4.0, z: 12.6 };
+  const outPos = { x: 10.0, y: 4.0, z: 25.0 };
+  assert.equal(tintAt(pavPos, { isNight: true, phase: "NIGHT" }), 0xffe7b8, "Pavilion night gets warm lamp glow");
+  assert.equal(tintAt(outPos, { isNight: true, phase: "NIGHT" }), 0xb8cde0, "Outdoor night gets cool moonlit tint");
+  assert.equal(tintAt(outPos, { isNight: false, phase: "SUNSET" }), 0xf8d7c0, "Sunset gets twilight tint");
+  assert.equal(tintAt(outPos, { isNight: false, phase: "DAY" }), 0xf1f5f9, "Daylight stays crisp neutral");
+  assert.equal(tintAt(pavPos, { isNight: true, phase: "NIGHT", personal: true }), 0xb8cde0, "Personal world ignores campus pavilion bounds");
+
+  // 3) FX pool applies optional smoke tint and resets to white on untinted puffs.
+  const { createFxSystem, scene, children, Vec3 } = loadFxSystem();
+  const fx = createFxSystem(scene, null, { maxParticles: 2 });
+  fx.spawnSmokePuff(new Vec3(), 0, 1, 0, 0.1, 1, 0.5, { color: 0xffe7b8 });
+  assert.equal([...children][0].material.color.hex, 0xffe7b8);
+  fx.update(2);
+  fx.spawnSmokePuff(new Vec3(), 0, 1, 0, 0.1, 1, 0.5, {});
+  assert.equal([...children][0].material.color.hex, 0xffffff);
 });

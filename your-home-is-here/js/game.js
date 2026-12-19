@@ -65,7 +65,7 @@
     }
   }
   syncWorldBounds();
-  const CLIENT_VERSION = "0.5.7";
+  const CLIENT_VERSION = "0.5.8";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
   let idleKicked = false;
@@ -396,6 +396,8 @@
     const ctx = cv.getContext("2d");
     drawFn(ctx, 16, 16);
     const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true;
@@ -743,7 +745,8 @@
       transparent: Boolean(cfg.transparent),
       opacity: cfg.opacity != null ? cfg.opacity : cfg.transparent ? 0.58 : 1,
       emissive: cfg.emissive ? new THREE.Color(cfg.emissive) : new THREE.Color(0x000000),
-      emissiveIntensity: cfg.emissiveIntensity || 0
+      emissiveIntensity: cfg.emissiveIntensity || 0,
+      vertexColors: true
     };
     if (pbr && pbr.normalMap) {
       matOpts.normalMap = isLow ? null : pbr.normalMap;
@@ -765,25 +768,17 @@
     return mat;
   }
 
+  const grassSideMat = makeMat(textures.grassSide, { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.65 });
+  const grassTopMat = makeMat(textures.grassTop, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 });
+  const dirtMat = makeMat(textures.dirt, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 });
+  const woodSideMat = makeMat(textures.woodSide, { roughness: 0.84, metalness: 0.02 });
+  const woodTopMat = makeMat(textures.woodTop, { roughness: 0.84, metalness: 0.02 });
+
   const blockMaterials = {
-    grass: [
-      makeMat(textures.grassSide, { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.65 }),
-      makeMat(textures.grassSide, { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.65 }),
-      makeMat(textures.grassTop, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 }),
-      makeMat(textures.dirt, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 }),
-      makeMat(textures.grassSide, { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.65 }),
-      makeMat(textures.grassSide, { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.65 })
-    ],
-    dirt: makeMat(textures.dirt, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.6 }),
+    grass: [grassSideMat, grassSideMat, grassTopMat, dirtMat, grassSideMat, grassSideMat],
+    dirt: dirtMat,
     stone: makeMat(textures.stone, { roughness: 0.88, metalness: 0.04, envMapIntensity: 0.78 }),
-    wood: [
-      makeMat(textures.woodSide, { roughness: 0.84, metalness: 0.02 }),
-      makeMat(textures.woodSide, { roughness: 0.84, metalness: 0.02 }),
-      makeMat(textures.woodTop, { roughness: 0.84, metalness: 0.02 }),
-      makeMat(textures.woodTop, { roughness: 0.84, metalness: 0.02 }),
-      makeMat(textures.woodSide, { roughness: 0.84, metalness: 0.02 }),
-      makeMat(textures.woodSide, { roughness: 0.84, metalness: 0.02 })
-    ],
+    wood: [woodSideMat, woodSideMat, woodTopMat, woodTopMat, woodSideMat, woodSideMat],
     planks: makeMat(textures.planks, { roughness: 0.72, metalness: 0.03 }),
     brick: makeMat(textures.brick, { roughness: 0.86, metalness: 0.03 }),
     glass: makeMat(textures.glass, { transparent: true, opacity: 0.54, roughness: 0.08, metalness: 0.16, envMapIntensity: 1.45 }),
@@ -1115,7 +1110,17 @@
 
   const sunLight = new THREE.DirectionalLight(0xfff5db, 0.62);
   sunLight.position.set(22, 36, 20);
+  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.camera.near = 2;
+  sunLight.shadow.camera.far = 110;
+  sunLight.shadow.camera.left = -28;
+  sunLight.shadow.camera.right = 28;
+  sunLight.shadow.camera.top = 28;
+  sunLight.shadow.camera.bottom = -28;
+  sunLight.shadow.bias = -0.0008;
+  sunLight.shadow.normalBias = 0.035;
   scene.add(sunLight);
+  scene.add(sunLight.target);
 
   const pooledLanternLights = [];
   for (let i = 0; i < 4; i++) {
@@ -1341,10 +1346,20 @@
     return pts;
   })();
 
+  function ensureWhiteVertexColors(geo) {
+    if (!geo || !geo.attributes || !geo.attributes.position) return geo;
+    const count = geo.attributes.position.count;
+    const col = new Float32Array(count * 3);
+    col.fill(1);
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    return geo;
+  }
+
   // Subtle first-person held item in corner
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const stairGeo = createStairGeo();
-  const heldMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), blockMaterials.grass);
+  const boxGeo = ensureWhiteVertexColors(new THREE.BoxGeometry(1, 1, 1));
+  const stairGeo = ensureWhiteVertexColors(createStairGeo());
+  const heldMesh = new THREE.Mesh(boxGeo, blockMaterials.grass);
+  heldMesh.scale.setScalar(0.28);
   heldMesh.position.set(0.42, -0.34, -0.56);
   heldMesh.rotation.set(0.25, -0.55, 0.1);
   camera.add(heldMesh);
@@ -1354,6 +1369,56 @@
     typeof window.matchMedia === "function" &&
     window.matchMedia("(pointer: coarse)").matches &&
     !window.matchMedia("(any-pointer: fine)").matches;
+
+  function isDesktopShadowEnabled() {
+    return gfxQuality !== "low" && !isTouchDevice;
+  }
+
+  function syncShadowSettings() {
+    const enabled = isDesktopShadowEnabled();
+    if (renderer.shadowMap) {
+      renderer.shadowMap.enabled = enabled;
+      if (THREE.PCFSoftShadowMap != null) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    sunLight.castShadow = enabled;
+    const hideBlobs = enabled;
+    const syncBlobs = (root) => {
+      if (!root) return;
+      root.traverse((obj) => {
+        if (obj && obj.isMesh && obj.userData && obj.userData.isBlobShadow) {
+          obj.visible = !hideBlobs;
+        }
+      });
+    };
+    if (typeof mainWorldOnlyGroup !== "undefined") syncBlobs(mainWorldOnlyGroup);
+    if (typeof placedProps !== "undefined" && Array.isArray(placedProps)) {
+      for (let i = 0; i < placedProps.length; i++) syncBlobs(placedProps[i].group);
+    }
+    if (typeof remotePlayers !== "undefined" && remotePlayers) {
+      remotePlayers.forEach((entry) => { if (entry && entry.grp) syncBlobs(entry.grp); });
+    }
+  }
+
+  function applyPropShadowFlags(group) {
+    if (!group) return;
+    const realShadows = isDesktopShadowEnabled();
+    group.traverse((obj) => {
+      if (!obj || !obj.isMesh) return;
+      if (obj.userData && obj.userData.isBlobShadow) {
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+        obj.visible = !realShadows;
+        return;
+      }
+      const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      const isTrans = Boolean(mat && mat.transparent);
+      obj.castShadow = !isTrans;
+      obj.receiveShadow = true;
+    });
+  }
+
+  syncShadowSettings();
 
   // 1st-Person Cigarette Rig & Smoke (shown while a cigarette is lit)
   const cigaretteRig = new THREE.Group();
@@ -1517,17 +1582,38 @@
     sendMove(true);
   }
 
+  function getSmokeTint(worldPos) {
+    const inPav =
+      !isPersonalWorld() &&
+      worldPos &&
+      worldPos.x >= -30 &&
+      worldPos.x <= -17 &&
+      worldPos.z >= 6 &&
+      worldPos.z <= 17 &&
+      worldPos.y <= 9;
+    const isTwilight = lastTimePhaseLabel === "SUNSET" || lastTimePhaseLabel === "DAWN";
+    if (inPav) {
+      if (isNight) return 0xffe7b8;      // warm pavilion pendant lamp glow
+      if (isTwilight) return 0xffd8be;   // warm dusk blend under roof
+      return 0xf3f1ec;                   // shaded daytime warm white
+    }
+    if (isNight) return 0xb8cde0;        // cool moonlit night smoke
+    if (isTwilight) return 0xf8d7c0;     // golden twilight tint
+    return 0xf1f5f9;                     // crisp daylight smoke
+  }
+
   // A ring of small puffs around `origin`, perpendicular to `dir`, drifting forward and widening.
   const ringRight = new THREE.Vector3();
   const ringUp = new THREE.Vector3();
   const ringPuffPos = new THREE.Vector3();
   const ringWorldUp = new THREE.Vector3(0, 1, 0);
-  const ringLook = { sway: 0, opacityPower: 1.6, endScaleAdd: 0.08 };
+  const ringLook = { sway: 0, opacityPower: 1.6, endScaleAdd: 0.08, color: 0xf1f5f9 };
   function spawnSmokeRing(origin, dir) {
     ringRight.crossVectors(dir, ringWorldUp);
     if (ringRight.lengthSq() < 1e-4) ringRight.set(1, 0, 0);
     ringRight.normalize();
     ringUp.crossVectors(ringRight, dir).normalize();
+    ringLook.color = getSmokeTint(origin);
     for (let i = 0; i < SMOKE_RING_PUFFS; i++) {
       const a = (i / SMOKE_RING_PUFFS) * Math.PI * 2;
       const c = Math.cos(a);
@@ -1619,10 +1705,11 @@
     }
   }
 
-  const smokeLook = { sway: 0.08, opacityPower: 1.35, endScaleAdd: 0 };
+  const smokeLook = { sway: 0.08, opacityPower: 1.35, endScaleAdd: 0, color: 0xf1f5f9 };
   function spawnSmokePuff(worldPos, vx, vy, vz, startScale, maxLife, startOpacity) {
     // Puffs grow to 3.4x their start scale plus 0.35; the FX default is 2.4x.
     smokeLook.endScaleAdd = startScale + 0.35;
+    smokeLook.color = getSmokeTint(worldPos);
     fxSystem.spawnSmokePuff(worldPos, vx, vy, vz, startScale, maxLife || 2.1, startOpacity || 0.45, smokeLook);
   }
 
@@ -1936,6 +2023,67 @@
   // Separate buildingMap (for 311 Hall + Stairwell + Elevator) + procedural 256x256 terrain + diffMap
   const buildingMap = new Map(); // key -> blockId or "__AIR__"
   const diffMap = new Map();     // key -> blockId or "__DEL__"
+  const diffChunkIndex = new Map(); // "cx,cz" -> { keys: Set<string>, minY: number, maxY: number }
+
+  function setDiffEntry(k, val) {
+    diffMap.set(k, val);
+    const [dx, dy, dz] = parseKey(k);
+    const ck = `${Math.floor(dx / CHUNK_SIZE)},${Math.floor(dz / CHUNK_SIZE)}`;
+    let rec = diffChunkIndex.get(ck);
+    if (!rec) {
+      rec = { keys: new Set(), minY: dy, maxY: dy };
+      diffChunkIndex.set(ck, rec);
+    } else {
+      if (dy < rec.minY) rec.minY = dy;
+      if (dy > rec.maxY) rec.maxY = dy;
+    }
+    rec.keys.add(k);
+  }
+
+  function deleteDiffEntry(k) {
+    if (!diffMap.delete(k)) return;
+    const [dx, dy, dz] = parseKey(k);
+    const ck = `${Math.floor(dx / CHUNK_SIZE)},${Math.floor(dz / CHUNK_SIZE)}`;
+    const rec = diffChunkIndex.get(ck);
+    if (!rec) return;
+    rec.keys.delete(k);
+    if (rec.keys.size === 0) {
+      diffChunkIndex.delete(ck);
+      return;
+    }
+    if (dy === rec.minY || dy === rec.maxY) {
+      let mn = Infinity;
+      let mx = -Infinity;
+      rec.keys.forEach((rk) => {
+        const ry = parseKey(rk)[1];
+        if (ry < mn) mn = ry;
+        if (ry > mx) mx = ry;
+      });
+      rec.minY = mn;
+      rec.maxY = mx;
+    }
+  }
+
+  function clearDiffEntries() {
+    diffMap.clear();
+    diffChunkIndex.clear();
+  }
+
+  function getChunkDiffBounds(cx, cz) {
+    let hasAny = false;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const rec = diffChunkIndex.get(`${cx + dx},${cz + dz}`);
+        if (!rec || rec.keys.size === 0) continue;
+        hasAny = true;
+        if (rec.minY < minY) minY = rec.minY;
+        if (rec.maxY > maxY) maxY = rec.maxY;
+      }
+    }
+    return { hasAny, minY, maxY };
+  }
   let roomAssignments = {};
   ROOMS_META.forEach((r) => {
     roomAssignments[r.id] = { owner: "", ownerKey: "" };
@@ -2613,7 +2761,7 @@
       if (v !== "__DEL__") return;
       const [bx, by, bz] = parseKey(k);
       if (isLabBuildingZone(bx, by, bz) && !findRoomEditAt(bx, by, bz) && getBaseBlockAt(bx, by, bz) !== null) {
-        diffMap.delete(k);
+        deleteDiffEntry(k);
         changed = true;
       }
     });
@@ -2622,17 +2770,17 @@
   }
 
   function applySavedDiff() {
-    diffMap.clear();
+    clearDiffEntries();
     try {
       const raw = localStorage.getItem(`${STORAGE_KEY}_${currentWorldId}`);
       if (!raw) return;
       const diff = JSON.parse(raw);
       if (diff && Array.isArray(diff.del)) {
-        diff.del.forEach((k) => diffMap.set(k, "__DEL__"));
+        diff.del.forEach((k) => setDiffEntry(k, "__DEL__"));
       }
       if (diff && Array.isArray(diff.add)) {
         diff.add.forEach(([k, id]) => {
-          if (BLOCK_BY_ID[id]) diffMap.set(k, id);
+          if (BLOCK_BY_ID[id]) setDiffEntry(k, id);
         });
       }
       healSavedBuildingDiff();
@@ -2732,7 +2880,7 @@
     );
   }
 
-  const GLASS_FACES = [
+  const FACE_AXES = [
     { n: [1, 0, 0],  r: [0, 0, -1], u: [0, 1, 0] },
     { n: [-1, 0, 0], r: [0, 0, 1],  u: [0, 1, 0] },
     { n: [0, 1, 0],  r: [1, 0, 0],  u: [0, 0, -1] },
@@ -2755,7 +2903,7 @@
       const cy0 = y + 0.5;
       const cz0 = z + 0.5;
       for (let f = 0; f < 6; f++) {
-        const face = GLASS_FACES[f];
+        const face = FACE_AXES[f];
         const [nx, ny, nz] = face.n;
         const nId = getBlockAt(x + nx, y + ny, z + nz);
         if (nId === "glass" || isOpaqueAt(x + nx, y + ny, z + nz)) continue;
@@ -2836,6 +2984,14 @@
     loadedChunks.delete(ck);
   }
 
+  const AO_CURVE = [1.0, 0.86, 0.72, 0.56];
+
+  function getBlockFaceMaterial(blockId, faceIdx) {
+    const bm = blockMaterials[blockId];
+    if (!bm) return null;
+    return Array.isArray(bm) ? bm[faceIdx] : bm;
+  }
+
   function buildChunk(cx, cz) {
     const ck = chunkKey(cx, cz);
     unloadChunk(ck);
@@ -2849,35 +3005,51 @@
     const minX = Math.max(WORLD_MIN_X, x0);
     const minZ = Math.max(WORLD_MIN_Z, z0);
 
-    // Quick upper Y bound inside chunk
+    // Quick upper/lower Y bounds using spatial diffChunkIndex (O(1) 3x3 chunk lookup)
     const hasBuilding = x1 >= -43 && minX <= 20 && z1 >= -16 && minZ <= 18;
     const hasMine = x1 >= -36 && minX <= 30 && z1 >= -128 && minZ <= -69;
     const nearHills = Math.hypot(Math.max(Math.abs(minX), Math.abs(x1)), Math.max(Math.abs(minZ), Math.abs(z1))) >= 64;
-    const scanMaxY = hasBuilding ? WORLD_MAX_Y : hasMine ? 29 : nearHills ? 22 : 8;
-    const hasDiffs = diffMap.size > 0;
-    const maxScan = hasDiffs ? WORLD_MAX_Y : scanMaxY;
+    const baseMaxY = hasBuilding ? WORLD_MAX_Y : hasMine ? 29 : nearHills ? 22 : 8;
+    const diffBounds = getChunkDiffBounds(cx, cz);
+    const maxScan = Math.min(WORLD_MAX_Y, diffBounds.hasAny ? Math.max(baseMaxY, diffBounds.maxY + 1) : baseMaxY);
+    const scanMinY = diffBounds.hasAny && diffBounds.minY <= 0 ? Math.max(WORLD_MIN_Y, diffBounds.minY - 1) : 0;
 
-    const buckets = {};
-    BLOCKS.forEach((b) => {
-      buckets[b.id] = [];
-    });
+    const lenX = x1 - minX + 1;
+    const lenY = maxScan - scanMinY + 1;
+    const lenZ = z1 - minZ + 1;
+    const grid = new Array(lenX * lenY * lenZ);
+    const strideY = lenZ;
+    const strideX = lenY * lenZ;
 
-    let minChunkDiffY = 2;
-    if (hasDiffs) {
-      for (const dk of diffMap.keys()) {
-        const [dx, dy, dz] = parseKey(dk);
-        if (dy < minChunkDiffY && dx >= minX - 1 && dx <= x1 + 1 && dz >= minZ - 1 && dz <= z1 + 1) {
-          minChunkDiffY = dy;
-        }
-      }
-    }
-    const scanMinY = minChunkDiffY <= 0 ? Math.max(WORLD_MIN_Y, minChunkDiffY - 1) : 0;
-    for (let x = minX; x <= x1; x++) {
-      for (let z = minZ; z <= z1; z++) {
-        for (let y = scanMinY; y <= maxScan; y++) {
-          if (hasDiffs && y > scanMaxY && !diffMap.has(kOf(x, y, z))) continue;
-          const id = getBlockAt(x, y, z);
-          if (!id || !buckets[id]) continue;
+    // Padded 1-block halo opacity cache: eliminates string-key allocations during face culling and corner AO.
+    const padX = lenX + 2;
+    const padY = lenY + 2;
+    const padZ = lenZ + 2;
+    const padStrideY = padZ;
+    const padStrideX = padY * padZ;
+    const opaquePad = new Uint8Array(padX * padY * padZ);
+    const padAt = (bx, by, bz) => opaquePad[(bx - minX + 1) * padStrideX + (by - scanMinY + 1) * padStrideY + (bz - minZ + 1)];
+
+    const glassList = [];
+    const stairList = [];
+
+    for (let x = minX - 1; x <= x1 + 1; x++) {
+      const inX = x >= minX && x <= x1;
+      const ixOff = (x - minX) * strideX;
+      const pxOff = (x - minX + 1) * padStrideX;
+      for (let z = minZ - 1; z <= z1 + 1; z++) {
+        const inZ = z >= minZ && z <= z1;
+        const iz = z - minZ;
+        const pz = z - minZ + 1;
+        for (let y = scanMinY - 1; y <= maxScan + 1; y++) {
+          const inY = y >= scanMinY && y <= maxScan;
+          const id = (y > baseMaxY && !diffMap.has(kOf(x, y, z))) ? null : getBlockAt(x, y, z);
+          if (!id || !BLOCK_BY_ID[id]) continue;
+          const def = BLOCK_BY_ID[id];
+          if (!(isTransparentBlock(id) || (def && def.stair))) {
+            opaquePad[pxOff + (y - scanMinY + 1) * padStrideY + pz] = 1;
+          }
+          if (!inX || !inY || !inZ) continue;
           if (isLightBlock(id)) {
             const lk = kOf(x, y, z);
             if (!lanternPositions.has(lk)) {
@@ -2886,39 +3058,242 @@
               lanternPositions.set(lk, { x: x + 0.5, y: y + 0.5, z: z + 0.5, color });
             }
           }
-          if (isExposed(x, y, z)) {
-            buckets[id].push([x, y, z]);
+          if (id === "glass") {
+            if (isExposed(x, y, z)) glassList.push([x, y, z]);
+            continue;
+          }
+          if (def && def.stair) {
+            if (isExposed(x, y, z)) stairList.push([x, y, z]);
+            continue;
+          }
+          grid[ixOff + (y - scanMinY) * strideY + iz] = id;
+        }
+      }
+    }
+
+    const calcPadCornerAo = (bx, by, bz, face, sr, su) => {
+      const [nx, ny, nz] = face.n;
+      const [rx, ry, rz] = face.r;
+      const [ux, uy, uz] = face.u;
+      const px = bx + nx;
+      const py = by + ny;
+      const pz = bz + nz;
+      const s1 = padAt(px + sr * rx, py + sr * ry, pz + sr * rz);
+      const s2 = padAt(px + su * ux, py + su * uy, pz + su * uz);
+      if (s1 && s2) return AO_CURVE[3];
+      const corner = padAt(px + sr * rx + su * ux, py + sr * ry + su * uy, pz + sr * rz + su * uz);
+      return AO_CURVE[s1 + s2 + corner];
+    };
+
+    // Per-material merged face buffers with face culling, uniform-AO greedy merging, and smooth corner AO.
+    const matBuckets = new Map();
+    const getMatBucket = (mat, transparent, noCastShadow) => {
+      const key = `${mat.uuid}:${transparent ? 1 : 0}:${noCastShadow ? 1 : 0}`;
+      let b = matBuckets.get(key);
+      if (!b) {
+        b = {
+          mat,
+          transparent,
+          noCastShadow,
+          positions: [],
+          normals: [],
+          uvs: [],
+          colors: [],
+          indices: [],
+          vCount: 0
+        };
+        matBuckets.set(key, b);
+      }
+      return b;
+    };
+
+    const emitQuad = (bucket, bx, by, bz, face, w, h, ao0, ao1, ao2, ao3) => {
+      const [nx, ny, nz] = face.n;
+      const [rx, ry, rz] = face.r;
+      const [ux, uy, uz] = face.u;
+      const fcX = bx + 0.5 + nx * 0.5;
+      const fcY = by + 0.5 + ny * 0.5;
+      const fcZ = bz + 0.5 + nz * 0.5;
+      const wr0 = -0.5;
+      const wr1 = w - 0.5;
+      const hu0 = -0.5;
+      const hu1 = h - 0.5;
+
+      const pos = bucket.positions;
+      const norm = bucket.normals;
+      const uv = bucket.uvs;
+      const col = bucket.colors;
+      const idx = bucket.indices;
+      const v0 = bucket.vCount;
+
+      pos.push(
+        fcX + wr0 * rx + hu0 * ux, fcY + wr0 * ry + hu0 * uy, fcZ + wr0 * rz + hu0 * uz,
+        fcX + wr1 * rx + hu0 * ux, fcY + wr1 * ry + hu0 * uy, fcZ + wr1 * rz + hu0 * uz,
+        fcX + wr1 * rx + hu1 * ux, fcY + wr1 * ry + hu1 * uy, fcZ + wr1 * rz + hu1 * uz,
+        fcX + wr0 * rx + hu1 * ux, fcY + wr0 * ry + hu1 * uy, fcZ + wr0 * rz + hu1 * uz
+      );
+      norm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      uv.push(0, 0, w, 0, w, h, 0, h);
+      col.push(
+        ao0, ao0, ao0,
+        ao1, ao1, ao1,
+        ao2, ao2, ao2,
+        ao3, ao3, ao3
+      );
+      // Flip triangulation diagonal when opposite AO sum is darker to eliminate diagonal shadow artifacts.
+      if (ao0 + ao2 < ao1 + ao3) {
+        idx.push(v0 + 1, v0 + 2, v0 + 3, v0 + 1, v0 + 3, v0);
+      } else {
+        idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
+      }
+      bucket.vCount = v0 + 4;
+    };
+
+    const faceSliceSpecs = [
+      { f: 0, sLen: lenX, uLen: lenZ, vLen: lenY },
+      { f: 1, sLen: lenX, uLen: lenZ, vLen: lenY },
+      { f: 2, sLen: lenY, uLen: lenX, vLen: lenZ },
+      { f: 3, sLen: lenY, uLen: lenX, vLen: lenZ },
+      { f: 4, sLen: lenZ, uLen: lenX, vLen: lenY },
+      { f: 5, sLen: lenZ, uLen: lenX, vLen: lenY }
+    ];
+
+    for (let fi = 0; fi < 6; fi++) {
+      const cfg = faceSliceSpecs[fi];
+      const face = FACE_AXES[cfg.f];
+      const [nx, ny, nz] = face.n;
+      const mask = new Array(cfg.uLen * cfg.vLen);
+
+      for (let s = 0; s < cfg.sLen; s++) {
+        let anyCell = false;
+        for (let iv = 0; iv < cfg.vLen; iv++) {
+          const rowOff = iv * cfg.uLen;
+          for (let iu = 0; iu < cfg.uLen; iu++) {
+            let bx, by, bz;
+            if (fi === 0) { bx = minX + s; by = scanMinY + iv; bz = z1 - iu; }
+            else if (fi === 1) { bx = minX + s; by = scanMinY + iv; bz = minZ + iu; }
+            else if (fi === 2) { bx = minX + iu; by = scanMinY + s; bz = z1 - iv; }
+            else if (fi === 3) { bx = minX + iu; by = scanMinY + s; bz = minZ + iv; }
+            else if (fi === 4) { bx = minX + iu; by = scanMinY + iv; bz = minZ + s; }
+            else { bx = x1 - iu; by = scanMinY + iv; bz = minZ + s; }
+
+            const id = grid[(bx - minX) * strideX + (by - scanMinY) * strideY + (bz - minZ)];
+            if (!id) {
+              mask[rowOff + iu] = null;
+              continue;
+            }
+            const transparent = isTransparentBlock(id);
+            const nbOpaque = padAt(bx + nx, by + ny, bz + nz) === 1;
+            const culled = transparent
+              ? (nbOpaque || getBlockAt(bx + nx, by + ny, bz + nz) === id)
+              : nbOpaque;
+            if (culled) {
+              mask[rowOff + iu] = null;
+              continue;
+            }
+            const mat = getBlockFaceMaterial(id, cfg.f);
+            if (!mat) {
+              mask[rowOff + iu] = null;
+              continue;
+            }
+            const lightBlk = isLightBlock(id);
+            let ao0 = 1, ao1 = 1, ao2 = 1, ao3 = 1;
+            if (!lightBlk && !transparent) {
+              ao0 = calcPadCornerAo(bx, by, bz, face, -1, -1);
+              ao1 = calcPadCornerAo(bx, by, bz, face, 1, -1);
+              ao2 = calcPadCornerAo(bx, by, bz, face, 1, 1);
+              ao3 = calcPadCornerAo(bx, by, bz, face, -1, 1);
+            }
+            const uniformAo = ao0 === ao1 && ao1 === ao2 && ao2 === ao3;
+            const noCast = transparent;
+            mask[rowOff + iu] = {
+              bx, by, bz, mat, transparent, noCast, ao0, ao1, ao2, ao3, uniformAo,
+              mergeKey: uniformAo ? `${mat.uuid}:${transparent ? 1 : 0}:${noCast ? 1 : 0}:${ao0}` : ""
+            };
+            anyCell = true;
+          }
+        }
+        if (!anyCell) continue;
+
+        for (let iv = 0; iv < cfg.vLen; iv++) {
+          const rowOff = iv * cfg.uLen;
+          for (let iu = 0; iu < cfg.uLen; iu++) {
+            const cell = mask[rowOff + iu];
+            if (!cell) continue;
+            let w = 1;
+            let h = 1;
+            if (cell.uniformAo) {
+              const mk = cell.mergeKey;
+              while (iu + w < cfg.uLen) {
+                const next = mask[rowOff + iu + w];
+                if (!next || next.mergeKey !== mk) break;
+                w++;
+              }
+              outerH: while (iv + h < cfg.vLen) {
+                const nRow = (iv + h) * cfg.uLen;
+                for (let k = 0; k < w; k++) {
+                  const next = mask[nRow + iu + k];
+                  if (!next || next.mergeKey !== mk) break outerH;
+                }
+                h++;
+              }
+              for (let dv = 0; dv < h; dv++) {
+                const cRow = (iv + dv) * cfg.uLen;
+                for (let du = 0; du < w; du++) mask[cRow + iu + du] = null;
+              }
+            } else {
+              mask[rowOff + iu] = null;
+            }
+            const bucket = getMatBucket(cell.mat, cell.transparent, cell.noCast);
+            emitQuad(bucket, cell.bx, cell.by, cell.bz, face, w, h, cell.ao0, cell.ao1, cell.ao2, cell.ao3);
           }
         }
       }
     }
 
     const meshes = [];
-    BLOCKS.forEach((b) => {
-      const list = buckets[b.id];
-      if (!list || list.length === 0) return;
-      if (b.id === "glass") {
-        const gm = buildConnectedGlassMesh(list);
-        if (gm) {
-          scene.add(gm);
-          meshes.push(gm);
-        }
-        return;
+    matBuckets.forEach((b) => {
+      if (b.positions.length === 0) return;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(b.positions, 3));
+      geo.setAttribute("normal", new THREE.Float32BufferAttribute(b.normals, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(b.uvs, 2));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(b.colors, 3));
+      geo.setIndex(b.indices);
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, b.mat);
+      mesh.userData.ownGeo = true;
+      if (b.transparent) mesh.renderOrder = 2;
+      mesh.castShadow = !b.noCastShadow;
+      mesh.receiveShadow = !b.transparent;
+      scene.add(mesh);
+      meshes.push(mesh);
+    });
+
+    if (glassList.length > 0) {
+      const gm = buildConnectedGlassMesh(glassList);
+      if (gm) {
+        gm.castShadow = false;
+        gm.receiveShadow = false;
+        scene.add(gm);
+        meshes.push(gm);
       }
-      const geo = b.stair ? stairGeo : boxGeo;
-      const im = new THREE.InstancedMesh(geo, blockMaterials[b.id], list.length);
-      im.userData.blockId = b.id;
-      im.userData.coords = list;
-      for (let i = 0; i < list.length; i++) {
-        const [bx, by, bz] = list[i];
+    }
+
+    if (stairList.length > 0) {
+      const im = new THREE.InstancedMesh(stairGeo, blockMaterials.stairs, stairList.length);
+      im.userData.blockId = "stairs";
+      im.castShadow = true;
+      im.receiveShadow = true;
+      for (let i = 0; i < stairList.length; i++) {
+        const [bx, by, bz] = stairList[i];
         tempMatrix.makeTranslation(bx + 0.5, by + 0.5, bz + 0.5);
         im.setMatrixAt(i, tempMatrix);
       }
       im.instanceMatrix.needsUpdate = true;
-      if (isTransparentBlock(b.id)) im.renderOrder = 2;
       scene.add(im);
       meshes.push(im);
-    });
+    }
 
     loadedChunks.set(ck, { meshes });
   }
@@ -2963,6 +3338,11 @@
     if (lx === CHUNK_SIZE - 1) toRebuild.add(chunkKey(cx + 1, cz));
     if (lz === 0) toRebuild.add(chunkKey(cx, cz - 1));
     if (lz === CHUNK_SIZE - 1) toRebuild.add(chunkKey(cx, cz + 1));
+    // Corner AO also reads diagonal neighbor chunks.
+    if (lx === 0 && lz === 0) toRebuild.add(chunkKey(cx - 1, cz - 1));
+    if (lx === 0 && lz === CHUNK_SIZE - 1) toRebuild.add(chunkKey(cx - 1, cz + 1));
+    if (lx === CHUNK_SIZE - 1 && lz === 0) toRebuild.add(chunkKey(cx + 1, cz - 1));
+    if (lx === CHUNK_SIZE - 1 && lz === CHUNK_SIZE - 1) toRebuild.add(chunkKey(cx + 1, cz + 1));
 
     // Prune light positions whose block was removed or replaced
     lanternPositions.forEach((_, lk) => {
@@ -2993,7 +3373,7 @@
   // Hotbar UI (1-9, 0, -) & Block Inventory
   let activeSlotIdx = 0;
   let invMenuOpen = false;
-  const pebbleGeo = new THREE.SphereGeometry(0.11, 10, 8);
+  const pebbleGeo = ensureWhiteVertexColors(new THREE.SphereGeometry(0.11, 10, 8));
   const gunMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.72 });
   function selectHotbarSlot(idx) {
     activeSlotIdx = ((idx % HOTBAR_BLOCKS.length) + HOTBAR_BLOCKS.length) % HOTBAR_BLOCKS.length;
@@ -3206,6 +3586,13 @@
     return ((raw % FULL_DAY_CYCLE_SEC) + FULL_DAY_CYCLE_SEC) % FULL_DAY_CYCLE_SEC;
   }
 
+  const _shadowDir = new THREE.Vector3();
+  const _shadowRight = new THREE.Vector3();
+  const _shadowUp = new THREE.Vector3();
+  const _shadowWorldUp = new THREE.Vector3(0, 1, 0);
+  const SHADOW_TEXEL_SIZE = 56 / 1024;
+  let lastShadowSunAngle = -999;
+
   function updateDayNightCycle(force) {
     const cycleSec = getCycleSec();
     const theta = (cycleSec / FULL_DAY_CYCLE_SEC) * Math.PI * 2;
@@ -3227,12 +3614,35 @@
       mugeunMoonSprite.material.opacity = Math.min(1, Math.max(0, (moonElev + 0.18) / 0.20));
     }
 
-    // Orbit directional light cleanly above horizon
-    if (sunElev >= 0) {
-      sunLight.position.set(sunHoriz * 32, Math.max(8, sunElev * 42), -14);
-    } else {
-      sunLight.position.set(-sunHoriz * 32, Math.max(10, moonElev * 42), -14);
+    // Update directional light angle only in >= 0.5 deg steps and texel-snap shadow center in light space to stop edge shimmer
+    const angStep = Math.PI / 360;
+    const quantAngle = Math.round(sunAngle / angStep) * angStep;
+    const qElev = Math.sin(quantAngle);
+    const qHoriz = Math.cos(quantAngle);
+    const qMoonElev = -qElev;
+    if (force || Math.abs(quantAngle - lastShadowSunAngle) >= angStep * 0.5) {
+      lastShadowSunAngle = quantAngle;
+      if (qElev >= 0) {
+        _shadowDir.set(qHoriz * 32, Math.max(8, qElev * 42), -14);
+      } else {
+        _shadowDir.set(-qHoriz * 32, Math.max(10, qMoonElev * 42), -14);
+      }
     }
+    const dirNorm = _shadowDir.clone().normalize();
+    _shadowRight.crossVectors(_shadowWorldUp, dirNorm);
+    if (_shadowRight.lengthSq() < 1e-4) _shadowRight.set(1, 0, 0);
+    _shadowRight.normalize();
+    _shadowUp.crossVectors(dirNorm, _shadowRight).normalize();
+    const baseY = Math.max(3, Math.round(player.y));
+    const uCoord = Math.round((player.x * _shadowRight.x + baseY * _shadowRight.y + player.z * _shadowRight.z) / SHADOW_TEXEL_SIZE) * SHADOW_TEXEL_SIZE;
+    const vCoord = Math.round((player.x * _shadowUp.x + baseY * _shadowUp.y + player.z * _shadowUp.z) / SHADOW_TEXEL_SIZE) * SHADOW_TEXEL_SIZE;
+    const dCoord = player.x * dirNorm.x + baseY * dirNorm.y + player.z * dirNorm.z;
+    const tx = _shadowRight.x * uCoord + _shadowUp.x * vCoord + dirNorm.x * dCoord;
+    const ty = _shadowRight.y * uCoord + _shadowUp.y * vCoord + dirNorm.y * dCoord;
+    const tz = _shadowRight.z * uCoord + _shadowUp.z * vCoord + dirNorm.z * dCoord;
+    sunLight.target.position.set(tx, ty, tz);
+    sunLight.position.set(tx + _shadowDir.x, ty + _shadowDir.y, tz + _shadowDir.z);
+    sunLight.target.updateMatrixWorld();
 
     // Smoothly blend Sky, Fog, Sunlight, Clouds, and Stars across Day / Sunset / Night / Dawn
     const twiSky = isSunsetSide ? SUNSET_SKY : DAWN_SKY;
@@ -3278,8 +3688,9 @@
 
     scene.background.copy(_skyCol);
     scene.fog.color.copy(_skyCol);
+    const horizonFade = Math.min(1, Math.abs(sunElev) / 0.06);
     hemiLight.intensity = hemiI;
-    sunLight.intensity = sunI;
+    sunLight.intensity = sunI * horizonFade;
     sunLight.color.copy(_sunCol);
     cloudMat.color.copy(_cloudCol);
     cloudMat.opacity = cloudOp;
@@ -4201,6 +4612,7 @@
     const shadowQuad = new THREE.Mesh(avatarShadowGeo, avatarShadowMat);
     shadowQuad.rotation.x = -Math.PI * 0.5;
     shadowQuad.position.y = 0.02;
+    shadowQuad.userData.isBlobShadow = true;
     shadowQuad.userData.sharedGeo = true;
     shadowQuad.userData.sharedMat = true;
     grp.add(shadowQuad);
@@ -4299,6 +4711,7 @@
     bodyPivot.add(vehicleMount);
 
     grp.position.set(p.x || 0, p.y || 3, p.z || 0);
+    applyPropShadowFlags(grp);
     scene.add(grp);
     const createdEntry = {
       data: p,
@@ -4993,6 +5406,7 @@
     entry.group.traverse((obj) => {
       if (obj.isMesh) obj.userData.propInstanceId = entry.id;
     });
+    applyPropShadowFlags(entry.group);
     scene.add(entry.group);
     if (entry.light) {
       entry.light.intensity = isNight ? 1.65 : 0.35;
@@ -6342,6 +6756,7 @@
       entry.group.traverse((obj) => {
         if (obj.isMesh) obj.userData.propInstanceId = id;
       });
+      applyPropShadowFlags(entry.group);
       if (entry.light) {
         entry.light.intensity = isNight ? 1.65 : 0.35;
         propLights.push(entry.light);
@@ -6772,7 +7187,7 @@
   const tempPvpDir = new THREE.Vector3();
   const thrownPebbles = [];
   const gunTracers = [];
-  const pebbleProjGeo = new THREE.SphereGeometry(0.085, 8, 6);
+  const pebbleProjGeo = ensureWhiteVertexColors(new THREE.SphereGeometry(0.085, 8, 6));
 
   function throwPebble() {
     const now = performance.now();
@@ -7432,14 +7847,14 @@
       editUndoStack.length = 0;
       if (grabbedProp) cancelGrabbedProp();
       if (sittingSeat && sittingSeat.propId) toggleSit();
-      diffMap.clear();
+      clearDiffEntries();
       if (msg.diff) {
         if (Array.isArray(msg.diff.del)) {
-          msg.diff.del.forEach((k) => diffMap.set(k, "__DEL__"));
+          msg.diff.del.forEach((k) => setDiffEntry(k, "__DEL__"));
         }
         if (Array.isArray(msg.diff.add)) {
           msg.diff.add.forEach(([k, id]) => {
-            if (BLOCK_BY_ID[id]) diffMap.set(k, id);
+            if (BLOCK_BY_ID[id]) setDiffEntry(k, id);
           });
         }
       }
@@ -7539,10 +7954,10 @@
       const k = kOf(msg.x, msg.y, msg.z);
       if (msg.op === "del") {
         guestPlacedBlocks.delete(k);
-        if (msg.restoreBase || getBaseBlockAt(msg.x, msg.y, msg.z) === null) diffMap.delete(k);
-        else diffMap.set(k, "__DEL__");
+        if (msg.restoreBase || getBaseBlockAt(msg.x, msg.y, msg.z) === null) deleteDiffEntry(k);
+        else setDiffEntry(k, "__DEL__");
       } else if (msg.op === "set" && BLOCK_BY_ID[msg.blockId]) {
-        diffMap.set(k, msg.blockId);
+        setDiffEntry(k, msg.blockId);
       }
       rebuildChunksAroundBlock(msg.x, msg.z);
       updateTargetBlock();
@@ -7640,7 +8055,7 @@
       updateRoomHud();
       if (typeof syncPortalModalUI === "function") syncPortalModalUI();
     } else if (msg.type === "world_reset") {
-      diffMap.clear();
+      clearDiffEntries();
       guestPlacedBlocks.clear();
       editUndoStack.length = 0;
       cancelGrabbedProp();
@@ -8258,8 +8673,8 @@
       adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode)
     }, edit)).then(async (res) => {
       if (!res || res.ok || res.status < 400 || res.status >= 500) return;
-      if (prevDiffVal === undefined) diffMap.delete(key);
-      else diffMap.set(key, prevDiffVal);
+      if (prevDiffVal === undefined) deleteDiffEntry(key);
+      else setDiffEntry(key, prevDiffVal);
       if (prevGuestRec === undefined) guestPlacedBlocks.delete(key);
       else guestPlacedBlocks.set(key, prevGuestRec);
       if (onRefused) onRefused();
@@ -8287,7 +8702,7 @@
         showToast(perm.reason);
         return;
       }
-      diffMap.set(key, prevId);
+      setDiffEntry(key, prevId);
       if (authState.isGuest && !isMyPersonalWorld()) {
         guestPlacedBlocks.set(key, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
       }
@@ -8299,8 +8714,8 @@
         return;
       }
       guestPlacedBlocks.delete(key);
-      if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
-      else diffMap.set(key, "__DEL__");
+      if (getBaseBlockAt(bx, by, bz) === null) deleteDiffEntry(key);
+      else setDiffEntry(key, "__DEL__");
       sendBlockEdit({ op: "del", x: bx, y: by, z: bz }, prevDiffVal, prevGuestRec);
     }
     playVoxelSfx("place");
@@ -8324,8 +8739,8 @@
     const prevDiffVal = diffMap.get(key);
     const prevGuestRec = guestPlacedBlocks.get(key);
     guestPlacedBlocks.delete(key);
-    if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
-    else diffMap.set(key, "__DEL__");
+    if (getBaseBlockAt(bx, by, bz) === null) deleteDiffEntry(key);
+    else setDiffEntry(key, "__DEL__");
     playVoxelSfx("break");
     rebuildChunksAroundBlock(bx, bz);
     saveWorldDiff(false);
@@ -8357,7 +8772,7 @@
     const prevDiffVal = diffMap.has(pk) ? diffMap.get(pk) : undefined;
     const prevGuestRec = guestPlacedBlocks.has(pk) ? guestPlacedBlocks.get(pk) : undefined;
     pushUndoEdit(px, py, pz, null, blk.id);
-    diffMap.set(pk, blk.id);
+    setDiffEntry(pk, blk.id);
     if (authState.isGuest && !isMyPersonalWorld()) {
       guestPlacedBlocks.set(pk, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
     } else {
@@ -8373,22 +8788,46 @@
   setInterval(() => {
     const nowMs = Date.now();
     let changed = false;
-    const touchedChunks = new Set();
+    let expiredCount = 0;
+    const dirtyChunks = new Set();
     guestPlacedBlocks.forEach((rec, key) => {
       if (rec.expiresAt <= nowMs) {
         guestPlacedBlocks.delete(key);
-        diffMap.delete(key);
+        deleteDiffEntry(key);
         const [ex, , ez] = parseKey(key);
-        touchedChunks.add(key);
+        const cx = chunkCoord(ex);
+        const cz = chunkCoord(ez);
+        const lx = ex - cx * CHUNK_SIZE;
+        const lz = ez - cz * CHUNK_SIZE;
+        dirtyChunks.add(chunkKey(cx, cz));
+        if (lx === 0) dirtyChunks.add(chunkKey(cx - 1, cz));
+        if (lx === CHUNK_SIZE - 1) dirtyChunks.add(chunkKey(cx + 1, cz));
+        if (lz === 0) dirtyChunks.add(chunkKey(cx, cz - 1));
+        if (lz === CHUNK_SIZE - 1) dirtyChunks.add(chunkKey(cx, cz + 1));
+        if (lx === 0 && lz === 0) dirtyChunks.add(chunkKey(cx - 1, cz - 1));
+        if (lx === 0 && lz === CHUNK_SIZE - 1) dirtyChunks.add(chunkKey(cx - 1, cz + 1));
+        if (lx === CHUNK_SIZE - 1 && lz === 0) dirtyChunks.add(chunkKey(cx + 1, cz - 1));
+        if (lx === CHUNK_SIZE - 1 && lz === CHUNK_SIZE - 1) dirtyChunks.add(chunkKey(cx + 1, cz + 1));
+        expiredCount++;
         changed = true;
-        rebuildChunksAroundBlock(ex, ez);
       }
     });
     if (changed) {
+      lanternPositions.forEach((_, lk) => {
+        const [px, py, pz] = parseKey(lk);
+        if (!isLightBlock(getBlockAt(px, py, pz))) lanternPositions.delete(lk);
+      });
+      dirtyChunks.forEach((ck) => {
+        if (loadedChunks.has(ck)) {
+          const [rcx, rcz] = ck.split(",").map(Number);
+          buildChunk(rcx, rcz);
+        }
+      });
+      updatePooledLanternLights(true);
       saveWorldDiff(true);
       updateTargetBlock();
-      if (touchedChunks.size > 0) {
-        showToast(`게스트 설치 블록 ${touchedChunks.size}개가 10분 경과로 자동 철거되었습니다.`);
+      if (expiredCount > 0) {
+        showToast(`게스트 설치 블록 ${expiredCount}개가 10분 경과로 자동 철거되었습니다.`);
       }
     }
   }, 5000);
@@ -10488,6 +10927,7 @@
       });
     });
     scene.environment = gfxQuality === "low" ? null : (envTex || null);
+    syncShadowSettings();
     updateAdaptiveQuality(true);
     syncGfxButtons();
     if (announce) {
@@ -10542,7 +10982,7 @@
       disposePropGroup(p.group);
     });
     placedProps = [];
-    diffMap.clear();
+    clearDiffEntries();
     guestPlacedBlocks.clear();
     ROOMS_META.forEach((r) => {
       roomAssignments[r.id] = { owner: "", ownerKey: "" };
@@ -11446,7 +11886,7 @@
     multiplayerConnected = false;
     Array.from(remotePlayers.keys()).forEach((cid) => removeRemoteAvatar(cid));
     clearAllPlacedProps();
-    diffMap.clear();
+    clearDiffEntries();
     guestPlacedBlocks.clear();
     editUndoStack.length = 0;
 
@@ -11888,6 +12328,7 @@
   buildBuildingExteriorSign();
   buildWorldProps();
   buildLabAmenities();
+  applyPropShadowFlags(mainWorldOnlyGroup);
   renderPropMenu();
   renderInvMenu();
   applyTimeOfDay();

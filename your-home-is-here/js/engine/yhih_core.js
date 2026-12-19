@@ -2109,7 +2109,7 @@
       active.push(p);
     }
 
-    // look (optional): { sway, opacityPower, endScaleAdd } for drifting, softer-fading smoke
+    // look (optional): { sway, opacityPower, endScaleAdd, color } for drifting, tinted smoke
     function spawnSmokePuff(pos, vx, vy, vz, scale, life, opacity, look) {
       spawnParticle(pos, vx, vy, vz, {
         scale: scale || 0.24,
@@ -2117,7 +2117,8 @@
         opacity: opacity || 0.5,
         sway: look && look.sway,
         opacityPower: look && look.opacityPower,
-        endScaleAdd: look && look.endScaleAdd
+        endScaleAdd: look && look.endScaleAdd,
+        color: look && look.color
       });
     }
 

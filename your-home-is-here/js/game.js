@@ -40,7 +40,7 @@
     }
   }
   syncWorldBounds();
-  const CLIENT_VERSION = "0.5.1";
+  const CLIENT_VERSION = "0.5.2";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
   let idleKicked = false;
@@ -4787,6 +4787,12 @@
     return Boolean(ok) && ok === getMyOwnerKey();
   }
 
+  function isRoomMember(info) {
+    if (!info) return false;
+    if (isMyOwnerKey(info.ownerKey)) return true;
+    return Array.isArray(info.roommates) && info.roommates.some((rm) => isMyOwnerKey(rm.memberKey));
+  }
+
   function isMyPersonalWorld() {
     if (!isPersonalWorld()) return false;
     if (authState.isHuiyeol) return true;
@@ -4818,7 +4824,7 @@
       if (!info.ownerKey) {
         return { ok: false, reason: `ROOM ${insideRoom.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` };
       }
-      if (!isMyOwnerKey(info.ownerKey)) {
+      if (!isRoomMember(info)) {
         return { ok: false, reason: `ROOM ${insideRoom.id}은(는) ${info.owner}님의 개인 방입니다.` };
       }
     }
@@ -5006,6 +5012,35 @@
     syncOutlineBox(propPreviewOutline, grabbedProp, valid ? 0x2dd4bf : 0xf43f5e);
   }
 
+  // Sends a prop that was already changed locally; onRefused(prop) puts it back if the server says no.
+  function sendPropUpsert(entry, onRefused) {
+    if (authState.isGuest || !authState.ghLogin) return;
+    postAction({
+      action: "prop_upsert",
+      name: authState.name,
+      ghLogin: authState.ghLogin,
+      prop: {
+        id: entry.id,
+        typeId: entry.typeId,
+        x: entry.x,
+        y: entry.y,
+        z: entry.z,
+        rotY: entry.rotY,
+        ownerKey: entry.ownerKey,
+        meta: entry.meta || undefined
+      }
+    }).then(async (res) => {
+      if (!res || res.ok || res.status < 400 || res.status >= 500) return;
+      const live = placedProps.find((p) => p.id === entry.id);
+      if (live) {
+        onRefused(live);
+        savePlacedProps();
+      }
+      const errJson = await res.json().catch(() => null);
+      if (errJson && errJson.error) showToast(errJson.error);
+    });
+  }
+
   function placeGrabbedProp() {
     if (!grabbedProp) return false;
     updateGrabbedPropPreview();
@@ -5014,7 +5049,9 @@
       showToast(perm.reason);
       return false;
     }
-    if (!grabbedProp.id && gameMode !== "creative" && !BASIC_PROP_IDS.has(grabbedProp.typeId)) {
+    const prevState = grabbedProp.prevState;
+    const usesStock = !grabbedProp.id && gameMode !== "creative" && !BASIC_PROP_IDS.has(grabbedProp.typeId);
+    if (usesStock) {
       const cur = (econState && econState.propStock && econState.propStock[grabbedProp.typeId]) || 0;
       if (cur <= 0) {
         showToast("보유 중인 가구가 없습니다. 흡연장 자판기에서 구매하세요.");
@@ -5062,20 +5099,19 @@
       grabbedProp = null;
     }
     savePlacedProps();
-    if (placedEntry && !authState.isGuest && authState.ghLogin) {
-      postAction({
-        action: "prop_upsert",
-        name: authState.name,
-        ghLogin: authState.ghLogin,
-        prop: {
-          id: placedEntry.id,
-          typeId: placedEntry.typeId,
-          x: placedEntry.x,
-          y: placedEntry.y,
-          z: placedEntry.z,
-          rotY: placedEntry.rotY,
-          ownerKey: placedEntry.ownerKey,
-          meta: placedEntry.meta || undefined
+    if (placedEntry) {
+      sendPropUpsert(placedEntry, (live) => {
+        if (prevState) {
+          Object.assign(live, prevState);
+          live.group.position.set(live.x, live.y, live.z);
+          live.group.rotation.y = live.rotY;
+          return;
+        }
+        removePlacedPropNow(live, true);
+        if (usesStock) {
+          econState.propStock[live.typeId] = (econState.propStock[live.typeId] || 0) + 1;
+          saveEconState();
+          renderPropMenu();
         }
       });
     }
@@ -5304,26 +5340,14 @@
         showToast(lockedReason);
         return;
       }
-      target.rotY = (target.rotY || 0) + Math.PI / 4;
+      const prevRotY = target.rotY || 0;
+      target.rotY = prevRotY + Math.PI / 4;
       target.group.rotation.y = target.rotY;
       savePlacedProps();
-      if (!authState.isGuest && authState.ghLogin) {
-        postAction({
-          action: "prop_upsert",
-          name: authState.name,
-          ghLogin: authState.ghLogin,
-          prop: {
-            id: target.id,
-            typeId: target.typeId,
-            x: target.x,
-            y: target.y,
-            z: target.z,
-            rotY: target.rotY,
-            ownerKey: target.ownerKey,
-            meta: target.meta || undefined
-          }
-        });
-      }
+      sendPropUpsert(target, (live) => {
+        live.rotY = prevRotY;
+        live.group.rotation.y = prevRotY;
+      });
       playVoxelSfx("place");
     }
   }
@@ -5332,6 +5356,19 @@
     if (!targetProp) return;
     const idx = placedProps.findIndex((p) => p.id === targetProp.id);
     if (idx < 0) return;
+    const savedRec = {
+      id: targetProp.id,
+      typeId: targetProp.typeId,
+      x: targetProp.x,
+      y: targetProp.y,
+      z: targetProp.z,
+      rotY: targetProp.rotY || 0,
+      ownerKey: targetProp.ownerKey || "",
+      meta: targetProp.meta ? Object.assign({}, targetProp.meta) : undefined
+    };
+    const refundedStock = Boolean(
+      !fromRemote && !BASIC_PROP_IDS.has(targetProp.typeId) && (!targetProp.ownerKey || isMyOwnerKey(targetProp.ownerKey))
+    );
     if (targetProp.light) {
       const li = propLights.indexOf(targetProp.light);
       if (li >= 0) propLights.splice(li, 1);
@@ -5344,7 +5381,7 @@
     placedProps.splice(idx, 1);
     if (aimedProp && aimedProp.id === targetProp.id) aimedProp = null;
     if (selectedProp && selectedProp.id === targetProp.id) selectedProp = null;
-    if (!fromRemote && !BASIC_PROP_IDS.has(targetProp.typeId) && (!targetProp.ownerKey || isMyOwnerKey(targetProp.ownerKey))) {
+    if (refundedStock) {
       if (!econState.propStock) econState.propStock = {};
       econState.propStock[targetProp.typeId] = (econState.propStock[targetProp.typeId] || 0) + 1;
       saveEconState();
@@ -5358,6 +5395,20 @@
         id: targetProp.id,
         name: authState.name,
         ghLogin: authState.ghLogin
+      }).then(async (res) => {
+        if (!res || res.ok || res.status < 400 || res.status >= 500) return;
+        if (!placedProps.some((p) => p.id === savedRec.id)) {
+          addPropInstanceFromData(savedRec);
+        }
+        if (refundedStock && econState.propStock) {
+          econState.propStock[savedRec.typeId] = Math.max(0, (econState.propStock[savedRec.typeId] || 0) - 1);
+          saveEconState();
+          renderPropMenu();
+        }
+        savePlacedProps();
+        renderPropActionBar();
+        const errJson = await res.json().catch(() => null);
+        showToast((errJson && errJson.error) || "가구를 삭제할 수 없습니다.");
       });
     }
     playVoxelSfx("break");
@@ -6087,6 +6138,10 @@
 
     if (msg.type === "init") {
       multiplayerConnected = true;
+      guestPlacedBlocks.clear();
+      editUndoStack.length = 0;
+      if (grabbedProp) cancelGrabbedProp();
+      if (sittingSeat && sittingSeat.propId) toggleSit();
       diffMap.clear();
       if (msg.diff) {
         if (Array.isArray(msg.diff.del)) {
@@ -6140,6 +6195,7 @@
       if (Array.isArray(msg.chat)) {
         msg.chat.forEach((c) => appendChatLine(c.name, c.text, c.color, false));
       }
+      if (msg.notice) showToast(msg.notice);
       joinRoom();
     } else if (msg.type === "rooms_update" && msg.rooms) {
       roomAssignments = msg.rooms;
@@ -6202,7 +6258,7 @@
       const k = kOf(msg.x, msg.y, msg.z);
       if (msg.op === "del") {
         guestPlacedBlocks.delete(k);
-        if (getBaseBlockAt(msg.x, msg.y, msg.z) === null) diffMap.delete(k);
+        if (msg.restoreBase || getBaseBlockAt(msg.x, msg.y, msg.z) === null) diffMap.delete(k);
         else diffMap.set(k, "__DEL__");
       } else if (msg.op === "set" && BLOCK_BY_ID[msg.blockId]) {
         diffMap.set(k, msg.blockId);
@@ -6835,7 +6891,7 @@
         if (!authState.isHuiyeol) {
           return { ok: false, reason: `ROOM ${room.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` };
         }
-      } else if (!isMyOwnerKey(info.ownerKey) && !adminCanDestroy) {
+      } else if (!isRoomMember(info) && !adminCanDestroy) {
         return { ok: false, reason: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` };
       }
       return { ok: true };
@@ -6847,6 +6903,29 @@
   function pushUndoEdit(bx, by, bz, prevId, nextId) {
     editUndoStack.push({ bx, by, bz, prevId: prevId || null, nextId: nextId || null });
     if (editUndoStack.length > 15) editUndoStack.shift();
+  }
+
+  // Sends an edit that was already applied locally and puts the cell back if the server refuses it.
+  function sendBlockEdit(edit, prevDiffVal, prevGuestRec, onRefused) {
+    const key = kOf(edit.x, edit.y, edit.z);
+    postAction(Object.assign({
+      action: "block",
+      name: authState.name,
+      ghLogin: authState.ghLogin,
+      adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode)
+    }, edit)).then(async (res) => {
+      if (!res || res.ok || res.status < 400 || res.status >= 500) return;
+      if (prevDiffVal === undefined) diffMap.delete(key);
+      else diffMap.set(key, prevDiffVal);
+      if (prevGuestRec === undefined) guestPlacedBlocks.delete(key);
+      else guestPlacedBlocks.set(key, prevGuestRec);
+      if (onRefused) onRefused();
+      rebuildChunksAroundBlock(edit.x, edit.z);
+      saveWorldDiff(false);
+      updateTargetBlock();
+      const errJson = await res.json().catch(() => null);
+      if (errJson && errJson.error) showToast(errJson.error);
+    });
   }
 
   function undoLastBlockEdit() {
@@ -6861,23 +6940,31 @@
       return;
     }
     const key = kOf(bx, by, bz);
+    const prevDiffVal = diffMap.get(key);
+    const prevGuestRec = guestPlacedBlocks.get(key);
     if (prevId) {
       const perm = canEditAt(bx, by, bz, "set");
       if (!perm.ok) {
         showToast(perm.reason);
         return;
       }
-      if (gameMode !== "creative" && !BASIC_BLOCK_IDS.has(prevId)) {
+      const usedStock = gameMode !== "creative" && !BASIC_BLOCK_IDS.has(prevId);
+      if (usedStock) {
         if (!consumeBlockStock(prevId)) {
           showToast("재고가 부족해 유료 블록을 되돌릴 수 없습니다.");
           return;
         }
       }
       diffMap.set(key, prevId);
-      if (authState.isGuest) {
+      if (authState.isGuest && !isMyPersonalWorld()) {
         guestPlacedBlocks.set(key, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
       }
-      postAction({ action: "block", op: "set", x: bx, y: by, z: bz, blockId: prevId, name: authState.name, ghLogin: authState.ghLogin, adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode) });
+      sendBlockEdit({ op: "set", x: bx, y: by, z: bz, blockId: prevId }, prevDiffVal, prevGuestRec, () => {
+        if (!usedStock) return;
+        if (!econState.blockPacks) econState.blockPacks = {};
+        econState.blockPacks[prevId] = (econState.blockPacks[prevId] || 0) + 1;
+        saveEconState();
+      });
     } else {
       const perm = canEditAt(bx, by, bz, "del");
       if (!perm.ok) {
@@ -6887,12 +6974,17 @@
       guestPlacedBlocks.delete(key);
       if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
       else diffMap.set(key, "__DEL__");
-      if (gameMode !== "creative" && nextId && !BASIC_BLOCK_IDS.has(nextId)) {
+      const refundedStock = Boolean(gameMode !== "creative" && nextId && !BASIC_BLOCK_IDS.has(nextId));
+      if (refundedStock) {
         if (!econState.blockPacks) econState.blockPacks = {};
         econState.blockPacks[nextId] = (econState.blockPacks[nextId] || 0) + 1;
         saveEconState();
       }
-      postAction({ action: "block", op: "del", x: bx, y: by, z: bz, name: authState.name, ghLogin: authState.ghLogin, adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode) });
+      sendBlockEdit({ op: "del", x: bx, y: by, z: bz }, prevDiffVal, prevGuestRec, () => {
+        if (!refundedStock || !econState.blockPacks) return;
+        econState.blockPacks[nextId] = Math.max(0, (econState.blockPacks[nextId] || 0) - 1);
+        saveEconState();
+      });
     }
     playVoxelSfx("place");
     rebuildChunksAroundBlock(bx, bz);
@@ -6915,6 +7007,8 @@
       pushUndoEdit(bx, by, bz, prevBlock, null);
     }
     const key = kOf(bx, by, bz);
+    const prevDiffVal = diffMap.get(key);
+    const prevGuestRec = guestPlacedBlocks.get(key);
     guestPlacedBlocks.delete(key);
     if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
     else diffMap.set(key, "__DEL__");
@@ -6922,7 +7016,7 @@
     playVoxelSfx("break");
     rebuildChunksAroundBlock(bx, bz);
     saveWorldDiff(false);
-    postAction({ action: "block", op: "del", x: bx, y: by, z: bz, name: authState.name, ghLogin: authState.ghLogin, adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode) });
+    sendBlockEdit({ op: "del", x: bx, y: by, z: bz }, prevDiffVal, prevGuestRec);
     updateTargetBlock();
   }
 
@@ -6946,7 +7040,8 @@
       showToast(perm.reason);
       return;
     }
-    if (gameMode !== "creative" && !BASIC_BLOCK_IDS.has(blk.id)) {
+    const usesStock = gameMode !== "creative" && !BASIC_BLOCK_IDS.has(blk.id);
+    if (usesStock) {
       if (typeof consumeBlockStock === "function" && !consumeBlockStock(blk.id)) {
         showToast(`${blk.name} 재고가 없습니다! 흡연장 자판기에서 100개 팩을 구매하세요.`);
         return;
@@ -6957,7 +7052,7 @@
     const prevGuestRec = guestPlacedBlocks.has(pk) ? guestPlacedBlocks.get(pk) : undefined;
     pushUndoEdit(px, py, pz, null, blk.id);
     diffMap.set(pk, blk.id);
-    if (authState.isGuest && !isPersonalWorld()) {
+    if (authState.isGuest && !isMyPersonalWorld()) {
       guestPlacedBlocks.set(pk, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
     } else {
       guestPlacedBlocks.delete(pk);
@@ -6965,27 +7060,10 @@
     playVoxelSfx("place");
     rebuildChunksAroundBlock(px, pz);
     saveWorldDiff(false);
-    postAction({
-      action: "block",
-      op: "set",
-      x: px,
-      y: py,
-      z: pz,
-      blockId: blk.id,
-      name: authState.name,
-      ghLogin: authState.ghLogin,
-      adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode)
-    }).then(async (res) => {
-      if (res && !res.ok && res.status >= 400 && res.status < 500) {
-        if (prevDiffVal === undefined) diffMap.delete(pk);
-        else diffMap.set(pk, prevDiffVal);
-        if (prevGuestRec === undefined) guestPlacedBlocks.delete(pk);
-        else guestPlacedBlocks.set(pk, prevGuestRec);
-        rebuildChunksAroundBlock(px, pz);
-        saveWorldDiff(false);
-        const errJson = await res.json().catch(() => null);
-        if (errJson && errJson.error) showToast(errJson.error);
-      }
+    sendBlockEdit({ op: "set", x: px, y: py, z: pz, blockId: blk.id }, prevDiffVal, prevGuestRec, () => {
+      if (!usesStock) return;
+      econState.blockPacks[blk.id] = (econState.blockPacks[blk.id] || 0) + 1;
+      saveEconState();
     });
     updateTargetBlock();
   }
@@ -8504,28 +8582,18 @@
         screenText: String((samtanInputText && samtanInputText.value) || "").trim().slice(0, 500),
         screenImage: activeSamtanImgData || ""
       };
+      const prevMeta = activeSamtanProp.meta;
       activeSamtanProp.meta = (nextMeta.screenTitle || nextMeta.screenText || nextMeta.screenImage) ? nextMeta : undefined;
       if (window.YHIHProps && window.YHIHProps.updateSamtanbymeScreen) {
         window.YHIHProps.updateSamtanbymeScreen(activeSamtanProp.group, activeSamtanProp.meta);
       }
       savePlacedProps();
-      if (!authState.isGuest && authState.ghLogin) {
-        postAction({
-          action: "prop_upsert",
-          name: authState.name,
-          ghLogin: authState.ghLogin,
-          prop: {
-            id: activeSamtanProp.id,
-            typeId: activeSamtanProp.typeId,
-            x: activeSamtanProp.x,
-            y: activeSamtanProp.y,
-            z: activeSamtanProp.z,
-            rotY: activeSamtanProp.rotY,
-            ownerKey: activeSamtanProp.ownerKey,
-            meta: activeSamtanProp.meta || undefined
-          }
-        });
-      }
+      sendPropUpsert(activeSamtanProp, (live) => {
+        live.meta = prevMeta;
+        if (window.YHIHProps && window.YHIHProps.updateSamtanbymeScreen) {
+          window.YHIHProps.updateSamtanbymeScreen(live.group, prevMeta);
+        }
+      });
       showToast("삼탠바이미 화면이 저장되었습니다!");
       closeSamtanModal();
     });
@@ -8794,11 +8862,33 @@
   btnToggleTime.addEventListener("click", () => { btnToggleTime.blur(); advanceTimePhase(); });
   if (btnHudGfx) btnHudGfx.addEventListener("click", () => { btnHudGfx.blur(); applyLocalGraphicsQuality(gfxQuality === "low" ? "high" : "low", true); });
   if (btnToggleGfx) btnToggleGfx.addEventListener("click", () => { btnToggleGfx.blur(); applyLocalGraphicsQuality(gfxQuality === "low" ? "high" : "low", true); });
+  function confirmWorldReset() {
+    const typed = window.prompt(
+      `모든 블록·가구·방 배정이 지워집니다.\n계속하려면 월드 ID(${currentWorldId}) 또는 "초기화"를 입력하세요.`
+    );
+    if (typed === null) return false;
+    const answer = typed.normalize("NFC").trim().toLowerCase();
+    if (answer === currentWorldId || answer === "초기화") return true;
+    showToast("입력한 내용이 달라 초기화하지 않았습니다.");
+    return false;
+  }
+
+  // Resolves to false when the reset did not go through, so the caller keeps the local world as it is.
+  // Without a multiplayer server there is nothing to ask, and only the local copy is wiped.
+  async function requestWorldReset() {
+    const res = await postAction({ action: "reset", name: authState.name, ghLogin: authState.ghLogin });
+    if (res ? res.ok : !USE_WS_MULTIPLAYER) return true;
+    const errJson = res ? await res.json().catch(() => null) : null;
+    showToast((errJson && errJson.error) || "월드를 초기화하지 못했습니다.");
+    return false;
+  }
+
   btnResetWorld.addEventListener("click", async () => {
     if (!authState.isHuiyeol) {
       showToast("초기화 권한이 없습니다.");
       return;
     }
+    if (!confirmWorldReset() || !(await requestWorldReset())) return;
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(PROPS_STORAGE_KEY);
@@ -8832,7 +8922,6 @@
     updateRoomHud();
     applyTimeOfDay();
     sendMove(true);
-    await postAction({ action: "reset", name: authState.name, ghLogin: authState.ghLogin });
     showToast("초기 월드로 복원되었습니다.");
   });
 
@@ -10509,7 +10598,7 @@
   if (btnPortalResetMine) {
     btnPortalResetMine.addEventListener("click", async () => {
       if (!isPersonalWorld() || !isMyPersonalWorld()) return;
-      await postAction({ action: "reset", name: authState.name, ghLogin: authState.ghLogin });
+      if (!confirmWorldReset() || !(await requestWorldReset())) return;
       closePortalModal(true);
     });
   }

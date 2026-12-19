@@ -1307,7 +1307,7 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
   assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220g"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220h"`), `${asset} must carry the release cache key`);
   }
   assert.ok(yhihHtml.includes('"../js/data.js?v=ed68"'), "YHIH must link lab publications directly from ../js/data.js");
   assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed68";/);
@@ -3218,4 +3218,29 @@ test("YHIH props mechanics: walkable rug, multi-seat sofa/bench, wall/ceiling mo
   mountCtx.currentHit = null;
   mountCtx.api.updateGrabbedPropPreview();
   assert.equal(mountCtx.grabbedProp.mountOk, false);
+});
+
+test("YHIH offline dev preview is localhost-only, skips the Worker and never grants admin", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const m = gameSrc.match(/const OFFLINE_DEV_PREVIEW = (\(\(\) => \{[\s\S]*?\n  \}\)\(\));/);
+  assert.ok(m, "OFFLINE_DEV_PREVIEW flag must exist");
+  const evalFlag = (hostname, search) =>
+    vm.runInNewContext(m[1], { window: { location: { hostname, search } }, URLSearchParams });
+  assert.equal(evalFlag("127.0.0.1", "?offline=1&perf=1"), true);
+  assert.equal(evalFlag("localhost", "?offline=1"), true);
+  assert.equal(evalFlag("127.0.0.1", ""), false);
+  assert.equal(evalFlag("127.0.0.1", "?offline=0"), false);
+  assert.equal(evalFlag("dilab-pnu.github.io", "?offline=1"), false);
+  assert.equal(evalFlag("192.168.0.5", "?offline=1"), false);
+  assert.equal(evalFlag("localhost.evil.com", "?offline=1"), false);
+
+  // Declared before any function body that reads it at boot.
+  assert.ok(gameSrc.indexOf("const OFFLINE_DEV_PREVIEW") < gameSrc.indexOf("function hasVerifiedAccess("));
+  assert.match(loadFunctionFromSource(gameSrc, /function hasVerifiedAccess\(/), /if \(OFFLINE_DEV_PREVIEW\) return true;/);
+  assert.match(loadFunctionFromSource(gameSrc, /async function postAction\(/), /if \(idleKicked \|\| OFFLINE_DEV_PREVIEW\) return null;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function connectMultiplayer\(/), /if \(OFFLINE_DEV_PREVIEW\) return;/);
+  assert.match(loadFunctionFromSource(gameSrc, /async function initGoogleSignIn\(/), /OFFLINE_DEV_PREVIEW\) return;/);
+  const detectSrc = loadFunctionFromSource(gameSrc, /async function detectSavedIdentity\(/);
+  assert.match(detectSrc, /setIdentity\("Offline QA", "offline-qa", ""\)/);
+  assert.doesNotMatch(detectSrc, /polar2251|isHuiyeol\s*=/, "Offline preview must never impersonate the admin");
 });

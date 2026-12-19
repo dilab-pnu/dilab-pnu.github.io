@@ -52,6 +52,17 @@
   function isPersonalWorld() {
     return currentWorldId !== "main" && currentWorldId.startsWith("home-");
   }
+  // Local QA preview: only on localhost/127.0.0.1 with ?offline=1. Enters the world without the
+  // multiplayer Worker; edits stay in this browser and no request leaves the page.
+  const OFFLINE_DEV_PREVIEW = (() => {
+    try {
+      const host = window.location.hostname;
+      return (host === "127.0.0.1" || host === "localhost") &&
+        new URLSearchParams(window.location.search).get("offline") === "1";
+    } catch (_) {
+      return false;
+    }
+  })();
   // Personal worlds span 64x64 blocks; diffs saved under the older 32x32 bounds stay centred.
   const PERSONAL_MIN_XZ = -32;
   const PERSONAL_MAX_XZ = 31;
@@ -4017,6 +4028,7 @@
     isHuiyeol: false
   };
   function hasVerifiedAccess() {
+    if (OFFLINE_DEV_PREVIEW) return true;
     return Boolean(wsAuthTicket && (!authState.isGuest || authState.isGoogleVisitor));
   }
   // Creative is the only mode; the value is still sent to the server for older clients.
@@ -7793,7 +7805,7 @@
   }
 
   async function postAction(payload) {
-    if (idleKicked) return null;
+    if (idleKicked || OFFLINE_DEV_PREVIEW) return null;
     const bodyObj = Object.assign({ cid: clientId }, payload);
     if (USE_WS_MULTIPLAYER) {
       if (mpWs && mpWs.readyState === WebSocket.OPEN) {
@@ -8358,6 +8370,7 @@
 
   function connectMultiplayer() {
     updateOnlineCountUI();
+    if (OFFLINE_DEV_PREVIEW) return;
     if (USE_WS_MULTIPLAYER) {
       connectWebSocketMultiplayer();
       return;
@@ -10165,7 +10178,7 @@
   }
 
   async function initGoogleSignIn() {
-    if (googleSignInReady || !googleSigninBtn) return;
+    if (googleSignInReady || !googleSigninBtn || OFFLINE_DEV_PREVIEW) return;
     let clientIdVal = "";
     try {
       const r = await fetch(`${MP_WORKER_ORIGIN}/api/auth-config`, { cache: "no-store" });
@@ -11935,7 +11948,7 @@
     if (!portalWorldListEl) return;
     portalWorldListEl.innerHTML = `<div class="work-desc" style="padding:10px;">개인 월드 목록을 불러오는 중...</div>`;
     let worlds = [];
-    try {
+    if (!OFFLINE_DEV_PREVIEW) try {
       const res = await fetch(`${MP_WORKER_ORIGIN}/api/worlds`, { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
@@ -12422,6 +12435,12 @@
   }
 
   async function detectSavedIdentity() {
+    if (OFFLINE_DEV_PREVIEW) {
+      // Member-level local identity (never admin) so QA can walk, build and place furniture offline.
+      setIdentity("Offline QA", "offline-qa", "");
+      showToast("OFFLINE DEV PREVIEW · 서버 연결 없이 이 브라우저에서만 동작합니다.");
+      return;
+    }
     setIdentity("Guest", "", "");
     let ghToken = "";
     try {

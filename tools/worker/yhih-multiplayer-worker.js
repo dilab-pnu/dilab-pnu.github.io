@@ -173,11 +173,13 @@ const WORLD_UNIQUE_IDS = new Set([
 
 // Must list every id in PROP_CATALOG (your-home-is-here/js/props.js).
 const ALLOWED_PROP_TYPES = new Set([
-  "samtanbyme", "whiteboard", "office_chair", "lab_desk", "standing_desk", "conference_table",
-  "coffee_table", "bookcase", "file_cabinet", "lab_bench", "pc_setup", "server_rack",
-  "park_bench", "sofa", "bar_stool", "beanbag", "potted_plant", "modern_planter",
-  "floor_lamp", "vending_machine", "arcade_machine", "rgb_desk", "glow_aquarium",
-  "espresso_machine", "recycling_bin", "standing_ashtray", "metal_railing", "nature_trophy"
+  "samtanbyme", "wall_tv", "whiteboard", "office_chair", "lab_desk", "standing_desk",
+  "conference_table", "coffee_table", "bookcase", "file_cabinet", "lab_bench", "fume_hood",
+  "pc_setup", "server_rack", "microscope", "printer_3d", "park_bench", "sofa", "bar_stool",
+  "beanbag", "potted_plant", "modern_planter", "floor_lamp", "ceiling_light",
+  "vending_machine", "arcade_machine", "rgb_desk", "glow_aquarium", "espresso_machine",
+  "fridge", "water_dispenser", "recycling_bin", "standing_ashtray", "smoking_glass_partition",
+  "rug", "metal_railing", "nature_trophy"
 ]);
 
 const PLAYER_COLORS = [

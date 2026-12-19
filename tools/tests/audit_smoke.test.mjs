@@ -1307,7 +1307,7 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
   assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220i"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220j"`), `${asset} must carry the release cache key`);
   }
   assert.ok(yhihHtml.includes('"../js/data.js?v=ed70"'), "YHIH must link lab publications directly from ../js/data.js");
   assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed70";/);
@@ -3388,4 +3388,21 @@ test("Skip link focuses main, Open ATMOS resets the tool, and the mobile hotbar 
   const selSrc = loadFunctionFromSource(gameSrc, /function selectHotbarSlot\(/);
   assert.match(selSrc, /hotbarEl\.scrollLeft = right - hotbarEl\.clientWidth \+ 4;/);
   assert.doesNotMatch(selSrc, /scrollIntoView/);
+});
+
+test("YHIH input & geometry: Tab/Esc inside modals, samtan relock, quick Space stand-up, lamp and elevator door placement", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  assert.match(gameSrc, /if \(e\.code === "Tab" && isPlaying && !isAnyModalOpen\(\) && !propMenuOpen && !invMenuOpen\) \{/);
+  assert.match(gameSrc, /\} else if \(isSamtanModalOpen\(\)\) \{\s*e\.preventDefault\(\);\s*ae\.blur\(\);\s*closeSamtanModal\(\);/);
+  assert.match(loadFunctionFromSource(gameSrc, /function closeSamtanModal\(/), /relockPointerIfPlaying\(\);/);
+  // A quick tap latches a stand-up request that the frame loop consumes while seated.
+  assert.ok(gameSrc.indexOf("let standUpRequested = false;") < gameSrc.indexOf("if (btnTouchJump) {"));
+  assert.match(gameSrc, /if \(e\.code === "Space" && !e\.repeat && isPlaying && sittingSeat\) standUpRequested = true;/);
+  assert.match(gameSrc, /if \(sittingSeat\) \{\s*if \(jumpPressed \|\| standUpRequested\) \{\s*standUpRequested = false;\s*toggleSit\(\);/);
+  // West Park lamp no longer pierces the smoking pavilion (pad x=-28.8..-18.4).
+  assert.doesNotMatch(gameSrc, /\[-29, 14\]\]\.forEach/);
+  assert.match(gameSrc, /\[-31, 14\]\]\.forEach\(\(\[lx, lz\]\) => addStreetLamp\(lx, lz\)\);/);
+  // Elevator doors sit behind the shaft wall face, and the collider follows them.
+  assert.match(gameSrc, /const doorZ = 2\.12;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function collidesAt\(/), /pMaxZ > 2\.05 && pMinZ < 2\.19/);
 });

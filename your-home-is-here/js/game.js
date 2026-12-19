@@ -2529,7 +2529,7 @@
     buildingMap.set(kOf(-37, 5, 0), "lantern");
     buildingMap.set(kOf(-36, 5, 0), "lantern");
     // West Park Corner Lamps
-    [[-44, -14], [-29, -14], [-44, 14], [-29, 14]].forEach(([lx, lz]) => addStreetLamp(lx, lz));
+    [[-44, -14], [-29, -14], [-44, 14], [-31, 14]].forEach(([lx, lz]) => addStreetLamp(lx, lz));
 
     // South Campus Garden Plaza (x: -16..16, z: 26..40)
     for (let gx = -16; gx <= 16; gx++) {
@@ -2660,7 +2660,7 @@
     const doorMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.34, metalness: 0.72 });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.42, metalness: 0.35 });
     const centerX = -21.0;
-    const doorZ = 2.06;
+    const doorZ = 2.12; // front face at z=2.05 keeps open doors pocketed behind the z=2.0 shaft wall face
 
     FLOOR_YS.forEach(({ floor, y0 }) => {
       const grp = new THREE.Group();
@@ -3938,9 +3938,9 @@
         const inDoorway =
           player.x + r > -22.0 && player.x - r < -20.0 &&
           player.y + player.height > y0 && player.y < y0 + 2.0 &&
-          player.z + r > 1.98 && player.z - r < 2.14;
+          player.z + r > 2.05 && player.z - r < 2.19;
         if (inDoorway) continue;
-        if (pMaxX > -22.0 && pMinX < -20.0 && pMaxY > y0 && pMinY < y0 + 2.0 && pMaxZ > 1.98 && pMinZ < 2.14) {
+        if (pMaxX > -22.0 && pMinX < -20.0 && pMaxY > y0 && pMinY < y0 + 2.0 && pMaxZ > 2.05 && pMinZ < 2.19) {
           return true;
         }
       }
@@ -9711,6 +9711,8 @@
     btnTouchPlace.addEventListener("touchcancel", () => btnTouchPlace.classList.remove("active"), { passive: true });
   }
 
+  // Latches a stand-up request so a quick tap (released before the next frame) still stands up.
+  let standUpRequested = false;
   if (btnTouchJump) {
     btnTouchJump.addEventListener(
       "touchstart",
@@ -9719,6 +9721,7 @@
         e.preventDefault();
         btnTouchJump.classList.add("active");
         touchJumpHeld = true;
+        if (sittingSeat) standUpRequested = true;
         if (canFly() && !sittingSeat && !elevatorBusy) {
           const now = performance.now();
           if (now - lastSpaceTapTs <= 280) {
@@ -9799,12 +9802,17 @@
         if (typeof isGuestbookModalOpen === "function" && isGuestbookModalOpen()) {
           e.preventDefault();
           closeGuestbookModal();
+        } else if (isSamtanModalOpen()) {
+          e.preventDefault();
+          ae.blur();
+          closeSamtanModal();
         }
       }
       return;
     }
 
-    if (e.code === "Tab" && isPlaying) {
+    // Tab opens the player list only in free play; inside modals/menus it moves focus as usual.
+    if (e.code === "Tab" && isPlaying && !isAnyModalOpen() && !propMenuOpen && !invMenuOpen) {
       e.preventDefault();
       if (!tabOverlayOpen) setTabOverlayOpen(true);
       return;
@@ -9833,7 +9841,6 @@
       if (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) {
         e.preventDefault();
         closeSamtanModal();
-        relockPointerIfPlaying();
         return;
       }
       if (typeof isPortalModalOpen === "function" && isPortalModalOpen()) {
@@ -9966,6 +9973,7 @@
       }
       lastForwardTapTs = now;
     }
+    if (e.code === "Space" && !e.repeat && isPlaying && sittingSeat) standUpRequested = true;
     if (e.code === "Space" && !e.repeat && isPlaying && canFly() && !sittingSeat && !elevatorBusy) {
       const now = performance.now();
       if (now - lastSpaceTapTs <= 280) {
@@ -10401,6 +10409,8 @@
   function closeSamtanModal() {
     if (samtanModal) samtanModal.classList.add("hidden");
     activeSamtanProp = null;
+    // Every close path (button, backdrop, Save, Esc) returns to mouse-look like the guestbook does.
+    relockPointerIfPlaying();
   }
 
   function openSamtanModal(propEntry) {
@@ -11288,8 +11298,10 @@
 
     if (isPlaying && !elevatorBusy) {
       const jumpPressed = keys.has("Space") || touchJumpHeld;
+      if (!sittingSeat) standUpRequested = false;
       if (sittingSeat) {
-        if (jumpPressed) {
+        if (jumpPressed || standUpRequested) {
+          standUpRequested = false;
           toggleSit();
         } else {
           applyLocalCameraAndAvatar(0, dt, false, false);

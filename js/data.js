@@ -220,12 +220,12 @@ window.LAB_DATA = {
             "AI-driven Materials Design"
           ],
           "keywordsKo": [
-            "Computational Materials Science",
-            "Machine Learning Potentials",
-            "AI-driven Materials Design"
+            "계산 재료과학",
+            "머신러닝 포텐셜",
+            "AI 기반 소재 설계"
           ],
           "educationEn": [
-            "부산대학교 나노융합기술학과 석박사통합과정"
+            "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU"
           ],
           "educationKo": [
             "부산대학교 나노융합기술학과 석박사통합과정"

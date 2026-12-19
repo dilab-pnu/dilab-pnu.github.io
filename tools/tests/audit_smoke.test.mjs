@@ -1309,8 +1309,8 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
     assert.ok(yhihHtml.includes(`"${asset}?v=20261220j"`), `${asset} must carry the release cache key`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed70"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed70";/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed71"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed71";/);
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
@@ -3405,4 +3405,95 @@ test("YHIH input & geometry: Tab/Esc inside modals, samtan relock, quick Space s
   // Elevator doors sit behind the shaft wall face, and the collider follows them.
   assert.match(gameSrc, /const doorZ = 2\.12;/);
   assert.match(loadFunctionFromSource(gameSrc, /function collidesAt\(/), /pMaxZ > 2\.05 && pMinZ < 2\.19/);
+});
+
+test("MetaLab: open HUD drawer stacks above top-left pills and zone 05/06 readout labels are localized", () => {
+  const css = readRepoFile("css/styles.css");
+  const app = readRepoFile("js/app.js");
+  const openRule = css.match(/\.pg-hud-drawer-wrap\.open\s*\{([^}]*)\}/);
+  assert.ok(openRule, ".pg-hud-drawer-wrap.open rule must exist");
+  const openZ = Number((openRule[1].match(/z-index:\s*(\d+)/) || [])[1]);
+  const topLeftRule = css.match(/\.pg-hud-topleft\s*\{([^}]*)\}/);
+  const topLeftZ = Number((topLeftRule[1].match(/z-index:\s*(\d+)/) || [])[1]);
+  assert.ok(openZ > topLeftZ, `open drawer z-index (${openZ}) must exceed .pg-hud-topleft (${topLeftZ})`);
+  for (const en of ["NEB Li+ Barrier (Ea)", "Local Mechanism", "3d Spin State", "Activity"]) {
+    assert.ok(!app.includes(`<span>${en}</span>`), `"${en}" label must be ko/en conditional`);
+    assert.ok(app.includes(`: "${en}"}</span>`), `"${en}" English fallback kept`);
+  }
+});
+
+test("MetaLab: zone 3D centerpieces, diorama booth picking, Escape closes settings, mobile drawer clears d-pad", () => {
+  const pg = readRepoFile("js/playground3d.js");
+  const app = readRepoFile("js/app.js");
+  const css = readRepoFile("css/styles.css");
+  assert.match(pg, /bc\.objId && bc\.objId !== "hpc_rack"[\s\S]{0,200}reg\.createObject\(bc\.objId/, "zone objId objects must be instantiated in booths");
+  assert.match(pg, /staticDisposables\.push\(zoneObj\)/, "zone objects must be disposed on exit");
+  assert.match(pg, /zoneObj\.group\.rotation\.y = bc\.side > 0/, "zone objects must face the corridor");
+  assert.match(pg, /function triggerOverviewPick[\s\S]{0,600}intersectObjects\(stationHitMeshes\.concat\(staticBoothHitMeshes\)/, "diorama view must raycast booths");
+  assert.match(pg, /wasOverviewTap[\s\S]{0,200}triggerOverviewPick\(e\.clientX, e\.clientY\)/);
+  assert.match(app, /onMetaSettingsEsc[\s\S]{0,200}closeMetaSettings\(\)/);
+  assert.match(app, /removeEventListener\("keydown", onMetaSettingsEsc\)/, "Escape listener must be cleaned up");
+  assert.match(css, /\.pg-hud-drawer-wrap \{\s*top: calc\(env\(safe-area-inset-top, 0px\) \+ 12px\);\s*right: [^;]+;\s*bottom: calc\(env\(safe-area-inset-bottom, 0px\) \+ 188px\);/, "mobile drawer must end above the d-pad dock");
+});
+
+test("MetaLab & site backlog: arm speed toggles, partition clamp, i18n, stamp toast, cover dots and photo-card keys", () => {
+  const appSrc = readRepoFile("js/app.js");
+  const pg3dSrc = readRepoFile("js/playground3d.js");
+  const cssSrc = readRepoFile("css/styles.css");
+  const dataSrc = readRepoFile("js/data.js");
+
+  // 1) Zone 02 arm speed follows Cobot Turbo (2x) x Coffee Boost (1.5x) via an accumulated phase; reset per session.
+  assert.match(pg3dSrc, /const mult = \(s\.pgRobotTurbo \? 2 : 1\) \* \(s\.pgCoffeeBoost \? 1\.5 : 1\);\s*armPhase \+= dt \* mult;\s*rawArmUpdate\.call\(zoneObj, dt \* mult, armPhase\);/);
+  assert.match(appSrc, /state\.pgRobotTurbo = false;\s*state\.pgCoffeeBoost = false;\s*try \{\s*const rawCleanup = window\.initDILabPlayground3D\(/);
+
+  // 4) Partition doorway: no teleport snap; only motion further into the wall is stopped.
+  assert.doesNotMatch(pg3dSrc, /nz = PARTITION_Z \+ wallBand;/);
+  assert.doesNotMatch(pg3dSrc, /nz = PARTITION_Z - wallBand;/);
+  const clampZ = (prevZ, nz, P = 0, band = 0.65) => {
+    if (prevZ >= P && nz < P + band) return Math.max(nz, Math.min(prevZ, P + band));
+    if (prevZ < P && nz > P - band) return Math.min(nz, Math.max(prevZ, P - band));
+    return nz;
+  };
+  assert.match(pg3dSrc, /nz = Math\.max\(nz, Math\.min\(prevZ, PARTITION_Z \+ wallBand\)\);/);
+  assert.match(pg3dSrc, /nz = Math\.min\(nz, Math\.max\(prevZ, PARTITION_Z - wallBand\)\);/);
+  assert.equal(clampZ(0.3, 0.25), 0.3, "Inside the band, sidestepping out of the doorway keeps z (no 0.65m snap)");
+  assert.equal(clampZ(0.3, 0.4), 0.4, "Moving away from the wall is allowed");
+  assert.equal(clampZ(1.0, 0.5), 0.65, "Approaching from outside stops at the band edge");
+  assert.match(pg3dSrc, /nx = Math\.sign\(nx\) \* Math\.min\(Math\.abs\(nx\), maxAbsX\);/);
+
+  // 2) MetaLab i18n: zone 01-03 readouts localized in KO; booth editor & viewer localized in EN.
+  assert.match(appSrc, /\? "노드 12,480개 · 관계 38,910개 · 신뢰도 99\.2%"/);
+  assert.match(appSrc, /ko \? "1,440 사이클" : "1,440 Cycles"/);
+  assert.match(appSrc, /\? "ZrO2 볼 · 550 rpm/);
+  assert.match(pg3dSrc, /const L = \(koText, enText\) => \(getState\(\)\.lang === "ko" \? koText : enText\);/);
+  assert.match(pg3dSrc, /\$\{L\("서버에 영구 저장", "Save to Server"\)\}/);
+  assert.match(pg3dSrc, /L\("삼탠바이미 디스플레이", "Samtanbyme Display"\)/);
+  assert.doesNotMatch(pg3dSrc, />부스 꾸미기<\/strong>/);
+  assert.ok(pg3dSrc.indexOf("const L = (koText") < pg3dSrc.indexOf("editorEl.innerHTML = `"), "L is declared before the editor template uses it");
+
+  // 3) Stamp toast passes beneath an open drawer on mobile.
+  assert.match(cssSrc, /body:has\(\.pg-hud-drawer-wrap\.open\) \.pg-stamp-toast \{\s*z-index: 20;/);
+
+  // 5) Cover dots: colour rules use background-color so mobile background-clip: content-box survives.
+  for (const sel of [".cover-carousel-dark .cover-dot", ".cover-carousel-dark .cover-dot.active", ".cover-carousel-light .cover-dot", ".cover-carousel-light .cover-dot.active"]) {
+    const esc = sel.replace(/\./g, "\\.");
+    const rule = cssSrc.match(new RegExp(`(?:^|\\n)${esc} \\{([^}]*)\\}`));
+    assert.ok(rule, `${sel} rule exists`);
+    assert.doesNotMatch(rule[1], /(^|[\s;])background:/, `${sel} must not use the background shorthand`);
+  }
+
+  // 6) Enter/Space on photo-card arrows does not bubble into the card's lightbox handler.
+  assert.match(appSrc, /if \(e\.target && e\.target\.closest && e\.target\.closest\("\[data-ph-step\]"\)\) return;/);
+
+  // 7) Member & publications i18n.
+  const dataSandbox = { window: {} };
+  vm.runInNewContext(dataSrc, dataSandbox);
+  const json = JSON.stringify(dataSandbox.window);
+  const unIdx = json.indexOf('"name":"Un Hwan Lee"');
+  assert.ok(unIdx > 0);
+  const unChunk = json.slice(unIdx, json.indexOf("}", unIdx));
+  assert.match(unChunk, /"keywordsKo":\["계산 재료과학","머신러닝 포텐셜","AI 기반 소재 설계"\]/);
+  assert.match(unChunk, /"educationEn":\["Integrated M\.S\.\/Ph\.D\. Student, Dept\. of Nano Fusion Technology, PNU"\]/);
+  assert.match(appSrc, /\(ko \? "전체" : "All"\) : y === "earlier" \? \(ko \? "2021년 이전" : "2021 & Earlier"\)/);
+  assert.match(appSrc, /state\.lang === "ko" \? "조건에 맞는 논문이 없습니다\." : "No publications matched your filter\."/);
 });

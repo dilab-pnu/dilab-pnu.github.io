@@ -578,8 +578,8 @@
     const hBuf = new Float32Array(size * size);
     const rBuf = new Float32Array(size * size);
 
-    const isMetallic = id === "brushed_steel" || id === "dark_steel" || id === "server_rack" || id === "gold_block" || id === "copper_block" || id === "guardrail";
-    const isPolishedStone = id === "marble" || id === "slate_tile";
+    const isMetallic = id === "brushed_steel" || id === "dark_steel" || id === "server_rack" || id === "gold_block" || id === "copper_block" || id === "guardrail" || id === "aluminum_panel" || id === "steel_grating";
+    const isPolishedStone = id === "marble" || id === "slate_tile" || id === "polished_concrete" || id === "terrazzo" || id === "tile_white" || id === "tile_gray" || id === "tile_black" || id === "lab_epoxy";
     const isStructural = id === "brick" || id === "slate_tile" || id === "corrugated_roof" || id === "guardrail" || id === "curb_stripe";
     const roughFloor = isMetallic ? 0.35 : isPolishedStone ? 0.38 : 0.60;
 
@@ -967,6 +967,247 @@
           b = 52 + n * 14 + (gran - 0.5) * 7;
           h = n * 0.35;
           rough = 0.84 + (1 - gran) * 0.12;
+        } else if (id === "exposed_concrete") {
+          const n = tileFbm(u, v, 6, 4, 401);
+          const micro = hash2D(x, y, 403);
+          const bv = (v * 4) % 1;
+          const boardSeam = bv < 0.014 || bv > 0.986 ? 0.90 : 1.0;
+          const cx = (u * 2) % 1 - 0.5;
+          const cy = (v * 2) % 1 - 0.5;
+          const tieD = Math.hypot(cx, cy);
+          const tie = tieD < 0.045 ? 0.78 : tieD < 0.07 ? 0.93 : 1.0;
+          const base = (142 + (n - 0.5) * 26 + (micro - 0.5) * 4) * boardSeam * tie;
+          r = base * 0.973;
+          g = base;
+          b = base * 1.027;
+          h = (0.45 + n * 0.3) * (tie < 1 ? 0.6 : 1.0) * (boardSeam < 1 ? 0.7 : 1.0);
+          rough = 0.86 + (1 - n) * 0.10;
+        } else if (id === "polished_concrete") {
+          const n = tileFbm(u, v, 4, 3, 411);
+          const cloud = tileNoise2D(u, v, 8, 413);
+          const d = (n - 0.5) * 16 + (cloud - 0.5) * 10;
+          r = 180 + d;
+          g = 184 + d;
+          b = 186 + d;
+          h = 0.5 + n * 0.12;
+          rough = 0.38 + (1 - cloud) * 0.10;
+        } else if (id === "aluminum_panel") {
+          const streak = tileNoise2D(u * 0.35, v * 8.0, 32, 421);
+          const fine = hash2D(x >> 2, y, 423);
+          const seam = u < 0.02 || u > 0.98 || v < 0.02 || v > 0.98;
+          const k = (seam ? 0.70 : 0.94) + streak * 0.12 + (fine - 0.5) * 0.03;
+          r = 195 * k;
+          g = 200 * k;
+          b = 204 * k;
+          h = seam ? 0.15 : 0.55 + streak * 0.12;
+          rough = seam ? 0.60 : 0.38 + (1 - streak) * 0.14;
+        } else if (id === "wall_slate_blue" || id === "wall_teal") {
+          const baseRgb = id === "wall_teal" ? [79, 138, 135] : [95, 122, 150];
+          const n = tileFbm(u, v, 10, 3, id === "wall_teal" ? 433 : 431);
+          const grain = hash2D(x, y, 437);
+          const d = (n - 0.5) * 6 + (grain - 0.5) * 3;
+          r = baseRgb[0] + d;
+          g = baseRgb[1] + d;
+          b = baseRgb[2] + d;
+          h = 0.5 + n * 0.12;
+          rough = 0.88 + (1 - n) * 0.08;
+        } else if (id === "tile_white" || id === "tile_gray" || id === "tile_black") {
+          const tileRgb = id === "tile_white" ? [232, 233, 230] : id === "tile_gray" ? [143, 148, 151] : [47, 50, 54];
+          const groutRgb = id === "tile_white" ? [176, 178, 176] : id === "tile_gray" ? [96, 100, 102] : [66, 69, 73];
+          const gx = (u * 2) % 1;
+          const gy = (v * 2) % 1;
+          const isGrout = gx < 0.016 || gx > 0.984 || gy < 0.016 || gy > 0.984;
+          const tileSeed = Math.floor(u * 2) * 3 + Math.floor(v * 2) * 5;
+          const n = tileFbm(u, v, 6, 3, 443 + tileSeed);
+          if (isGrout) {
+            const gn = hash2D(x, y, 447);
+            r = groutRgb[0] + (gn - 0.5) * 6;
+            g = groutRgb[1] + (gn - 0.5) * 6;
+            b = groutRgb[2] + (gn - 0.5) * 6;
+            h = 0.12;
+            rough = 0.92;
+          } else {
+            const d = (n - 0.5) * 7 + ((tileSeed % 3) - 1) * 2;
+            r = tileRgb[0] + d;
+            g = tileRgb[1] + d;
+            b = tileRgb[2] + d;
+            h = 0.7 + n * 0.06;
+            rough = 0.38 + (1 - n) * 0.08;
+          }
+        } else if (id === "terrazzo") {
+          const n = tileFbm(u, v, 6, 3, 451);
+          const grid = 12;
+          const pu = u * grid;
+          const pv = v * grid;
+          const cu0 = Math.floor(pu);
+          const cv0 = Math.floor(pv);
+          const chipPal = [[95, 122, 150], [74, 112, 88], [138, 144, 150], [128, 56, 66], [190, 186, 176]];
+          let chipIdx = -1;
+          let chipShade = 1;
+          for (let dj = -1; dj <= 1 && chipIdx < 0; dj++) {
+            for (let di = -1; di <= 1; di++) {
+              const ci = cu0 + di;
+              const cj = cv0 + dj;
+              const wi = ((ci % grid) + grid) % grid;
+              const wj = ((cj % grid) + grid) % grid;
+              if (hash2D(wi, wj, 453) < 0.45) continue;
+              const ccx = ci + 0.25 + 0.5 * hash2D(wi, wj, 455);
+              const ccy = cj + 0.25 + 0.5 * hash2D(wi, wj, 457);
+              const rad = 0.14 + 0.18 * hash2D(wi, wj, 459);
+              const dd = Math.hypot(pu - ccx, pv - ccy);
+              if (dd < rad) {
+                chipIdx = Math.floor(hash2D(wi, wj, 461) * chipPal.length) % chipPal.length;
+                chipShade = 0.92 + 0.12 * hash2D(wi, wj, 463);
+                break;
+              }
+            }
+          }
+          if (chipIdx >= 0) {
+            r = chipPal[chipIdx][0] * chipShade;
+            g = chipPal[chipIdx][1] * chipShade;
+            b = chipPal[chipIdx][2] * chipShade;
+            h = 0.58;
+            rough = 0.38;
+          } else {
+            const d = (n - 0.5) * 8;
+            r = 214 + d;
+            g = 211 + d;
+            b = 204 + d;
+            h = 0.5 + n * 0.08;
+            rough = 0.44 + (1 - n) * 0.06;
+          }
+        } else if (id === "lab_epoxy") {
+          const n = tileFbm(u, v, 4, 3, 467);
+          const sp = hash2D(x, y, 469);
+          const speck = sp > 0.97 ? 9 : 0;
+          const d = (n - 0.5) * 8 + speck;
+          r = 111 + d;
+          g = 138 + d;
+          b = 120 + d;
+          h = 0.5 + n * 0.06;
+          rough = 0.38 + (1 - n) * 0.06;
+        } else if (id === "oak_floor") {
+          const strips = 4;
+          const stripIdx = Math.floor(v * strips);
+          const localV = (v * strips) % 1;
+          const seam = localV < 0.03 || localV > 0.97;
+          const endJoint = Math.abs((((u + stripIdx * 0.37) % 1) + 1) % 1 - 0.5) < 0.008;
+          const warp = tileFbm(u, v, 4, 3, 471 + stripIdx * 11);
+          const ring = 0.5 + 0.5 * Math.sin((v * 20 + warp * 4.8 + stripIdx * 1.9) * Math.PI * 2);
+          const fiber = tileNoise2D(u * 0.5, v * 6.0, 24, 473);
+          const tone = 0.90 + ring * 0.12 + (fiber - 0.5) * 0.10 + ((stripIdx % 3) - 1) * 0.03;
+          if (seam || endJoint) {
+            r = 184 * 0.45;
+            g = 148 * 0.42;
+            b = 104 * 0.40;
+            h = 0.12;
+            rough = 0.90;
+          } else {
+            r = 184 * tone;
+            g = 148 * tone;
+            b = 104 * tone;
+            h = 0.55 + ring * 0.18 + fiber * 0.12;
+            rough = 0.60 + (1 - ring) * 0.14;
+          }
+        } else if (id === "frosted_glass") {
+          const n = tileFbm(u, v, 8, 3, 481);
+          const micro = hash2D(x, y, 483);
+          const frame = u < 0.04 || u > 0.96 || v < 0.04 || v > 0.96;
+          const d = (n - 0.5) * 14 + (micro - 0.5) * 3;
+          if (frame) {
+            r = 196 + d * 0.4;
+            g = 206 + d * 0.4;
+            b = 212 + d * 0.4;
+            a = 225;
+            h = 0.6;
+            rough = 0.55;
+          } else {
+            r = 223 + d;
+            g = 232 + d;
+            b = 236 + d;
+            a = 150 + (n - 0.5) * 16;
+            h = 0.45 + n * 0.2;
+            rough = 0.62 + (1 - n) * 0.12;
+          }
+        } else if (id === "steel_grating") {
+          const gy8 = (v * 8) % 1;
+          const gx4 = (u * 4) % 1;
+          const mainBar = gy8 < 0.10 || gy8 > 0.90;
+          const crossBar = gx4 < 0.06 || gx4 > 0.94;
+          const streak = tileNoise2D(u * 0.35, v * 8.0, 32, 487);
+          const fine = hash2D(x, y, 489);
+          if (mainBar || crossBar) {
+            const k = 0.92 + streak * 0.14 + (fine - 0.5) * 0.03;
+            r = 124 * k;
+            g = 131 * k;
+            b = 137 * k;
+            a = 255;
+            h = mainBar ? 0.78 : 0.68;
+            rough = 0.45 + (1 - streak) * 0.12;
+          } else {
+            r = 70; g = 75; b = 80;
+            a = 0;
+            h = 0.0;
+            rough = 0.6;
+          }
+        } else if (id === "led_panel") {
+          const n = hash2D(x, y, 491);
+          const edge = Math.min(u, 1 - u, v, 1 - v);
+          if (edge < 0.04) {
+            const k = 0.97 + (n - 0.5) * 0.02;
+            r = 160 * k; g = 166 * k; b = 170 * k;
+            h = 0.7;
+            rough = 0.62;
+          } else if (edge < 0.06) {
+            r = 226; g = 229; b = 230;
+            h = 0.3;
+            rough = 0.65;
+          } else {
+            const d = (n - 0.5) * 3;
+            r = 244 + d; g = 246 + d; b = 247 + d;
+            h = 0.5;
+            rough = 0.7;
+          }
+        } else if (id === "acoustic_ceiling") {
+          const n = tileFbm(u, v, 8, 3, 493);
+          const pin = hash2D(x, y, 495);
+          const fis = Math.abs(tileFbm(u, v, 10, 3, 497) - 0.5) < 0.03 ? 0.90 : 1.0;
+          const edge = u < 0.025 || u > 0.975 || v < 0.025 || v > 0.975;
+          if (edge) {
+            r = 176; g = 178; b = 180;
+            h = 0.75;
+            rough = 0.55;
+          } else {
+            const hole = pin > 0.955 ? 0.80 : 1.0;
+            const k = (1 + (n - 0.5) * 0.05) * hole * fis;
+            r = 228 * k; g = 226 * k; b = 220 * k;
+            h = (0.55 + n * 0.1) * (fis < 1 ? 0.7 : 1.0);
+            rough = 0.92;
+          }
+        } else if (id === "asphalt_plain" || id === "road_line_h" || id === "road_line_v") {
+          const agg = hash2D(x, y, 501);
+          const agg2 = tileNoise2D(u, v, 64, 503);
+          const macro = tileFbm(u, v, 6, 3, 505);
+          const base = 46 + macro * 12 + agg2 * 10 + (agg > 0.94 ? 8 : agg * 4);
+          r = base * 0.95;
+          g = base * 0.99;
+          b = base * 1.03;
+          h = agg2 * 0.34 + macro * 0.14;
+          rough = 0.86 - (agg > 0.94 ? 0.10 : 0);
+          if (id !== "asphalt_plain") {
+            const dist = id === "road_line_h" ? Math.abs(v - 0.5) : Math.abs(u - 0.5);
+            const wear = tileNoise2D(u, v, 32, 507);
+            const halfW = 0.085 + (wear - 0.5) * 0.012;
+            if (dist < halfW) {
+              const w = 0.90 + agg * 0.06 - (wear < 0.3 ? 0.08 : 0);
+              const t = agg2 < 0.25 ? 0.75 : 1.0;
+              r = r * (1 - t) + 230 * w * t;
+              g = g * (1 - t) + 230 * w * t;
+              b = b * (1 - t) + 224 * w * t;
+              h += 0.05;
+              rough = 0.62;
+            }
+          }
         } else {
           // glass, lantern, bookshelf, door_block handled cleanly via canvas overlay below
           const n = tileFbm(u, v, 6, 3, 353);
@@ -1075,10 +1316,16 @@
       ctx.arc(size - 22, size * 0.54, 6, 0, Math.PI * 2);
       ctx.fill();
       rBuf.fill(roughFloor);
+    } else if (id === "frosted_glass") {
+      transparent = true;
+      metalness = 0.05;
+      envMapIntensity = 0.80;
     }
 
     // Per-preset metalness and glow
     if (id === "brushed_steel") metalness = 0.85;
+    else if (id === "aluminum_panel") metalness = 0.78;
+    else if (id === "steel_grating") metalness = 0.80;
     else if (id === "dark_steel" || id === "server_rack") metalness = 0.72;
     else if (id === "gold_block") metalness = 0.88;
     else if (id === "copper_block") metalness = 0.82;

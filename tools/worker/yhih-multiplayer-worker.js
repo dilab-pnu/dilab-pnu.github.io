@@ -66,7 +66,13 @@ const ALLOWED_BLOCKS = new Set([
   "grass", "dirt", "stone", "wood", "planks", "brick", "glass", "lantern",
   "plaster", "wood_panel", "beige", "stairs", "leaves", "dark_oak", "marble",
   "slate_tile", "carpet_teal", "carpet_cream", "bookshelf", "concrete_gray",
-  "terracotta", "gold_block", "copper_block", "moss_stone", "sand", "door_block"
+  "terracotta", "gold_block", "copper_block", "moss_stone", "sand", "door_block",
+  "ore_iron", "ore_lithium", "ore_gold",
+  // Architectural palette (PBR presets in js/engine/yhih_core.js)
+  "exposed_concrete", "polished_concrete", "aluminum_panel", "wall_slate_blue", "wall_teal",
+  "tile_white", "tile_gray", "tile_black", "terrazzo", "lab_epoxy", "oak_floor",
+  "frosted_glass", "steel_grating", "led_panel", "acoustic_ceiling",
+  "asphalt", "road_line_h", "road_line_v"
 ]);
 
 const ALLOWED_VEHICLES = new Set(["", "kart", "bike", "scooter", "toilet", "rocket_chair"]);
@@ -695,20 +701,6 @@ export class WorldRoom extends DurableObject {
     }
     this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('mine_reset_date', ?)", today);
     return true;
-  }
-
-  hasRooftopAccess(ghLogin, isAdmin) {
-    if (isAdmin) return true;
-    const gh = normKey(ghLogin);
-    if (!gh) return false;
-    const row = this.sql.exec("SELECT econ_json FROM user_econ WHERE gh_login = ?", gh).toArray()[0];
-    if (!row || !row.econ_json) return false;
-    try {
-      const parsed = JSON.parse(row.econ_json);
-      return Boolean(parsed && parsed.rooftopUnlocked);
-    } catch (_) {
-      return false;
-    }
   }
 
   getRoomsSnapshot() {
@@ -1826,75 +1818,9 @@ export class WorldRoom extends DurableObject {
       });
     }
 
-    if (url.pathname === "/api/econ" && request.method === "GET") {
-      const ticket = String(request.headers.get("X-YHIH-Ticket") || url.searchParams.get("gt") || "").trim();
-      let caller = await this.verifyLocalTicket(ticket);
-      if (!caller.ok && request.headers.get("Authorization")) {
-        const ghAuth = await verifyGithubBearer(request);
-        if (ghAuth.ok) caller = { ok: true, kind: "github", ghLogin: ghAuth.login, name: ghAuth.name, ownerKey: normKey(ghAuth.login), isAdmin: ghAuth.isAdmin };
-      }
-      if (!caller.ok || caller.kind !== "github" || !caller.ghLogin) {
-        return jsonResponse(request, 401, { error: "GitHub 인증이 필요합니다." });
-      }
-      const reqGh = normKey(url.searchParams.get("ghLogin") || caller.ghLogin);
-      const callerGh = normKey(caller.ghLogin);
-      if (!reqGh) return jsonResponse(request, 400, { error: "Missing ghLogin" });
-      if (reqGh !== callerGh && !caller.isAdmin) {
-        return jsonResponse(request, 403, { error: "본인 계정 정보만 조회할 수 있습니다." });
-      }
-      const row = this.sql.exec("SELECT econ_json, updated_at FROM user_econ WHERE gh_login = ?", reqGh).toArray()[0];
-      let econ = null;
-      if (row && row.econ_json) {
-        try { econ = JSON.parse(row.econ_json); } catch (_) {}
-      }
-      return jsonResponse(request, 200, { ok: true, ghLogin: reqGh, econ, updatedAt: row ? row.updated_at : 0 });
-    }
-
-    if (url.pathname === "/api/econ" && request.method === "POST") {
-      let data = null;
-      try {
-        const rawText = await request.text();
-        data = JSON.parse(rawText);
-      } catch (_) {
-        return jsonResponse(request, 400, { error: "Invalid JSON" });
-      }
-      const ticket = String(
-        request.headers.get("X-YHIH-Ticket") ||
-        url.searchParams.get("gt") ||
-        (data && data.ticket) ||
-        ""
-      ).trim();
-      let caller = await this.verifyLocalTicket(ticket);
-      if (!caller.ok && request.headers.get("Authorization")) {
-        const ghAuth = await verifyGithubBearer(request);
-        if (ghAuth.ok) caller = { ok: true, kind: "github", ghLogin: ghAuth.login, name: ghAuth.name, ownerKey: normKey(ghAuth.login), isAdmin: ghAuth.isAdmin };
-      }
-      if (!caller.ok || caller.kind !== "github" || !caller.ghLogin) {
-        return jsonResponse(request, 401, { error: "GitHub 인증이 필요합니다." });
-      }
-      const callerGh = normKey(caller.ghLogin);
-      const reqGh = normKey((data && data.ghLogin) || callerGh);
-      if (!reqGh || reqGh.length > 64) return jsonResponse(request, 400, { error: "Invalid ghLogin" });
-      if (reqGh !== callerGh && !caller.isAdmin) {
-        return jsonResponse(request, 403, { error: "본인 계정 정보만 저장할 수 있습니다." });
-      }
-      const econ = data && data.econ && typeof data.econ === "object" ? data.econ : null;
-      if (!econ) return jsonResponse(request, 400, { error: "Invalid econ" });
-      const clientUpdatedAt = Number(data.updatedAt) || Date.now();
-      const existing = this.sql.exec("SELECT updated_at FROM user_econ WHERE gh_login = ?", reqGh).toArray()[0];
-      if (existing && existing.updated_at && clientUpdatedAt < existing.updated_at && !data.force) {
-        return jsonResponse(request, 200, { ok: true, stale: true, updatedAt: existing.updated_at });
-      }
-      const nowMs = Math.max(Date.now(), clientUpdatedAt);
-      const econCopy = { ...econ, updatedAt: nowMs };
-      const econJson = JSON.stringify(econCopy).slice(0, 16000);
-      this.sql.exec(
-        "INSERT OR REPLACE INTO user_econ (gh_login, econ_json, updated_at) VALUES (?, ?, ?)",
-        reqGh,
-        econJson,
-        nowMs
-      );
-      return jsonResponse(request, 200, { ok: true, updatedAt: nowMs });
+    if (url.pathname === "/api/econ") {
+      // The coin economy was retired; stale clients get a stable answer and nothing is stored.
+      return jsonResponse(request, 410, { ok: false, error: "Economy is no longer available." });
     }
 
     if (url.pathname === "/api/state" && request.method === "GET") {
@@ -2361,8 +2287,10 @@ export class WorldRoom extends DurableObject {
     }
 
     if (action === "gun_shot") {
-      const canGm = Boolean(currentPlayer && currentPlayer.isHuiyeol && currentPlayer.mode === "creative");
-      if (!canGm) return { status: 403, body: { error: "Forbidden" } };
+      if (!currentPlayer) return { status: 403, body: { error: "Not joined" } };
+      if (!this.checkRateLimit(cid, "gun_shot", 8, 1000)) {
+        return { status: 429, body: { error: "사격이 너무 빠릅니다." } };
+      }
       const nums = [data.x1, data.y1, data.z1, data.x2, data.y2, data.z2].map(Number);
       if (!nums.every(Number.isFinite)) return { status: 400, body: { error: "Invalid tracer" } };
       this.broadcast({
@@ -2382,59 +2310,18 @@ export class WorldRoom extends DurableObject {
       return { status: 429, body: { error: "요청이 너무 빠릅니다. 잠시 후 다시 시도해 주세요." } };
     }
 
+    // Coin transfers and unique purchases belonged to the retired economy. Stale clients get a
+    // stable refusal and nothing is relayed or stored.
     if (action === "coin_send") {
-      const targetCid = String(data.targetCid || "").trim().slice(0, 64);
-      const amount = Number.parseInt(data.amount, 10);
-      if (!targetCid || targetCid === cid) {
-        return { status: 400, body: { error: "올바른 송금 대상을 선택하세요." } };
-      }
-      if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) {
-        return { status: 400, body: { error: "송금 금액은 1 ~ 1,000,000 C 사이여야 합니다." } };
-      }
-      const found = this.findSocketByCid(targetCid);
-      if (!found || !found.ws || found.ws.readyState !== WebSocket.OPEN || !found.att || !found.att.player) {
-        return { status: 404, body: { error: "상대 플레이어가 오프라인 상태입니다." } };
-      }
-      if (found.att.player.isGuest) {
-        return { status: 400, body: { error: "게스트에게는 코인을 송금할 수 없습니다." } };
-      }
-      const fromName = currentPlayer ? currentPlayer.name : String(data.name || "Guest").slice(0, 24);
-      try {
-        found.ws.send(JSON.stringify({
-          type: "coin_recv",
-          fromCid: cid,
-          fromName,
-          amount
-        }));
-      } catch (_) {
-        return { status: 500, body: { error: "송금 전달에 실패했습니다." } };
-      }
-      return { status: 200, body: { ok: true, targetName: found.att.player.name, amount } };
+      return { status: 410, body: { error: "코인 기능이 종료되었습니다." } };
     }
 
     if (action === "unique_buy") {
       const typeId = String(data.typeId || "").trim();
-      if (!WORLD_UNIQUE_IDS.has(typeId)) {
-        return { status: 400, body: { error: "유니크 아이템이 아닙니다." } };
-      }
-      if (!actorGh) return { status: 403, body: { error: "GitHub 로그인 후 구매할 수 있습니다." } };
       if (typeId === "nature_trophy" && !verifiedIsAdmin) {
-        return { status: 403, body: { error: "Nature 논문 트로피는 관리자가 수여하는 가구로, 구매할 수 없습니다." } };
+        return { status: 403, body: { error: "Nature 논문 트로피는 관리자가 수여하는 가구입니다." } };
       }
-      const actorKey = normKey(actorGh);
-      const existing = this.sql.exec("SELECT owner_key, owner_name FROM world_uniques WHERE type_id = ?", typeId).toArray()[0];
-      if (existing) {
-        return { status: 409, body: { error: `이미 ${existing.owner_name}님이 구매한 월드 유일 가구입니다.` } };
-      }
-      this.sql.exec(
-        "INSERT INTO world_uniques (type_id, owner_key, owner_name, bought_at) VALUES (?, ?, ?, ?)",
-        typeId,
-        actorKey,
-        actorName,
-        Date.now()
-      );
-      this.broadcast({ type: "unique_bought", typeId, ownerKey: actorKey, ownerName: actorName });
-      return { status: 200, body: { ok: true, typeId, ownerKey: actorKey, ownerName: actorName } };
+      return { status: 410, body: { error: "가구 구매 기능이 종료되었습니다. 모든 가구는 무료로 배치할 수 있습니다." } };
     }
 
     if (action === "claim_room" || action === "claim_plot") {
@@ -2703,6 +2590,10 @@ export class WorldRoom extends DurableObject {
       if (isPersonal) {
         if (!isPersonalOwner && !worldMeta.allowVisitors) return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다." } };
       } else if (!isAdmin) {
+        // Guests furnish their own personal world; the shared campus keeps member-owned furniture only.
+        if (verifiedIsGuest) {
+          return { status: 403, body: { error: "메인 캠퍼스 가구 배치는 GitHub 로그인 후 가능합니다. 개인 월드에서는 자유롭게 배치할 수 있습니다." } };
+        }
         const existingEmptyRoom = existing && this.findUnclaimedRoomAt(existing.x, existing.y, existing.z);
         if (existingEmptyRoom) {
           return { status: 403, body: { error: `ROOM ${existingEmptyRoom.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
@@ -2850,7 +2741,7 @@ export class WorldRoom extends DurableObject {
         (targetPlayer.y || 0) - (currentPlayer.y || 0),
         (targetPlayer.z || 0) - (currentPlayer.z || 0)
       );
-      const maxRange = isCreativeAdmin ? 52 : (damage > 1 ? 7.5 : 42);
+      const maxRange = 52;
       if (!Number.isFinite(dist) || dist > maxRange) {
         return { status: 400, body: { error: "공격 사거리를 벗어났습니다." } };
       }

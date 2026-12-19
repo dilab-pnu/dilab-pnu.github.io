@@ -1307,10 +1307,10 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
   assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220f"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220g"`), `${asset} must carry the release cache key`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed67"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed67";/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed68"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed68";/);
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
@@ -3116,8 +3116,32 @@ test("YHIH props mechanics: walkable rug, multi-seat sofa/bench, wall/ceiling mo
   assert.ok(chosen, "Second cushion stays available when first is occupied");
   assertNear(chosen.z, 9.64);
 
-  // Walkable rug bypasses horizontal collision and landing surface checks; toggleSit aligns player yaw to prop seat.
-  assert.match(loadFunctionFromSource(gameSrc, /function collidesAt\(/), /if \(p\.def && p\.def\.walkable\) continue;/);
+  // Walkable rug bypasses horizontal collision and landing surface checks; collidesAt also handles closed doors without throwing.
+  const collidesSrc = loadFunctionFromSource(gameSrc, /function collidesAt\(/);
+  assert.match(collidesSrc, /if \(p\.def && p\.def\.walkable\) continue;/);
+  const colCtx = {
+    Math,
+    player: { x: -12.0, y: 3.0, z: 16.0, radius: 0.3, height: 1.72 },
+    getBlockAt: () => null,
+    isPersonalWorld: () => false,
+    staticPropColliders: [],
+    placedProps: [{ id: "p_rug", x: -12.0, y: 3.0, z: 16.0, rotY: 0, def: props.PROP_DEF_BY_ID.rug }],
+    grabbedProp: null,
+    getPropAabb: () => ({ minX: -14, maxX: -10, minY: 3, maxY: 3.03, minZ: 15, maxZ: 17 }),
+    roomDoors: [{ minX: -12.5, maxX: -11.5, minY: 7.0, maxY: 9.0, minZ: -3.1, maxZ: -2.9 }],
+    isDoorBlocking: () => true,
+    FLOOR_YS: []
+  };
+  vm.runInNewContext(`${collidesSrc}\nthis.collidesAt = collidesAt;`, colCtx);
+  // Walking outdoors across a 2F closed door's X interval must not throw ReferenceError or collide.
+  assert.equal(colCtx.collidesAt(-12.0, 3.0, 16.0), false);
+  // Standing inside a closing doorway lets the player step out cleanly without trapping.
+  colCtx.player.y = 7.0;
+  colCtx.player.z = -3.0;
+  assert.equal(colCtx.collidesAt(-12.0, 7.0, -3.0), false);
+  // Approaching a closed door from outside must block.
+  colCtx.player.z = -4.0;
+  assert.equal(colCtx.collidesAt(-12.0, 7.0, -3.0), true);
   assert.match(loadFunctionFromSource(gameSrc, /function getLandingSurfaceY\(/), /if \(p\.def && p\.def\.walkable\) return;/);
   assert.match(loadFunctionFromSource(gameSrc, /function toggleSit\(/), /if \(seat\.propId && Number\.isFinite\(seat\.yaw\)\) player\.yaw = seat\.yaw;/);
 

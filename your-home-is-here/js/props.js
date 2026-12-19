@@ -1056,7 +1056,7 @@
     return out;
   }
 
-  function renderSamtanbymeCanvas(cv, tex, meta) {
+  function renderSamtanbymeCanvas(cv, tex, meta, label) {
     const ctx = cv.getContext("2d");
     const w = cv.width;
     const h = cv.height;
@@ -1064,6 +1064,8 @@
     const title = String(m.screenTitle || "").trim();
     const body = String(m.screenText || "").trim();
     const imgSrc = String(m.screenImage || "").trim();
+    const brandText = (label && label.brand) || "DI LAB · SAMTANBYME";
+    const nameText = (label && label.name) || "삼탠바이미 디스플레이";
 
     function drawTextOverlay(hasImage) {
       if (!hasImage) {
@@ -1080,10 +1082,10 @@
           ctx.font = "700 22px 'JetBrains Mono', monospace";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText("DI LAB · SAMTANBYME", w * 0.5, h * 0.38);
+          ctx.fillText(brandText, w * 0.5, h * 0.38);
           ctx.fillStyle = "#e2e8f0";
           ctx.font = "600 26px 'Noto Sans KR', sans-serif";
-          ctx.fillText("삼탠바이미 디스플레이", w * 0.5, h * 0.53);
+          ctx.fillText(nameText, w * 0.5, h * 0.53);
           ctx.fillStyle = "#94a3b8";
           ctx.font = "500 17px 'Noto Sans KR', sans-serif";
           ctx.fillText("글 작성 또는 사진 업로드 가능", w * 0.5, h * 0.69);
@@ -1617,6 +1619,212 @@
     return grp;
   }
 
+  function createFumeHood(mats) {
+    const grp = new THREE.Group();
+    // Laboratory chemical fume hood (whiteFrameMat, rgbDarkMat, glassPanelMat = 3 mats)
+    // Lower storage cabinet (y=0..0.82) + chemical-resistant recessed work deck (y=0.82..0.88)
+    addBox(grp, 1.40, 0.82, 0.76, mats.whiteFrameMat, 0, 0.41, 0);
+    addBox(grp, 1.38, 0.05, 0.76, mats.rgbDarkMat, 0, 0.845, 0);
+    // Side walls, rear baffle, and upper exhaust canopy (y=0.87..2.02)
+    addBox(grp, 0.10, 1.15, 0.76, mats.whiteFrameMat, -0.65, 1.445, 0);
+    addBox(grp, 0.10, 1.15, 0.76, mats.whiteFrameMat, 0.65, 1.445, 0);
+    addBox(grp, 1.20, 1.15, 0.14, mats.whiteFrameMat, 0, 1.445, -0.31);
+    addBox(grp, 1.40, 0.24, 0.76, mats.whiteFrameMat, 0, 1.90, 0);
+    // Top exhaust duct collar & dark front control panel
+    const duct = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.08, 10), mats.rgbDarkMat);
+    duct.position.set(0, 2.06, -0.14);
+    grp.add(duct);
+    addBox(grp, 0.08, 0.36, 0.02, mats.rgbDarkMat, 0.65, 1.56, 0.385);
+    // Sash grip handle bar + translucent safety sash glass (spans inner side walls +-0.60, canopy bottom 1.78)
+    addBox(grp, 1.20, 0.03, 0.04, mats.rgbDarkMat, 0, 1.24, 0.35);
+    const sash = new THREE.Mesh(new THREE.BoxGeometry(1.20, 0.53, 0.02), mats.glassPanelMat);
+    sash.position.set(0, 1.515, 0.35);
+    sash.renderOrder = 2;
+    grp.add(sash);
+    return grp;
+  }
+
+  function createMicroscope(mats) {
+    const grp = new THREE.Group();
+    // Tabletop optical research microscope (whiteFrameMat, darkSteelMat, steelMat = 3 mats)
+    addBox(grp, 0.22, 0.04, 0.30, mats.whiteFrameMat, 0, 0.02, 0);
+    // Curved upright arm + head body
+    addBox(grp, 0.06, 0.26, 0.07, mats.whiteFrameMat, 0, 0.17, -0.10, 0.14, 0, 0);
+    addBox(grp, 0.08, 0.08, 0.15, mats.whiteFrameMat, 0, 0.32, -0.02);
+    // Mechanical specimen stage (rear z=-0.075 anchored inside tilted arm) + dual focus knobs
+    addBox(grp, 0.16, 0.02, 0.17, mats.darkSteelMat, 0, 0.16, 0.01);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.13, 8), mats.darkSteelMat);
+    knob.rotation.z = Math.PI * 0.5;
+    knob.position.set(0, 0.10, -0.09);
+    // Revolving nosepiece + 2 objectives + inclined binocular eyepiece
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.025, 8), mats.darkSteelMat);
+    turret.position.set(0, 0.27, 0.03);
+    const obj1 = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.009, 0.06, 6), mats.steelMat);
+    obj1.position.set(0, 0.23, 0.03);
+    const obj2 = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.008, 0.05, 6), mats.steelMat);
+    obj2.position.set(0.026, 0.24, 0.01);
+    obj2.rotation.z = 0.35;
+    const eyeL = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.016, 0.12, 8), mats.darkSteelMat);
+    eyeL.position.set(-0.026, 0.39, 0.05);
+    eyeL.rotation.x = 0.55;
+    const eyeR = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.016, 0.12, 8), mats.darkSteelMat);
+    eyeR.position.set(0.026, 0.39, 0.05);
+    eyeR.rotation.x = 0.55;
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.02, 8), mats.steelMat);
+    lampBase.position.set(0, 0.05, 0.03);
+    grp.add(knob, turret, obj1, obj2, eyeL, eyeR, lampBase);
+    return grp;
+  }
+
+  function createPrinter3d(mats) {
+    const grp = new THREE.Group();
+    // Enclosed CoreXY 3D printer (darkSteelMat, glassPanelMat, espressoGlowMat = 3 mats)
+    addBox(grp, 0.48, 0.08, 0.48, mats.darkSteelMat, 0, 0.04, 0);
+    addBox(grp, 0.48, 0.06, 0.48, mats.darkSteelMat, 0, 0.50, 0);
+    // 4 corner extrusion pillars
+    [-0.22, 0.22].forEach((px) => {
+      [-0.22, 0.22].forEach((pz) => {
+        addBox(grp, 0.04, 0.40, 0.04, mats.darkSteelMat, px, 0.28, pz);
+      });
+    });
+    // Back panel, rear-anchored heated build plate, XY gantry + side Y-rails & extruder head
+    addBox(grp, 0.40, 0.40, 0.02, mats.darkSteelMat, 0, 0.28, -0.22);
+    addBox(grp, 0.30, 0.02, 0.36, mats.darkSteelMat, 0, 0.14, -0.03);
+    addBox(grp, 0.40, 0.025, 0.025, mats.darkSteelMat, 0, 0.38, 0);
+    addBox(grp, 0.025, 0.025, 0.40, mats.darkSteelMat, -0.20, 0.38, 0);
+    addBox(grp, 0.025, 0.025, 0.40, mats.darkSteelMat, 0.20, 0.38, 0);
+    addBox(grp, 0.07, 0.08, 0.07, mats.darkSteelMat, 0.04, 0.34, 0);
+    // Glowing status bar + sample printed part on bed
+    addBox(grp, 0.36, 0.015, 0.015, mats.espressoGlowMat, 0, 0.465, 0.225);
+    addBox(grp, 0.10, 0.09, 0.10, mats.espressoGlowMat, 0, 0.195, 0);
+    // Transparent front/side enclosure glass panels between corner posts
+    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.38, 0.014), mats.glassPanelMat);
+    frontGlass.position.set(0, 0.28, 0.22);
+    frontGlass.renderOrder = 2;
+    const leftGlass = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.38, 0.39), mats.glassPanelMat);
+    leftGlass.position.set(-0.22, 0.28, 0);
+    leftGlass.renderOrder = 2;
+    const rightGlass = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.38, 0.39), mats.glassPanelMat);
+    rightGlass.position.set(0.22, 0.28, 0);
+    rightGlass.renderOrder = 2;
+    grp.add(frontGlass, leftGlass, rightGlass);
+    return grp;
+  }
+
+  function createFridge(mats) {
+    const grp = new THREE.Group();
+    // Brushed stainless double-door lab/lounge refrigerator (espressoSteelMat, darkSteelMat, steelMat = 3 mats)
+    addBox(grp, 0.70, 0.06, 0.66, mats.darkSteelMat, 0, 0.03, -0.02);
+    addBox(grp, 0.70, 1.76, 0.60, mats.espressoSteelMat, 0, 0.94, -0.04);
+    // Upper fresh-food door & lower freezer drawer separated by recessed dark seam
+    addBox(grp, 0.69, 1.12, 0.06, mats.espressoSteelMat, 0, 1.25, 0.29);
+    addBox(grp, 0.69, 0.56, 0.06, mats.espressoSteelMat, 0, 0.36, 0.29);
+    addBox(grp, 0.68, 0.04, 0.04, mats.darkSteelMat, 0, 0.66, 0.28);
+    // Dispenser panel on upper door
+    addBox(grp, 0.20, 0.28, 0.02, mats.darkSteelMat, -0.14, 1.24, 0.315);
+    // Vertical brushed steel handles (seated flush into door front at z=0.32)
+    addBox(grp, 0.028, 0.66, 0.035, mats.steelMat, 0.27, 1.22, 0.335);
+    addBox(grp, 0.028, 0.36, 0.035, mats.steelMat, 0.27, 0.38, 0.335);
+    return grp;
+  }
+
+  function createWaterDispenser(mats) {
+    const grp = new THREE.Group();
+    // Slim modern floor-standing water purifier (whiteFrameMat, darkSteelMat, vendingHeaderMat = 3 mats)
+    addBox(grp, 0.36, 0.72, 0.38, mats.whiteFrameMat, 0, 0.36, 0);
+    // Recessed dispensing bay rear & upper head canopy (y=0.72..1.16)
+    addBox(grp, 0.36, 0.44, 0.18, mats.whiteFrameMat, 0, 0.94, -0.10);
+    addBox(grp, 0.36, 0.16, 0.38, mats.whiteFrameMat, 0, 1.08, 0);
+    // Drip tray & dark dispensing backdrop + spigot
+    addBox(grp, 0.32, 0.03, 0.18, mats.darkSteelMat, 0, 0.735, 0.10);
+    addBox(grp, 0.30, 0.26, 0.02, mats.darkSteelMat, 0, 0.87, 0.0);
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.05, 6), mats.darkSteelMat);
+    nozzle.position.set(0, 0.98, 0.12);
+    grp.add(nozzle);
+    // Illuminated cool/hot indicator panel on upper front
+    addBox(grp, 0.22, 0.05, 0.015, mats.vendingHeaderMat, 0, 1.09, 0.192);
+    return grp;
+  }
+
+  function createSmokingGlassPartition(mats) {
+    const grp = new THREE.Group();
+    // Tall smoking booth tempered glass partition (darkSteelMat, steelMat, glassPanelMat = 3 mats)
+    // Outer posts at x=+-0.76 (width 0.06 -> inner faces +-0.73), top rail y=2.02, bottom rail y=0.04, mid bar y=1.04
+    [-0.76, 0.76].forEach((px) => {
+      addBox(grp, 0.06, 2.02, 0.06, mats.darkSteelMat, px, 1.02, 0);
+      addBox(grp, 0.08, 0.025, 0.14, mats.steelMat, px, 0.0125, 0);
+    });
+    addBox(grp, 1.58, 0.06, 0.06, mats.darkSteelMat, 0, 2.02, 0);
+    addBox(grp, 1.46, 0.06, 0.05, mats.darkSteelMat, 0, 0.04, 0);
+    addBox(grp, 1.46, 0.05, 0.05, mats.darkSteelMat, 0, 1.04, 0);
+    // Brushed privacy trim strip proud of mid transom bar
+    addBox(grp, 1.44, 0.06, 0.056, mats.steelMat, 0, 1.04, 0);
+    // Two separate tempered glass panes between posts & rails
+    [
+      { y: 0.5425, h: 0.945 },
+      { y: 1.5275, h: 0.925 }
+    ].forEach(({ y, h }) => {
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(1.46, h, 0.018), mats.glassPanelMat);
+      pane.position.set(0, y, 0);
+      pane.renderOrder = 2;
+      grp.add(pane);
+    });
+    return grp;
+  }
+
+  function createRug(mats) {
+    const grp = new THREE.Group();
+    // Low-profile walkable woven area rug (sofaFabricMat, sofaCushionMat = 2 mats; geometry top 0.022m, def.height 0.025m)
+    addBox(grp, 2.48, 0.016, 1.68, mats.sofaFabricMat, 0, 0.008, 0);
+    // Subtle inset woven border strips
+    addBox(grp, 2.18, 0.006, 0.08, mats.sofaCushionMat, 0, 0.019, -0.66);
+    addBox(grp, 2.18, 0.006, 0.08, mats.sofaCushionMat, 0, 0.019, 0.66);
+    addBox(grp, 0.08, 0.006, 1.24, mats.sofaCushionMat, -1.05, 0.019, 0);
+    addBox(grp, 0.08, 0.006, 1.24, mats.sofaCushionMat, 1.05, 0.019, 0);
+    return grp;
+  }
+
+  function createCeilingLight(mats) {
+    const grp = new THREE.Group();
+    // Ceiling-mounted emissive architectural LED fixture (top at y=0.14 == def.height; ZERO PointLight; 2 mats)
+    addBox(grp, 0.88, 0.06, 0.88, mats.steelMat, 0, 0.11, 0);
+    addBox(grp, 0.78, 0.03, 0.78, mats.lampGlowMat, 0, 0.065, 0);
+    return grp;
+  }
+
+  function createWallTv(mats, meta) {
+    const grp = new THREE.Group();
+    // Wall-mounted 65" display (rear bracket z=-0.0745..-0.0095, bezel z=-0.0105..0.0345, screen at z=+0.038 facing +Z; 3 draw calls)
+    addBox(grp, 0.56, 0.32, 0.065, mats.darkSteelMat, 0, 0.43, -0.042);
+    addBox(grp, 1.42, 0.84, 0.045, mats.screenBezelMat, 0, 0.43, 0.012);
+    mergeGroupByMaterial(grp, false);
+
+    // Dynamic 512x288 interactive canvas screen facing +Z
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 288;
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    const screenMat = new THREE.MeshBasicMaterial({ map: tex });
+    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.34, 0.76), screenMat);
+    screenMesh.position.set(0, 0.43, 0.038);
+    screenMesh.userData.noMerge = true;
+    grp.add(screenMesh);
+
+    const updateScreen = (nextMeta) => {
+      grp.userData.screenMeta = nextMeta && typeof nextMeta === "object" ? Object.assign({}, nextMeta) : {};
+      renderSamtanbymeCanvas(cv, tex, grp.userData.screenMeta, {
+        brand: "DI LAB · WALL TV",
+        name: "벽걸이 TV"
+      });
+    };
+    grp.userData.updateScreen = updateScreen;
+    grp.userData.screenCanvas = cv;
+    grp.userData.screenTex = tex;
+    updateScreen(meta);
+    return grp;
+  }
+
   function updateSamtanbymeScreen(group, meta) {
     if (group && group.userData && typeof group.userData.updateScreen === "function") {
       group.userData.updateScreen(meta);
@@ -1665,8 +1873,8 @@
 
   const PROP_CATALOG = [
     { id: "office_chair", name: "사무용 의자", cat: "좌석", sittable: true, seatHeight: 0.48, halfX: 0.30, halfZ: 0.30, height: 1.05, isBasic: true },
-    { id: "sofa", name: "2인 소파", cat: "좌석", sittable: true, seatHeight: 0.46, halfX: 0.84, halfZ: 0.40, height: 0.86 },
-    { id: "park_bench", name: "공원 벤치", cat: "좌석", sittable: true, seatHeight: 0.48, halfX: 0.83, halfZ: 0.24, height: 0.54 },
+    { id: "sofa", name: "2인 소파", cat: "좌석", sittable: true, seatHeight: 0.46, seatOffsets: [{ x: -0.36, z: 0.04 }, { x: 0.36, z: 0.04 }], halfX: 0.84, halfZ: 0.40, height: 0.86 },
+    { id: "park_bench", name: "공원 벤치", cat: "좌석", sittable: true, seatHeight: 0.48, seatOffsets: [{ x: -0.40, z: 0 }, { x: 0.40, z: 0 }], halfX: 0.83, halfZ: 0.24, height: 0.54 },
     { id: "bar_stool", name: "바 스툴", cat: "좌석", sittable: true, seatHeight: 0.72, halfX: 0.22, halfZ: 0.22, height: 0.96 },
     { id: "beanbag", name: "라운지 빈백", cat: "좌석", sittable: true, seatHeight: 0.45, halfX: 0.42, halfZ: 0.42, height: 0.68 },
     { id: "lab_desk", name: "연구실 책상", cat: "책상·작업", sittable: false, halfX: 0.78, halfZ: 0.40, height: 0.76, isBasic: true },
@@ -1674,22 +1882,31 @@
     { id: "conference_table", name: "회의 테이블", cat: "책상·작업", sittable: false, halfX: 1.20, halfZ: 0.55, height: 0.76 },
     { id: "rgb_desk", name: "트리플 모니터 데스크", cat: "책상·작업", sittable: false, halfX: 0.86, halfZ: 0.42, height: 1.25, worldUnique: true },
     { id: "lab_bench", name: "화학 실험대", cat: "책상·작업", sittable: false, halfX: 0.90, halfZ: 0.42, height: 1.56 },
+    { id: "fume_hood", name: "화학 흄후드", cat: "책상·작업", sittable: false, halfX: 0.72, halfZ: 0.40, height: 2.10 },
     { id: "bookcase", name: "모던 책장", cat: "책상·작업", sittable: false, halfX: 0.52, halfZ: 0.20, height: 1.76 },
     { id: "file_cabinet", name: "파일 캐비닛", cat: "책상·작업", sittable: false, halfX: 0.24, halfZ: 0.30, height: 0.72 },
     { id: "pc_setup", name: "모니터·PC", cat: "디지털 기기", sittable: false, halfX: 0.42, halfZ: 0.26, height: 0.56, isBasic: true },
     { id: "samtanbyme", name: "삼탠바이미 (글·사진 디스플레이)", cat: "디지털 기기", sittable: false, isDisplay: true, halfX: 0.60, halfZ: 0.34, height: 1.72, isBasic: true },
+    { id: "wall_tv", name: "벽걸이 TV (벽면 부착·화면 공유)", cat: "디지털 기기", sittable: false, isDisplay: true, mount: "wall", halfX: 0.72, halfZ: 0.08, height: 0.86 },
     { id: "whiteboard", name: "화이트보드 (글·그림 보드)", cat: "디지털 기기", sittable: false, isDisplay: true, halfX: 0.76, halfZ: 0.28, height: 1.82 },
     { id: "server_rack", name: "HPC 서버 랙", cat: "디지털 기기", sittable: false, halfX: 0.36, halfZ: 0.44, height: 1.92 },
+    { id: "microscope", name: "광학 현미경", cat: "디지털 기기", sittable: false, halfX: 0.18, halfZ: 0.22, height: 0.46 },
+    { id: "printer_3d", name: "3D 프린터", cat: "디지털 기기", sittable: false, halfX: 0.26, halfZ: 0.26, height: 0.54 },
     { id: "floor_lamp", name: "스탠드 조명", cat: "조명", sittable: false, halfX: 0.22, halfZ: 0.22, height: 1.65 },
+    { id: "ceiling_light", name: "천장 LED 조명 (천장 부착)", cat: "조명", sittable: false, mount: "ceiling", halfX: 0.45, halfZ: 0.45, height: 0.14 },
     { id: "potted_plant", name: "화분", cat: "식물·수조", sittable: false, halfX: 0.24, halfZ: 0.24, height: 1.05 },
     { id: "modern_planter", name: "모던 플랜터", cat: "식물·수조", sittable: false, halfX: 0.56, halfZ: 0.24, height: 0.92 },
     { id: "glow_aquarium", name: "대형 어항", cat: "식물·수조", sittable: false, halfX: 0.76, halfZ: 0.30, height: 1.50, worldUnique: true },
     { id: "coffee_table", name: "커피 테이블", cat: "라운지·편의", sittable: false, halfX: 0.58, halfZ: 0.34, height: 0.44 },
     { id: "vending_machine", name: "자판기", cat: "라운지·편의", sittable: false, halfX: 0.46, halfZ: 0.36, height: 1.86 },
     { id: "espresso_machine", name: "에스프레소 머신", cat: "라운지·편의", sittable: false, halfX: 0.40, halfZ: 0.30, height: 1.28, isEspresso: true, worldUnique: true },
+    { id: "fridge", name: "연구실 냉장고", cat: "라운지·편의", sittable: false, halfX: 0.36, halfZ: 0.36, height: 1.84 },
+    { id: "water_dispenser", name: "냉온 정수기", cat: "라운지·편의", sittable: false, halfX: 0.20, halfZ: 0.22, height: 1.18 },
     { id: "arcade_machine", name: "아케이드 오락기", cat: "라운지·편의", sittable: false, halfX: 0.40, halfZ: 0.38, height: 1.72, worldUnique: true },
     { id: "recycling_bin", name: "분리수거함", cat: "라운지·편의", sittable: false, halfX: 0.54, halfZ: 0.22, height: 0.80 },
     { id: "standing_ashtray", name: "스탠드 재떨이", cat: "라운지·편의", sittable: false, halfX: 0.18, halfZ: 0.18, height: 0.92 },
+    { id: "smoking_glass_partition", name: "흡연부스 유리 칸막이", cat: "라운지·편의", sittable: false, halfX: 0.80, halfZ: 0.08, height: 2.05 },
+    { id: "rug", name: "모던 러그 (밟기 가능)", cat: "기념·장식", sittable: false, walkable: true, halfX: 1.25, halfZ: 0.85, height: 0.025 },
     { id: "metal_railing", name: "금속 난간", cat: "기념·장식", sittable: false, halfX: 0.75, halfZ: 0.08, height: 1.02 },
     { id: "nature_trophy", name: "Nature 논문 트로피 (관리자 수여)", cat: "기념·장식", sittable: false, halfX: 0.30, halfZ: 0.30, height: 1.42, worldUnique: true, adminOnly: true }
   ];
@@ -1712,20 +1929,28 @@
     conference_table: createConferenceTable,
     rgb_desk: createRgbDesk,
     lab_bench: createLabBench,
+    fume_hood: createFumeHood,
     bookcase: createBookcase,
     file_cabinet: createFileCabinet,
     pc_setup: createPcSetup,
     server_rack: createServerRack,
+    microscope: createMicroscope,
+    printer_3d: createPrinter3d,
     floor_lamp: createFloorLamp,
+    ceiling_light: createCeilingLight,
     potted_plant: createPottedPlant,
     modern_planter: createModernPlanter,
     glow_aquarium: createGlowAquarium,
     coffee_table: createCoffeeTable,
     vending_machine: createVendingMachine,
     espresso_machine: createEspressoMachine,
+    fridge: createFridge,
+    water_dispenser: createWaterDispenser,
     arcade_machine: createArcadeMachine,
     recycling_bin: createRecyclingBin,
     standing_ashtray: createStandingAshtray,
+    smoking_glass_partition: createSmokingGlassPartition,
+    rug: createRug,
     metal_railing: createMetalRailing,
     nature_trophy: createNatureTrophy
   };
@@ -1738,6 +1963,8 @@
     const light = null;
     if (typeId === "samtanbyme") {
       group = createSamtanbyme(mats, meta);
+    } else if (typeId === "wall_tv") {
+      group = createWallTv(mats, meta);
     } else if (typeId === "whiteboard") {
       group = createWhiteboard(mats, meta);
     } else if (STATIC_PROP_BUILDERS[typeId]) {
@@ -1745,9 +1972,12 @@
     }
     if (!group) return null;
     group.traverse((obj) => {
-      if (obj.isMesh) obj.userData.propType = typeId;
+      if (obj.isMesh) {
+        obj.userData.propType = typeId;
+        if (def.walkable) obj.userData.noCastShadow = true;
+      }
     });
-    if (mats.blobShadowMat) {
+    if (mats.blobShadowMat && !def.walkable && !def.mount) {
       const sh = new THREE.Mesh(getSharedBlobShadowGeo(def.halfX, def.halfZ), mats.blobShadowMat);
       sh.rotation.x = -Math.PI * 0.5;
       sh.position.y = 0.015;

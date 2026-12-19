@@ -1304,14 +1304,14 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.equal(guardedResets.length, 2, "Both reset buttons ask first");
   assert.equal((gameSrc.match(/action: "reset"/g) || []).length, 1);
 
-  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.8</);
-  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.8 /);
+  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
+  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220c"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220d"`), `${asset} must carry the release cache key`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed65"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed65";/);
-  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[01234]\b/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed66"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed66";/);
+  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
 
@@ -1521,8 +1521,8 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
   assert.doesNotMatch(gameSrc, /if \(isFlying && gameMode === "creative" && authState\.isHuiyeol\)/);
   assert.match(gameSrc, /const sx0 = toMapX\(-29\);[\s\S]*const sy1 = toMapY\(16\);/);
   assert.match(yhihHtml, /id="btn-fly-down"/);
-  assert.equal(verJson.version, "0.5.8");
-  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.8";/);
+  assert.equal(verJson.version, "0.5.9");
+  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.9";/);
 });
 
 test("YHIH worker: smoke_puff needs a joined player and allows 6 puffs per 10 seconds", async () => {
@@ -2688,7 +2688,7 @@ test("YHIH core: 32px pixel-aligned PBR, 4-step quantized 35-deg normals, select
 
 test("YHIH props: geometry merging (<=3 draw calls, triangle budget), shared GPU geo safety, and emissive-only floor_lamp", () => {
   const { THREE, props } = loadThreeWithCoreAndProps({ withProps: true });
-  assert.equal(props.PROP_CATALOG.length, 28, "14 existing + 14 added modern props");
+  assert.equal(props.PROP_CATALOG.length, 37, "37 catalog props");
 
   const HIGH_TRI_BUDGET_IDS = new Set([
     "vending_machine", "arcade_machine", "rgb_desk", "nature_trophy",
@@ -2720,6 +2720,12 @@ test("YHIH props: geometry merging (<=3 draw calls, triangle budget), shared GPU
     const triLimit = HIGH_TRI_BUDGET_IDS.has(def.id) ? 1500 : 800;
     assert.ok(totalTris > 0 && totalTris <= triLimit, `${def.id} tris=${totalTris} (budget <= ${triLimit})`);
     assert.ok(bbox.min.y >= -0.06, `${def.id} sinks below floor (minY=${bbox.min.y.toFixed(3)})`);
+    assert.ok(
+      bbox.max.y <= def.height + 0.025 &&
+      Math.max(-bbox.min.x, bbox.max.x) <= def.halfX + 0.07 &&
+      Math.max(-bbox.min.z, bbox.max.z) <= def.halfZ + 0.07,
+      `${def.id} geometry exceeds catalog bounds (bbox X=[${bbox.min.x.toFixed(2)},${bbox.max.x.toFixed(2)}] Z=[${bbox.min.z.toFixed(2)},${bbox.max.z.toFixed(2)}] Y<=${bbox.max.y.toFixed(2)} vs halfX=${def.halfX} halfZ=${def.halfZ} H=${def.height})`
+    );
   }
 
   // Merged normals stay unit-length after non-uniform scale/rotation (beanbag), and seatHeight matches visible cushion top.
@@ -3000,4 +3006,176 @@ test("YHIH lighting & smoke: desktop-only shadows and dynamic day/night/pavilion
   fx.update(2);
   fx.spawnSmokePuff(new Vec3(), 0, 1, 0, 0.1, 1, 0.5, {});
   assert.equal([...children][0].material.color.hex, 0xffffff);
+});
+
+test("YHIH props mechanics: walkable rug, multi-seat sofa/bench, wall/ceiling mount, and 9 new props", async () => {
+  const MOUNT_AND_LAB_PROP_IDS = [
+    "fume_hood", "microscope", "printer_3d", "fridge", "water_dispenser",
+    "smoking_glass_partition", "rug", "ceiling_light", "wall_tv"
+  ];
+  const { act, count } = await openWorldRoom();
+  for (let i = 0; i < MOUNT_AND_LAB_PROP_IDS.length; i++) {
+    const y = MOUNT_AND_LAB_PROP_IDS[i] === "ceiling_light" ? 7.86 : MOUNT_AND_LAB_PROP_IDS[i] === "wall_tv" ? 4.2 : 3;
+    const res = await act(ALICE, putProp(`p_new_${i}`, MOUNT_AND_LAB_PROP_IDS[i], 30 + (i % 4) * 2, y, 40 + Math.floor(i / 4) * 2));
+    assert.equal(res.status, 200, `${MOUNT_AND_LAB_PROP_IDS[i]} must be accepted by worker`);
+  }
+  const tvImg = `data:image/png;base64,${"C".repeat(1600)}`;
+  const tvRes = await act(ALICE, putProp("p_tv_meta", "wall_tv", 35, 4.4, 42, {
+    meta: { screenTitle: "Seminar Slide", screenText: "DFT Results", screenImage: tvImg }
+  }));
+  assert.equal(tvRes.status, 200);
+  assert.match(tvRes.body.prop.meta.screenImageHash, /^img_\d+_[0-9a-f]{32}$/);
+  assert.equal(count("prop_images"), 1);
+
+  // Verify all 9 new props strictly fit catalog bounds, walkable/mount omit blob shadows, rug disables real shadow casting, and wall_tv uses WALL TV branding.
+  const { THREE, props } = loadThreeWithCoreAndProps({ withProps: true });
+  for (const id of MOUNT_AND_LAB_PROP_IDS) {
+    const def = props.PROP_DEF_BY_ID[id];
+    const built = props.createCatalogProp(id);
+    const box = new THREE.Box3();
+    built.group.updateMatrixWorld(true);
+    built.group.traverse((o) => {
+      if (o.isMesh && !(o.userData && o.userData.isBlobShadow)) box.expandByObject(o);
+    });
+    assert.ok(
+      box.max.y <= def.height + 0.01 &&
+      Math.max(-box.min.x, box.max.x) <= def.halfX + 0.01 &&
+      Math.max(-box.min.z, box.max.z) <= def.halfZ + 0.01,
+      `${id} exceeds strict catalog bounds`
+    );
+  }
+  for (const id of ["rug", "ceiling_light", "wall_tv"]) {
+    const built = props.createCatalogProp(id);
+    let blobs = 0;
+    built.group.traverse((o) => { if (o.userData && o.userData.isBlobShadow) blobs++; });
+    assert.equal(blobs, 0, `${id} must not render a floor blob shadow`);
+  }
+  const rugBuilt = props.createCatalogProp("rug");
+  rugBuilt.group.traverse((o) => {
+    if (o.isMesh) assert.equal(o.userData.noCastShadow, true, "Walkable rug skips real shadow map casting");
+  });
+  const tvBuilt = props.createCatalogProp("wall_tv", { screenTitle: "TV" });
+  assert.equal(tvBuilt.def.isDisplay, true);
+  assert.equal(tvBuilt.def.mount, "wall");
+  assert.equal(typeof tvBuilt.group.userData.updateScreen, "function");
+  const propsSrc = readRepoFile("your-home-is-here/js/props.js");
+  assert.match(propsSrc, /brand:\s*"DI LAB · WALL TV"/);
+
+  // Multi-seat sofa rotates seat offsets, faces outward (rotY + PI), and skips an occupied cushion using real SEAT_TAKEN constants.
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const radMatch = gameSrc.match(/const SEAT_TAKEN_RADIUS\s*=\s*([0-9.]+);/);
+  const hMatch = gameSrc.match(/const SEAT_TAKEN_HEIGHT\s*=\s*([0-9.]+);/);
+  assert.ok(radMatch && hMatch, "SEAT_TAKEN constants must exist in game.js");
+  const seatFns = [
+    loadFunctionFromSource(gameSrc, /function isSeatOccupiedByRemote\(/),
+    loadFunctionFromSource(gameSrc, /function getPropSeatCandidates\(/),
+    loadFunctionFromSource(gameSrc, /function findPropSeat\(/)
+  ].join("\n");
+  const remotePlayers = new Map();
+  const seatCtx = {
+    SEAT_TAKEN_RADIUS: Number(radMatch[1]),
+    SEAT_TAKEN_HEIGHT: Number(hMatch[1]),
+    remotePlayers,
+    player: { x: 10.0, y: 3.0, z: 10.4 },
+    seatSearchHitTaken: false,
+    Math
+  };
+  vm.runInNewContext(`${seatFns}\nthis.api = { getPropSeatCandidates, findPropSeat };`, seatCtx);
+  const sofaProp = {
+    id: "p_sofa",
+    x: 10,
+    y: 3,
+    z: 10,
+    rotY: Math.PI * 0.5,
+    def: props.PROP_DEF_BY_ID.sofa
+  };
+  const seats = seatCtx.api.getPropSeatCandidates(sofaProp);
+  assert.equal(seats.length, 2, "Sofa provides two distinct seats");
+  assertNear(seats[0].z, 10.36);
+  assertNear(seats[1].z, 9.64);
+  assertNear(seats[0].yaw, Math.PI * 1.5);
+  // Occupy the closer cushion (z=10.36); findPropSeat must select the free cushion at z=9.64.
+  remotePlayers.set("r1", { data: { sitting: true, x: seats[0].x, y: seats[0].y - 0.42, z: seats[0].z } });
+  const chosen = seatCtx.api.findPropSeat(sofaProp);
+  assert.ok(chosen, "Second cushion stays available when first is occupied");
+  assertNear(chosen.z, 9.64);
+
+  // Walkable rug bypasses horizontal collision and landing surface checks; toggleSit aligns player yaw to prop seat.
+  assert.match(loadFunctionFromSource(gameSrc, /function collidesAt\(/), /if \(p\.def && p\.def\.walkable\) continue;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function getLandingSurfaceY\(/), /if \(p\.def && p\.def\.walkable\) return;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function toggleSit\(/), /if \(seat\.propId && Number\.isFinite\(seat\.yaw\)\) player\.yaw = seat\.yaw;/);
+
+  // Behavioural VM test for wall/ceiling mount preview, corner-clip rejection, floating rejection, and wall rotate guard.
+  const mountFns = [
+    loadFunctionFromSource(gameSrc, /function updateGrabbedPropPreview\(/),
+    loadFunctionFromSource(gameSrc, /function rotateActiveProp\(/)
+  ].join("\n");
+  const blocks = new Map();
+  let lastOutlineColor = null;
+  const makeStubGroup = () => ({ position: { set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, rotation: { y: 0 } });
+  const mountCtx = {
+    Math,
+    Number,
+    grabbedProp: null,
+    selectedProp: null,
+    currentHit: null,
+    player: { x: 3, y: 3, z: 2, yaw: 0 },
+    placedProps: [],
+    propPreviewOutline: { visible: false },
+    snapHalf: (v) => Math.round(v * 2) / 2,
+    getBlockAt: (x, y, z) => blocks.get(`${x},${y},${z}`) || null,
+    canEditPropAt: () => ({ ok: true }),
+    syncOutlineBox: (_seg, _entry, col) => { lastOutlineColor = col; },
+    playVoxelSfx: () => {},
+    showToast: () => {},
+    savePlacedProps: () => {},
+    sendPropUpsert: () => {},
+    isMyOwnerKey: () => true,
+    isMyPersonalWorld: () => false,
+    getUnclaimedRoomReason: () => "",
+    authState: { isHuiyeol: true }
+  };
+  vm.runInNewContext(`${mountFns}\nthis.api = { updateGrabbedPropPreview, rotateActiveProp };`, mountCtx);
+
+  // 1) Wall TV flush on -X face at bx=5 -> x=4.92, rotY=-PI/2, mountOk=true, green outline.
+  mountCtx.grabbedProp = { def: props.PROP_DEF_BY_ID.wall_tv, rotY: 0, group: makeStubGroup() };
+  mountCtx.currentHit = { nx: -1, ny: 0, nz: 0, bx: 5, by: 3, bz: 2 };
+  mountCtx.api.updateGrabbedPropPreview();
+  assertNear(mountCtx.grabbedProp.x, 4.92);
+  assertNear(mountCtx.grabbedProp.rotY, -Math.PI * 0.5);
+  assert.equal(mountCtx.grabbedProp.mountOk, true);
+  assert.equal(lastOutlineColor, 0x2dd4bf);
+
+  // 2) Rotating a wall_tv (grabbed or selected) must be blocked so it cannot clip 45 deg into the wall.
+  mountCtx.api.rotateActiveProp();
+  assertNear(mountCtx.grabbedProp.rotY, -Math.PI * 0.5);
+  mountCtx.selectedProp = mountCtx.grabbedProp;
+  mountCtx.grabbedProp = null;
+  mountCtx.api.rotateActiveProp();
+  assertNear(mountCtx.selectedProp.rotY, -Math.PI * 0.5);
+  mountCtx.grabbedProp = mountCtx.selectedProp;
+  mountCtx.selectedProp = null;
+
+  // 3) Inside-corner side wall at (4, 3, 1) must reject wall_tv at bz=2 (tz=2.5, span=0.67 -> z=1.83 in cell 1).
+  blocks.set("4,3,1", { type: "stone" });
+  mountCtx.api.updateGrabbedPropPreview();
+  assert.equal(mountCtx.grabbedProp.mountOk, false);
+  assert.equal(lastOutlineColor, 0xf43f5e);
+  blocks.clear();
+
+  // 4) Aiming at floor / empty air must reject mounted props (no floating TV or light).
+  mountCtx.currentHit = { nx: 0, ny: 1, nz: 0, bx: 5, by: 2, bz: 2 };
+  mountCtx.api.updateGrabbedPropPreview();
+  assert.equal(mountCtx.grabbedProp.mountOk, false);
+  assert.equal(lastOutlineColor, 0xf43f5e);
+
+  // 5) Ceiling light snaps flush beneath underside hit (by=7, height=0.14 -> y=6.86) and rejects non-ceiling hit.
+  mountCtx.grabbedProp = { def: props.PROP_DEF_BY_ID.ceiling_light, rotY: 0, group: makeStubGroup() };
+  mountCtx.currentHit = { nx: 0, ny: -1, nz: 0, bx: 4, by: 7, bz: 4 };
+  mountCtx.api.updateGrabbedPropPreview();
+  assertNear(mountCtx.grabbedProp.y, 6.86);
+  assert.equal(mountCtx.grabbedProp.mountOk, true);
+  mountCtx.currentHit = null;
+  mountCtx.api.updateGrabbedPropPreview();
+  assert.equal(mountCtx.grabbedProp.mountOk, false);
 });

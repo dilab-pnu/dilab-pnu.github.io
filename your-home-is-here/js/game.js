@@ -65,7 +65,7 @@
     }
   }
   syncWorldBounds();
-  const CLIENT_VERSION = "0.5.8";
+  const CLIENT_VERSION = "0.5.9";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
   let idleKicked = false;
@@ -1413,7 +1413,7 @@
       }
       const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
       const isTrans = Boolean(mat && mat.transparent);
-      obj.castShadow = !isTrans;
+      obj.castShadow = !isTrans && !(obj.userData && obj.userData.noCastShadow);
       obj.receiveShadow = true;
     });
   }
@@ -3889,6 +3889,7 @@
     for (let i = 0; i < placedProps.length; i++) {
       const p = placedProps[i];
       if (grabbedProp && p.id === grabbedProp.id) continue;
+      if (p.def && p.def.walkable) continue;
       const c = getPropAabb(p);
       if (pMaxX > c.minX && pMinX < c.maxX && pMaxY > c.minY && pMinY < c.maxY && pMaxZ > c.minZ && pMinZ < c.maxZ) {
         return true;
@@ -3952,6 +3953,7 @@
     const checkList = [];
     if (!isPersonalWorld()) staticPropColliders.forEach((c) => checkList.push(c));
     placedProps.forEach((p) => {
+      if (p.def && p.def.walkable) return;
       if (!grabbedProp || p.id !== grabbedProp.id) checkList.push(getPropAabb(p));
     });
     for (let i = 0; i < checkList.length; i++) {
@@ -6616,56 +6618,109 @@
     let tx = snapHalf(player.x - Math.sin(player.yaw) * 2.3);
     let tz = snapHalf(player.z - Math.cos(player.yaw) * 2.3);
     let ty = Math.floor(player.y + 0.05);
+    const mountType = grabbedProp.def && grabbedProp.def.mount ? grabbedProp.def.mount : "";
+    let mountOk = !mountType;
+    let mountFailReason = "";
 
-    let placedOnProp = false;
-    const propTargets = placedProps.filter((p) => p.group.visible && (!grabbedProp || p.id !== grabbedProp.id));
-    if (propTargets.length > 0) {
-      const maxReach = CREATIVE_REACH;
-      raycaster.setFromCamera(centerVec, camera);
-      const pHits = raycaster.intersectObjects(
-        propTargets.map((p) => p.group),
-        true
-      );
-      if (pHits.length > 0 && pHits[0].distance <= maxReach) {
-        const ph = pHits[0];
-        const blockDist = currentHit && currentHit.dist != null ? currentHit.dist : Infinity;
-        if (ph.distance <= blockDist + 0.05) {
-          let obj = ph.object;
-          while (obj && !obj.userData.propInstanceId && obj.parent) obj = obj.parent;
-          const hitProp =
-            obj && obj.userData && obj.userData.propInstanceId
-              ? placedProps.find((p) => p.id === obj.userData.propInstanceId)
-              : null;
-          if (hitProp && hitProp.def) {
-            tx = snapHalf(ph.point.x);
-            tz = snapHalf(ph.point.z);
-            ty = Number((hitProp.y + hitProp.def.height).toFixed(3));
-            placedOnProp = true;
+    if (mountType === "ceiling") {
+      if (currentHit && currentHit.ny < 0) {
+        tx = snapHalf(currentHit.px != null ? currentHit.px : currentHit.bx + 0.5);
+        tz = snapHalf(currentHit.pz != null ? currentHit.pz : currentHit.bz + 0.5);
+        ty = Number((currentHit.by - grabbedProp.def.height).toFixed(3));
+        mountOk = true;
+      } else {
+        ty = Number((Math.floor(player.y + 0.05) + 3.4 - grabbedProp.def.height).toFixed(3));
+        mountFailReason = "천장 블록을 조준해야 배치할 수 있습니다.";
+      }
+    } else if (mountType === "wall") {
+      if (currentHit && currentHit.ny === 0 && (currentHit.nx !== 0 || currentHit.nz !== 0)) {
+        grabbedProp.rotY = Math.atan2(currentHit.nx, currentHit.nz);
+        tx = currentHit.nx > 0
+          ? Number((currentHit.bx + 1 + grabbedProp.def.halfZ).toFixed(3))
+          : currentHit.nx < 0
+          ? Number((currentHit.bx - grabbedProp.def.halfZ).toFixed(3))
+          : snapHalf(currentHit.px != null ? currentHit.px : currentHit.bx + 0.5);
+        tz = currentHit.nz > 0
+          ? Number((currentHit.bz + 1 + grabbedProp.def.halfZ).toFixed(3))
+          : currentHit.nz < 0
+          ? Number((currentHit.bz - grabbedProp.def.halfZ).toFixed(3))
+          : snapHalf(currentHit.pz != null ? currentHit.pz : currentHit.bz + 0.5);
+        ty = Number(Math.min(currentHit.by + 0.5, Math.max(Math.floor(player.y + 0.05) + 0.35, currentHit.by)).toFixed(3));
+        const span = Math.max(0, (grabbedProp.def.halfX || 0.5) - 0.05);
+        const yChecks = [Math.floor(ty + 0.05), Math.floor(ty + (grabbedProp.def.height || 0.8) - 0.05)];
+        let blockedCorner = false;
+        for (let yi = 0; yi < yChecks.length && !blockedCorner; yi++) {
+          const cy = yChecks[yi];
+          if (currentHit.nx !== 0) {
+            const cx = Math.floor(tx);
+            if (getBlockAt(cx, cy, Math.floor(tz - span)) || getBlockAt(cx, cy, Math.floor(tz + span))) blockedCorner = true;
+          } else {
+            const cz = Math.floor(tz);
+            if (getBlockAt(Math.floor(tx - span), cy, cz) || getBlockAt(Math.floor(tx + span), cy, cz)) blockedCorner = true;
+          }
+        }
+        if (blockedCorner) {
+          mountFailReason = "모서리 벽과 겹쳐 부착할 수 없습니다.";
+        } else {
+          mountOk = true;
+        }
+      } else {
+        ty = Number((Math.floor(player.y + 0.05) + 1.1).toFixed(3));
+        mountFailReason = "벽면 블록을 조준해야 부착할 수 있습니다.";
+      }
+    } else {
+      let placedOnProp = false;
+      const propTargets = placedProps.filter((p) => p.group.visible && (!grabbedProp || p.id !== grabbedProp.id));
+      if (propTargets.length > 0) {
+        const maxReach = CREATIVE_REACH;
+        raycaster.setFromCamera(centerVec, camera);
+        const pHits = raycaster.intersectObjects(
+          propTargets.map((p) => p.group),
+          true
+        );
+        if (pHits.length > 0 && pHits[0].distance <= maxReach) {
+          const ph = pHits[0];
+          const blockDist = currentHit && currentHit.dist != null ? currentHit.dist : Infinity;
+          if (ph.distance <= blockDist + 0.05) {
+            let obj = ph.object;
+            while (obj && !obj.userData.propInstanceId && obj.parent) obj = obj.parent;
+            const hitProp =
+              obj && obj.userData && obj.userData.propInstanceId
+                ? placedProps.find((p) => p.id === obj.userData.propInstanceId)
+                : null;
+            if (hitProp && hitProp.def && !hitProp.def.mount) {
+              tx = snapHalf(ph.point.x);
+              tz = snapHalf(ph.point.z);
+              ty = Number((hitProp.y + hitProp.def.height).toFixed(3));
+              placedOnProp = true;
+            }
           }
         }
       }
-    }
 
-    if (!placedOnProp && currentHit && currentHit.ny >= 0) {
-      if (currentHit.ny > 0) {
-        tx = snapHalf(currentHit.px != null ? currentHit.px : currentHit.bx + 0.5);
-        tz = snapHalf(currentHit.pz != null ? currentHit.pz : currentHit.bz + 0.5);
-        ty = currentHit.by + 1;
-      } else {
-        const px = currentHit.px != null ? currentHit.px : currentHit.bx + 0.5;
-        const pz = currentHit.pz != null ? currentHit.pz : currentHit.bz + 0.5;
-        tx = snapHalf(px + currentHit.nx * 0.25);
-        tz = snapHalf(pz + currentHit.nz * 0.25);
-        ty = Math.floor(player.y + 0.05);
+      if (!placedOnProp && currentHit && currentHit.ny >= 0) {
+        if (currentHit.ny > 0) {
+          tx = snapHalf(currentHit.px != null ? currentHit.px : currentHit.bx + 0.5);
+          tz = snapHalf(currentHit.pz != null ? currentHit.pz : currentHit.bz + 0.5);
+          ty = currentHit.by + 1;
+        } else {
+          const px = currentHit.px != null ? currentHit.px : currentHit.bx + 0.5;
+          const pz = currentHit.pz != null ? currentHit.pz : currentHit.bz + 0.5;
+          tx = snapHalf(px + currentHit.nx * 0.25);
+          tz = snapHalf(pz + currentHit.nz * 0.25);
+          ty = Math.floor(player.y + 0.05);
+        }
       }
     }
 
     grabbedProp.x = tx;
     grabbedProp.y = ty;
     grabbedProp.z = tz;
+    grabbedProp.mountOk = mountOk;
+    grabbedProp.mountFailReason = mountFailReason;
     grabbedProp.group.position.set(tx, ty, tz);
     grabbedProp.group.rotation.y = grabbedProp.rotY;
-    const valid = canEditPropAt(tx, ty, tz).ok;
+    const valid = mountOk && canEditPropAt(tx, ty, tz).ok;
     syncOutlineBox(propPreviewOutline, grabbedProp, valid ? 0x2dd4bf : 0xf43f5e);
   }
 
@@ -6721,6 +6776,10 @@
   function placeGrabbedProp() {
     if (!grabbedProp) return false;
     updateGrabbedPropPreview();
+    if (grabbedProp.mountOk === false) {
+      showToast(grabbedProp.mountFailReason || "벽 또는 천장 블록을 조준하세요.");
+      return false;
+    }
     const perm = canEditPropAt(grabbedProp.x, grabbedProp.y, grabbedProp.z);
     if (!perm.ok) {
       showToast(perm.reason);
@@ -6821,20 +6880,34 @@
     return false;
   }
 
+  function getPropSeatCandidates(propEntry) {
+    if (!propEntry || !propEntry.def || !propEntry.def.sittable) return [];
+    const h = propEntry.def.seatHeight || 0.48;
+    const rotY = propEntry.rotY || 0;
+    const offsets = Array.isArray(propEntry.def.seatOffsets) && propEntry.def.seatOffsets.length > 0
+      ? propEntry.def.seatOffsets
+      : [{ x: 0, z: 0 }];
+    const c = Math.cos(rotY);
+    const s = Math.sin(rotY);
+    return offsets.map((off) => ({
+      x: propEntry.x + (off.x || 0) * c + (off.z || 0) * s,
+      y: propEntry.y + h,
+      z: propEntry.z - (off.x || 0) * s + (off.z || 0) * c,
+      yaw: rotY + Math.PI,
+      isSmokingSeat: false,
+      label: propEntry.def.name,
+      propId: propEntry.id
+    }));
+  }
+
   function findNearestSeat() {
     const candidates = [];
     // Static seats belong to main-world furniture, which personal worlds do not show.
     if (!isPersonalWorld()) staticSeats.forEach((s) => candidates.push(s));
     placedProps.forEach((p) => {
       if (p.def && p.def.sittable && (!grabbedProp || grabbedProp.id !== p.id)) {
-        candidates.push({
-          x: p.x,
-          y: p.y + (p.def.seatHeight || 0.48),
-          z: p.z,
-          yaw: p.rotY || 0,
-          label: p.def.name,
-          propId: p.id
-        });
+        const propSeats = getPropSeatCandidates(p);
+        for (let j = 0; j < propSeats.length; j++) candidates.push(propSeats[j]);
       }
     });
     const fx = -Math.sin(player.yaw);
@@ -6863,22 +6936,23 @@
   }
 
   function findPropSeat(propEntry) {
-    if (!propEntry || !propEntry.def || !propEntry.def.sittable) return null;
-    const h = propEntry.def.seatHeight || 0.46;
-    const seat = {
-      x: propEntry.x,
-      y: propEntry.y + h,
-      z: propEntry.z,
-      facing: propEntry.rotY || 0,
-      isSmokingSeat: false,
-      label: propEntry.def.name,
-      propId: propEntry.id
-    };
-    if (isSeatOccupiedByRemote(seat)) {
-      seatSearchHitTaken = true;
-      return null;
+    const seats = getPropSeatCandidates(propEntry);
+    if (seats.length === 0) return null;
+    let best = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < seats.length; i++) {
+      const seat = seats[i];
+      if (isSeatOccupiedByRemote(seat)) {
+        seatSearchHitTaken = true;
+        continue;
+      }
+      const d = Math.hypot(seat.x - player.x, seat.z - player.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = seat;
+      }
     }
-    return seat;
+    return best;
   }
 
   let selectedProp = null;
@@ -7023,6 +7097,7 @@
     player.x = seat.x;
     player.z = seat.z;
     player.y = seat.y - 0.42;
+    if (seat.propId && Number.isFinite(seat.yaw)) player.yaw = seat.yaw;
     player.vx = 0;
     player.vy = 0;
     player.vz = 0;
@@ -7066,11 +7141,16 @@
     };
     updateGrabbedPropPreview();
     renderPropActionBar();
-    showToast(`${target.def.name} 들기 — R: 회전 · V/클릭: 놓기`);
+    showToast(
+      target.def.mount === "wall"
+        ? `${target.def.name} 들기 — 벽 조준 후 V/클릭: 부착`
+        : `${target.def.name} 들기 — R: 회전 · V/클릭: 놓기`
+    );
   }
 
   function rotateActiveProp() {
     if (grabbedProp) {
+      if (grabbedProp.def && grabbedProp.def.mount === "wall") return;
       grabbedProp.rotY = (grabbedProp.rotY || 0) + Math.PI / 4;
       grabbedProp.group.rotation.y = grabbedProp.rotY;
       playVoxelSfx("place");
@@ -7078,6 +7158,7 @@
     }
     const target = selectedProp;
     if (target) {
+      if (target.def && target.def.mount === "wall") return;
       if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !authState.isHuiyeol && !isMyPersonalWorld()) {
         showToast("다른 사람의 가구는 회전할 수 없습니다.");
         return;
@@ -7576,7 +7657,9 @@
     if (grabbedProp) {
       btns.push(`<span class="prop-action-lbl">${grabbedProp.def.name}</span>`);
       btns.push(`<button type="button" class="prop-act-btn primary" data-pact="place">배치 (V)</button>`);
-      btns.push(`<button type="button" class="prop-act-btn" data-pact="rotate">회전 45° (R)</button>`);
+      if (grabbedProp.def.mount !== "wall") {
+        btns.push(`<button type="button" class="prop-act-btn" data-pact="rotate">회전 45° (R)</button>`);
+      }
       btns.push(`<button type="button" class="prop-act-btn danger" data-pact="cancel">취소 (X)</button>`);
     } else if (sittingSeat) {
       btns.push(`<span class="prop-action-lbl">${sittingSeat.label} 착석 중</span>`);
@@ -7607,7 +7690,9 @@
           btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">앉기 (F)</button>`);
         }
         btns.push(`<button type="button" class="prop-act-btn" data-pact="grab">들기 (V)</button>`);
-        btns.push(`<button type="button" class="prop-act-btn" data-pact="rotate">회전 (R)</button>`);
+        if (selectedProp.def.mount !== "wall") {
+          btns.push(`<button type="button" class="prop-act-btn" data-pact="rotate">회전 (R)</button>`);
+        }
         btns.push(`<button type="button" class="prop-act-btn danger" data-pact="del">꾹 눌러 삭제 (X)</button>`);
         btns.push(`<button type="button" class="prop-act-btn" data-pact="unselect">닫기</button>`);
       }
@@ -10294,13 +10379,16 @@
     activeSamtanImgTouched = false;
     hydratePropScreenImage(propEntry);
     const isWhiteboard = propEntry.typeId === "whiteboard";
-    const defaultDisplayTitle = isWhiteboard ? "화이트보드" : "삼탠바이미 디스플레이";
+    const isWallTv = propEntry.typeId === "wall_tv";
+    const defaultDisplayTitle = isWhiteboard ? "화이트보드" : isWallTv ? "벽걸이 TV" : "삼탠바이미 디스플레이";
     if (samtanModalTitle) samtanModalTitle.textContent = m.screenTitle || defaultDisplayTitle;
     samtanModal.setAttribute("aria-label", defaultDisplayTitle);
     if (samtanPreviewImg) samtanPreviewImg.alt = `${defaultDisplayTitle} 첨부 사진`;
     if (samtanInputText) {
       samtanInputText.placeholder = isWhiteboard
         ? "화이트보드에 적을 메모나 수식을 입력하세요 (최대 500자)"
+        : isWallTv
+        ? "벽걸이 TV에 표시할 발표·공지·이미지를 입력하세요 (최대 500자)"
         : "화면에 표시할 공지, 메모, 소개글을 입력하세요 (최대 500자)";
     }
     if (samtanPreviewImg) {
@@ -10390,7 +10478,13 @@
           window.YHIHProps.updateSamtanbymeScreen(live.group, prevMeta);
         }
       });
-      showToast(activeSamtanProp.typeId === "whiteboard" ? "화이트보드가 저장되었습니다!" : "삼탠바이미 화면이 저장되었습니다!");
+      showToast(
+        activeSamtanProp.typeId === "whiteboard"
+          ? "화이트보드가 저장되었습니다!"
+          : activeSamtanProp.typeId === "wall_tv"
+          ? "벽걸이 TV 화면이 저장되었습니다!"
+          : "삼탠바이미 화면이 저장되었습니다!"
+      );
       closeSamtanModal();
     });
   }

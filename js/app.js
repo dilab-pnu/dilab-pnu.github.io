@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed66";
+  const ASSET_VER = "ed67";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -6712,14 +6712,33 @@
           bc.close();
         } catch (_) {}
       }
+      let returnToYhih = "";
+      try {
+        const rawRet = localStorage.getItem("dilab_oauth_return_yhih");
+        if (rawRet) {
+          localStorage.removeItem("dilab_oauth_return_yhih");
+          const parsedRet = JSON.parse(rawRet);
+          if (parsedRet && Date.now() - Number(parsedRet.ts || 0) < 10 * 60 * 1000) {
+            returnToYhih = parsedRet.mode || "playground";
+          }
+        }
+      } catch (_) {}
+      if (!oauthPopup && returnToYhih === "standalone") {
+        window.location.replace("your-home-is-here/");
+        return;
+      }
       const curHash = hashParams ? "" : (window.location.hash || "").toLowerCase();
       const validNext = oauthNext === "calendar" || oauthNext === "board" || oauthNext === "admin";
-      const resolvedHash =
+      let resolvedHash =
         curHash === "#calendar" || curHash === "#board" || curHash === "#admin"
           ? curHash
           : validNext
           ? `#${oauthNext}`
           : "#calendar";
+      if (!oauthPopup && returnToYhih === "playground") {
+        resolvedHash = "#playground";
+        state.pgActiveGame = "your_home_is_here";
+      }
       window.history.replaceState(null, "", window.location.pathname + resolvedHash);
       if (oauthPopup) {
         setTimeout(() => {

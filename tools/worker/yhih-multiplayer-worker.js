@@ -14,8 +14,30 @@ const WORLD_MAX_Y = 31;
 const GUEST_BLOCK_TTL_SEC = 600.0;
 const MAX_CONCURRENT_PLAYERS = 40;
 const MAX_GUEST_BLOCKS_PER_CID = 400;
+const MAX_ROOFTOP_BLOCKS_PER_MEMBER = 300;
+const MAX_OUTDOOR_BLOCKS_PER_MEMBER = 2000;
+const CROSS_AUTHOR_EDIT_LIMIT = 100;
+const CROSS_AUTHOR_WINDOW_MS = 10 * 60 * 1000;
+const MAX_PROPS_PER_OWNER = 150;
+const MAX_PROPS_PER_WORLD = 600;
+const MAX_SCREEN_IMAGES_PER_OWNER = 5;
+const MAX_ROOMMATES_PER_ROOM = 1;
+const MAX_WORLD_SNAPSHOTS = 3;
+// SQLite rows in a Durable Object are capped at 2 MB; 600k characters stay below that even at 3 bytes each.
+const SNAPSHOT_CHUNK_CHARS = 600000;
+const EDIT_LOG_RETENTION_SEC = 90 * 86400;
+const EDIT_LOG_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
+const UNDO_FULL_SYNC_THRESHOLD = 50;
+// Cell state meaning "the generated base block was removed", shared with the client's diff map.
+const REMOVED_BASE = "__DEL__";
 
 const RATE_LIMITED_ACTIONS = new Set([
+  "undo_actor",
+  "reset",
+  "list_snapshots",
+  "restore_snapshot",
+  "room_add_member",
+  "room_remove_member",
   "claim_room",
   "claim_plot",
   "unclaim_room",
@@ -54,6 +76,13 @@ const WORLD_UNIQUE_IDS = new Set([
   "glow_aquarium",
   "espresso_machine",
   "nature_trophy"
+]);
+
+// Must list every id in PROP_CATALOG (your-home-is-here/js/props.js).
+const ALLOWED_PROP_TYPES = new Set([
+  "samtanbyme", "office_chair", "lab_desk", "pc_setup", "park_bench", "sofa", "potted_plant",
+  "floor_lamp", "vending_machine", "arcade_machine", "rgb_desk", "glow_aquarium",
+  "espresso_machine", "nature_trophy"
 ]);
 
 const PLAYER_COLORS = [
@@ -138,6 +167,30 @@ function isLabBuildingZone(bx, by, bz) {
   return inMain || inStair || inCanopy || inEastEnt || inWestEnt || inNorthEnt || inPavilion;
 }
 
+function blockZoneOf(bx, by, bz) {
+  if (isRooftopTerrace(bx, by, bz)) return "rooftop";
+  return isLabBuildingZone(bx, by, bz) ? "building" : "outdoor";
+}
+
+function parseCellKey(k) {
+  const parts = String(k).split(",").map(Number);
+  return parts.length === 3 && parts.every(Number.isFinite) ? parts : null;
+}
+
+function splitSnapshotText(text) {
+  const chunks = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(text.length, start + SNAPSHOT_CHUNK_CHARS);
+    const last = text.charCodeAt(end - 1);
+    // Keep surrogate pairs together; a lone half would be stored as U+FFFD.
+    if (end < text.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+    chunks.push(text.slice(start, end));
+    start = end;
+  }
+  return chunks;
+}
+
 function isMineInterior(bx, by, bz) {
   const dx = bx - MINE_CX;
   const dy = by - MINE_CY;
@@ -146,6 +199,12 @@ function isMineInterior(bx, by, bz) {
   if (sd < 0.89 && by >= -13 && by <= 13) return true;
   if (Math.abs(bx - MINE_CX) <= 2 && bz >= MINE_CZ + 10 && bz <= MINE_CZ + 20 && by >= 3 && by <= 6) return true;
   return false;
+}
+
+function parseStrictNum(val) {
+  if (typeof val === "number") return val;
+  if (typeof val === "string" && val.trim() !== "") return Number(val);
+  return NaN;
 }
 
 function normKey(val) {
@@ -438,6 +497,9 @@ export class WorldRoom extends DurableObject {
     this.sql = ctx.storage.sql;
     this.rateBuckets = new Map();
     this.raceChatHistory = [];
+    this.authorZoneCounts = new Map();
+    this.crossAuthorEdits = new Map();
+    this.nextEditLogPruneAt = 0;
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec(`
         CREATE TABLE IF NOT EXISTS diff_add (
@@ -542,6 +604,39 @@ export class WorldRoom extends DurableObject {
           created_at INTEGER NOT NULL DEFAULT 0,
           expires_at INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS edit_log (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          ts INTEGER NOT NULL,
+          actor_key TEXT NOT NULL,
+          op TEXT NOT NULL,
+          k TEXT NOT NULL,
+          prev_block TEXT NOT NULL DEFAULT '',
+          prev_author TEXT NOT NULL DEFAULT '',
+          next_block TEXT NOT NULL DEFAULT '',
+          prev_expires_at REAL
+        );
+        CREATE INDEX IF NOT EXISTS idx_edit_log_actor_ts ON edit_log (actor_key, ts);
+        CREATE INDEX IF NOT EXISTS idx_edit_log_k_seq ON edit_log (k, seq);
+        CREATE TABLE IF NOT EXISTS room_members (
+          room_id TEXT NOT NULL,
+          member_key TEXT NOT NULL,
+          member_name TEXT NOT NULL DEFAULT '',
+          added_at INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (room_id, member_key)
+        );
+        CREATE TABLE IF NOT EXISTS world_snapshots (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          created_at INTEGER NOT NULL,
+          created_by TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT 'reset',
+          payload_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS world_snapshot_chunks (
+          snapshot_id INTEGER NOT NULL,
+          idx INTEGER NOT NULL,
+          chunk TEXT NOT NULL,
+          PRIMARY KEY (snapshot_id, idx)
+        );
       `);
       this.sql.exec(
         "INSERT OR IGNORE INTO member_links (member_name, gh_login, linked_at) VALUES ('이희열', 'polar2251', ?)",
@@ -550,6 +645,13 @@ export class WorldRoom extends DurableObject {
       try {
         this.sql.exec("ALTER TABLE props ADD COLUMN meta_json TEXT NOT NULL DEFAULT ''");
       } catch (_) {}
+      try {
+        this.sql.exec("ALTER TABLE diff_add ADD COLUMN author_key TEXT NOT NULL DEFAULT ''");
+      } catch (_) {}
+      try {
+        this.sql.exec("ALTER TABLE diff_add ADD COLUMN placed_at INTEGER NOT NULL DEFAULT 0");
+      } catch (_) {}
+      this.sql.exec("CREATE INDEX IF NOT EXISTS idx_diff_add_author ON diff_add (author_key)");
     });
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -611,14 +713,313 @@ export class WorldRoom extends DurableObject {
 
   getRoomsSnapshot() {
     const out = {};
-    for (const id of ROOM_IDS) out[id] = { owner: "", ownerKey: "" };
+    for (const id of ROOM_IDS) out[id] = { owner: "", ownerKey: "", roommates: [] };
     const rows = this.sql.exec("SELECT id, owner, owner_key FROM rooms").toArray();
     for (const r of rows) {
       if (ROOM_IDS.has(r.id)) {
-        out[r.id] = { owner: r.owner || "", ownerKey: r.owner_key || "" };
+        out[r.id] = { owner: r.owner || "", ownerKey: r.owner_key || "", roommates: [] };
+      }
+    }
+    const members = this.sql
+      .exec("SELECT room_id, member_key, member_name FROM room_members ORDER BY added_at ASC")
+      .toArray();
+    for (const m of members) {
+      if (out[m.room_id]) {
+        out[m.room_id].roommates.push({ memberKey: m.member_key, memberName: m.member_name || "" });
       }
     }
     return out;
+  }
+
+  getRoomMembers(roomId) {
+    return this.sql.exec("SELECT member_key, member_name FROM room_members WHERE room_id = ?", roomId).toArray();
+  }
+
+  readCell(k) {
+    const row = this.sql
+      .exec("SELECT block_id, guest_cid, expires_at, author_key FROM diff_add WHERE k = ?", k)
+      .toArray()[0];
+    if (row) {
+      return {
+        placed: true,
+        block: row.block_id,
+        author: row.author_key || normKey(row.guest_cid),
+        guestCid: row.guest_cid || "",
+        expiresAt: typeof row.expires_at === "number" ? row.expires_at : null
+      };
+    }
+    const removed = this.sql.exec("SELECT k FROM diff_del WHERE k = ?", k).toArray().length > 0;
+    return { placed: false, block: removed ? REMOVED_BASE : "", author: "", guestCid: "", expiresAt: null };
+  }
+
+  writeCell(k, cell) {
+    if (!cell.block || cell.block === REMOVED_BASE) {
+      this.sql.exec("DELETE FROM diff_add WHERE k = ?", k);
+      if (cell.block) this.sql.exec("INSERT OR IGNORE INTO diff_del (k) VALUES (?)", k);
+      else this.sql.exec("DELETE FROM diff_del WHERE k = ?", k);
+      return;
+    }
+    const expiresAt = typeof cell.expiresAt === "number" ? cell.expiresAt : null;
+    // A timed block keeps the removed-base marker underneath so the hole returns when it expires.
+    if (expiresAt === null) this.sql.exec("DELETE FROM diff_del WHERE k = ?", k);
+    this.sql.exec(
+      "INSERT OR REPLACE INTO diff_add (k, block_id, guest_cid, expires_at, author_key, placed_at) VALUES (?, ?, ?, ?, ?, ?)",
+      k,
+      cell.block,
+      cell.guestCid || null,
+      expiresAt,
+      cell.author || "",
+      Math.floor(Date.now() / 1000)
+    );
+  }
+
+  cellUpdateEvent(cid, k, cell) {
+    const [x, y, z] = parseCellKey(k);
+    if (cell.block && cell.block !== REMOVED_BASE) {
+      return { type: "block_update", cid, op: "set", x, y, z, blockId: cell.block };
+    }
+    // restoreBase separates "base block is back" from "base block is gone"; older clients ignore it.
+    return { type: "block_update", cid, op: "del", x, y, z, restoreBase: cell.block !== REMOVED_BASE };
+  }
+
+  appendEditLog(actorKey, op, k, prev, nextBlock) {
+    const nowMs = Date.now();
+    const nowSec = Math.floor(nowMs / 1000);
+    this.sql.exec(
+      "INSERT INTO edit_log (ts, actor_key, op, k, prev_block, prev_author, next_block, prev_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      nowSec,
+      actorKey,
+      op,
+      k,
+      prev.block,
+      prev.author,
+      nextBlock,
+      prev.expiresAt
+    );
+    if (nowMs >= this.nextEditLogPruneAt) {
+      this.nextEditLogPruneAt = nowMs + EDIT_LOG_PRUNE_INTERVAL_MS;
+      this.sql.exec("DELETE FROM edit_log WHERE ts < ?", nowSec - EDIT_LOG_RETENTION_SEC);
+    }
+  }
+
+  // Counted once per author and then kept in step by adjustAuthorZoneCount, so placing a block
+  // does not re-read every row the author owns.
+  getAuthorZoneCounts(authorKey) {
+    let counts = this.authorZoneCounts.get(authorKey);
+    if (!counts) {
+      counts = { rooftop: 0, building: 0, outdoor: 0 };
+      for (const row of this.sql.exec("SELECT k FROM diff_add WHERE author_key = ?", authorKey).toArray()) {
+        const pos = parseCellKey(row.k);
+        if (pos) counts[blockZoneOf(pos[0], pos[1], pos[2])] += 1;
+      }
+      this.authorZoneCounts.set(authorKey, counts);
+    }
+    return counts;
+  }
+
+  adjustAuthorZoneCount(authorKey, zone, delta) {
+    const counts = this.authorZoneCounts.get(authorKey);
+    if (counts) counts[zone] = Math.max(0, counts[zone] + delta);
+  }
+
+  tryCrossAuthorEdit(actorKey) {
+    const nowMs = Date.now();
+    const rec = this.crossAuthorEdits.get(actorKey) || { times: [], lockedUntil: 0 };
+    if (rec.lockedUntil > nowMs) return false;
+    rec.times = rec.times.filter((t) => t > nowMs - CROSS_AUTHOR_WINDOW_MS);
+    const allowed = rec.times.length < CROSS_AUTHOR_EDIT_LIMIT;
+    if (allowed) {
+      rec.times.push(nowMs);
+    } else {
+      rec.times = [];
+      rec.lockedUntil = nowMs + CROSS_AUTHOR_WINDOW_MS;
+    }
+    this.crossAuthorEdits.set(actorKey, rec);
+    return allowed;
+  }
+
+  // Reverts the actor's edits since sinceTs. Cells someone else edited afterwards, or whose current
+  // state no longer matches the log (expired block, world reset), are left alone and counted as skipped.
+  undoActorEdits(actorKey, sinceTs, undoneBy) {
+    const nowSec = Date.now() / 1000;
+    const rows = this.sql
+      .exec(
+        "SELECT seq, k, prev_block, prev_author, prev_expires_at, next_block FROM edit_log WHERE actor_key = ? AND ts >= ? ORDER BY seq DESC",
+        actorKey,
+        sinceTs
+      )
+      .toArray();
+    const cells = new Map();
+    for (const row of rows) {
+      let cell = cells.get(row.k);
+      if (!cell) {
+        const other = this.sql
+          .exec("SELECT MAX(seq) AS seq FROM edit_log WHERE k = ? AND actor_key != ?", row.k, actorKey)
+          .one();
+        cell = { latest: row, oldest: row, otherSeq: (other && other.seq) || 0 };
+        cells.set(row.k, cell);
+      } else if (row.seq > cell.otherSeq) {
+        // Stop at the last edit by someone else so their block is what comes back.
+        cell.oldest = row;
+      }
+    }
+
+    const reverted = [];
+    let skipped = 0;
+    for (const [k, cell] of cells) {
+      const current = this.readCell(k);
+      if (cell.otherSeq > cell.latest.seq || current.block !== cell.latest.next_block) {
+        skipped += 1;
+        continue;
+      }
+      const { prev_block: prevBlock, prev_author: prevAuthor, prev_expires_at: prevExpiresAt } = cell.oldest;
+      const isTimed = typeof prevExpiresAt === "number";
+      const target = isTimed && prevExpiresAt <= nowSec
+        ? { block: "", author: "", guestCid: "", expiresAt: null }
+        : { block: prevBlock, author: prevAuthor, guestCid: isTimed ? prevAuthor : "", expiresAt: isTimed ? prevExpiresAt : null };
+      if (target.block === current.block && target.author === current.author) continue;
+      this.writeCell(k, target);
+      this.appendEditLog(undoneBy, "undo", k, current, target.block);
+      reverted.push(this.cellUpdateEvent("__UNDO__", k, target));
+    }
+    this.authorZoneCounts.clear();
+    return { reverted, skipped };
+  }
+
+  saveWorldSnapshot(createdBy, reason) {
+    const all = (query) => this.sql.exec(query).toArray();
+    const payload = {
+      diffAdd: all("SELECT k, block_id, guest_cid, expires_at, author_key, placed_at FROM diff_add"),
+      diffDel: all("SELECT k FROM diff_del").map((r) => r.k),
+      props: all("SELECT id, type_id, x, y, z, rot_y, owner_key, meta_json FROM props"),
+      rooms: all("SELECT id, owner, owner_key FROM rooms"),
+      roomMembers: all("SELECT room_id, member_key, member_name, added_at FROM room_members"),
+      doors: all("SELECT room_id, is_open FROM doors"),
+      uniques: all("SELECT type_id, owner_key, owner_name, bought_at FROM world_uniques")
+    };
+    // Resetting an already empty world must not push a useful snapshot out of the retained set.
+    if (Object.values(payload).every((list) => list.length === 0)) return 0;
+
+    const [head, ...rest] = splitSnapshotText(JSON.stringify(payload));
+    this.sql.exec(
+      "INSERT INTO world_snapshots (created_at, created_by, reason, payload_json) VALUES (?, ?, ?, ?)",
+      Date.now(),
+      createdBy,
+      reason,
+      head
+    );
+    const id = this.sql.exec("SELECT MAX(id) AS id FROM world_snapshots").one().id;
+    rest.forEach((chunk, idx) => {
+      this.sql.exec("INSERT INTO world_snapshot_chunks (snapshot_id, idx, chunk) VALUES (?, ?, ?)", id, idx, chunk);
+    });
+    this.sql.exec(
+      "DELETE FROM world_snapshots WHERE id NOT IN (SELECT id FROM world_snapshots ORDER BY id DESC LIMIT ?)",
+      MAX_WORLD_SNAPSHOTS
+    );
+    this.sql.exec("DELETE FROM world_snapshot_chunks WHERE snapshot_id NOT IN (SELECT id FROM world_snapshots)");
+    return id;
+  }
+
+  listWorldSnapshots() {
+    return this.sql
+      .exec(
+        `SELECT id, created_at, created_by, reason,
+          LENGTH(CAST(payload_json AS BLOB)) + COALESCE(
+            (SELECT SUM(LENGTH(CAST(chunk AS BLOB))) FROM world_snapshot_chunks WHERE snapshot_id = world_snapshots.id), 0
+          ) AS bytes
+        FROM world_snapshots ORDER BY id DESC`
+      )
+      .toArray()
+      .map((r) => ({ id: r.id, createdAt: r.created_at, createdBy: r.created_by, reason: r.reason, bytes: r.bytes }));
+  }
+
+  readWorldSnapshot(id) {
+    const row = this.sql.exec("SELECT payload_json FROM world_snapshots WHERE id = ?", id).toArray()[0];
+    if (!row) return null;
+    const chunks = this.sql
+      .exec("SELECT chunk FROM world_snapshot_chunks WHERE snapshot_id = ? ORDER BY idx ASC", id)
+      .toArray();
+    return JSON.parse(row.payload_json + chunks.map((c) => c.chunk).join(""));
+  }
+
+  clearWorldTables() {
+    this.sql.exec("DELETE FROM diff_del; DELETE FROM diff_add; DELETE FROM props; DELETE FROM rooms; DELETE FROM room_members; DELETE FROM world_uniques; DELETE FROM doors;");
+    this.authorZoneCounts.clear();
+  }
+
+  applyWorldSnapshot(payload) {
+    const nowSec = Date.now() / 1000;
+    this.clearWorldTables();
+    for (const r of payload.diffAdd) {
+      if (typeof r.expires_at === "number" && r.expires_at <= nowSec) continue;
+      this.sql.exec(
+        "INSERT OR REPLACE INTO diff_add (k, block_id, guest_cid, expires_at, author_key, placed_at) VALUES (?, ?, ?, ?, ?, ?)",
+        r.k, r.block_id, r.guest_cid, r.expires_at, r.author_key, r.placed_at
+      );
+    }
+    for (const k of payload.diffDel) {
+      this.sql.exec("INSERT OR IGNORE INTO diff_del (k) VALUES (?)", k);
+    }
+    for (const r of payload.props) {
+      this.sql.exec(
+        "INSERT OR REPLACE INTO props (id, type_id, x, y, z, rot_y, owner_key, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        r.id, r.type_id, r.x, r.y, r.z, r.rot_y, r.owner_key, r.meta_json
+      );
+    }
+    for (const r of payload.rooms) {
+      this.sql.exec("INSERT OR REPLACE INTO rooms (id, owner, owner_key) VALUES (?, ?, ?)", r.id, r.owner, r.owner_key);
+    }
+    for (const r of payload.roomMembers) {
+      this.sql.exec(
+        "INSERT OR REPLACE INTO room_members (room_id, member_key, member_name, added_at) VALUES (?, ?, ?, ?)",
+        r.room_id, r.member_key, r.member_name, r.added_at
+      );
+    }
+    for (const r of payload.doors) {
+      this.sql.exec("INSERT OR REPLACE INTO doors (room_id, is_open) VALUES (?, ?)", r.room_id, r.is_open);
+    }
+    for (const r of payload.uniques) {
+      this.sql.exec(
+        "INSERT OR REPLACE INTO world_uniques (type_id, owner_key, owner_name, bought_at) VALUES (?, ?, ?, ?)",
+        r.type_id, r.owner_key, r.owner_name, r.bought_at
+      );
+    }
+  }
+
+  buildInitPayload(excludeCid) {
+    const delRows = this.sql.exec("SELECT k FROM diff_del").toArray().map((r) => r.k);
+    const addRows = this.sql
+      .exec("SELECT k, block_id FROM diff_add ORDER BY k ASC")
+      .toArray()
+      .map((r) => [r.k, r.block_id]);
+    const chatRows = this.sql
+      .exec("SELECT id, name, color, text FROM chat ORDER BY seq DESC LIMIT 25")
+      .toArray()
+      .reverse()
+      .filter((r) => {
+        const t = String(r.text || "");
+        return !(t.startsWith("[PEBBLE:") || t.startsWith("[COIN_SEND:") || t.startsWith("[UNIQUE_BOUGHT:") || t.startsWith("[VEH:"));
+      });
+    const worldMeta = this.getWorldMeta();
+    return {
+      type: "init",
+      worldId: worldMeta.worldId,
+      worldMeta,
+      players: this.getActivePlayers(excludeCid),
+      diff: { del: delRows, add: addRows },
+      rooms: this.getRoomsSnapshot(),
+      props: this.getPropsSnapshot(),
+      uniques: this.getUniquesSnapshot(),
+      doors: this.getDoorsSnapshot(),
+      chat: chatRows,
+      serverTimeMs: Date.now()
+    };
+  }
+
+  // Re-sends the full state as a regular "init", which every deployed client already applies from scratch.
+  // Clients drop their own cid from the player list, so one payload fits all sockets.
+  broadcastFullState(notice) {
+    this.broadcast({ ...this.buildInitPayload(), notice });
   }
 
   findUnclaimedRoomAt(x, y, z) {
@@ -789,17 +1190,7 @@ export class WorldRoom extends DurableObject {
 
     this.sql.exec("DELETE FROM diff_add WHERE expires_at IS NOT NULL AND expires_at <= ?", nowSec);
     for (const row of expired) {
-      const parts = String(row.k).split(",").map(Number);
-      if (parts.length === 3 && parts.every(Number.isFinite)) {
-        this.broadcast({
-          type: "block_update",
-          cid: "__EXPIRE__",
-          op: "del",
-          x: parts[0],
-          y: parts[1],
-          z: parts[2]
-        });
-      }
+      if (parseCellKey(row.k)) this.broadcast(this.cellUpdateEvent("__EXPIRE__", row.k, this.readCell(row.k)));
     }
     await this.scheduleNextGuestAlarm();
     return expired.length;
@@ -1297,35 +1688,7 @@ export class WorldRoom extends DurableObject {
         ipHash
       });
 
-      const delRows = this.sql.exec("SELECT k FROM diff_del").toArray().map((r) => r.k);
-      const addRows = this.sql
-        .exec("SELECT k, block_id FROM diff_add ORDER BY k ASC")
-        .toArray()
-        .map((r) => [r.k, r.block_id]);
-      const chatRows = this.sql
-        .exec("SELECT id, name, color, text FROM chat ORDER BY seq DESC LIMIT 25")
-        .toArray()
-        .reverse()
-        .filter((r) => {
-          const t = String(r.text || "");
-          return !(t.startsWith("[PEBBLE:") || t.startsWith("[COIN_SEND:") || t.startsWith("[UNIQUE_BOUGHT:") || t.startsWith("[VEH:"));
-        });
-
-      const worldMeta = this.getWorldMeta();
-      const initPayload = {
-        type: "init",
-        worldId: worldMeta.worldId,
-        worldMeta,
-        players: this.getActivePlayers(cid),
-        diff: { del: delRows, add: addRows },
-        rooms: this.getRoomsSnapshot(),
-        props: this.getPropsSnapshot(),
-        uniques: this.getUniquesSnapshot(),
-        doors: this.getDoorsSnapshot(),
-        chat: chatRows,
-        serverTimeMs: Date.now()
-      };
-      server.send(JSON.stringify(initPayload));
+      server.send(JSON.stringify(this.buildInitPayload(cid)));
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -1877,6 +2240,10 @@ export class WorldRoom extends DurableObject {
     ).trim().slice(0, 24) || "Guest";
     const actorOwnerKey = verifiedOwnerKey || (actorGh ? normKey(actorGh) : "");
     const isVerifiedOwner = (ownerKey) => matchesOwner(ownerKey, actorGh, actorOwnerKey);
+    // The cid is client-supplied, so the fallback is prefixed to never equal an account key.
+    const authorKey = normKey(actorOwnerKey) || normKey(`cid:${cid}`);
+    const canEditRoom = (roomId, roomOwnerKey) =>
+      isVerifiedOwner(roomOwnerKey) || this.getRoomMembers(roomId).some((m) => isVerifiedOwner(m.member_key));
     const matchesPersonalOwner = (worldMeta) => verifiedIsAdmin || isVerifiedOwner(worldMeta.ownerKey);
     const nowSec = Date.now() / 1000;
 
@@ -2051,6 +2418,9 @@ export class WorldRoom extends DurableObject {
         return { status: 400, body: { error: "유니크 아이템이 아닙니다." } };
       }
       if (!actorGh) return { status: 403, body: { error: "GitHub 로그인 후 구매할 수 있습니다." } };
+      if (typeId === "nature_trophy" && !verifiedIsAdmin) {
+        return { status: 403, body: { error: "Nature 논문 트로피는 관리자가 수여하는 가구로, 구매할 수 없습니다." } };
+      }
       const actorKey = normKey(actorGh);
       const existing = this.sql.exec("SELECT owner_key, owner_name FROM world_uniques WHERE type_id = ?", typeId).toArray()[0];
       if (existing) {
@@ -2113,6 +2483,41 @@ export class WorldRoom extends DurableObject {
         return { status: 403, body: { error: `${cur.owner}님 또는 관리자만 방을 반납할 수 있습니다.` } };
       }
       this.sql.exec("DELETE FROM rooms WHERE id = ?", rid);
+      this.sql.exec("DELETE FROM room_members WHERE room_id = ?", rid);
+      const roomsCopy = this.getRoomsSnapshot();
+      this.broadcast({ type: "rooms_update", rooms: roomsCopy });
+      return { status: 200, body: { ok: true, rooms: roomsCopy } };
+    }
+
+    if (action === "room_add_member" || action === "room_remove_member") {
+      const rid = String(data.roomId ?? "");
+      if (!ROOM_IDS.has(rid)) return { status: 400, body: { error: "존재하지 않는 방입니다." } };
+      const cur = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", rid).toArray()[0];
+      if (!cur || !cur.owner_key) return { status: 400, body: { error: `ROOM ${rid}은(는) 아직 배정되지 않은 방입니다.` } };
+      if (!isVerifiedOwner(cur.owner_key) && !verifiedIsAdmin) {
+        return { status: 403, body: { error: `${cur.owner}님 또는 관리자만 룸메이트를 관리할 수 있습니다.` } };
+      }
+      const memberKey = normKey(data.memberKey);
+      if (!/^[a-z0-9]{1,40}$/.test(memberKey)) return { status: 400, body: { error: "룸메이트 계정을 확인해 주세요." } };
+
+      if (action === "room_add_member") {
+        if (memberKey === normKey(cur.owner_key)) {
+          return { status: 400, body: { error: "방 주인은 룸메이트로 추가할 수 없습니다." } };
+        }
+        const others = this.getRoomMembers(rid).filter((m) => m.member_key !== memberKey);
+        if (others.length >= MAX_ROOMMATES_PER_ROOM) {
+          return { status: 409, body: { error: `ROOM ${rid}에는 이미 룸메이트가 있습니다. (방마다 최대 2명)` } };
+        }
+        this.sql.exec(
+          "INSERT OR REPLACE INTO room_members (room_id, member_key, member_name, added_at) VALUES (?, ?, ?, ?)",
+          rid,
+          memberKey,
+          sanitizeVisitorText(data.memberName, 24) || memberKey,
+          Date.now()
+        );
+      } else {
+        this.sql.exec("DELETE FROM room_members WHERE room_id = ? AND member_key = ?", rid, memberKey);
+      }
       const roomsCopy = this.getRoomsSnapshot();
       this.broadcast({ type: "rooms_update", rooms: roomsCopy });
       return { status: 200, body: { ok: true, rooms: roomsCopy } };
@@ -2143,13 +2548,14 @@ export class WorldRoom extends DurableObject {
       const isAdmin = verifiedIsAdmin;
       const adminCanDestroy = isAdmin && Boolean(data.adminOverride);
       const key = `${bx},${by},${bz}`;
+      const isPersonalOwner = isPersonal && matchesPersonalOwner(worldMeta);
+      const existing = this.readCell(key);
+      const zone = isPersonal ? "personal" : blockZoneOf(bx, by, bz);
       if (isPersonal) {
-        const isOwner = matchesPersonalOwner(worldMeta);
-        if (!isOwner && !worldMeta.allowVisitors) return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다." } };
+        if (!isPersonalOwner && !worldMeta.allowVisitors) return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다." } };
       } else {
         if (op === "del") {
-          const isPlayerPlaced = Boolean(this.sql.exec("SELECT 1 FROM diff_add WHERE k = ?", key).toArray()[0]);
-          if (!isPlayerPlaced && !adminCanDestroy) {
+          if (!existing.placed && !adminCanDestroy) {
             return {
               status: 403,
               body: {
@@ -2160,7 +2566,7 @@ export class WorldRoom extends DurableObject {
             };
           }
         }
-        if (!isRooftopTerrace(bx, by, bz) && isLabBuildingZone(bx, by, bz)) {
+        if (zone === "building") {
           const room = findRoomEditAt(bx, by, bz);
           if (!room) {
             if (!adminCanDestroy) {
@@ -2172,22 +2578,28 @@ export class WorldRoom extends DurableObject {
               if (!isAdmin) {
                 return { status: 403, body: { error: `ROOM ${room.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
               }
-            } else if (!isVerifiedOwner(info.owner_key) && !adminCanDestroy) {
+            } else if (!canEditRoom(room.id, info.owner_key) && !adminCanDestroy) {
               return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
             }
           }
         }
       }
       const blockId = String(data.blockId || "");
-      let event = null;
-      if (op === "del") {
-        this.sql.exec("DELETE FROM diff_add WHERE k = ?", key);
-        this.sql.exec("INSERT OR IGNORE INTO diff_del (k) VALUES (?)", key);
-        event = { type: "block_update", cid, op: "del", x: bx, y: by, z: bz };
-      } else if (op === "set" && ALLOWED_BLOCKS.has(blockId)) {
-        const isTimedGuestBlock = isGuest && !isPersonal;
-        const guestKey = verifiedOwnerKey || cid;
-        if (isTimedGuestBlock) {
+      const isSet = op === "set";
+      if (op !== "del" && !(isSet && ALLOWED_BLOCKS.has(blockId))) {
+        return { status: 400, body: { error: "Invalid block op" } };
+      }
+
+      // Guests build temporarily everywhere except in a personal world they own.
+      const isTemporaryGuest = isGuest && !isPersonalOwner;
+      const guestKey = verifiedOwnerKey || cid;
+      const isOwnBlock =
+        existing.placed && (existing.author === authorKey || (isGuest && existing.guestCid === guestKey));
+      if (isTemporaryGuest) {
+        if (isSet ? existing.placed && !isOwnBlock : !isOwnBlock) {
+          return { status: 403, body: { error: "게스트는 본인이 설치한 블록만 바꾸거나 삭제할 수 있습니다." } };
+        }
+        if (isSet) {
           const active = this.sql
             .exec("SELECT COUNT(*) AS c FROM diff_add WHERE guest_cid = ? AND expires_at > ? AND k != ?", guestKey, nowSec, key)
             .one();
@@ -2195,27 +2607,62 @@ export class WorldRoom extends DurableObject {
             return { status: 403, body: { error: `게스트는 블록을 최대 ${MAX_GUEST_BLOCKS_PER_CID}개까지 설치할 수 있습니다. 기존 블록이 사라진 뒤 다시 시도해 주세요.` } };
           }
         }
-        this.sql.exec("DELETE FROM diff_del WHERE k = ?", key);
-        if (isTimedGuestBlock) {
-          const expiresAtSec = nowSec + GUEST_BLOCK_TTL_SEC;
-          this.sql.exec(
-            "INSERT OR REPLACE INTO diff_add (k, block_id, guest_cid, expires_at) VALUES (?, ?, ?, ?)",
-            key,
-            blockId,
-            guestKey,
-            expiresAtSec
-          );
-          await this.scheduleNextGuestAlarm();
-        } else {
-          this.sql.exec("INSERT OR REPLACE INTO diff_add (k, block_id, guest_cid, expires_at) VALUES (?, ?, NULL, NULL)", key, blockId);
+      } else if (!isAdmin && !isPersonalOwner) {
+        const zoneCap = zone === "rooftop" ? MAX_ROOFTOP_BLOCKS_PER_MEMBER : zone === "outdoor" ? MAX_OUTDOOR_BLOCKS_PER_MEMBER : 0;
+        if (isSet && zoneCap && !isOwnBlock && this.getAuthorZoneCounts(authorKey)[zone] >= zoneCap) {
+          const zoneLabel = zone === "rooftop" ? "옥상" : "야외";
+          return { status: 403, body: { error: `${zoneLabel}에는 1인당 블록을 최대 ${zoneCap}개까지 설치할 수 있습니다.` } };
         }
-        event = { type: "block_update", cid, op: "set", x: bx, y: by, z: bz, blockId };
-      } else {
-        return { status: 400, body: { error: "Invalid block op" } };
+        // Overwriting counts like deleting, otherwise replacing a block first would sidestep the limit.
+        // Inside a room the actor already passed the room permission check, so clearing it is allowed.
+        if (existing.placed && !isOwnBlock && zone !== "building" && !this.tryCrossAuthorEdit(authorKey)) {
+          return { status: 429, body: { error: "다른 사람의 블록을 짧은 시간에 너무 많이 지웠습니다. 10분 뒤에 다시 시도해 주세요." } };
+        }
       }
 
-      this.broadcast(event, cid);
+      if (isSet) {
+        this.writeCell(key, {
+          block: blockId,
+          author: authorKey,
+          guestCid: isTemporaryGuest ? guestKey : "",
+          expiresAt: isTemporaryGuest ? nowSec + GUEST_BLOCK_TTL_SEC : null
+        });
+      } else {
+        this.sql.exec("DELETE FROM diff_add WHERE k = ?", key);
+        // Only these callers may leave a hole in generated terrain; for everyone else the base block returns.
+        if (isPersonal ? !isTemporaryGuest : adminCanDestroy) {
+          this.sql.exec("INSERT OR IGNORE INTO diff_del (k) VALUES (?)", key);
+        }
+      }
+      const updated = this.readCell(key);
+      this.appendEditLog(authorKey, op, key, existing, updated.block);
+      if (!isPersonal) {
+        if (existing.placed) this.adjustAuthorZoneCount(existing.author, zone, -1);
+        if (isSet) this.adjustAuthorZoneCount(authorKey, zone, 1);
+      }
+      this.broadcast(this.cellUpdateEvent(cid, key, updated), cid);
+      if (isTemporaryGuest || existing.expiresAt !== null) await this.scheduleNextGuestAlarm();
       return { status: 200, body: { ok: true } };
+    }
+
+    if (action === "undo_actor") {
+      if (!verifiedIsAdmin) return { status: 403, body: { error: "관리자만 편집을 되돌릴 수 있습니다." } };
+      const targetKey = normKey(data.actorKey);
+      const sinceTs = parseStrictNum(data.sinceTs);
+      if (!targetKey) return { status: 400, body: { error: "Missing actorKey" } };
+      if (!Number.isFinite(sinceTs) || sinceTs < 0) {
+        return { status: 400, body: { error: "sinceTs must be a Unix time in seconds" } };
+      }
+      const { reverted, skipped } = this.ctx.storage.transactionSync(
+        () => this.undoActorEdits(targetKey, sinceTs, authorKey)
+      );
+      if (reverted.length > UNDO_FULL_SYNC_THRESHOLD) {
+        this.broadcastFullState("관리자가 일부 블록 편집을 되돌렸습니다.");
+      } else {
+        for (const event of reverted) this.broadcast(event);
+      }
+      await this.scheduleNextGuestAlarm();
+      return { status: 200, body: { ok: true, reverted: reverted.length, skipped } };
     }
 
     if (action === "prop_upsert") {
@@ -2230,14 +2677,29 @@ export class WorldRoom extends DurableObject {
       if (![px, py, pz, prot].every(Number.isFinite)) {
         return { status: 400, body: { error: "Invalid prop coords" } };
       }
+      const typeId = String(prec.typeId);
+      if (!ALLOWED_PROP_TYPES.has(typeId)) return { status: 400, body: { error: "지원하지 않는 가구 종류입니다." } };
 
       const actorKey = normKey(actorOwnerKey) || cid;
       const isAdmin = verifiedIsAdmin;
       const pid = String(prec.id).slice(0, 48);
-      const existing = this.sql.exec("SELECT owner_key, x, y, z FROM props WHERE id = ?", pid).toArray()[0];
+      const existing = this.sql
+        .exec("SELECT owner_key, x, y, z, type_id, meta_json FROM props WHERE id = ?", pid)
+        .toArray()[0];
       const worldMeta = this.getWorldMeta();
       const isPersonal = worldMeta.worldId && worldMeta.worldId.startsWith("home-");
       const isPersonalOwner = isPersonal && matchesPersonalOwner(worldMeta);
+      const minXZ = isPersonal ? PERSONAL_MIN_XZ : WORLD_MIN_X;
+      const maxXZ = isPersonal ? PERSONAL_MAX_XZ : WORLD_MAX_X;
+      if (px < minXZ || px > maxXZ + 1 || pz < minXZ || pz > maxXZ + 1 || py < WORLD_MIN_Y || py > WORLD_MAX_Y + 2) {
+        return { status: 403, body: { error: "월드 범위를 벗어난 위치입니다." } };
+      }
+      if (existing && existing.type_id !== typeId) {
+        return { status: 400, body: { error: "이미 놓인 가구의 종류는 바꿀 수 없습니다." } };
+      }
+      if (!existing && typeId === "nature_trophy" && !isAdmin) {
+        return { status: 403, body: { error: "Nature 논문 트로피는 관리자만 수여할 수 있습니다." } };
+      }
       if (isPersonal) {
         if (!isPersonalOwner && !worldMeta.allowVisitors) return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다." } };
       } else if (!isAdmin) {
@@ -2251,19 +2713,51 @@ export class WorldRoom extends DurableObject {
           if (!info || !info.owner_key) {
             return { status: 403, body: { error: `ROOM ${room.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
           }
-          if (!isVerifiedOwner(info.owner_key)) {
+          if (!canEditRoom(room.id, info.owner_key)) {
             return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
           }
         }
       }
-      if (existing && existing.owner_key && !isVerifiedOwner(existing.owner_key) && !isAdmin && !isPersonalOwner) {
+      if (
+        existing && !isAdmin && !isPersonalOwner && !isVerifiedOwner(existing.owner_key) &&
+        (isPersonal || existing.owner_key)
+      ) {
         return { status: 403, body: { error: "다른 사람의 가구는 이동할 수 없습니다." } };
       }
-      const ownerKey = (existing && existing.owner_key ? existing.owner_key : actorKey).slice(0, 40);
+      const awardedKey = !existing && typeId === "nature_trophy"
+        ? normKey(data.awardOwnerKey ?? prec.awardOwnerKey)
+        : "";
+      const ownerKey = (existing && existing.owner_key ? existing.owner_key : awardedKey || actorKey).slice(0, 40);
       const cleanMeta = this.sanitizeScreenMeta(prec.meta);
+      if (!isAdmin) {
+        if (!existing) {
+          const counts = this.sql
+            .exec("SELECT COUNT(*) AS total, COUNT(CASE WHEN owner_key = ? THEN 1 END) AS owned FROM props", ownerKey)
+            .one();
+          if (counts.owned >= MAX_PROPS_PER_OWNER) {
+            return { status: 403, body: { error: `가구는 1인당 최대 ${MAX_PROPS_PER_OWNER}개까지 놓을 수 있습니다.` } };
+          }
+          if (counts.total >= MAX_PROPS_PER_WORLD) {
+            return { status: 403, body: { error: `이 월드에는 가구를 최대 ${MAX_PROPS_PER_WORLD}개까지 놓을 수 있습니다.` } };
+          }
+        }
+        const hadImage = Boolean(existing && existing.meta_json && !existing.meta_json.includes('"screenImage":""'));
+        if (cleanMeta && cleanMeta.screenImage && !hadImage) {
+          const images = this.sql
+            .exec(
+              "SELECT COUNT(*) AS c FROM props WHERE owner_key = ? AND id != ? AND meta_json LIKE '%\"screenImage\":\"%' AND meta_json NOT LIKE '%\"screenImage\":\"\"%'",
+              ownerKey,
+              pid
+            )
+            .one();
+          if (images.c >= MAX_SCREEN_IMAGES_PER_OWNER) {
+            return { status: 403, body: { error: `사진을 넣은 화면은 1인당 최대 ${MAX_SCREEN_IMAGES_PER_OWNER}개까지 둘 수 있습니다.` } };
+          }
+        }
+      }
       const saved = {
         id: pid,
-        typeId: String(prec.typeId).slice(0, 32),
+        typeId,
         x: Math.round(px * 1000) / 1000,
         y: Math.round(py * 1000) / 1000,
         z: Math.round(pz * 1000) / 1000,
@@ -2302,13 +2796,12 @@ export class WorldRoom extends DurableObject {
       let canDelete =
         isAdmin ||
         isPersonalOwner ||
-        (isPersonal && worldMeta.allowVisitors) ||
         isVerifiedOwner(existing.owner_key);
-      if (!canDelete) {
+      if (!canDelete && !isPersonal) {
         const room = findRoomInteriorAt(existing.x, existing.y, existing.z);
         if (room) {
           const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
-          if (info && isVerifiedOwner(info.owner_key)) {
+          if (info && canEditRoom(room.id, info.owner_key)) {
             canDelete = true;
           }
         }
@@ -2410,7 +2903,11 @@ export class WorldRoom extends DurableObject {
       const canGm = verifiedIsAdmin;
       const isPersonalOwner = isPersonal && matchesPersonalOwner(worldMeta);
       if (!canGm && !isPersonalOwner) return { status: 403, body: { error: isPersonal ? "개인 월드 주인만 초기화할 수 있습니다." : "메인 월드 초기화는 관리자만 가능합니다." } };
-      this.sql.exec("DELETE FROM diff_del; DELETE FROM diff_add; DELETE FROM props; DELETE FROM rooms; DELETE FROM world_uniques; DELETE FROM doors;");
+      const snapshotId = this.ctx.storage.transactionSync(() => {
+        const savedId = this.saveWorldSnapshot(authorKey, "reset");
+        this.clearWorldTables();
+        return savedId;
+      });
       await this.ctx.storage.deleteAlarm();
       const roomsCopy = this.getRoomsSnapshot();
       this.broadcast({
@@ -2418,7 +2915,26 @@ export class WorldRoom extends DurableObject {
         rooms: roomsCopy,
         by: actorName
       });
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, snapshotId: snapshotId || null } };
+    }
+
+    if (action === "list_snapshots" || action === "restore_snapshot") {
+      const worldMeta = this.getWorldMeta();
+      const isPersonal = worldMeta.worldId && worldMeta.worldId.startsWith("home-");
+      if (!verifiedIsAdmin && !(isPersonal && matchesPersonalOwner(worldMeta))) {
+        return { status: 403, body: { error: isPersonal ? "개인 월드 주인만 백업을 관리할 수 있습니다." : "메인 월드 백업은 관리자만 관리할 수 있습니다." } };
+      }
+      if (action === "list_snapshots") {
+        return { status: 200, body: { ok: true, snapshots: this.listWorldSnapshots() } };
+      }
+      const snapshotId = parseStrictNum(data.snapshotId);
+      if (!Number.isInteger(snapshotId) || snapshotId < 1) return { status: 400, body: { error: "Invalid snapshotId" } };
+      const payload = this.readWorldSnapshot(snapshotId);
+      if (!payload) return { status: 404, body: { error: "해당 백업을 찾을 수 없습니다." } };
+      this.ctx.storage.transactionSync(() => this.applyWorldSnapshot(payload));
+      await this.scheduleNextGuestAlarm();
+      this.broadcastFullState(`${actorName}님이 월드를 백업 시점으로 되돌렸습니다.`);
+      return { status: 200, body: { ok: true, snapshotId } };
     }
 
     if (action === "leave") {

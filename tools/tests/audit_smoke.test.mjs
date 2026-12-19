@@ -903,8 +903,7 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
   assert.equal(auth.readHubSession(), "dls_exchanged_999");
 });
 
-test("YHIH security permission matrix (cid impersonation, ownership, empty room, guest cap, pavilion) & client PBR/flight/minimap", async () => {
-  const vm = await import("node:vm");
+function loadWorldRoomClass() {
   const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
   const runnable = workerSrc
     .replace(/import\s+\{\s*DurableObject\s*\}\s+from\s+"cloudflare:workers";/, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
@@ -934,11 +933,381 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
     Request,
     Headers,
     crypto: globalThis.crypto,
+    WebSocket: { OPEN: 1 },
     WebSocketRequestResponsePair: class { constructor(a, b) { this.a = a; this.b = b; } },
     setTimeout,
     clearTimeout
   };
   vm.runInNewContext(`${runnable}\nthis.WorldRoom = WorldRoom;`, sandbox);
+  return sandbox.WorldRoom;
+}
+
+// Runs WorldRoom against a real in-memory SQLite database. node:sqlite needs Node 22.13 or newer.
+async function openWorldRoom(worldMeta) {
+  const { DatabaseSync } = await import("node:sqlite");
+  const WorldRoom = loadWorldRoomClass();
+  const db = new DatabaseSync(":memory:");
+  const query = (text, ...binds) => db.prepare(text).all(...binds);
+  const sql = {
+    exec(text, ...binds) {
+      let rows = [];
+      if (binds.length === 0 && /;\s*\S/.test(text)) db.exec(text);
+      else rows = query(text, ...binds);
+      return {
+        toArray: () => rows,
+        one: () => {
+          assert.equal(rows.length, 1, `one() expects exactly one row: ${text}`);
+          return rows[0];
+        }
+      };
+    }
+  };
+  const transactionSync = (fn) => {
+    db.exec("BEGIN");
+    try {
+      const result = fn();
+      db.exec("COMMIT");
+      return result;
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    }
+  };
+  const events = [];
+  const observer = {
+    readyState: 1,
+    deserializeAttachment: () => ({ cid: "observer", player: null }),
+    send: (raw) => events.push(JSON.parse(raw))
+  };
+  let ready = null;
+  const ctx = {
+    storage: { sql, transactionSync, setAlarm: async () => {}, deleteAlarm: async () => {} },
+    getWebSockets: () => [observer],
+    blockConcurrencyWhile: (fn) => { ready = fn(); },
+    setWebSocketAutoResponse: () => {}
+  };
+  const room = new WorldRoom(ctx, {});
+  await ready;
+  if (worldMeta) room.setWorldMeta(worldMeta.worldId, worldMeta.ownerKey, worldMeta.ownerName, worldMeta.allowVisitors);
+
+  let callNo = 0;
+  // A fresh cid per call keeps ownership checks tied to the account, not to the connection.
+  const act = async (auth, data) => {
+    const res = await room.handleAction({ cid: `c_${++callNo}`, ...data }, null, auth);
+    // Objects made inside the vm have foreign prototypes, which strict deepEqual rejects.
+    return { status: res.status, body: JSON.parse(JSON.stringify(res.body)) };
+  };
+  const count = (table) => query(`SELECT COUNT(*) AS c FROM ${table}`)[0].c;
+  const cell = (k) => query("SELECT block_id, author_key, guest_cid, expires_at, placed_at FROM diff_add WHERE k = ?", k)[0];
+  return { room, act, query, count, cell, events };
+}
+
+const memberAuth = (login) => ({ authKind: "github", verifiedGhLogin: login, verifiedName: login, verifiedOwnerKey: login });
+const visitorAuth = (key) => ({ authKind: "guest", verifiedGhLogin: "", verifiedName: "Visitor", verifiedOwnerKey: key });
+const ADMIN = memberAuth("polar2251");
+const ALICE = memberAuth("alice");
+const BOB = memberAuth("bob");
+const CAROL = memberAuth("carol");
+const VISITOR = visitorAuth("gabc123");
+const setBlock = (x, y, z, blockId, extra) => ({ action: "block", op: "set", x, y, z, blockId, ...extra });
+const delBlock = (x, y, z, extra) => ({ action: "block", op: "del", x, y, z, ...extra });
+const putProp = (id, typeId, x, y, z, extra) => ({ action: "prop_upsert", prop: { id, typeId, x, y, z, rotY: 0, ...extra } });
+
+test("YHIH undo_actor reverts one author's edits and skips cells changed later by someone else", async () => {
+  const { act, query, cell, events } = await openWorldRoom();
+  const nowSec = Math.floor(Date.now() / 1000);
+  query("INSERT INTO edit_log (ts, actor_key, op, k, prev_block, prev_author, next_block) VALUES (1, 'old', 'set', '50,4,50', '', '', 'stone')");
+
+  assert.equal((await act(BOB, setBlock(43, 4, 40, "glass"))).status, 200);
+  assert.equal(query("SELECT COUNT(*) AS c FROM edit_log WHERE actor_key = 'old'")[0].c, 0, "edit_log rows older than 90 days must be pruned");
+  for (const x of [40, 41, 42, 43, 44]) {
+    assert.equal((await act(ALICE, setBlock(x, 4, 40, "stone"))).status, 200);
+  }
+  assert.equal((await act(BOB, setBlock(42, 4, 40, "brick"))).status, 200);
+
+  const placed = cell("40,4,40");
+  assert.equal(placed.author_key, "alice");
+  assert.ok(placed.placed_at >= nowSec, "placed_at must hold the placement time");
+  const logged = query("SELECT actor_key, op, prev_block, prev_author, next_block FROM edit_log WHERE k = '43,4,40' ORDER BY seq");
+  assert.deepEqual(logged.map((r) => ({ ...r })), [
+    { actor_key: "bob", op: "set", prev_block: "", prev_author: "", next_block: "glass" },
+    { actor_key: "alice", op: "set", prev_block: "glass", prev_author: "bob", next_block: "stone" }
+  ]);
+
+  // Alice's block at x=44 predates the undo window and has to stay.
+  query("UPDATE edit_log SET ts = ts - 3600 WHERE k = '44,4,40'");
+  const undo = { action: "undo_actor", actorKey: "alice", sinceTs: nowSec - 600 };
+  assert.equal((await act(ALICE, undo)).status, 403);
+  for (const badTs of [undefined, null, "", "   ", false, true, []]) {
+    assert.equal((await act(ADMIN, { action: "undo_actor", actorKey: "alice", sinceTs: badTs })).status, 400);
+  }
+
+  // Interleaved Alice -> Bob -> Alice on (45,4,40): undoing Alice restores Bob's block, not pre-Alice air.
+  assert.equal((await act(ALICE, setBlock(45, 4, 40, "stone"))).status, 200);
+  assert.equal((await act(BOB, setBlock(45, 4, 40, "brick"))).status, 200);
+  assert.equal((await act(ALICE, setBlock(45, 4, 40, "glass"))).status, 200);
+
+  events.length = 0;
+  assert.deepEqual(await act(ADMIN, undo), { status: 200, body: { ok: true, reverted: 4, skipped: 1 } });
+  assert.equal(cell("40,4,40"), undefined);
+  assert.equal(cell("41,4,40"), undefined);
+  assert.equal(cell("42,4,40").block_id, "brick", "Bob's later block must survive");
+  assert.equal(cell("43,4,40").block_id, "glass", "The block Alice replaced must come back");
+  assert.equal(cell("43,4,40").author_key, "bob");
+  assert.equal(cell("44,4,40").block_id, "stone");
+  assert.equal(cell("45,4,40").block_id, "brick", "Interleaved edit restores Bob's intermediate block");
+  assert.equal(events.filter((e) => e.type === "block_update").length, 4);
+
+  // Undoing >50 cells broadcasts full init resync instead of 51+ individual block_update events.
+  for (let i = 0; i < 52; i++) {
+    assert.equal((await act(ALICE, setBlock(30 + (i % 13), 4, 30 + Math.floor(i / 13), "stone"))).status, 200);
+  }
+  events.length = 0;
+  const bigUndo = await act(ADMIN, { action: "undo_actor", actorKey: "alice", sinceTs: nowSec - 600 });
+  assert.equal(bigUndo.status, 200);
+  assert.equal(bigUndo.body.reverted, 52);
+  assert.ok(events.some((e) => e.type === "init"), "Undoing >50 cells must broadcast full init resync");
+});
+
+test("YHIH block integrity: base structures, cross-author limit and per-author caps", async () => {
+  const { act, query, count, cell } = await openWorldRoom();
+
+  for (const auth of [ALICE, VISITOR]) {
+    assert.equal((await act(auth, delBlock(40, 1, 40))).status, 403);
+  }
+  assert.equal((await act(ADMIN, delBlock(40, 1, 40))).status, 403, "Admin needs adminOverride as well");
+  assert.equal((await act(ALICE, setBlock(41, 1, 40, "stone"))).status, 200);
+  assert.equal((await act(ALICE, delBlock(41, 1, 40))).status, 200);
+  assert.equal(count("diff_add"), 0);
+  assert.equal(count("diff_del"), 0, "Non-admin deletes must never remove base blocks");
+  assert.equal((await act(ADMIN, delBlock(40, 1, 40, { adminOverride: true }))).status, 200);
+  assert.equal(count("diff_del"), 1);
+
+  for (let i = 0; i < 102; i++) {
+    assert.equal((await act(BOB, setBlock(20 + (i % 40), 5, 30 + Math.floor(i / 40), "stone"))).status, 200);
+  }
+  const deleteBobs = (i) => act(ALICE, delBlock(20 + (i % 40), 5, 30 + Math.floor(i / 40)));
+  for (let i = 0; i < 100; i++) assert.equal((await deleteBobs(i)).status, 200, `cross-author delete ${i + 1}`);
+  assert.equal((await deleteBobs(100)).status, 429);
+  assert.equal((await deleteBobs(101)).status, 429, "The lock must hold after the first refusal");
+  assert.equal(count("diff_add"), 2);
+  assert.equal((await act(ALICE, setBlock(50, 8, 50, "stone"))).status, 200, "Own building stays possible while locked");
+
+  const fill = (author, total, width, keyOf) => query(
+    `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${total - 1})
+     INSERT INTO diff_add (k, block_id, author_key) SELECT ${keyOf(`(i % ${width})`, `(i / ${width})`)}, 'stone', '${author}' FROM n`
+  );
+  fill("carol", 300, 30, (a, b) => `(${a} - 15) || ',20,' || (${b} - 5)`);
+  fill("carol", 2000, 60, (a, b) => `${a} || ',10,' || (20 + ${b})`);
+  assert.equal((await act(CAROL, setBlock(0, 22, 0, "stone"))).status, 403, "Rooftop cap of 300");
+  assert.equal((await act(CAROL, setBlock(50, 12, 50, "stone"))).status, 403, "Outdoor cap of 2000");
+  assert.equal((await act(CAROL, setBlock(-15, 20, -5, "brick"))).status, 200, "Replacing an own block adds nothing");
+  assert.equal((await act(CAROL, delBlock(-15, 20, -5))).status, 200);
+  assert.equal((await act(CAROL, setBlock(0, 22, 0, "stone"))).status, 200, "Deleting frees a slot");
+  assert.equal(cell("0,22,0").author_key, "carol");
+});
+
+test("YHIH guests cannot change members' blocks, and personal-world visitors stay temporary", async () => {
+  const main = await openWorldRoom();
+  assert.equal((await main.act(ALICE, setBlock(40, 4, 40, "stone"))).status, 200);
+  assert.equal((await main.act(VISITOR, setBlock(40, 4, 40, "brick"))).status, 403);
+  assert.equal((await main.act(VISITOR, delBlock(40, 4, 40))).status, 403);
+  assert.equal(main.cell("40,4,40").block_id, "stone");
+  assert.equal((await main.act(VISITOR, setBlock(41, 4, 40, "stone"))).status, 200);
+  assert.equal((await main.act(visitorAuth("gother"), delBlock(41, 4, 40))).status, 403);
+  assert.equal((await main.act(VISITOR, delBlock(41, 4, 40))).status, 200);
+
+  const home = await openWorldRoom({ worldId: "home-alice", ownerKey: "alice", ownerName: "Alice", allowVisitors: true });
+  const before = Date.now() / 1000;
+  assert.equal((await home.act(VISITOR, setBlock(5, 4, 5, "stone"))).status, 200);
+  const timed = home.cell("5,4,5");
+  assert.equal(timed.guest_cid, "gabc123");
+  assert.ok(timed.expires_at >= before + 600 && timed.expires_at <= Date.now() / 1000 + 600);
+  assert.equal((await home.act(ALICE, setBlock(6, 4, 5, "stone"))).status, 200);
+  assert.equal(home.cell("6,4,5").expires_at, null, "The owner's blocks are permanent");
+  assert.equal((await home.act(VISITOR, delBlock(6, 4, 5))).status, 403);
+
+  assert.equal((await home.act(ALICE, putProp("p_owner", "sofa", 2, 2, 2))).status, 200);
+  assert.equal((await home.act(BOB, putProp("p_bob", "sofa", 4, 2, 2))).status, 200);
+  for (const auth of [BOB, VISITOR]) {
+    assert.equal((await home.act(auth, { action: "prop_del", id: "p_owner" })).status, 403);
+  }
+  assert.equal((await home.act(BOB, putProp("p_owner", "sofa", 3, 2, 2))).status, 403);
+  assert.equal((await home.act(BOB, { action: "prop_del", id: "p_bob" })).status, 200);
+  assert.equal(home.count("props"), 1);
+});
+
+test("YHIH props: type allowlist, bounds, admin-only trophy and caps", async () => {
+  const { act, query, count } = await openWorldRoom();
+
+  const propsSrc = readRepoFile("your-home-is-here/js/props.js");
+  const catalog = propsSrc.slice(propsSrc.indexOf("const PROP_CATALOG = ["));
+  const catalogIds = [...catalog.slice(0, catalog.indexOf("];")).matchAll(/\{ id: "([a-z_]+)"/g)].map((m) => m[1]);
+  const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const allowed = workerSrc.match(/const ALLOWED_PROP_TYPES = new Set\(\[([\s\S]*?)\]\)/)[1];
+  assert.ok(catalogIds.length > 0);
+  assert.deepEqual([...allowed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort(), catalogIds.sort());
+
+  assert.equal((await act(ALICE, putProp("p_bad", "not_a_prop", 40, 2, 40))).status, 400);
+  assert.equal((await act(ALICE, putProp("p_far", "sofa", 400, 2, 40))).status, 403);
+
+  assert.equal((await act(ALICE, putProp("p_trophy", "nature_trophy", 40, 2, 40))).status, 403);
+  assert.equal((await act(ALICE, { action: "unique_buy", typeId: "nature_trophy" })).status, 403);
+  const awarded = await act(ADMIN, { ...putProp("p_trophy", "nature_trophy", 40, 2, 40), awardOwnerKey: "alice" });
+  assert.equal(awarded.status, 200);
+  assert.equal(awarded.body.prop.ownerKey, "alice");
+  assert.equal((await act(ALICE, putProp("p_trophy", "nature_trophy", 42, 2, 40))).status, 200, "The winner may move it");
+  assert.equal((await act(BOB, putProp("p_trophy", "nature_trophy", 43, 2, 40))).status, 403);
+
+  const meta = { screenTitle: "t", screenText: "", screenImage: "data:image/png;base64,AAAA" };
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await act(BOB, putProp(`p_img${i}`, "samtanbyme", 30 + i, 2, 40, { meta }))).status, 200);
+  }
+  assert.equal((await act(BOB, putProp("p_img5", "samtanbyme", 36, 2, 40, { meta }))).status, 403);
+  assert.equal((await act(BOB, putProp("p_img0", "samtanbyme", 37, 2, 40, { meta }))).status, 200, "Existing screens stay editable");
+
+  const addProps = (prefix, owner, total) => query(
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${total})
+     INSERT INTO props (id, type_id, x, y, z, rot_y, owner_key) SELECT '${prefix}' || i, 'sofa', 40, 2, 40, 0, '${owner}' FROM n`
+  );
+  addProps("carol_", "carol", 150);
+  assert.equal((await act(CAROL, putProp("p_over", "sofa", 40, 2, 40))).status, 403, "150 props per owner");
+  addProps("other_", "dave", 600 - count("props"));
+  assert.equal((await act(ALICE, putProp("p_full", "sofa", 40, 2, 40))).status, 403, "600 props per world");
+});
+
+test("YHIH reset keeps a snapshot and restore_snapshot brings the world back", async () => {
+  const { act, query, count, cell, events } = await openWorldRoom();
+  assert.deepEqual((await act(ADMIN, { action: "reset" })).body, { ok: true, snapshotId: null }, "An empty world is not saved");
+
+  assert.equal((await act(ALICE, { action: "claim_room", roomId: "101" })).status, 200);
+  assert.equal((await act(ALICE, { action: "room_add_member", roomId: "101", memberKey: "bob", memberName: "Bob" })).status, 200);
+  assert.equal((await act(ALICE, setBlock(40, 4, 40, "stone"))).status, 200);
+  assert.equal((await act(ADMIN, delBlock(41, 1, 40, { adminOverride: true }))).status, 200);
+  // Enough image data that the snapshot needs more than one storage row.
+  const meta = { screenTitle: "", screenText: "", screenImage: `data:image/png;base64,${"A".repeat(120000)}` };
+  for (let i = 0; i < 6; i++) {
+    assert.equal((await act(ADMIN, putProp(`p_big${i}`, "samtanbyme", 30 + i, 2, 40, { meta }))).status, 200);
+  }
+  const worldState = () => JSON.parse(JSON.stringify({
+    blocks: query("SELECT * FROM diff_add ORDER BY k"),
+    holes: query("SELECT * FROM diff_del ORDER BY k"),
+    props: query("SELECT * FROM props ORDER BY id"),
+    rooms: query("SELECT * FROM rooms ORDER BY id"),
+    members: query("SELECT * FROM room_members ORDER BY room_id")
+  }));
+  const before = worldState();
+
+  assert.equal((await act(ALICE, { action: "reset" })).status, 403);
+  const reset = await act(ADMIN, { action: "reset" });
+  assert.equal(reset.status, 200);
+  const { snapshotId } = reset.body;
+  assert.ok(Number.isInteger(snapshotId));
+  for (const table of ["diff_add", "diff_del", "props", "rooms", "room_members"]) {
+    assert.equal(count(table), 0, `${table} must be empty after reset`);
+  }
+  assert.ok(count("world_snapshot_chunks") > 0);
+
+  for (const action of ["list_snapshots", "restore_snapshot"]) {
+    assert.equal((await act(ALICE, { action, snapshotId })).status, 403);
+  }
+  const list = (await act(ADMIN, { action: "list_snapshots" })).body.snapshots;
+  assert.deepEqual(list.map((s) => [s.id, s.createdBy, s.reason]), [[snapshotId, "polar2251", "reset"]]);
+  assert.ok(list[0].bytes > 720000);
+
+  for (const badId of [undefined, null, "", false, true, []]) {
+    assert.equal((await act(ADMIN, { action: "restore_snapshot", snapshotId: badId })).status, 400);
+  }
+  assert.equal((await act(ADMIN, { action: "restore_snapshot", snapshotId: 999 })).status, 404);
+  events.length = 0;
+  assert.equal((await act(ADMIN, { action: "restore_snapshot", snapshotId })).status, 200);
+  assert.deepEqual(worldState(), before);
+  assert.equal(cell("40,4,40").author_key, "alice");
+  const init = events.find((e) => e.type === "init");
+  assert.ok(init && init.notice);
+  assert.deepEqual(init.diff, { del: ["41,1,40"], add: [["40,4,40", "stone"]] });
+  assert.equal(init.props.length, 6);
+
+  for (let i = 0; i < 4; i++) {
+    assert.equal((await act(ALICE, setBlock(40, 4, 40, "stone"))).status, 200);
+    assert.equal((await act(ADMIN, { action: "reset" })).status, 200);
+  }
+  assert.equal(count("world_snapshots"), 3, "Only the latest three snapshots are kept");
+  assert.equal(count("world_snapshot_chunks"), 0, "Chunks go away with their snapshot");
+});
+
+test("YHIH roommates can edit the shared room until they are removed", async () => {
+  const { act, events } = await openWorldRoom();
+  const editBlock = (auth) => act(auth, setBlock(-12, 4, -8, "stone"));
+  const editProp = (auth) => act(auth, putProp(`p_${auth.verifiedOwnerKey}`, "lab_desk", -10, 3, -8));
+  const addMember = (auth, memberKey) => act(auth, { action: "room_add_member", roomId: "101", memberKey });
+
+  assert.equal((await addMember(ALICE, "bob")).status, 400, "An unassigned room has no roommates");
+  assert.equal((await act(ALICE, { action: "claim_room", roomId: "101" })).status, 200);
+  assert.equal((await editBlock(BOB)).status, 403);
+  assert.equal((await editProp(BOB)).status, 403);
+  assert.equal((await addMember(BOB, "bob")).status, 403, "Nobody can add themselves");
+
+  const added = await addMember(ALICE, "bob");
+  assert.equal(added.status, 200);
+  assert.deepEqual(added.body.rooms["101"], {
+    owner: "alice",
+    ownerKey: "alice",
+    roommates: [{ memberKey: "bob", memberName: "bob" }]
+  });
+  assert.equal(events.at(-1).type, "rooms_update");
+  assert.equal((await editBlock(BOB)).status, 200);
+  assert.equal((await editProp(BOB)).status, 200);
+  assert.equal((await addMember(ALICE, "carol")).status, 409, "One roommate per room");
+  assert.equal((await editBlock(CAROL)).status, 403);
+
+  assert.equal((await act(ALICE, { action: "room_remove_member", roomId: "101", memberKey: "bob" })).status, 200);
+  assert.equal((await editBlock(BOB)).status, 403);
+  assert.equal((await editProp(BOB)).status, 403);
+
+  assert.equal((await addMember(ADMIN, "bob")).status, 200);
+  const returned = await act(ALICE, { action: "unclaim_room", roomId: "101" });
+  assert.deepEqual(returned.body.rooms["101"].roommates, [], "Returning the room clears its roommates");
+});
+
+test("YHIH client: roommate rights, typed reset confirmation and release version", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const yhihHtml = readRepoFile("your-home-is-here/index.html");
+
+  const isRoomMember = vm.runInNewContext(
+    `(${loadFunctionFromSource(gameSrc, /function isRoomMember\(info\) \{/)})`,
+    { isMyOwnerKey: (key) => key === "bob" }
+  );
+  assert.equal(isRoomMember(null), false);
+  assert.equal(isRoomMember({ ownerKey: "bob" }), true);
+  assert.equal(isRoomMember({ ownerKey: "alice" }), false, "Rooms from an older worker have no roommates field");
+  assert.equal(isRoomMember({ ownerKey: "alice", roommates: [{ memberKey: "bob" }] }), true);
+  assert.equal(isRoomMember({ ownerKey: "alice", roommates: [{ memberKey: "carol" }] }), false);
+  for (const signature of [/function canEditAt\(/, /function canEditPropAt\(/]) {
+    assert.match(loadFunctionFromSource(gameSrc, signature), /!isRoomMember\(info\)/);
+  }
+
+  const confirmSrc = loadFunctionFromSource(gameSrc, /function confirmWorldReset\(\) \{/);
+  const confirmWith = (typed) => vm.runInNewContext(`(${confirmSrc})()`, {
+    window: { prompt: () => typed },
+    currentWorldId: "home-alice",
+    showToast: () => {}
+  });
+  assert.equal(confirmWith("home-alice"), true);
+  assert.equal(confirmWith(" 초기화 "), true);
+  for (const typed of [null, "", "yes", "main"]) assert.equal(confirmWith(typed), false);
+  const guardedResets = gameSrc.match(/if \(!confirmWorldReset\(\) \|\| !\(await requestWorldReset\(\)\)\) return;/g) || [];
+  assert.equal(guardedResets.length, 2, "Both reset buttons ask first");
+  assert.equal((gameSrc.match(/action: "reset"/g) || []).length, 1);
+
+  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.2</);
+  assert.match(yhihHtml, /js\/game\.js\?v=20261219b"/);
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed59";/);
+  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed58/);
+});
+
+test("YHIH security permission matrix (cid impersonation, ownership, empty room, guest cap, pavilion) & client PBR/flight/minimap", async () => {
+  const WorldRoom = loadWorldRoomClass();
 
   function makeMockWorldRoom(opts = {}) {
     const rooms = new Map(Object.entries(opts.rooms || {}));
@@ -1026,7 +1395,7 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
       blockConcurrencyWhile: (fn) => fn(),
       setWebSocketAutoResponse: () => {}
     };
-    const room = new sandbox.WorldRoom(ctx, {});
+    const room = new WorldRoom(ctx, {});
     room.sql = sql;
     room.broadcast = () => {};
     room.scheduleNextGuestAlarm = async () => {};
@@ -1143,6 +1512,6 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
   assert.doesNotMatch(gameSrc, /if \(isFlying && gameMode === "creative" && authState\.isHuiyeol\)/);
   assert.match(gameSrc, /const sx0 = toMapX\(-29\);[\s\S]*const sy1 = toMapY\(16\);/);
   assert.match(yhihHtml, /id="btn-fly-down"/);
-  assert.equal(verJson.version, "0.5.1");
-  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.1";/);
+  assert.equal(verJson.version, "0.5.2");
+  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.2";/);
 });

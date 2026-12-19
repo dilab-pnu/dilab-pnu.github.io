@@ -2696,6 +2696,8 @@
 
   function setElevatorDoorState(isOpen, floorOpt) {
     const fl = floorOpt || getPlayerFloorNum();
+    // The rooftop landing (RF) has no elevator door to open or close.
+    if (!elevatorDoorsByFloor[fl]) return;
     elevatorDoorManual[fl] = Boolean(isOpen);
     playVoxelSfx(isOpen ? "chime" : "place");
     showToast(isOpen ? `${fl}층 엘리베이터 문이 열립니다.` : `${fl}층 엘리베이터 문이 닫힙니다.`);
@@ -3410,6 +3412,14 @@
     }
     hotbarEl.querySelectorAll(".hotbar-slot").forEach((el, i) => {
       el.classList.toggle("active", i === activeSlotIdx);
+      // Narrow phones scroll the hotbar; keep the active slot in view (scrollLeft only, so an
+      // embedding page is never scrolled along with it).
+      if (i === activeSlotIdx && hotbarEl.scrollWidth > hotbarEl.clientWidth) {
+        const left = el.offsetLeft;
+        const right = left + el.offsetWidth;
+        if (left < hotbarEl.scrollLeft) hotbarEl.scrollLeft = Math.max(0, left - 4);
+        else if (right > hotbarEl.scrollLeft + hotbarEl.clientWidth) hotbarEl.scrollLeft = right - hotbarEl.clientWidth + 4;
+      }
     });
   }
 
@@ -3924,6 +3934,12 @@
       for (let i = 0; i < FLOOR_YS.length; i++) {
         const { floor, y0 } = FLOOR_YS[i];
         if (!elevatorBusy && elevatorOpenState[floor] > 0.35) continue;
+        // Same escape as room doors: a player already inside the doorway can step out of a closing door.
+        const inDoorway =
+          player.x + r > -22.0 && player.x - r < -20.0 &&
+          player.y + player.height > y0 && player.y < y0 + 2.0 &&
+          player.z + r > 1.98 && player.z - r < 2.14;
+        if (inDoorway) continue;
         if (pMaxX > -22.0 && pMinX < -20.0 && pMaxY > y0 && pMinY < y0 + 2.0 && pMaxZ > 1.98 && pMinZ < 2.14) {
           return true;
         }
@@ -6425,7 +6441,8 @@
       grp.position.set(slot.x, slot.y, slot.z);
       grp.rotation.y = slot.rotY;
       mainWorldOnlyGroup.add(grp);
-      posterSpots.push({ x: slot.spotX, y: 3.0, z: slot.spotZ, pub, isLatest: slot.latest });
+      // Stand at spotX/spotZ (in front of the wall) but face the poster itself, so close reading still works.
+      posterSpots.push({ x: slot.spotX, y: 3.0, z: slot.spotZ, faceX: slot.x, faceZ: slot.z, pub, isLatest: slot.latest });
     });
   }
 
@@ -8491,8 +8508,15 @@
     elevatorPanel.querySelectorAll("[data-elev-floor]").forEach((btn) => {
       btn.classList.toggle("current", parseInt(btn.getAttribute("data-elev-floor"), 10) === fl);
     });
-    if (btnElevOpen) btnElevOpen.classList.toggle("current", !elevatorBusy && Boolean(elevatorDoorManual[fl]));
-    if (btnElevClose) btnElevClose.classList.toggle("current", elevatorBusy || !elevatorDoorManual[fl]);
+    const hasDoor = Boolean(elevatorDoorsByFloor[fl]);
+    if (btnElevOpen) {
+      btnElevOpen.classList.toggle("hidden", !hasDoor);
+      btnElevOpen.classList.toggle("current", !elevatorBusy && Boolean(elevatorDoorManual[fl]));
+    }
+    if (btnElevClose) {
+      btnElevClose.classList.toggle("hidden", !hasDoor);
+      btnElevClose.classList.toggle("current", elevatorBusy || !elevatorDoorManual[fl]);
+    }
   }
 
   function triggerElevatorToFloor(targetFloor) {
@@ -12215,7 +12239,7 @@
       for (let i = 0; i < posterSpots.length; i++) {
         const ps = posterSpots[i];
         const dPs = Math.hypot(player.x - ps.x, player.z - ps.z);
-        if (dPs < 2.1 && Math.abs(player.y - ps.y) < 1.8 && isFacingPoint(ps.x, ps.z, 2.3)) {
+        if (dPs < 2.1 && Math.abs(player.y - ps.y) < 1.8 && isFacingPoint(ps.faceX, ps.faceZ, 3.0)) {
           consider(dPs, {
             label: ps.isLatest ? "최신 논문 포스터 보기 (F)" : "논문 포스터 보기 (F)",
             run: () => {

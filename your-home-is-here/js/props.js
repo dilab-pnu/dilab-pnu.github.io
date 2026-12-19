@@ -666,7 +666,8 @@
       for (let i = 0; i < 12; i++) {
         const seed = binIdx * 17 + i * 11 + 3;
         const ang = (seed * 2.39996) % (Math.PI * 2);
-        const rad = 0.04 + ((seed * 37) % 100) / 100 * 0.14;
+        // Inside the ashtray bowl (r=0.15, local x=-0.26 in createAshtrayBin), not the bin lid.
+        const rad = 0.03 + ((seed * 37) % 100) / 100 * 0.09;
         const butt = new THREE.Group();
         butt.userData.noMerge = true;
         const fMesh = new THREE.Mesh(buttFilterGeo, buttFilterMat);
@@ -674,7 +675,7 @@
         const aMesh = new THREE.Mesh(buttAshGeo, buttAshMat);
         aMesh.position.y = 0.014;
         butt.add(fMesh, aMesh);
-        butt.position.set(bx + Math.cos(ang) * rad, 0.965, -2.45 + Math.sin(ang) * rad);
+        butt.position.set(bx - 0.26 + Math.cos(ang) * rad, 0.965, -2.45 + Math.sin(ang) * rad);
         butt.rotation.set(Math.PI * 0.46, ang + 0.7, ((seed % 7) - 3) * 0.08);
         butt.visible = false;
         grp.add(butt);

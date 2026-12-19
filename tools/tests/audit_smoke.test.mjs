@@ -1307,10 +1307,10 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
   assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220h"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220i"`), `${asset} must carry the release cache key`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed69"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed69";/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed70"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed70";/);
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
@@ -3299,4 +3299,93 @@ test("Playground history, like label, viewport-fit, mobile CTA and calendar PWA 
   // Calendar PWA prompt re-renders while the calendar root is mounted (no #view-calendar in the DOM).
   assert.doesNotMatch(calSrc, /#view-calendar\.active/);
   assert.match(calSrc, /if \(activeRoot && activeRoot\.isConnected\) \{/);
+});
+
+test("YHIH campus fixes: ashtray butts in the bowl, poster facing, elevator doorway escape and RF door buttons", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const propsSrc = readRepoFile("your-home-is-here/js/props.js");
+  const yhihCss = readRepoFile("your-home-is-here/css/styles.css");
+
+  // Butts are centred on the ashtray bowl (local x=-0.26) and stay inside its 0.15 radius.
+  assert.match(propsSrc, /ashBowl\.position\.set\(-0\.26, 0\.87, 0\);/);
+  assert.match(propsSrc, /butt\.position\.set\(bx - 0\.26 \+ Math\.cos\(ang\) \* rad, 0\.965, -2\.45 \+ Math\.sin\(ang\) \* rad\);/);
+  assert.match(propsSrc, /const rad = 0\.03 \+ \(\(seed \* 37\) % 100\) \/ 100 \* 0\.09;/);
+
+  // Posters: stand near the spot but face the poster wall itself.
+  assert.match(gameSrc, /posterSpots\.push\(\{ x: slot\.spotX, y: 3\.0, z: slot\.spotZ, faceX: slot\.x, faceZ: slot\.z,/);
+  assert.match(loadFunctionFromSource(gameSrc, /function getNearbySpecialInteract\(/), /isFacingPoint\(ps\.faceX, ps\.faceZ, 3\.0\)/);
+  const isFacingSrc = loadFunctionFromSource(gameSrc, /function isFacingPoint\(/);
+  // 0.5m from the latest poster (x=1.96, z=5.6), looking +X (yaw=-PI/2): must still count as facing.
+  const facing = vm.runInNewContext(`${isFacingSrc}; isFacingPoint(1.96, 5.6, 3.0)`, {
+    Math, player: { x: 1.0, z: 5.6, yaw: -Math.PI / 2 }
+  });
+  assert.equal(facing, true);
+
+  // Elevator: a player already standing in the doorway is not trapped by the closing door.
+  const collidesSrc = loadFunctionFromSource(gameSrc, /function collidesAt\(/);
+  const ctx = {
+    Math,
+    player: { x: -21.0, y: 3.0, z: 2.0, radius: 0.3, height: 1.72 },
+    getBlockAt: () => null,
+    isPersonalWorld: () => false,
+    staticPropColliders: [],
+    placedProps: [],
+    grabbedProp: null,
+    getPropAabb: () => null,
+    roomDoors: [],
+    isDoorBlocking: () => false,
+    FLOOR_YS: [{ floor: 1, y0: 3.0 }],
+    elevatorBusy: false,
+    elevatorOpenState: { 1: 0 }
+  };
+  vm.runInNewContext(`${collidesSrc}\nthis.collidesAt = collidesAt;`, ctx);
+  assert.equal(ctx.collidesAt(-21.0, 3.0, 1.7), false, "Stepping out of the doorway is allowed");
+  ctx.player.z = 1.0;
+  assert.equal(ctx.collidesAt(-21.0, 3.0, 2.0), true, "A closed door still blocks a player walking into it");
+
+  // RF has no elevator door: no open/close buttons and no fake toast.
+  assert.match(loadFunctionFromSource(gameSrc, /function setElevatorDoorState\(/), /if \(!elevatorDoorsByFloor\[fl\]\) return;/);
+  const uiSrc = loadFunctionFromSource(gameSrc, /function updateElevatorUI\(/);
+  assert.match(uiSrc, /btnElevOpen\.classList\.toggle\("hidden", !hasDoor\)/);
+  assert.match(uiSrc, /btnElevClose\.classList\.toggle\("hidden", !hasDoor\)/);
+
+  // Embedded mobile HUD wraps to three rows; chat sits below it.
+  assert.match(yhihCss, /body\.in-embed #chat-wrap \{\s*top: calc\(env\(safe-area-inset-top, 0px\) \+ 148px\);/);
+});
+
+test("Site batch 2: board photo opens as Blob URL, race viewport-fit, admin keep-all, mobile layout fixes", () => {
+  const boardSrc = readRepoFile("js/board.js");
+  const raceSrc = readRepoFile("js/race.js");
+  const cssSrc = readRepoFile("css/styles.css");
+
+  assert.doesNotMatch(boardSrc, /window\.open\(this\.src/);
+  assert.match(boardSrc, /<img class="board-attach-img"/);
+  const openSrc = loadFunctionFromSource(boardSrc, /function openBoardImage\(/);
+  const opened = [];
+  vm.runInNewContext(`${openSrc}; openBoardImage("data:image/png;base64,iVBORw0KGgo="); openBoardImage("javascript:alert(1)");`, {
+    atob: (s) => Buffer.from(s, "base64").toString("binary"),
+    Uint8Array,
+    Blob: class { constructor(parts, opts) { this.type = opts.type; } },
+    URL: { createObjectURL: (b) => `blob:test/${b.type}`, revokeObjectURL: () => {} },
+    window: { open: (u) => opened.push(u) },
+    setTimeout: () => {}
+  });
+  assert.deepEqual(opened, ["blob:test/image/png"], "Only data:image URLs open, as Blob URLs");
+
+  assert.doesNotMatch(raceSrc, /setAttribute\("content", "width=device-width, initial-scale=1\.0"\)/);
+  assert.match(cssSrc, /\.admin-gate-title \{[^}]*word-break: keep-all;/);
+  assert.match(cssSrc, /\.admin-gate-desc \{[^}]*word-break: keep-all;/);
+  assert.match(cssSrc, /\.section-head \{\s*display: flex;\s*flex-wrap: wrap;/);
+  assert.match(cssSrc, /@media \(max-width: 768px\) \{\s*\/\*[^*]*\*\/\s*\.sw-code-block \{\s*padding: 62px 18px 16px;/);
+  assert.match(cssSrc, /\.pg-booth-editor \{\s*top: calc\(env\(safe-area-inset-top, 0px\) \+ 156px\);/);
+});
+
+test("Skip link focuses main, Open ATMOS resets the tool, and the mobile hotbar keeps the active slot visible", () => {
+  const appSrc = readRepoFile("js/app.js");
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  assert.match(appSrc, /skipLink\.addEventListener\("click", \(e\) => \{\s*e\.preventDefault\(\);\s*main\.setAttribute\("tabindex", "-1"\);\s*main\.focus\(\);/);
+  assert.match(appSrc, /closest\("a\.hero-software-link"\)\) state\.swTool = "atmos";/);
+  const selSrc = loadFunctionFromSource(gameSrc, /function selectHotbarSlot\(/);
+  assert.match(selSrc, /hotbarEl\.scrollLeft = right - hotbarEl\.clientWidth \+ 4;/);
+  assert.doesNotMatch(selSrc, /scrollIntoView/);
 });

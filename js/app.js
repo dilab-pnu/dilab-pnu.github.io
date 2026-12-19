@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed69";
+  const ASSET_VER = "ed70";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -5987,6 +5987,20 @@
     render();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+
+  // Skip link focuses <main> instead of routing to the unknown "#app-main" hash (which fell back to Home).
+  const skipLink = document.querySelector('a.skip-link[href="#app-main"]');
+  if (skipLink) {
+    skipLink.addEventListener("click", (e) => {
+      e.preventDefault();
+      main.setAttribute("tabindex", "-1");
+      main.focus();
+    });
+  }
+  // "Open ATMOS" on Home always opens ATMOS, even if KANG-D3 was the last tool viewed.
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("a.hero-software-link")) state.swTool = "atmos";
+  });
 
   const pgNavLink = document.querySelector('.nav-link[data-route="playground"]');
   if (pgNavLink) {

@@ -1580,6 +1580,10 @@ body.in-embed #hud-top {
     left: calc(env(safe-area-inset-left, 0px) + 12px);
     width: min(260px, calc(100vw - 24px));
   }
+  /* The embed's 88px exit-button gutter wraps #hud-top to three rows (~132px tall). */
+  body.in-embed #chat-wrap {
+    top: calc(env(safe-area-inset-top, 0px) + 148px);
+  }
   #chat-log {
     max-height: 98px;
     pointer-events: none;

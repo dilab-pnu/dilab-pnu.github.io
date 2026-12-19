@@ -65,7 +65,7 @@
     }
   }
   syncWorldBounds();
-  const CLIENT_VERSION = "0.5.6";
+  const CLIENT_VERSION = "0.5.7";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
   let idleKicked = false;
@@ -733,7 +733,7 @@
     const pbr = texObj && texObj.pbr ? texObj.pbr : null;
     const isLow = gfxQuality === "low";
     const fallbackRoughness = cfg.roughness != null ? cfg.roughness : 0.86;
-    const highRoughness = pbr ? 1.0 : fallbackRoughness;
+    const highRoughness = (pbr && pbr.roughnessMap) ? 1.0 : fallbackRoughness;
     const envInt = pbr ? pbr.envMapIntensity : (cfg.envMapIntensity != null ? cfg.envMapIntensity : 0.42);
     const matOpts = {
       map: texObj.tex,
@@ -1015,7 +1015,8 @@
   let currentAppliedDpr = 0;
   let onlinePlayerCount = 1;
   function updateAdaptiveQuality(forceResize) {
-    const dprCap = gfxQuality === "low" ? 1.0 : (onlinePlayerCount <= 10 ? 1.75 : onlinePlayerCount <= 20 ? 1.35 : 1.15);
+    const baseCap = gfxQuality === "low" ? 1.5 : 1.75;
+    const dprCap = onlinePlayerCount <= 10 ? baseCap : onlinePlayerCount <= 20 ? Math.min(baseCap, 1.35) : 1.15;
     const targetDpr = Math.min(window.devicePixelRatio || 1, dprCap);
     if (targetDpr !== currentAppliedDpr || forceResize) {
       currentAppliedDpr = targetDpr;
@@ -4860,7 +4861,12 @@
       if (typeof m.dispose === "function") m.dispose();
     };
     group.traverse((obj) => {
-      if (obj.isMesh && obj.geometry && typeof obj.geometry.dispose === "function") {
+      if (
+        obj.isMesh &&
+        obj.geometry &&
+        !(obj.geometry.userData && obj.geometry.userData.sharedPropGeo) &&
+        typeof obj.geometry.dispose === "function"
+      ) {
         obj.geometry.dispose();
       }
       if (obj.material) {
@@ -9848,7 +9854,16 @@
     activeSamtanImgHash = m.screenImageHash || "";
     activeSamtanImgTouched = false;
     hydratePropScreenImage(propEntry);
-    if (samtanModalTitle) samtanModalTitle.textContent = m.screenTitle || "삼탠바이미 디스플레이";
+    const isWhiteboard = propEntry.typeId === "whiteboard";
+    const defaultDisplayTitle = isWhiteboard ? "화이트보드" : "삼탠바이미 디스플레이";
+    if (samtanModalTitle) samtanModalTitle.textContent = m.screenTitle || defaultDisplayTitle;
+    samtanModal.setAttribute("aria-label", defaultDisplayTitle);
+    if (samtanPreviewImg) samtanPreviewImg.alt = `${defaultDisplayTitle} 첨부 사진`;
+    if (samtanInputText) {
+      samtanInputText.placeholder = isWhiteboard
+        ? "화이트보드에 적을 메모나 수식을 입력하세요 (최대 500자)"
+        : "화면에 표시할 공지, 메모, 소개글을 입력하세요 (최대 500자)";
+    }
     if (samtanPreviewImg) {
       if (activeSamtanImgData) {
         samtanPreviewImg.src = activeSamtanImgData;
@@ -9936,7 +9951,7 @@
           window.YHIHProps.updateSamtanbymeScreen(live.group, prevMeta);
         }
       });
-      showToast("삼탠바이미 화면이 저장되었습니다!");
+      showToast(activeSamtanProp.typeId === "whiteboard" ? "화이트보드가 저장되었습니다!" : "삼탠바이미 화면이 저장되었습니다!");
       closeSamtanModal();
     });
   }
@@ -10440,8 +10455,8 @@
   }
   function syncGfxButtons() {
     const isLow = gfxQuality === "low";
-    if (btnHudGfx) btnHudGfx.textContent = isLow ? "그래픽: 가벼움" : "그래픽: PBR";
-    if (btnToggleGfx) btnToggleGfx.textContent = isLow ? "그래픽: 낮음(가벼움)" : "그래픽: 높음(PBR)";
+    if (btnHudGfx) btnHudGfx.textContent = isLow ? "그래픽: Clean" : "그래픽: Shader";
+    if (btnToggleGfx) btnToggleGfx.textContent = isLow ? "그래픽: Clean (가벼움)" : "그래픽: Shader (픽셀 PBR)";
   }
 
   function applyLocalGraphicsQuality(nextLevel, announce) {
@@ -10476,7 +10491,7 @@
     updateAdaptiveQuality(true);
     syncGfxButtons();
     if (announce) {
-      showToast(gfxQuality === "low" ? "그래픽 품질: 낮음 (가벼움 · 배터리/렉 절감)" : "그래픽 품질: 높음 (실사 PBR)");
+      showToast(gfxQuality === "low" ? "그래픽 프리셋: Clean (가벼움 · DPR 1.5)" : "그래픽 프리셋: Shader (픽셀 정렬 PBR)");
     }
   }
   syncGfxButtons();

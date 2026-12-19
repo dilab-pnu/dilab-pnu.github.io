@@ -173,9 +173,11 @@ const WORLD_UNIQUE_IDS = new Set([
 
 // Must list every id in PROP_CATALOG (your-home-is-here/js/props.js).
 const ALLOWED_PROP_TYPES = new Set([
-  "samtanbyme", "office_chair", "lab_desk", "pc_setup", "park_bench", "sofa", "potted_plant",
+  "samtanbyme", "whiteboard", "office_chair", "lab_desk", "standing_desk", "conference_table",
+  "coffee_table", "bookcase", "file_cabinet", "lab_bench", "pc_setup", "server_rack",
+  "park_bench", "sofa", "bar_stool", "beanbag", "potted_plant", "modern_planter",
   "floor_lamp", "vending_machine", "arcade_machine", "rgb_desk", "glow_aquarium",
-  "espresso_machine", "nature_trophy"
+  "espresso_machine", "recycling_bin", "standing_ashtray", "metal_railing", "nature_trophy"
 ]);
 
 const PLAYER_COLORS = [

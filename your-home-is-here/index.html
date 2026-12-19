@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261220a">
+  <link rel="stylesheet" href="css/styles.css?v=20261220b">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -192,7 +192,7 @@
     <div id="menu-overlay" class="open" role="dialog" aria-modal="true" aria-labelledby="game-title">
       <div class="menu-panel">
         <div class="menu-eyebrow mono">PNU 311 공동연구기기동 · 3D DIGITAL TWIN</div>
-        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono menu-ver-badge">v0.5.6</span></h1>
+        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono menu-ver-badge">v0.5.7</span></h1>
         <p class="menu-sub">부산대 311동 2층 연구실과 128×128 복셀 캠퍼스를 자유롭게 탐험하고, 나만의 64×64 개인 월드도 꾸며보세요.</p>
 
         <div class="gh-auth-card">
@@ -391,15 +391,14 @@
     <div id="patch-notes-modal" class="modal-backdrop hidden" style="z-index:220;" role="dialog" aria-label="업데이트 공지">
       <div class="modal-card">
         <div class="modal-hdr">
-          <span class="mono" id="patch-notes-title">UPDATE v0.5.6 · 업데이트 공지</span>
+          <span class="mono" id="patch-notes-title">UPDATE v0.5.7 · 업데이트 공지</span>
           <button type="button" class="hud-btn" id="btn-patch-close">확인</button>
         </div>
         <ul class="work-desc" style="padding-left:18px;margin:4px 0 8px;">
-          <li><strong>흡연장 랩 일정 게시판 &amp; 2층 세미나실 화면</strong>: 연구실 GitHub 멤버 로그인 시 다가오는 랩미팅·발표자·세미나 일정이 표시됩니다(비멤버 비공개).</li>
-          <li><strong>흡연장 공용 재떨이</strong>: 오늘 피운 개비 수만큼 재떨이에 꽁초가 쌓이며 매일 자정(KST) 초기화됩니다.</li>
-          <li><strong>방명록 &amp; 지난 방문 이후 카드</strong>: 1층 로비·도구 메뉴에서 방명록을 남길 수 있고, 재방문 시 새 방명록·최근 건축·오늘 흡연량 요약을 띄워줍니다.</li>
-          <li><strong>1층 논문 포스터 복도 &amp; 최신 논문 축하</strong>: 홈페이지 논문 목록(<code>data.js</code>)과 자동 연동되어 최신 논문 6편을 복도 포스터로 둘러볼 수 있습니다.</li>
-          <li><strong>화면 사진 저장 최적화</strong>: 삼탠바이미 사진을 해시 테이블로 분리 저장·지연 로딩해 월드 접속 속도와 백업 용량을 개선했습니다.</li>
+          <li><strong>32px 픽셀 정렬 PBR &amp; 프리셋</strong>: 지형 블록 질감을 32px 격자로 정렬하고 4단계 높이 양자화·최대 35° 노멀 클램프를 적용해 자글거림을 줄였습니다(모바일 Clean / 데스크톱 Shader 기본).</li>
+          <li><strong>가구 지오메트리 병합 &amp; 조명 최적화</strong>: 모든 가구를 재질당 1메시(3드로우콜 이하)로 병합·공유 캐시하고 스탠드 조명을 발광 재질로 전환해 프레임을 개선했습니다.</li>
+          <li><strong>기존 가구 6종 리모델링</strong>: 자판기·에스프레소 머신·아케이드 오락기·트리플 모니터 데스크·Nature 트로피·화분(및 소파·의자 베벨)을 전면 개선했습니다.</li>
+          <li><strong>현대 연구실 가구 14종 추가</strong>: 작성 가능한 화이트보드, HPC 서버 랙, 스탠딩 데스크, 회의 테이블, 화학 실험대, 책장, 파일 캐비닛, 바 스툴, 빈백, 커피 테이블, 분리수거함, 모던 플랜터, 금속 난간, 스탠드 재떨이가 추가되었습니다.</li>
         </ul>
         <button type="button" class="menu-cta primary" id="btn-patch-ok">확인하고 닫기</button>
       </div>
@@ -407,13 +406,13 @@
   </div>
 
   <script src="../js/three.min.js"></script>
-  <script src="../js/data.js?v=ed63"></script>
-  <script src="js/engine/yhih_registry.js?v=20261220a"></script>
-  <script src="js/engine/yhih_core.js?v=20261220a"></script>
+  <script src="../js/data.js?v=ed64"></script>
+  <script src="js/engine/yhih_registry.js?v=20261220b"></script>
+  <script src="js/engine/yhih_core.js?v=20261220b"></script>
   <script>if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "../assets/" });</script>
   <script src="js/engine/yhih_avatar.js?v=20261208fix"></script>
-  <script src="js/props.js?v=20261220a"></script>
+  <script src="js/props.js?v=20261220b"></script>
   <script src="js/engine/yhih_lab_objects.js?v=20261212s3"></script>
-  <script src="js/game.js?v=20261220a"></script>
+  <script src="js/game.js?v=20261220b"></script>
 </body>
 </html>

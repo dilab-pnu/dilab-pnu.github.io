@@ -44,6 +44,9 @@ test("All modified JS & Worker files pass Node syntax check", () => {
     "js/board.js",
     "js/admin.js",
     "js/race.js",
+    "your-home-is-here/js/game.js",
+    "your-home-is-here/js/engine/yhih_core.js",
+    "your-home-is-here/js/engine/yhih_registry.js",
     "tools/worker/dilab-oauth-worker.js",
     "tools/worker/yhih-multiplayer-worker.js"
   ];
@@ -1300,10 +1303,13 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.equal(guardedResets.length, 2, "Both reset buttons ask first");
   assert.equal((gameSrc.match(/action: "reset"/g) || []).length, 1);
 
-  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.2</);
-  assert.match(yhihHtml, /js\/game\.js\?v=20261219b"/);
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed59";/);
-  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed58/);
+  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.3</);
+  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.3 /);
+  for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/game.js"]) {
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261219c"`), `${asset} must carry the release cache key`);
+  }
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed60";/);
+  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed59/);
 });
 
 test("YHIH security permission matrix (cid impersonation, ownership, empty room, guest cap, pavilion) & client PBR/flight/minimap", async () => {
@@ -1512,6 +1518,249 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
   assert.doesNotMatch(gameSrc, /if \(isFlying && gameMode === "creative" && authState\.isHuiyeol\)/);
   assert.match(gameSrc, /const sx0 = toMapX\(-29\);[\s\S]*const sy1 = toMapY\(16\);/);
   assert.match(yhihHtml, /id="btn-fly-down"/);
-  assert.equal(verJson.version, "0.5.2");
-  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.2";/);
+  assert.equal(verJson.version, "0.5.3");
+  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.3";/);
+});
+
+test("YHIH worker: smoke_puff needs a joined player and allows 6 puffs per 10 seconds", async () => {
+  const { room, events } = await openWorldRoom();
+  const att = { cid: "smoker", authKind: "guest", verifiedGhLogin: "", verifiedName: "Visitor", verifiedOwnerKey: "gsmoke", player: null };
+  let current = att;
+  const ws = {
+    readyState: 1,
+    deserializeAttachment: () => current,
+    serializeAttachment: (next) => { current = next; },
+    send: () => {}
+  };
+  const puff = () => room.handleAction({ action: "smoke_puff" }, ws);
+  const puffEvents = () => events.filter((e) => e.type === "smoke_puff").length;
+
+  assert.equal((await puff()).status, 403, "Puff before joining is rejected");
+  assert.equal(puffEvents(), 0);
+
+  const joined = await room.handleAction({ action: "join", x: 0, y: 3, z: 16, sitting: false, smoking: true }, ws);
+  assert.equal(joined.status, 200);
+  assert.equal(joined.body.player.smoking, true, "A standing smoker stays visible after joining");
+
+  for (let i = 1; i <= 6; i++) assert.equal((await puff()).status, 200, `Puff ${i} is allowed`);
+  const limited = await puff();
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error, "잠시 후 다시 시도해 주세요.");
+  assert.equal(puffEvents(), 6, "A rejected puff is not broadcast");
+});
+
+// Minimal stand-ins for the THREE and canvas calls made by createFxSystem().
+function loadFxSystem() {
+  const coreSrc = readRepoFile("your-home-is-here/js/engine/yhih_core.js");
+  const stats = { sprites: 0, disposedMaterials: 0, disposedTextures: 0 };
+  class Vec3 {
+    constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
+    set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+    copy(v) { return this.set(v.x, v.y, v.z); }
+  }
+  class Color {
+    constructor(hex = 0) { this.hex = hex; }
+    setHex(hex) { this.hex = hex; return this; }
+  }
+  const THREE = {
+    Color,
+    CanvasTexture: class { dispose() { stats.disposedTextures++; } },
+    SpriteMaterial: class {
+      constructor(params) { Object.assign(this, params, { color: new Color(params.color) }); }
+      dispose() { stats.disposedMaterials++; }
+    },
+    Sprite: class {
+      constructor(material) {
+        stats.sprites++;
+        this.material = material;
+        this.position = new Vec3();
+        this.scale = new Vec3(1, 1, 1);
+        this.visible = true;
+      }
+    }
+  };
+  const ctx2d = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} };
+  const document = { createElement: () => ({ getContext: () => ctx2d }) };
+  const children = new Set();
+  const scene = { add: (o) => children.add(o), remove: (o) => children.delete(o) };
+  const code = [/function makeCanvasTex\(/, /function createFxSystem\(/]
+    .map((signature) => loadFunctionFromSource(coreSrc, signature))
+    .join("\n");
+  const createFxSystem = vm.runInNewContext(`${code}\ncreateFxSystem;`, { THREE, document, Math });
+  return { createFxSystem, scene, children, stats, Vec3 };
+}
+
+const assertNear = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} should be close to ${expected}`);
+
+test("YHIH FX system: two-argument callers keep the 36-particle cap and the default puff look", () => {
+  const { createFxSystem, scene, children, stats, Vec3 } = loadFxSystem();
+  const tracked = [];
+  const fx = createFxSystem(scene, (o) => { tracked.push(o); return o; });
+  assert.equal(tracked.length, 1, "The shared texture goes through the caller's tracker");
+
+  fx.spawnSmokePuff(new Vec3(1, 2, 3), 1, 2, 0, 0.5, 1, 0.8);
+  const [sprite] = children;
+  fx.update(0.5);
+  assertNear(sprite.position.x, 1.5);
+  assertNear(sprite.position.y, 3);
+  assertNear(sprite.position.z, 3);
+  assertNear(sprite.scale.x, 0.5 + (0.5 * 2.4 - 0.5) * 0.5);
+  assertNear(sprite.material.opacity, 0.4);
+
+  for (let i = 0; i < 50; i++) fx.spawnSmokePuff(new Vec3(), 0, 0.4, 0, 0.2, 1, 0.5);
+  assert.equal(fx.getActiveCount(), 36);
+  assert.equal(stats.sprites, 36);
+
+  fx.dispose();
+  assert.equal(children.size, 0);
+  assert.equal(stats.disposedMaterials, 36);
+  assert.equal(stats.disposedTextures, 0, "The tracker owns a tracked texture");
+});
+
+test("YHIH FX system: maxParticles pool reuses sprites, hides expired ones and disposes everything", () => {
+  const { createFxSystem, scene, children, stats, Vec3 } = loadFxSystem();
+  const fx = createFxSystem(scene, null, { maxParticles: 4 });
+  const visible = () => [...children].filter((s) => s.visible).length;
+  assert.equal(fx.getActiveCount(), 0);
+  assert.equal(stats.sprites, 0, "Sprites are only created when needed");
+
+  for (let i = 0; i < 10; i++) fx.spawnSmokePuff(new Vec3(i, 0, 0), 0, 0.4, 0, 0.2, 1, 0.5);
+  assert.equal(fx.getActiveCount(), 4);
+  assert.equal(stats.sprites, 4);
+  assert.deepEqual([...children].map((s) => s.position.x).sort(), [6, 7, 8, 9], "The oldest puffs are recycled first");
+
+  fx.update(1.1);
+  assert.equal(fx.getActiveCount(), 0);
+  assert.equal(visible(), 0);
+  assert.equal(children.size, 4, "Expired sprites stay in the scene, hidden");
+  assert.equal(stats.disposedMaterials, 0);
+
+  fx.spawnBoostSpark(new Vec3(), 0xff0000);
+  const spark = [...children].find((s) => s.visible);
+  assert.equal(spark.material.color.hex, 0xff0000);
+  fx.update(0.5);
+  fx.spawnSmokePuff(new Vec3(), 0, 1, 0, 0.1, 2, 0.5, { sway: 0.08, opacityPower: 2, endScaleAdd: 0.45 });
+  assert.equal(stats.sprites, 4, "Later spawns reuse the pool");
+  const puff = [...children].find((s) => s.visible);
+  assert.equal(puff.material.color.hex, 0xffffff, "A reused sprite loses its previous tint");
+  fx.update(1);
+  assertNear(puff.scale.x, 0.1 + (0.1 * 2.4 + 0.45 - 0.1) * 0.5);
+  assertNear(puff.material.opacity, 0.5 * 0.25);
+  assert.notEqual(puff.position.x, 0, "Sway drifts a puff that has no sideways velocity");
+
+  fx.dispose();
+  assert.equal(fx.getActiveCount(), 0);
+  assert.equal(children.size, 0);
+  assert.equal(stats.disposedMaterials, 4);
+  assert.equal(stats.disposedTextures, 1, "An untracked texture is disposed with the pool");
+});
+
+test("YHIH client: smoking is free, stays outside building 311 and shares the pooled FX system", () => {
+  const registrySandbox = { window: {} };
+  vm.runInNewContext(readRepoFile("your-home-is-here/js/engine/yhih_registry.js"), registrySandbox);
+  const item = registrySandbox.window.YHIHRegistry.getItem("cigarettes");
+  assert.equal(item.name, "담배");
+  assert.equal("price" in item, false);
+
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  for (const stale of [/smokeParticles/, /smokeTex\b/, /econState\.cigarettes/, /smokeBoost/, /"야외 쉼터"/]) {
+    assert.doesNotMatch(gameSrc, stale);
+  }
+  assert.match(gameSrc, /window\.YHIHCore\.createFxSystem\(scene, null, \{ maxParticles: isTouchDevice \? 48 : 96 \}\)/);
+  assert.equal((gameSrc.match(/fxSystem\.update\(dt\)/g) || []).length, 1, "Particles advance once per frame");
+  assert.match(gameSrc, /const inSmokingPavilion = player\.x >= -29 && player\.x <= -19 && player\.z >= 7 && player\.z <= 16;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function sendMove\(/), /const isSmoking = smokeSession\.lit;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function joinRoom\(/), /smoking: smokeSession\.lit,/);
+
+  // Run the session functions themselves against a stubbed game state
+  const signatures = [
+    /function isInside311Building\(/, /function lightCigarette\(/, /function extinguishCigarette\(/,
+    /function triggerSmokePuff\(/, /function isRemoteSmokeNear\(/
+  ];
+  const constants = gameSrc.match(/const (?:SMOKE_BURN_PER_PUFF|REMOTE_SMOKE_CULL_SQ) = .*;|const smokeSession = .*;/g).join("\n");
+  const toasts = [];
+  const actions = [];
+  const state = {
+    player: { x: -23.6, y: 3.1, z: 12.6 },
+    smokeAnim: { idleClock: 0, puffPhase: -1, exhaledCount: 0, wispAccum: 0 },
+    performance: { now: () => 1234 },
+    personal: false,
+    multiplayerConnected: true,
+    setCigaretteLength() {},
+    renderPropActionBar() {},
+    playVoxelSfx() {},
+    sendMove: () => actions.push("move"),
+    postAction: (p) => actions.push(p.action),
+    showToast: (text) => toasts.push(text)
+  };
+  state.resetSmokingPose = () => { state.smokeAnim.puffPhase = -1; };
+  state.isPersonalWorld = () => state.personal;
+  vm.runInNewContext(
+    `${constants}\n${signatures.map((s) => loadFunctionFromSource(gameSrc, s)).join("\n")}\n` +
+      "this.api = { smokeSession, isInside311Building, extinguishCigarette, triggerSmokePuff, isRemoteSmokeNear };",
+    state
+  );
+  const { smokeSession, isInside311Building, extinguishCigarette, triggerSmokePuff, isRemoteSmokeNear } = state.api;
+
+  triggerSmokePuff();
+  assert.equal(smokeSession.lit, true, "One press lights the cigarette without any economy state");
+  assertNear(smokeSession.burn, 0.07);
+  assert.equal(state.smokeAnim.puffPhase, 0, "The same press starts a puff");
+  assert.deepEqual(actions, ["move", "smoke_puff"]);
+  triggerSmokePuff();
+  assertNear(smokeSession.burn, 0.07);
+
+  extinguishCigarette("off");
+  assert.equal(smokeSession.lit, false);
+  assert.equal(smokeSession.burn, 0);
+  assert.deepEqual(toasts, ["off"]);
+
+  state.player = { x: 0, y: 9, z: 0 };
+  triggerSmokePuff();
+  assert.equal(smokeSession.lit, false, "Nothing is lit inside the building");
+  assert.match(toasts[1], /서쪽 흡연장/);
+
+  assert.equal(isInside311Building(-22, 3, 0), true, "West stairwell");
+  assert.equal(isInside311Building(0, 15, 0), false, "Rooftop");
+  assert.equal(isInside311Building(0, 3, 14.5), false, "Entrance canopy");
+  assert.equal(isInside311Building(-23.6, 3, 12.6), false, "Smoking pavilion");
+  state.personal = true;
+  assert.equal(isInside311Building(0, 3, 0), false, "Personal worlds have no building");
+
+  state.player = { x: 0, y: 0, z: 0 };
+  assert.equal(isRemoteSmokeNear({ x: 16, y: 0, z: 0 }), true);
+  assert.equal(isRemoteSmokeNear({ x: 12, y: 8, z: 8 }), false, "Height counts toward the 16 m limit");
+  assert.match(gameSrc, /const smokeNear = isRemoteSmokeNear\(entry\.grp\.position\);/);
+  assert.match(gameSrc, /&& isRemoteSmokeNear\(smoker\.grp\.position\)\)/);
+});
+
+test("YHIH client: the frame statistics overlay exists only with ?perf=1", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  assert.match(gameSrc, /new URLSearchParams\(window\.location\.search\)\.get\("perf"\) === "1" \? createPerfHud\(\) : null;/);
+  assert.equal((gameSrc.match(/createPerfHud\(\)/g) || []).length, 2, "Defined once and called once");
+  assert.match(gameSrc, /if \(perfHud\) perfHud\.sample\(ts - lastTs\);/);
+  assert.match(gameSrc, /renderer\.render\(scene, camera\);\s+if \(perfHud\) perfHud\.refresh\(ts\);/);
+  assert.match(readRepoFile("your-home-is-here/css/styles.css"), /#perf-hud \{[^}]*pointer-events: none;/);
+
+  const el = { setAttribute() {}, textContent: "" };
+  const hud = vm.runInNewContext(
+    `${gameSrc.match(/const PERF_SAMPLE_FRAMES = .*;|const PERF_REFRESH_MS = .*;/g).join("\n")}\n` +
+      `${loadFunctionFromSource(gameSrc, /function createPerfHud\(/)}\ncreatePerfHud();`,
+    {
+      document: { createElement: () => el },
+      gameShell: { appendChild() {} },
+      renderer: { info: { render: { calls: 321, triangles: 45678 } } },
+      loadedChunks: { size: 49 },
+      fxSystem: { getActiveCount: () => 7 }
+    }
+  );
+  assert.equal(el.id, "perf-hud");
+  for (let i = 0; i < 30; i++) hud.sample(500); // pushed out by the next 120 frames
+  for (let i = 0; i < 108; i++) hud.sample(10);
+  for (let i = 0; i < 12; i++) hud.sample(50);
+  hud.sample(5000);
+  hud.refresh(400);
+  assert.equal(el.textContent, "", "Nothing is written before the refresh interval");
+  hud.refresh(600);
+  assert.equal(el.textContent, "FPS 71.4\nP95 50.0 ms\nCALLS 321\nTRIS 45678\nCHUNKS 49\nFX 7");
 });

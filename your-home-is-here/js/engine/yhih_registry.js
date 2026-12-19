@@ -162,7 +162,7 @@
     { id: "vita1000", name: "비타파워 1000", cat: "소모품", icon: "🔋", tier: 2, price: 200, tags: ["buff", "consumable"] },
     { id: "vitamax", name: "비타파워 맥스", cat: "소모품", icon: "🌈", tier: 3, price: 500, tags: ["buff", "consumable", "rainbow"] },
     { id: "medkit", name: "구급상자", cat: "소모품", icon: "🩹", price: 120, tags: ["heal", "consumable"] },
-    { id: "cigarettes", name: "담배 1갑", cat: "소모품", icon: "🚬", price: 100, tags: ["smoke", "consumable"] },
+    { id: "cigarettes", name: "담배", cat: "소모품", icon: "🚬", tags: ["smoke", "consumable"] },
     { id: "pebble", name: "짱돌", cat: "도구", icon: "🪨", tags: ["tool", "throwable"] }
   ].forEach((item) => YHIHRegistry.registerItem(item));
 

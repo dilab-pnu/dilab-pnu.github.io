@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261212s3">
+  <link rel="stylesheet" href="css/styles.css?v=20261219c">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -183,7 +183,7 @@
     <div id="menu-overlay" class="open" role="dialog" aria-modal="true" aria-labelledby="game-title">
       <div class="menu-panel">
         <div class="menu-eyebrow mono">PNU 311 공동연구기기동 · 3D DIGITAL TWIN</div>
-        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono menu-ver-badge">v0.5.2</span></h1>
+        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono menu-ver-badge">v0.5.3</span></h1>
         <p class="menu-sub">부산대 311동 2층 연구실과 128×128 복셀 캠퍼스를 자유롭게 탐험하고, 나만의 32×32 개인 월드도 꾸며보세요.</p>
 
         <div class="gh-auth-card">
@@ -390,10 +390,12 @@
     <div id="patch-notes-modal" class="modal-backdrop hidden" style="z-index:220;" role="dialog" aria-label="업데이트 공지">
       <div class="modal-card">
         <div class="modal-hdr">
-          <span class="mono" id="patch-notes-title">UPDATE v0.5.2 · 업데이트 공지</span>
+          <span class="mono" id="patch-notes-title">UPDATE v0.5.3 · 업데이트 공지</span>
           <button type="button" class="hud-btn" id="btn-patch-close">확인</button>
         </div>
         <ul class="work-desc" style="padding-left:18px;margin:4px 0 8px;">
+          <li><strong>흡연장 무료 이용</strong>: 코인 없이 흡연장 벤치에서 E키로 불을 붙이고 한 모금씩 피울 수 있습니다. 311동 안은 금연이며, 흡연 시 비타파워 2배 효과는 없어졌습니다.</li>
+          <li><strong>연기 효과 부하 감소</strong>: 연기 입자를 재사용하고, 16m보다 먼 플레이어의 연기는 그리지 않습니다.</li>
           <li><strong>플레이그라운드 통합 YHIH 엔진 적용</strong>: 3개 게임이 공통 복셀 코어·아바타·공유 가구/오브젝트 레지스트리를 공유하며 WebSocket 이동 요청을 최적화했습니다.</li>
           <li><strong>Superliminal Meta Laboratory 리뉴얼</strong>: 1인칭 포인터락·창문형 복셀 연구실·6개 모듈형 연구존 부스 꾸미기(담당자/관리자 서버 영구 저장)·입퇴장 터미널(<code>Double press to skip</code>) 적용</li>
           <li><strong>311 Grand Prix 2모드 개편</strong>: 카트라이더·테일즈런너형 복셀 레이싱(YHIH 탈것·비타파워 부스트·실시간 멀티 방) + 30초 빠른 시험감독 뽑기 모드</li>
@@ -405,12 +407,12 @@
   </div>
 
   <script src="../js/three.min.js"></script>
-  <script src="js/engine/yhih_registry.js?v=20261208fix"></script>
-  <script src="js/engine/yhih_core.js?v=20261219a"></script>
+  <script src="js/engine/yhih_registry.js?v=20261219c"></script>
+  <script src="js/engine/yhih_core.js?v=20261219c"></script>
   <script>if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "../assets/" });</script>
   <script src="js/engine/yhih_avatar.js?v=20261208fix"></script>
   <script src="js/props.js?v=20261208fix"></script>
   <script src="js/engine/yhih_lab_objects.js?v=20261212s3"></script>
-  <script src="js/game.js?v=20261219b"></script>
+  <script src="js/game.js?v=20261219c"></script>
 </body>
 </html>

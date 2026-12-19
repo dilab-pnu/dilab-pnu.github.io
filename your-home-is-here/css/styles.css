@@ -821,6 +821,24 @@ body.in-embed #hud-top {
   white-space: nowrap;
 }
 
+/* Frame statistics overlay (?perf=1 only) */
+#perf-hud {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 112px);
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(17, 24, 39, 0.78);
+  color: #e2e8f0;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  pointer-events: none;
+  z-index: 5;
+}
+
 /* GMod-style Prop Action Bar & Spawnmenu */
 #prop-action-bar {
   position: absolute;

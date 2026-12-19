@@ -7,8 +7,8 @@ const WORLD_MIN_X = -64;
 const WORLD_MAX_X = 63;
 const WORLD_MIN_Z = -64;
 const WORLD_MAX_Z = 63;
-const PERSONAL_MIN_XZ = -16;
-const PERSONAL_MAX_XZ = 15;
+const PERSONAL_MIN_XZ = -32;
+const PERSONAL_MAX_XZ = 31;
 const WORLD_MIN_Y = -8;
 const WORLD_MAX_Y = 31;
 const GUEST_BLOCK_TTL_SEC = 600.0;
@@ -47,6 +47,7 @@ const RATE_LIMITED_ACTIONS = new Set([
   "prop_del",
   "door_toggle",
   "smoke_puff",
+  "smoke_fx",
   "player_attack",
   "coin_send",
   "unique_buy"
@@ -76,6 +77,66 @@ const ALLOWED_BLOCKS = new Set([
 ]);
 
 const ALLOWED_VEHICLES = new Set(["", "kart", "bike", "scooter", "toilet", "rocket_chair"]);
+const SMOKE_STYLES = new Set(["classic", "slim", "vape"]);
+const SMOKE_FX_KINDS = new Set(["ring", "share_light"]);
+const VISITOR_ACCESS_LEVELS = new Set(["view", "members", "all"]);
+
+function sanitizeSmokeStyle(raw, fallback) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (SMOKE_STYLES.has(s)) return s;
+  return SMOKE_STYLES.has(fallback) ? fallback : "classic";
+}
+
+// Personal-world visitor rights. Older records only carry the allowVisitors boolean.
+function normalizeVisitorAccess(val, fallbackBool) {
+  const s = String(val || "").trim().toLowerCase();
+  if (VISITOR_ACCESS_LEVELS.has(s)) return s;
+  return fallbackBool ? "all" : "view";
+}
+
+// Why a visitor (not the owner, not the admin) may not edit a personal world; empty when allowed.
+function personalVisitorDenial(worldMeta, isGuest) {
+  const visitorAccess = normalizeVisitorAccess(worldMeta && worldMeta.visitorAccess, Boolean(worldMeta && worldMeta.allowVisitors));
+  if (visitorAccess === "all") return "";
+  if (visitorAccess === "members" && !isGuest) return "";
+  if (visitorAccess === "members") return "이 개인 월드는 연구실 GitHub 멤버만 함께 건축할 수 있습니다.";
+  return "이 개인 월드는 현재 구경 모드입니다.";
+}
+
+// Shared campus ground the public walks through: roads, the south and west plazas, the smoking
+// pavilion and the portal pad. Rectangles are inclusive block ranges [x0, x1, z0, z1].
+const PUBLIC_SPACE_RECTS = [
+  [-2, 1, 16, 40],     // south walkway
+  [-2, 1, -36, -15],   // north walkway
+  [19, 24, -1, 1],     // east walkway
+  [-44, -28, -1, 1],   // west walkway
+  [-36, 41, 20, 24],   // south campus avenue
+  [21, 24, -18, 20],   // east access lane
+  [-6, 5, 30, 36],     // south garden plaza
+  [-16, 16, 32, 34],   // south garden cross path
+  [-40, -33, -4, 4],   // west fountain plaza
+  [-37, -36, -14, 14], // west park promenade
+  [-29, -19, 7, 16],   // smoking pavilion
+  [-29, -27, 1, 8],    // covered walkway from the west entrance to the pavilion
+  [7, 9, 16, 18]       // main portal pad
+];
+const PUBLIC_SPACE_MARGIN = 1;
+const PUBLIC_SPACE_MIN_Y = 0;
+const PUBLIC_SPACE_MAX_Y = 7;
+
+// True for the public ground itself and the 1-block ring around it, from the ground up to y = 7.
+function isPublicSpaceBuffer(bx, by, bz) {
+  if (by < PUBLIC_SPACE_MIN_Y || by > PUBLIC_SPACE_MAX_Y) return false;
+  for (const [x0, x1, z0, z1] of PUBLIC_SPACE_RECTS) {
+    if (
+      bx >= x0 - PUBLIC_SPACE_MARGIN && bx <= x1 + PUBLIC_SPACE_MARGIN &&
+      bz >= z0 - PUBLIC_SPACE_MARGIN && bz <= z1 + PUBLIC_SPACE_MARGIN
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 const WORLD_UNIQUE_IDS = new Set([
   "rgb_desk",
   "arcade_machine",
@@ -491,6 +552,7 @@ function publicPlayer(p) {
     flying: Boolean(p.flying),
     sitting: Boolean(p.sitting),
     smoking: Boolean(p.smoking),
+    smokeStyle: sanitizeSmokeStyle(p.smokeStyle),
     vehicle: ALLOWED_VEHICLES.has(p.vehicle) ? p.vehicle : "",
     vitaTier: Number.isInteger(p.vitaTier) ? Math.max(0, Math.min(3, p.vitaTier)) : 0,
     isHuiyeol: Boolean(p.isHuiyeol)
@@ -657,23 +719,37 @@ export class WorldRoom extends DurableObject {
       try {
         this.sql.exec("ALTER TABLE diff_add ADD COLUMN placed_at INTEGER NOT NULL DEFAULT 0");
       } catch (_) {}
+      try {
+        this.sql.exec("ALTER TABLE personal_worlds ADD COLUMN visitor_access TEXT NOT NULL DEFAULT ''");
+      } catch (_) {}
       this.sql.exec("CREATE INDEX IF NOT EXISTS idx_diff_add_author ON diff_add (author_key)");
     });
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
   getWorldMeta() {
-    const rows = this.sql.exec("SELECT k, v FROM meta WHERE k IN ('world_id', 'owner_key', 'owner_name', 'allow_visitors')").toArray();
+    const rows = this.sql.exec("SELECT k, v FROM meta WHERE k IN ('world_id', 'owner_key', 'owner_name', 'allow_visitors', 'visitor_access')").toArray();
     const m = {};
     for (const r of rows) m[r.k] = r.v;
-    return { worldId: m.world_id || "main", ownerKey: m.owner_key || "", ownerName: m.owner_name || "", allowVisitors: m.allow_visitors === "1" };
+    const visitorAccess = normalizeVisitorAccess(m.visitor_access, m.allow_visitors === "1");
+    return {
+      worldId: m.world_id || "main",
+      ownerKey: m.owner_key || "",
+      ownerName: m.owner_name || "",
+      allowVisitors: visitorAccess !== "view",
+      visitorAccess
+    };
   }
 
-  setWorldMeta(worldId, ownerKey, ownerName, allowVisitors) {
+  // visitorAccess wins when given; a bare allowVisitors (older clients) maps to "all" or "view".
+  setWorldMeta(worldId, ownerKey, ownerName, allowVisitors, visitorAccess) {
     if (worldId) this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('world_id', ?)", worldId);
     if (ownerKey !== undefined) this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('owner_key', ?)", String(ownerKey || ""));
     if (ownerName !== undefined) this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('owner_name', ?)", String(ownerName || ""));
-    if (allowVisitors !== undefined) this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('allow_visitors', ?)", allowVisitors ? "1" : "0");
+    if (visitorAccess === undefined && allowVisitors === undefined) return;
+    const access = normalizeVisitorAccess(visitorAccess, Boolean(allowVisitors));
+    this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('visitor_access', ?)", access);
+    this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('allow_visitors', ?)", access !== "view" ? "1" : "0");
   }
 
   ensureDailyMineReset() { return false; }
@@ -1570,8 +1646,22 @@ export class WorldRoom extends DurableObject {
     }
 
     if (url.pathname === "/api/worlds" && request.method === "GET") {
-      const rows = this.sql.exec("SELECT world_id, owner_key, owner_name, title, allow_visitors, updated_at FROM personal_worlds ORDER BY updated_at DESC LIMIT 60").toArray();
-      return jsonResponse(request, 200, { ok: true, worlds: rows.map((r) => ({ worldId: r.world_id, ownerKey: r.owner_key, ownerName: r.owner_name, title: r.title, allowVisitors: Boolean(r.allow_visitors), updatedAt: r.updated_at })) });
+      const rows = this.sql.exec("SELECT world_id, owner_key, owner_name, title, allow_visitors, visitor_access, updated_at FROM personal_worlds ORDER BY updated_at DESC LIMIT 60").toArray();
+      return jsonResponse(request, 200, {
+        ok: true,
+        worlds: rows.map((r) => {
+          const visitorAccess = normalizeVisitorAccess(r.visitor_access, Boolean(r.allow_visitors));
+          return {
+            worldId: r.world_id,
+            ownerKey: r.owner_key,
+            ownerName: r.owner_name,
+            title: r.title,
+            allowVisitors: visitorAccess !== "view",
+            visitorAccess,
+            updatedAt: r.updated_at
+          };
+        })
+      });
     }
     if (url.pathname === "/api/worlds" && request.method === "POST") {
       const ticket = String(request.headers.get("X-YHIH-Ticket") || url.searchParams.get("gt") || "").trim();
@@ -1584,7 +1674,7 @@ export class WorldRoom extends DurableObject {
       const wid = sanitizeWorldId(data && data.worldId);
       if (wid === "main") return jsonResponse(request, 400, { error: "Invalid personal worldId" });
       const widSlug = wid.replace(/^home-/, "");
-      const existing = this.sql.exec("SELECT owner_key, allow_visitors FROM personal_worlds WHERE world_id = ?", wid).toArray()[0];
+      const existing = this.sql.exec("SELECT owner_key, allow_visitors, visitor_access FROM personal_worlds WHERE world_id = ?", wid).toArray()[0];
       if (!verified.isAdmin) {
         const expectedOwner = normKey(verified.ownerKey || verified.ghLogin);
         if (!expectedOwner || normKey(widSlug) !== expectedOwner) {
@@ -1597,11 +1687,20 @@ export class WorldRoom extends DurableObject {
       const ownerKey = (verified.isAdmin ? normKey((data && data.ownerKey) || widSlug) : normKey(verified.ownerKey || verified.ghLogin || widSlug)).slice(0, 40) || widSlug;
       const ownerName = String((data && data.ownerName) || verified.name || ownerKey).trim().slice(0, 28) || ownerKey;
       const title = String((data && data.title) || (ownerName + "의 개인 월드")).trim().slice(0, 48);
-      const allowVisitors = data && data.allowVisitors !== undefined ? (data.allowVisitors ? 1 : 0) : null;
-      const nextAllow = allowVisitors !== null ? allowVisitors : (existing ? existing.allow_visitors : 0);
+      const prevAccess = existing ? normalizeVisitorAccess(existing.visitor_access, Boolean(existing.allow_visitors)) : "view";
+      let nextAccess = prevAccess;
+      if (data && data.visitorAccess !== undefined) nextAccess = normalizeVisitorAccess(data.visitorAccess, Boolean(data.allowVisitors));
+      else if (data && data.allowVisitors !== undefined) nextAccess = normalizeVisitorAccess("", Boolean(data.allowVisitors));
+      const nextAllow = nextAccess !== "view" ? 1 : 0;
       const nowMs = Date.now();
-      this.sql.exec("INSERT OR REPLACE INTO personal_worlds (world_id, owner_key, owner_name, title, allow_visitors, updated_at) VALUES (?, ?, ?, ?, ?, ?)", wid, ownerKey, ownerName, title, nextAllow, nowMs);
-      return jsonResponse(request, 200, { ok: true, world: { worldId: wid, ownerKey, ownerName, title, allowVisitors: Boolean(nextAllow), updatedAt: nowMs } });
+      this.sql.exec(
+        "INSERT OR REPLACE INTO personal_worlds (world_id, owner_key, owner_name, title, allow_visitors, visitor_access, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        wid, ownerKey, ownerName, title, nextAllow, nextAccess, nowMs
+      );
+      return jsonResponse(request, 200, {
+        ok: true,
+        world: { worldId: wid, ownerKey, ownerName, title, allowVisitors: Boolean(nextAllow), visitorAccess: nextAccess, updatedAt: nowMs }
+      });
     }
 
     if (url.pathname === "/ws") {
@@ -2209,6 +2308,7 @@ export class WorldRoom extends DurableObject {
         flying: Boolean(data.flying),
         sitting: Boolean(data.sitting),
         smoking: Boolean(data.smoking),
+        smokeStyle: sanitizeSmokeStyle(data.smokeStyle),
         vehicle: veh,
         vitaTier: vt
       };
@@ -2255,6 +2355,9 @@ export class WorldRoom extends DurableObject {
         flying: Boolean(data.flying),
         sitting: data.sitting !== undefined ? Boolean(data.sitting) : Boolean(currentPlayer.sitting),
         smoking: data.smoking !== undefined ? Boolean(data.smoking) : Boolean(currentPlayer.smoking),
+        smokeStyle: data.smokeStyle !== undefined
+          ? sanitizeSmokeStyle(data.smokeStyle)
+          : sanitizeSmokeStyle(currentPlayer.smokeStyle),
         vehicle: veh,
         vitaTier: vt
       };
@@ -2414,7 +2517,13 @@ export class WorldRoom extends DurableObject {
       const worldMeta = this.getWorldMeta();
       if (!worldMeta.worldId || worldMeta.worldId === "main") return { status: 400, body: { error: "개인 월드에서만 설정할 수 있습니다." } };
       if (!matchesPersonalOwner(worldMeta)) return { status: 403, body: { error: "개인 월드 주인만 설정을 변경할 수 있습니다." } };
-      this.setWorldMeta(worldMeta.worldId, worldMeta.ownerKey, String(data.ownerName || worldMeta.ownerName || actorName).slice(0, 28), Boolean(data.allowVisitors));
+      this.setWorldMeta(
+        worldMeta.worldId,
+        worldMeta.ownerKey,
+        String(data.ownerName || worldMeta.ownerName || actorName).slice(0, 28),
+        Boolean(data.allowVisitors),
+        data.visitorAccess !== undefined ? normalizeVisitorAccess(data.visitorAccess, Boolean(data.allowVisitors)) : undefined
+      );
       const updated = this.getWorldMeta();
       this.broadcast({ type: "world_meta", worldMeta: updated });
       return { status: 200, body: { ok: true, worldMeta: updated } };
@@ -2439,8 +2548,20 @@ export class WorldRoom extends DurableObject {
       const existing = this.readCell(key);
       const zone = isPersonal ? "personal" : blockZoneOf(bx, by, bz);
       if (isPersonal) {
-        if (!isPersonalOwner && !worldMeta.allowVisitors) return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다." } };
+        const denial = isPersonalOwner ? "" : personalVisitorDenial(worldMeta, verifiedIsGuest);
+        if (denial) return { status: 403, body: { error: denial } };
       } else {
+        // Placing on public ground or its 1-block edge could wall off a path; removing a placed block cannot.
+        if (op !== "del" && !adminCanDestroy && isPublicSpaceBuffer(bx, by, bz)) {
+          return {
+            status: 403,
+            body: {
+              error: isAdmin
+                ? "안전 잠금: [관리자 파괴: ON] 상태에서만 공용 도로·광장·흡연장·포탈 주변에 블록을 둘 수 있습니다."
+                : "공용 도로·광장·흡연장·포탈과 그 가장자리 1칸에는 블록을 설치할 수 없습니다."
+            }
+          };
+        }
         if (op === "del") {
           if (!existing.placed && !adminCanDestroy) {
             return {
@@ -2588,7 +2709,8 @@ export class WorldRoom extends DurableObject {
         return { status: 403, body: { error: "Nature 논문 트로피는 관리자만 수여할 수 있습니다." } };
       }
       if (isPersonal) {
-        if (!isPersonalOwner && !worldMeta.allowVisitors) return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다." } };
+        const denial = isPersonalOwner ? "" : personalVisitorDenial(worldMeta, verifiedIsGuest);
+        if (denial) return { status: 403, body: { error: denial } };
       } else if (!isAdmin) {
         // Guests furnish their own personal world; the shared campus keeps member-owned furniture only.
         if (verifiedIsGuest) {
@@ -2680,6 +2802,10 @@ export class WorldRoom extends DurableObject {
       const isPersonalOwner = isPersonal && matchesPersonalOwner(worldMeta);
       const existing = this.sql.exec("SELECT owner_key, x, y, z FROM props WHERE id = ?", pid).toArray()[0];
       if (!existing) return { status: 200, body: { ok: true } };
+      if (isPersonal && !isPersonalOwner) {
+        const denial = personalVisitorDenial(worldMeta, verifiedIsGuest);
+        if (denial) return { status: 403, body: { error: denial } };
+      }
       if (!isPersonal && !isAdmin) {
         const emptyRoom = this.findUnclaimedRoomAt(existing.x, existing.y, existing.z);
         if (emptyRoom) return { status: 403, body: { error: `ROOM ${emptyRoom.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
@@ -2720,6 +2846,19 @@ export class WorldRoom extends DurableObject {
         return { status: 429, body: { error: "잠시 후 다시 시도해 주세요." } };
       }
       this.broadcast({ type: "smoke_puff", cid }, cid);
+      return { status: 200, body: { ok: true } };
+    }
+
+    // Shared smoking moments: a smoke ring, or lighting up from a nearby smoker's ember.
+    if (action === "smoke_fx") {
+      if (!currentPlayer) return { status: 403, body: { error: "Not joined" } };
+      const kind = String(data.kind || "").trim();
+      if (!SMOKE_FX_KINDS.has(kind)) return { status: 400, body: { error: "Invalid smoke effect" } };
+      if (!this.checkRateLimit(cid, "smoke_fx", 8, 10000)) {
+        return { status: 429, body: { error: "잠시 후 다시 시도해 주세요." } };
+      }
+      const targetCid = kind === "share_light" ? String(data.targetCid || "").trim().slice(0, 64) : "";
+      this.broadcast({ type: "smoke_fx", cid, fromName: actorName, kind, targetCid }, cid);
       return { status: 200, body: { ok: true } };
     }
 

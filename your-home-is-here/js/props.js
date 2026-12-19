@@ -405,7 +405,7 @@
 
   /**
    * Full 3D Modeled Smoking Pavilion (8.6 x 4.6m pitched wood gazebo matching user photo).
-   * Returns { group, colliders, lights }.
+   * Returns { group, colliders, seats, lights, vendingSpot }.
    */
   function createSmokingPavilion(originX, originY, originZ) {
     const mats = getSharedMats();
@@ -501,7 +501,7 @@
       }
     });
 
-    // 4) 10 Spacious Slatted Park Benches (open airy center lounge!)
+    // 4) 9 slatted park benches, two seats each (18 seats, 0.8m apart along the bench)
     const benches = [
       { x: -2.6, z: 2.65, rotY: 0, seatYaw: 0 },
       { x:  0.0, z: 2.65, rotY: 0, seatYaw: 0 },
@@ -522,22 +522,25 @@
       const hx = isSideways ? 0.23 : 0.83;
       const hz = isSideways ? 0.83 : 0.23;
       addCollider(b.x - hx, b.x + hx, 0.08, 0.54, b.z - hz, b.z + hz);
-      seats.push({
-        x: originX + b.x,
-        y: originY + 0.54,
-        z: originZ + b.z,
-        yaw: b.seatYaw,
-        isSmokingSeat: true,
-        isStatic: true,
-        label: "흡연장 벤치"
+      [-0.4, 0.4].forEach((off) => {
+        seats.push({
+          x: originX + b.x + (isSideways ? 0 : off),
+          y: originY + 0.54,
+          z: originZ + b.z + (isSideways ? off : 0),
+          yaw: b.seatYaw,
+          isSmokingSeat: true,
+          isStatic: true,
+          label: "흡연장 벤치"
+        });
       });
     });
 
-    // 5) Blue Vending Machine at Back-Center
+    // 5) Blue Vending Machine at Back-Center (front faces +Z; players stand at vendingSpot to use it)
     const vm = createVendingMachine(mats);
     vm.position.set(0.0, 0.08, -2.55);
     grp.add(vm);
     addCollider(-0.46, 0.46, 0.08, 1.94, -2.91, -2.19);
+    const vendingSpot = { x: originX, y: originY, z: originZ - 1.75 };
 
     // 6) Standing Ashtray & Trash Bins on both sides
     [-1.45, 1.45].forEach((bx) => {
@@ -554,7 +557,7 @@
     lights.push(lamp.light);
     addCollider(-5.2, -4.8, 0.0, 4.3, -3.45, -3.05);
 
-    return { group: grp, colliders, seats, lights };
+    return { group: grp, colliders, seats, lights, vendingSpot };
   }
 
   // =========================================================================

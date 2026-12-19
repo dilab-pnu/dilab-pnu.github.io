@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261219e">
+  <link rel="stylesheet" href="css/styles.css?v=20261220a">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -63,6 +63,7 @@
             <button type="button" class="hud-btn" id="btn-hud-map" title="미니맵 및 접속자 명단 (Tab)">지도 (Tab)</button>
             <button type="button" class="hud-btn" id="btn-hud-fullscreen" title="전체화면 전환">전체화면</button>
             <button type="button" class="hud-btn hidden" id="btn-admin-destroy" title="관리자 기본 구조물 파괴 허용 전환" style="border-color:#f43f5e;color:#fda4af;">관리자 파괴: OFF</button>
+            <button type="button" class="hud-btn" id="btn-hud-guestbook" title="캠퍼스 방명록 보기·작성">방명록</button>
             <button type="button" class="hud-btn" id="btn-hud-pvp" aria-pressed="false" title="PvP 대전 켜기/끄기 (서로 켠 플레이어끼리만 피해를 주고받습니다)">PvP: OFF</button>
             <div class="hud-tour-section" id="hud-tour-section" role="group" aria-label="311동 추천 투어">
               <div class="hud-tour-lbl mono">311동 빠른 이동</div>
@@ -77,6 +78,15 @@
         <button type="button" class="hud-btn" id="btn-hud-menu" title="일시정지 및 메뉴 (ESC)">MENU</button>
       </div>
     </header>
+
+    <!-- Since-Last-Visit Welcome Card -->
+    <aside id="since-visit-card" class="since-visit-card hidden" role="status" aria-live="polite">
+      <div class="since-visit-hdr">
+        <span class="mono">지난 방문 이후</span>
+        <button type="button" class="since-visit-close" id="btn-since-visit-close" aria-label="닫기">×</button>
+      </div>
+      <ul id="since-visit-list" class="since-visit-list"></ul>
+    </aside>
 
     <!-- Bottom-Left Live Multiplayer Chat -->
     <section id="chat-wrap" aria-label="실시간 채팅">
@@ -182,7 +192,7 @@
     <div id="menu-overlay" class="open" role="dialog" aria-modal="true" aria-labelledby="game-title">
       <div class="menu-panel">
         <div class="menu-eyebrow mono">PNU 311 공동연구기기동 · 3D DIGITAL TWIN</div>
-        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono menu-ver-badge">v0.5.5</span></h1>
+        <h1 id="game-title">YOUR HOME IS HERE <span id="menu-version-badge" class="mono menu-ver-badge">v0.5.6</span></h1>
         <p class="menu-sub">부산대 311동 2층 연구실과 128×128 복셀 캠퍼스를 자유롭게 탐험하고, 나만의 64×64 개인 월드도 꾸며보세요.</p>
 
         <div class="gh-auth-card">
@@ -349,20 +359,47 @@
       </div>
     </div>
 
+    <!-- Campus Guestbook Modal -->
+    <div id="guestbook-modal" class="modal-backdrop hidden" style="z-index:227;" role="dialog" aria-label="방명록">
+      <div class="modal-card shop-card">
+        <div class="modal-hdr">
+          <span class="mono" id="guestbook-modal-title">311동 방명록</span>
+          <button type="button" class="hud-btn" id="btn-guestbook-close">닫기</button>
+        </div>
+        <form id="guestbook-form" class="guestbook-form">
+          <input type="text" id="guestbook-input" maxlength="200" placeholder="방문 인사나 근황을 남겨보세요 (최대 200자)" autocomplete="off">
+          <button type="submit" class="menu-cta primary" id="btn-guestbook-submit">남기기</button>
+        </form>
+        <div id="guestbook-list" class="guestbook-list"></div>
+      </div>
+    </div>
+
+    <!-- Research Poster & Schedule Detail Modal -->
+    <div id="info-board-modal" class="modal-backdrop hidden" style="z-index:228;" role="dialog" aria-label="안내 게시판 상세">
+      <div class="modal-card shop-card">
+        <div class="modal-hdr">
+          <span class="mono" id="info-board-title">연구실 안내</span>
+          <button type="button" class="hud-btn" id="btn-info-board-close">닫기</button>
+        </div>
+        <div id="info-board-meta" class="mono" style="font-size:11.5px;color:#5eead4;"></div>
+        <div id="info-board-body" class="info-board-body"></div>
+        <a id="info-board-link" class="menu-cta primary hidden" target="_blank" rel="noopener noreferrer" style="text-align:center;text-decoration:none;">논문 원문 보기</a>
+      </div>
+    </div>
+
     <!-- Patch Notes Announcement Modal (Shown once per version) -->
     <div id="patch-notes-modal" class="modal-backdrop hidden" style="z-index:220;" role="dialog" aria-label="업데이트 공지">
       <div class="modal-card">
         <div class="modal-hdr">
-          <span class="mono" id="patch-notes-title">UPDATE v0.5.5 · 업데이트 공지</span>
+          <span class="mono" id="patch-notes-title">UPDATE v0.5.6 · 업데이트 공지</span>
           <button type="button" class="hud-btn" id="btn-patch-close">확인</button>
         </div>
         <ul class="work-desc" style="padding-left:18px;margin:4px 0 8px;">
-          <li><strong>흡연장 개편</strong>: 벤치마다 2자리씩 18석으로 늘렸고, 다른 사람이 앉은 자리는 비켜 앉습니다. 내쉬는 타이밍에 맞춰 E를 누르면 연기 고리가 나가고, 옆 사람에게 불을 빌릴 수 있습니다.</li>
-          <li><strong>흡연 스타일</strong>: 자판기 앞에서 E를 눌러 클래식·슬림·전자담배 중 무료로 바꿀 수 있고, 다른 플레이어에게도 보입니다.</li>
-          <li><strong>개인 월드 64×64</strong>: 개인 월드가 4배로 넓어졌고, 방문자 권한을 구경만·멤버 건축·모두 건축 3단계로 고를 수 있습니다.</li>
-          <li><strong>311동 둘러보기</strong>: 1층 로비에 층별 안내판, 연구실 문에 명패, 2층에 라운지와 서버 코너, 서쪽 출입구에서 흡연장까지 지붕 있는 통로를 만들었습니다.</li>
-          <li><strong>공용 공간 보호</strong>: 도로·광장·흡연장·포탈과 그 가장자리 1칸에는 블록을 설치할 수 없습니다.</li>
-          <li><strong>성능</strong>: 56m보다 먼 가구는 그리지 않아 가구가 많은 월드에서도 프레임이 안정적입니다.</li>
+          <li><strong>흡연장 랩 일정 게시판 &amp; 2층 세미나실 화면</strong>: 연구실 GitHub 멤버 로그인 시 다가오는 랩미팅·발표자·세미나 일정이 표시됩니다(비멤버 비공개).</li>
+          <li><strong>흡연장 공용 재떨이</strong>: 오늘 피운 개비 수만큼 재떨이에 꽁초가 쌓이며 매일 자정(KST) 초기화됩니다.</li>
+          <li><strong>방명록 &amp; 지난 방문 이후 카드</strong>: 1층 로비·도구 메뉴에서 방명록을 남길 수 있고, 재방문 시 새 방명록·최근 건축·오늘 흡연량 요약을 띄워줍니다.</li>
+          <li><strong>1층 논문 포스터 복도 &amp; 최신 논문 축하</strong>: 홈페이지 논문 목록(<code>data.js</code>)과 자동 연동되어 최신 논문 6편을 복도 포스터로 둘러볼 수 있습니다.</li>
+          <li><strong>화면 사진 저장 최적화</strong>: 삼탠바이미 사진을 해시 테이블로 분리 저장·지연 로딩해 월드 접속 속도와 백업 용량을 개선했습니다.</li>
         </ul>
         <button type="button" class="menu-cta primary" id="btn-patch-ok">확인하고 닫기</button>
       </div>
@@ -370,12 +407,13 @@
   </div>
 
   <script src="../js/three.min.js"></script>
-  <script src="js/engine/yhih_registry.js?v=20261219e"></script>
-  <script src="js/engine/yhih_core.js?v=20261219e"></script>
+  <script src="../js/data.js?v=ed63"></script>
+  <script src="js/engine/yhih_registry.js?v=20261220a"></script>
+  <script src="js/engine/yhih_core.js?v=20261220a"></script>
   <script>if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "../assets/" });</script>
   <script src="js/engine/yhih_avatar.js?v=20261208fix"></script>
-  <script src="js/props.js?v=20261219e"></script>
+  <script src="js/props.js?v=20261220a"></script>
   <script src="js/engine/yhih_lab_objects.js?v=20261212s3"></script>
-  <script src="js/game.js?v=20261219e"></script>
+  <script src="js/game.js?v=20261220a"></script>
 </body>
 </html>

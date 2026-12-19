@@ -65,7 +65,7 @@
     }
   }
   syncWorldBounds();
-  const CLIENT_VERSION = "0.5.5";
+  const CLIENT_VERSION = "0.5.6";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
   let idleKicked = false;
@@ -1670,14 +1670,31 @@
     if (partner) shareLightWith(partner);
   }
 
-  function extinguishCigarette(toastText) {
+  function extinguishCigarette(toastText, opts) {
     if (!smokeSession.lit) return;
+    const recordAshtray = Boolean(
+      opts &&
+      opts.recordAshtray &&
+      !isPersonalWorld() &&
+      activeSmokeStyle !== "vape" &&
+      smokeSession.burn >= 0.5
+    );
     smokeSession.lit = false;
     smokeSession.burn = 0;
     setCigaretteLength(0);
     resetSmokingPose();
     renderPropActionBar();
     sendMove(true);
+    if (recordAshtray && multiplayerConnected) {
+      const reqWorldId = currentWorldId;
+      postAction({ action: "smoke_end" }).then(async (res) => {
+        if (!res || !res.ok || currentWorldId !== reqWorldId) return;
+        const body = await res.json().catch(() => null);
+        if (body && body.ashtray && typeof applyAshtrayState === "function") {
+          applyAshtrayState(body.ashtray);
+        }
+      });
+    }
     if (toastText) showToast(toastText);
   }
 
@@ -1720,7 +1737,7 @@
     smokeSession.burn = Math.min(1, smokeSession.burn + dt / SMOKE_BURN_SEC);
     // Let a running puff finish its exhale before the cigarette goes out
     if (smokeSession.burn >= 1 && smokeAnim.puffPhase < 0) {
-      extinguishCigarette("담배를 다 피웠습니다.");
+      extinguishCigarette("담배를 다 피웠습니다.", { recordAshtray: true });
       return;
     }
     setCigaretteLength(smokeSession.burn);
@@ -1838,6 +1855,9 @@
   const mainWorldOnlyGroup = new THREE.Group();
   mainWorldOnlyGroup.visible = !isPersonalWorld();
   scene.add(mainWorldOnlyGroup);
+  const personalWorldOnlyGroup = new THREE.Group();
+  personalWorldOnlyGroup.visible = isPersonalWorld();
+  scene.add(personalWorldOnlyGroup);
 
   const ROOM_COLS = [-16, 4];
   const ROOM_Z_WINGS = [-11, 4];
@@ -3935,6 +3955,7 @@
       else localStorage.removeItem(PLAYER_NAME_KEY);
     } catch (_) {}
     refreshGameModeUI();
+    if (typeof fetchLabScheduleIfMember === "function") fetchLabScheduleIfMember(false);
   }
 
   // Live Chat UI
@@ -4856,25 +4877,97 @@
   // =========================================================================
   // 3D Smoking Pavilion + Garry's Mod Furniture System (Sit/Spawn/Move/Rotate/Del)
   // =========================================================================
+  const propImageCache = new Map();
+  const propImageInflight = new Map();
+
+  function applyResolvedPropImage(hash, dataUrl) {
+    if (!hash || !dataUrl) return;
+    propImageCache.set(hash, dataUrl);
+    for (let i = 0; i < placedProps.length; i++) {
+      const p = placedProps[i];
+      if (!p.meta || p.meta.screenImageHash !== hash) continue;
+      if (p.meta.screenImage !== dataUrl) {
+        p.meta.screenImage = dataUrl;
+        if (window.YHIHProps && window.YHIHProps.updateSamtanbymeScreen) {
+          window.YHIHProps.updateSamtanbymeScreen(p.group, p.meta);
+        }
+      }
+    }
+    if (activeSamtanProp && !activeSamtanImgTouched && activeSamtanProp.meta && activeSamtanProp.meta.screenImageHash === hash) {
+      activeSamtanImgData = dataUrl;
+      if (samtanPreviewImg) {
+        samtanPreviewImg.src = dataUrl;
+        samtanPreviewImg.classList.remove("hidden");
+      }
+      if (samtanImgStatus) samtanImgStatus.textContent = "사진 첨부됨";
+    }
+  }
+
+  function hydratePropScreenImage(entry) {
+    if (!entry || !entry.meta) return;
+    const hash = typeof entry.meta.screenImageHash === "string" ? entry.meta.screenImageHash : "";
+    if (entry.meta.screenImage) {
+      if (hash) propImageCache.set(hash, entry.meta.screenImage);
+      return;
+    }
+    if (!hash) return;
+    const cached = propImageCache.get(hash);
+    if (cached) {
+      entry.meta.screenImage = cached;
+      if (window.YHIHProps && window.YHIHProps.updateSamtanbymeScreen) {
+        window.YHIHProps.updateSamtanbymeScreen(entry.group, entry.meta);
+      }
+      return;
+    }
+    if (propImageInflight.has(hash)) return;
+    const url = `${MP_WORKER_ORIGIN}/api/prop-image?world=${encodeURIComponent(currentWorldId)}&hash=${encodeURIComponent(hash)}`;
+    const req = fetch(url)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (body && body.ok && typeof body.data === "string" && body.data) {
+          applyResolvedPropImage(hash, body.data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        propImageInflight.delete(hash);
+      });
+    propImageInflight.set(hash, req);
+  }
+
   function savePlacedProps() {
     try {
-      const data = placedProps.map((p) => ({
-        id: p.id,
-        typeId: p.typeId,
-        x: p.x,
-        y: p.y,
-        z: p.z,
-        rotY: p.rotY,
-        ownerKey: p.ownerKey || "",
-        meta: p.meta || undefined
-      }));
+      const data = placedProps.map((p) => {
+        let meta = p.meta || undefined;
+        if (meta && meta.screenImageHash && meta.screenImage && meta.screenImage.startsWith("data:image/")) {
+          meta = {
+            screenTitle: meta.screenTitle || "",
+            screenText: meta.screenText || "",
+            screenImageHash: meta.screenImageHash
+          };
+        }
+        return {
+          id: p.id,
+          typeId: p.typeId,
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          rotY: p.rotY,
+          ownerKey: p.ownerKey || "",
+          meta
+        };
+      });
       localStorage.setItem(`${PROPS_STORAGE_KEY}_${currentWorldId}`, JSON.stringify(data));
     } catch (_) {}
   }
 
   function addPropInstanceFromData(rec) {
     if (!window.YHIHProps || !window.YHIHProps.createCatalogProp) return null;
-    const built = window.YHIHProps.createCatalogProp(rec.typeId, rec.meta);
+    const hydratedMeta = rec.meta ? Object.assign({}, rec.meta) : undefined;
+    if (hydratedMeta && !hydratedMeta.screenImage && hydratedMeta.screenImageHash && propImageCache.has(hydratedMeta.screenImageHash)) {
+      hydratedMeta.screenImage = propImageCache.get(hydratedMeta.screenImageHash);
+    }
+    const built = window.YHIHProps.createCatalogProp(rec.typeId, hydratedMeta);
     if (!built) return null;
     const entry = {
       id: rec.id || `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -4884,7 +4977,7 @@
       z: rec.z,
       rotY: rec.rotY || 0,
       ownerKey: rec.ownerKey || "",
-      meta: rec.meta || undefined,
+      meta: hydratedMeta,
       group: built.group,
       def: built.def,
       light: built.light || null
@@ -4900,6 +4993,7 @@
       propLights.push(entry.light);
     }
     placedProps.push(entry);
+    hydratePropScreenImage(entry);
     return entry;
   }
 
@@ -5158,6 +5252,7 @@
       const pav = window.YHIHProps.createSmokingPavilion(-23.6, 3.0, 12.6);
       mainWorldOnlyGroup.add(pav.group);
       if (pav.vendingSpot) pavilionVendingSpot = pav.vendingSpot;
+      if (Array.isArray(pav.ashtrayButts)) pavilionAshtrayButts = pav.ashtrayButts;
       pav.colliders.forEach((c) => staticPropColliders.push(c));
       (pav.seats || []).forEach((s) => staticSeats.push(s));
       (pav.lights || []).forEach((l) => {
@@ -5246,8 +5341,20 @@
   // eight room interiors, stairwell, elevator shaft and doorways.
   // =========================================================================
   let pavilionVendingSpot = null;
+  let pavilionAshtrayButts = [];
+  let ashtrayState = { date: "", count: 0 };
   const labLoungeSpots = [];
   const serverRackLedMats = [];
+  const scheduleBoards = [];
+  const scheduleBoardSpots = [];
+  const posterSpots = [];
+  const MAIN_GUESTBOOK_SPOT = { x: 1.45, y: 3.0, z: 8.4 };
+  const PERSONAL_GUESTBOOK_SPOT = { x: 4.4, y: 3.0, z: 9.0 };
+  const labScheduleState = { status: "locked", events: [], fetchedFor: "", fetching: false };
+  let guestbookEntries = [];
+  let lastVisitSummaryShownFor = "";
+  let pendingSinceLastVisit = false;
+  let latestInitActivity = [];
 
   function addAmenityBox(parent, w, h, d, mat, x, y, z) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -5500,11 +5607,402 @@
     serverRackLedMats[1].emissiveIntensity = 0.45 + (Math.sin(nowMs * 0.007 + 1.7) > -0.1 ? 1.1 : 0);
   }
 
+  function getKstDateString(offsetDays) {
+    const ms = Date.now() + 9 * 3600 * 1000 + (offsetDays || 0) * 86400 * 1000;
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+
+  function wrapCanvasLines(ctx, text, maxWidth, maxLines) {
+    const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = "";
+    for (let i = 0; i < words.length; i++) {
+      const next = cur ? `${cur} ${words[i]}` : words[i];
+      if (ctx.measureText(next).width <= maxWidth) {
+        cur = next;
+      } else {
+        if (cur) lines.push(cur);
+        cur = words[i];
+        if (lines.length >= maxLines - 1) break;
+      }
+    }
+    if (cur && lines.length < maxLines) lines.push(cur);
+    if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length) {
+      lines[maxLines - 1] = `${lines[maxLines - 1].slice(0, -1)}…`;
+    }
+    return lines;
+  }
+
+  function applyAshtrayState(next) {
+    if (!next || typeof next !== "object") return;
+    const today = getKstDateString(0);
+    const sameDay = !next.date || String(next.date) === today;
+    ashtrayState = {
+      date: today,
+      count: sameDay ? Math.max(0, Number.parseInt(next.count, 10) || 0) : 0
+    };
+    const visibleCount = Math.min(pavilionAshtrayButts.length, ashtrayState.count);
+    for (let i = 0; i < pavilionAshtrayButts.length; i++) {
+      pavilionAshtrayButts[i].visible = i < visibleCount;
+    }
+    refreshScheduleBoards();
+  }
+
+  function drawScheduleBoardCanvas(board) {
+    const cv = board.cv;
+    const ctx = cv.getContext("2d");
+    const W = cv.width;
+    const H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = board.variant === "seminar" ? "#0f172a" : "#1e293b";
+    ctx.beginPath();
+    drawRoundRect(ctx, 6, 6, W - 12, H - 12, 22);
+    ctx.fill();
+    ctx.strokeStyle = board.variant === "seminar" ? "#38bdf8" : "#2dd4bf";
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "800 42px 'Noto Sans KR', sans-serif";
+    ctx.fillText(board.title, 44, 62);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#5eead4";
+    ctx.font = "700 24px 'JetBrains Mono', monospace";
+    ctx.fillText(`DI-LAB · ${getKstDateString(0)}`, W - 44, 62);
+
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(44, 102);
+    ctx.lineTo(W - 44, 102);
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    if (labScheduleState.status === "locked") {
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "700 32px 'Noto Sans KR', sans-serif";
+      ctx.fillText("연구실 멤버 전용 일정 게시판", 44, 210);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 26px 'Noto Sans KR', sans-serif";
+      ctx.fillText("연구실 GitHub 계정으로 로그인하면 이번 주 랩미팅과", 44, 270);
+      ctx.fillText("발표자 일정을 확인할 수 있습니다.", 44, 312);
+    } else if (labScheduleState.status === "loading") {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 30px 'Noto Sans KR', sans-serif";
+      ctx.fillText("연구실 일정을 불러오는 중...", 44, 240);
+    } else if (labScheduleState.events.length === 0) {
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "600 30px 'Noto Sans KR', sans-serif";
+      ctx.fillText("향후 2주간 예정된 연구실 일정이 없습니다.", 44, 240);
+    } else {
+      const shown = labScheduleState.events.slice(0, 5);
+      shown.forEach((ev, idx) => {
+        const y = 152 + idx * 84;
+        ctx.fillStyle = ev.category === "meeting" ? "#0f766e" : "#334155";
+        ctx.beginPath();
+        drawRoundRect(ctx, 44, y - 24, 176, 48, 10);
+        ctx.fill();
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "700 24px 'JetBrains Mono', monospace";
+        ctx.textAlign = "center";
+        const dateLabel = ev.date.slice(5);
+        ctx.fillText(ev.time ? `${dateLabel} ${ev.time.slice(0, 5)}` : dateLabel, 132, y + 1);
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "700 28px 'Noto Sans KR', sans-serif";
+        ctx.fillText(ev.title, 238, y - 8, W - 284);
+        if (Array.isArray(ev.presenters) && ev.presenters.length > 0) {
+          ctx.fillStyle = "#5eead4";
+          ctx.font = "600 22px 'Noto Sans KR', sans-serif";
+          ctx.fillText(`발표: ${ev.presenters.join(", ")}`, 238, y + 24, W - 284);
+        } else if (ev.location) {
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "500 21px 'Noto Sans KR', sans-serif";
+          ctx.fillText(ev.location, 238, y + 24, W - 284);
+        }
+      });
+    }
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 22px 'Noto Sans KR', sans-serif";
+    const footer = board.variant === "pavilion"
+      ? `오늘 흡연장 공용 재떨이: ${ashtrayState.count}개비 (자정 KST 초기화) · F키로 자세히 보기`
+      : "2F 세미나 홀 · 연구실 캘린더 자동 연동 · F키로 전체 일정 보기";
+    ctx.fillText(footer, 44, H - 36, W - 88);
+    board.tex.needsUpdate = true;
+  }
+
+  function refreshScheduleBoards() {
+    for (let i = 0; i < scheduleBoards.length; i++) {
+      drawScheduleBoardCanvas(scheduleBoards[i]);
+    }
+  }
+
+  async function fetchLabScheduleIfMember(force) {
+    const ghLogin = !authState.isGuest ? String(authState.ghLogin || "").trim() : "";
+    if (!ghLogin) {
+      labScheduleState.status = "locked";
+      labScheduleState.events = [];
+      labScheduleState.fetchedFor = "";
+      labScheduleState.fetching = false;
+      refreshScheduleBoards();
+      return;
+    }
+    let ghToken = "";
+    try {
+      ghToken = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
+    } catch (_) {}
+    if (!ghToken) {
+      labScheduleState.status = "locked";
+      labScheduleState.events = [];
+      labScheduleState.fetchedFor = "";
+      refreshScheduleBoards();
+      return;
+    }
+    if (!force && (labScheduleState.fetching || labScheduleState.fetchedFor === ghLogin)) return;
+    labScheduleState.fetching = true;
+    labScheduleState.status = "loading";
+    refreshScheduleBoards();
+    try {
+      // Relay authenticates via Authorization: Bearer (does not emit Allow-Credentials).
+      const res = await fetch(`${GITHUB_OAUTH_RELAY.replace(/\/+$/, "")}/calendar`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${ghToken}` }
+      });
+      if (authState.isGuest || authState.ghLogin !== ghLogin) return;
+      if (!res.ok) {
+        labScheduleState.status = "locked";
+        labScheduleState.events = [];
+        labScheduleState.fetchedFor = "";
+      } else {
+        const data = await res.json().catch(() => null);
+        if (authState.isGuest || authState.ghLogin !== ghLogin) return;
+        const today = getKstDateString(0);
+        const limitDate = getKstDateString(14);
+        const rawEvents = data && Array.isArray(data.events) ? data.events : [];
+        // Keep strictly calendar fields (date, time, title, presenters, location); never suggestion board posts.
+        labScheduleState.events = rawEvents
+          .filter((ev) => ev && typeof ev.date === "string" && (ev.endDate || ev.date) >= today && ev.date <= limitDate)
+          .map((ev) => ({
+            id: String(ev.id || ""),
+            date: String(ev.date || ""),
+            endDate: String(ev.endDate || ""),
+            time: String(ev.time || ""),
+            title: String(ev.title || "").slice(0, 120),
+            category: String(ev.category || "general"),
+            location: String(ev.location || "").slice(0, 80),
+            presenters: Array.isArray(ev.presenters) ? ev.presenters.map((p) => String(p)).slice(0, 8) : []
+          }))
+          .slice(0, 12);
+        labScheduleState.status = "ready";
+        labScheduleState.fetchedFor = ghLogin;
+      }
+    } catch (_) {
+      if (authState.isGuest || authState.ghLogin !== ghLogin) return;
+      labScheduleState.status = "locked";
+      labScheduleState.events = [];
+    } finally {
+      labScheduleState.fetching = false;
+      if (!authState.isGuest && authState.ghLogin === ghLogin) {
+        refreshScheduleBoards();
+      }
+    }
+  }
+
+  function buildSmokingScheduleBoard() {
+    // Overhead lab calendar board hung cleanly above the back vending machine (y=5.12..6.18, below roof y=6.82)
+    // so all 18 seats can read it with zero obstruction to the covered walkway or benches.
+    const cv = document.createElement("canvas");
+    cv.width = 1024;
+    cv.height = 640;
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    const grp = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.35 });
+    const strutMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.45 });
+    addAmenityBox(grp, 0.05, 0.72, 0.05, strutMat, -0.78, 0.88, 0);
+    addAmenityBox(grp, 0.05, 0.72, 0.05, strutMat, 0.78, 0.88, 0);
+    addAmenityBox(grp, 1.88, 1.18, 0.07, frameMat, 0, 0, 0);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.76, 1.06), new THREE.MeshBasicMaterial({ map: tex }));
+    face.position.set(0, 0, 0.04);
+    grp.add(face);
+    grp.position.set(-23.6, 5.65, 10.12);
+    mainWorldOnlyGroup.add(grp);
+    const board = { cv, tex, title: "흡연장 랩 일정 게시판", variant: "pavilion" };
+    scheduleBoards.push(board);
+    scheduleBoardSpots.push({ x: -23.6, y: 3.0, z: 11.4, title: "흡연장 랩 일정 게시판", variant: "pavilion" });
+    drawScheduleBoardCanvas(board);
+  }
+
+  function buildSeminarScreenTwoF() {
+    // 2F north hall east wall (inner face x = 2), opposite the HPC server racks.
+    const cv = document.createElement("canvas");
+    cv.width = 1024;
+    cv.height = 640;
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.45 });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.54, 2.54), frameMat);
+    frame.position.set(1.97, 10.8, -7.8);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.42, 1.42), new THREE.MeshBasicMaterial({ map: tex }));
+    face.position.set(1.935, 10.8, -7.8);
+    face.rotation.y = -Math.PI * 0.5;
+    mainWorldOnlyGroup.add(frame, face);
+    const board = { cv, tex, title: "2F 세미나실 · 주간 일정", variant: "seminar" };
+    scheduleBoards.push(board);
+    scheduleBoardSpots.push({ x: 1.2, y: 9.0, z: -7.8, title: "2F 세미나실 · 주간 일정", variant: "seminar" });
+    drawScheduleBoardCanvas(board);
+  }
+
+  function createGuestbookPodiumMesh() {
+    const grp = new THREE.Group();
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.62, metalness: 0.05 });
+    const pageMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85, metalness: 0.0 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5, metalness: 0.2 });
+    addAmenityBox(grp, 0.54, 0.06, 0.46, baseMat, 0, 0.03, 0);
+    addAmenityBox(grp, 0.14, 0.96, 0.14, baseMat, 0, 0.51, 0);
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.05, 0.44), woodMat);
+    desk.position.set(0, 1.02, 0.02);
+    desk.rotation.x = 0.22;
+    const book = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.30), pageMat);
+    book.position.set(0, 1.06, 0.03);
+    book.rotation.x = 0.22;
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.30), accentMat);
+    spine.position.set(0, 1.065, 0.03);
+    spine.rotation.x = 0.22;
+    grp.add(desk, book, spine);
+    if (window.YHIHCore && typeof window.YHIHCore.makeBillboardSprite === "function") {
+      const tag = window.YHIHCore.makeBillboardSprite("방명록 (F)", { worldHeight: 0.26, border: "#2dd4bf" });
+      tag.position.set(0, 1.48, 0);
+      grp.add(tag);
+    }
+    return grp;
+  }
+
+  function buildGuestbookPodiums() {
+    const mainPodium = createGuestbookPodiumMesh();
+    mainPodium.position.set(MAIN_GUESTBOOK_SPOT.x, MAIN_GUESTBOOK_SPOT.y, MAIN_GUESTBOOK_SPOT.z);
+    mainPodium.rotation.y = -Math.PI * 0.5;
+    mainWorldOnlyGroup.add(mainPodium);
+    staticPropColliders.push({
+      minX: MAIN_GUESTBOOK_SPOT.x - 0.32,
+      maxX: MAIN_GUESTBOOK_SPOT.x + 0.32,
+      minY: 3.0,
+      maxY: 4.15,
+      minZ: MAIN_GUESTBOOK_SPOT.z - 0.32,
+      maxZ: MAIN_GUESTBOOK_SPOT.z + 0.32
+    });
+
+    const personalPodium = createGuestbookPodiumMesh();
+    personalPodium.position.set(PERSONAL_GUESTBOOK_SPOT.x, PERSONAL_GUESTBOOK_SPOT.y, PERSONAL_GUESTBOOK_SPOT.z);
+    personalPodium.rotation.y = -Math.PI * 0.25;
+    personalWorldOnlyGroup.add(personalPodium);
+  }
+
+  function getRecentLabPublications(limit) {
+    const pubs = window.LAB_DATA && Array.isArray(window.LAB_DATA.publications) ? window.LAB_DATA.publications : [];
+    return pubs.slice(0, limit || 6);
+  }
+
+  function drawResearchPosterCanvas(pub, isLatest) {
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 680;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = isLatest ? "#0f2429" : "#1e293b";
+    ctx.beginPath();
+    drawRoundRect(ctx, 6, 6, cv.width - 12, cv.height - 12, 20);
+    ctx.fill();
+    ctx.strokeStyle = isLatest ? "#2dd4bf" : "#475569";
+    ctx.lineWidth = isLatest ? 8 : 5;
+    ctx.stroke();
+
+    // Header band
+    ctx.fillStyle = isLatest ? "#0f766e" : "#334155";
+    ctx.beginPath();
+    drawRoundRect(ctx, 24, 24, cv.width - 48, 74, 12);
+    ctx.fill();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "800 24px 'JetBrains Mono', monospace";
+    ctx.fillText(isLatest ? `NEW PAPER #${pub.num || ""}` : `DI-LAB PAPER #${pub.num || ""}`, 42, 61);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#99f6e4";
+    ctx.font = "700 22px 'JetBrains Mono', monospace";
+    ctx.fillText(String(pub.year || ""), cv.width - 42, 61);
+
+    // Journal & status pill
+    ctx.textAlign = "left";
+    ctx.fillStyle = isLatest ? "#5eead4" : "#93c5fd";
+    ctx.font = "700 23px 'Inter', 'Noto Sans KR', sans-serif";
+    const journalLine = wrapCanvasLines(ctx, `${pub.journal || "Journal"}${pub.status ? ` · ${pub.status}` : ""}`, cv.width - 64, 2);
+    journalLine.forEach((ln, i) => ctx.fillText(ln, 32, 134 + i * 30));
+
+    // Title
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 28px 'Inter', 'Noto Sans KR', sans-serif";
+    const titleLines = wrapCanvasLines(ctx, pub.title || "", cv.width - 64, 6);
+    titleLines.forEach((ln, i) => ctx.fillText(ln, 32, 224 + i * 40));
+
+    // Authors
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "500 20px 'Inter', 'Noto Sans KR', sans-serif";
+    const authorLines = wrapCanvasLines(ctx, pub.authors || "", cv.width - 64, 4);
+    authorLines.forEach((ln, i) => ctx.fillText(ln, 32, 496 + i * 28));
+
+    // Footer cue
+    ctx.fillStyle = isLatest ? "#86efac" : "#94a3b8";
+    ctx.font = "600 18px 'Noto Sans KR', sans-serif";
+    ctx.fillText(isLatest ? "최신 연구 성과 축하! · F키로 전문 보기" : "1F 논문 포스터 복도 · F키로 자세히 보기", 32, cv.height - 34);
+    return cv;
+  }
+
+  function buildPosterHallOneF() {
+    const pubs = getRecentLabPublications(6);
+    if (pubs.length === 0) return;
+    // Slot 0: featured newest-paper celebration poster flush against 1F lobby east wall (x = 2.0); Slots 1..5: solid 1F corridor wall panels.
+    const slots = [
+      { x: 1.96,  y: 4.75, z: 5.6, rotY: -Math.PI * 0.5, spotX: 1.15, spotZ: 5.6, latest: true },
+      { x: -5.0,  y: 4.65, z: -0.96, rotY: 0,              spotX: -5.0, spotZ: -0.1, latest: false },
+      { x: 4.5,   y: 4.65, z: -0.96, rotY: 0,              spotX: 4.5,  spotZ: -0.1, latest: false },
+      { x: -5.0,  y: 4.65, z: 1.96,  rotY: Math.PI,        spotX: -5.0, spotZ: 1.1,  latest: false },
+      { x: 4.5,   y: 4.65, z: 1.96,  rotY: Math.PI,        spotX: 4.5,  spotZ: 1.1,  latest: false },
+      { x: 15.0,  y: 4.65, z: -0.96, rotY: 0,              spotX: 15.0, spotZ: -0.1, latest: false }
+    ];
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.48, metalness: 0.35 });
+    const latestFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.42, metalness: 0.3 });
+    pubs.forEach((pub, idx) => {
+      const slot = slots[idx];
+      if (!slot) return;
+      const cv = drawResearchPosterCanvas(pub, slot.latest);
+      const tex = new THREE.CanvasTexture(cv);
+      if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+      const grp = new THREE.Group();
+      addAmenityBox(grp, 1.18, 1.54, 0.04, slot.latest ? latestFrameMat : frameMat, 0, 0, -0.02);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(1.10, 1.46), new THREE.MeshBasicMaterial({ map: tex }));
+      face.position.z = 0.005;
+      grp.add(face);
+      grp.position.set(slot.x, slot.y, slot.z);
+      grp.rotation.y = slot.rotY;
+      mainWorldOnlyGroup.add(grp);
+      posterSpots.push({ x: slot.spotX, y: 3.0, z: slot.spotZ, pub, isLatest: slot.latest });
+    });
+  }
+
   function buildLabAmenities() {
     buildLobbyDirectoryBoard();
     buildCoveredWalkway();
     buildLoungeTwoF();
     buildServerCornerTwoF();
+    buildSmokingScheduleBoard();
+    buildSeminarScreenTwoF();
+    buildGuestbookPodiums();
+    buildPosterHallOneF();
   }
 
   // Ownership follows the signed-in account, never the display name. Empty when not signed in.
@@ -5775,7 +6273,21 @@
         meta: entry.meta || undefined
       }
     }).then(async (res) => {
-      if (!res || res.ok || res.status < 400 || res.status >= 500) return;
+      if (!res) return;
+      if (res.ok) {
+        const okJson = await res.json().catch(() => null);
+        const savedMeta = okJson && okJson.prop && okJson.prop.meta;
+        if (savedMeta && savedMeta.screenImageHash) {
+          if (savedMeta.screenImage) propImageCache.set(savedMeta.screenImageHash, savedMeta.screenImage);
+          const live = placedProps.find((p) => p.id === entry.id);
+          if (live && live.meta) {
+            live.meta.screenImageHash = savedMeta.screenImageHash;
+            savePlacedProps();
+          }
+        }
+        return;
+      }
+      if (res.status < 400 || res.status >= 500) return;
       const live = placedProps.find((p) => p.id === entry.id);
       if (live) {
         onRefused(live);
@@ -6726,7 +7238,7 @@
           else if (act === "screen") {
             if (selectedProp) openSamtanModal(selectedProp);
           } else if (act === "puff") triggerSmokePuff();
-          else if (act === "extinguish") extinguishCigarette("담배를 껐습니다.");
+          else if (act === "extinguish") extinguishCigarette("담배를 껐습니다.", { recordAshtray: true });
           else if (act === "door") toggleRoomDoor(aimedDoor);
           else if (act === "place" || act === "grab") grabOrPlaceProp();
           else if (act === "rotate") rotateActiveProp();
@@ -6962,6 +7474,12 @@
       if (Array.isArray(msg.chat)) {
         msg.chat.forEach((c) => appendChatLine(c.name, c.text, c.color, false));
       }
+      if (msg.ashtray) applyAshtrayState(msg.ashtray);
+      guestbookEntries = Array.isArray(msg.guestbook) ? msg.guestbook.slice() : [];
+      if (typeof renderGuestbookList === "function") renderGuestbookList();
+      latestInitActivity = Array.isArray(msg.recentActivity) ? msg.recentActivity.slice() : [];
+      pendingSinceLastVisit = true;
+      if (isPlaying && typeof showSinceLastVisitCard === "function") showSinceLastVisitCard();
       if (msg.notice) showToast(msg.notice);
       joinRoom();
     } else if (msg.type === "rooms_update" && msg.rooms) {
@@ -7037,6 +7555,7 @@
         if (window.YHIHProps && window.YHIHProps.updateSamtanbymeScreen) {
           window.YHIHProps.updateSamtanbymeScreen(existing.group, existing.meta);
         }
+        hydratePropScreenImage(existing);
       } else {
         addPropInstanceFromData(p);
       }
@@ -7095,6 +7614,14 @@
         showToast(`${fromName}님이 불을 빌려갔습니다.`);
         if (smoker) spawnShareLightSpark(smoker.grp.position);
       }
+    } else if (msg.type === "smoke_end" && msg.ashtray) {
+      applyAshtrayState(msg.ashtray);
+    } else if (msg.type === "guestbook_update" && msg.entry) {
+      guestbookEntries = [msg.entry].concat(guestbookEntries.filter((e) => e.id !== msg.entry.id)).slice(0, 60);
+      if (typeof renderGuestbookList === "function") renderGuestbookList();
+    } else if (msg.type === "guestbook_delete" && msg.id) {
+      guestbookEntries = guestbookEntries.filter((e) => e.id !== msg.id);
+      if (typeof renderGuestbookList === "function") renderGuestbookList();
     } else if (msg.type === "chat" && msg.message) {
       // Older clients may still post tagged control lines (coin transfers etc.); they are never shown.
       if (typeof msg.message.text === "string" && /^\[(COIN_SEND|UNIQUE_BOUGHT|PEBBLE|VEH):/.test(msg.message.text)) return;
@@ -7217,7 +7744,7 @@
       clearTimeout(mpReconnectTimer);
       mpReconnectTimer = null;
     }
-    const wsUrl = `${MP_WORKER_ORIGIN.replace(/^http/, "ws")}/ws?cid=${encodeURIComponent(clientId)}&world=${encodeURIComponent(currentWorldId)}&gt=${encodeURIComponent(wsAuthTicket)}`;
+    const wsUrl = `${MP_WORKER_ORIGIN.replace(/^http/, "ws")}/ws?cid=${encodeURIComponent(clientId)}&world=${encodeURIComponent(currentWorldId)}&gt=${encodeURIComponent(wsAuthTicket)}&imgRef=1`;
     const ws = new WebSocket(wsUrl);
     mpWs = ws;
     let openedOnce = false;
@@ -8311,6 +8838,8 @@
     return Boolean(
       (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) ||
       (typeof isPortalModalOpen === "function" && isPortalModalOpen()) ||
+      (typeof isGuestbookModalOpen === "function" && isGuestbookModalOpen()) ||
+      (typeof isInfoBoardModalOpen === "function" && isInfoBoardModalOpen()) ||
       isVisitorLogsModalOpen() ||
       isPatchNotesModalOpen()
     );
@@ -8344,6 +8873,7 @@
     hasStartedOnce = true;
     lastActivityAt = Date.now();
     setMenuOpen(false);
+    if (pendingSinceLastVisit && typeof showSinceLastVisitCard === "function") showSinceLastVisitCard();
     joinRoom();
     if (!isTouchDevice && canvas.requestPointerLock) {
       try {
@@ -8696,7 +9226,15 @@
       }
       return;
     }
-    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (tag === "INPUT" || tag === "TEXTAREA") {
+      if (e.code === "Escape") {
+        if (typeof isGuestbookModalOpen === "function" && isGuestbookModalOpen()) {
+          e.preventDefault();
+          closeGuestbookModal();
+        }
+      }
+      return;
+    }
 
     if (e.code === "Tab" && isPlaying) {
       e.preventDefault();
@@ -8704,6 +9242,16 @@
       return;
     }
     if (e.code === "Escape") {
+      if (typeof isInfoBoardModalOpen === "function" && isInfoBoardModalOpen()) {
+        e.preventDefault();
+        closeInfoBoardModal();
+        return;
+      }
+      if (typeof isGuestbookModalOpen === "function" && isGuestbookModalOpen()) {
+        e.preventDefault();
+        closeGuestbookModal();
+        return;
+      }
       if (isPatchNotesModalOpen()) {
         e.preventDefault();
         dismissPatchNotes();
@@ -8786,7 +9334,9 @@
       return;
     }
     if ((e.code === "KeyX" || e.code === "Delete") && isPlaying && !e.repeat) {
-      if (e.code === "KeyX" && smokeSession.lit && !grabbedProp && !selectedProp) extinguishCigarette("담배를 껐습니다.");
+      if (e.code === "KeyX" && smokeSession.lit && !grabbedProp && !selectedProp) {
+      extinguishCigarette("담배를 껐습니다.", { recordAshtray: true });
+    }
       else deleteActiveProp();
       return;
     }
@@ -9273,6 +9823,8 @@
   const btnSamtanClose = document.getElementById("btn-samtan-close");
   let activeSamtanProp = null;
   let activeSamtanImgData = "";
+  let activeSamtanImgHash = "";
+  let activeSamtanImgTouched = false;
 
   function isSamtanModalOpen() {
     return Boolean(samtanModal && !samtanModal.classList.contains("hidden"));
@@ -9293,6 +9845,9 @@
     activeSamtanProp = propEntry;
     const m = (propEntry.meta && typeof propEntry.meta === "object") ? propEntry.meta : {};
     activeSamtanImgData = m.screenImage || "";
+    activeSamtanImgHash = m.screenImageHash || "";
+    activeSamtanImgTouched = false;
+    hydratePropScreenImage(propEntry);
     if (samtanModalTitle) samtanModalTitle.textContent = m.screenTitle || "삼탠바이미 디스플레이";
     if (samtanPreviewImg) {
       if (activeSamtanImgData) {
@@ -9329,6 +9884,8 @@
       if (samtanImgStatus) samtanImgStatus.textContent = "사진 최적화 중...";
       try {
         activeSamtanImgData = await window.YHIHProps.compressScreenImageFile(f, 480, 270, 0.78);
+        activeSamtanImgHash = "";
+        activeSamtanImgTouched = true;
         if (samtanPreviewImg) {
           samtanPreviewImg.src = activeSamtanImgData;
           samtanPreviewImg.classList.remove("hidden");
@@ -9345,6 +9902,8 @@
     btnSamtanClearImg.addEventListener("click", (e) => {
       e.stopPropagation();
       activeSamtanImgData = "";
+      activeSamtanImgHash = "";
+      activeSamtanImgTouched = true;
       if (samtanPreviewImg) {
         samtanPreviewImg.removeAttribute("src");
         samtanPreviewImg.classList.add("hidden");
@@ -9362,8 +9921,11 @@
         screenText: String((samtanInputText && samtanInputText.value) || "").trim().slice(0, 500),
         screenImage: activeSamtanImgData || ""
       };
+      if (!activeSamtanImgTouched && !nextMeta.screenImage && activeSamtanImgHash) {
+        nextMeta.screenImageHash = activeSamtanImgHash;
+      }
       const prevMeta = activeSamtanProp.meta;
-      activeSamtanProp.meta = (nextMeta.screenTitle || nextMeta.screenText || nextMeta.screenImage) ? nextMeta : undefined;
+      activeSamtanProp.meta = (nextMeta.screenTitle || nextMeta.screenText || nextMeta.screenImage || nextMeta.screenImageHash) ? nextMeta : undefined;
       if (window.YHIHProps && window.YHIHProps.updateSamtanbymeScreen) {
         window.YHIHProps.updateSamtanbymeScreen(activeSamtanProp.group, activeSamtanProp.meta);
       }
@@ -9390,6 +9952,282 @@
       if (e.target === samtanModal) closeSamtanModal();
     });
   }
+
+  // =========================================================================
+  // Guestbook Modal, Info Board Modal (Schedule / Poster), & Since-Last-Visit Card
+  // =========================================================================
+  const btnHudGuestbook = document.getElementById("btn-hud-guestbook");
+  const guestbookModal = document.getElementById("guestbook-modal");
+  const guestbookModalTitle = document.getElementById("guestbook-modal-title");
+  const btnGuestbookClose = document.getElementById("btn-guestbook-close");
+  const guestbookForm = document.getElementById("guestbook-form");
+  const guestbookInput = document.getElementById("guestbook-input");
+  const guestbookListEl = document.getElementById("guestbook-list");
+  const infoBoardModal = document.getElementById("info-board-modal");
+  const infoBoardTitle = document.getElementById("info-board-title");
+  const infoBoardMeta = document.getElementById("info-board-meta");
+  const infoBoardBody = document.getElementById("info-board-body");
+  const infoBoardLink = document.getElementById("info-board-link");
+  const btnInfoBoardClose = document.getElementById("btn-info-board-close");
+  const sinceVisitCard = document.getElementById("since-visit-card");
+  const sinceVisitList = document.getElementById("since-visit-list");
+  const btnSinceVisitClose = document.getElementById("btn-since-visit-close");
+  let sinceVisitHideTimer = null;
+
+  function isGuestbookModalOpen() {
+    return Boolean(guestbookModal && !guestbookModal.classList.contains("hidden"));
+  }
+  function isInfoBoardModalOpen() {
+    return Boolean(infoBoardModal && !infoBoardModal.classList.contains("hidden"));
+  }
+
+  function formatGuestbookTime(ms) {
+    if (!ms) return "";
+    try {
+      const d = new Date(ms + 9 * 3600 * 1000);
+      return `${d.toISOString().slice(5, 10)} ${d.toISOString().slice(11, 16)}`;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function renderGuestbookList() {
+    if (!guestbookListEl) return;
+    guestbookListEl.innerHTML = "";
+    if (!guestbookEntries.length) {
+      const empty = document.createElement("div");
+      empty.className = "mono";
+      empty.style.cssText = "font-size:12px;color:#94a3b8;padding:14px 4px;text-align:center;";
+      empty.textContent = "아직 작성된 방명록이 없습니다. 첫 인사를 남겨보세요!";
+      guestbookListEl.appendChild(empty);
+      return;
+    }
+    guestbookEntries.forEach((entry) => {
+      const card = document.createElement("div");
+      card.className = "guestbook-item";
+      const hdr = document.createElement("div");
+      hdr.className = "guestbook-item-hdr";
+      const left = document.createElement("span");
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "guestbook-author";
+      nameSpan.textContent = entry.authorName || "Guest";
+      const badge = document.createElement("span");
+      badge.className = `guestbook-badge${entry.isGuest ? " guest" : ""}`;
+      badge.textContent = entry.isGuest ? "방문자" : "멤버";
+      left.appendChild(nameSpan);
+      left.appendChild(badge);
+      const right = document.createElement("span");
+      right.style.cssText = "display:flex;align-items:center;gap:6px;";
+      const tsSpan = document.createElement("span");
+      tsSpan.className = "mono";
+      tsSpan.textContent = formatGuestbookTime(entry.createdAt);
+      right.appendChild(tsSpan);
+      const canDel = authState.isHuiyeol || isMyPersonalWorld() || isMyOwnerKey(entry.authorKey);
+      if (canDel && entry.id) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "guestbook-del-btn";
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          const res = await postAction({ action: "guestbook_del", id: entry.id });
+          if (res && !res.ok) {
+            const err = await res.json().catch(() => null);
+            showToast((err && err.error) || "방명록 삭제 실패");
+          }
+        });
+        right.appendChild(delBtn);
+      }
+      hdr.appendChild(left);
+      hdr.appendChild(right);
+      const msgDiv = document.createElement("div");
+      msgDiv.className = "guestbook-msg";
+      msgDiv.textContent = entry.message || "";
+      card.appendChild(hdr);
+      card.appendChild(msgDiv);
+      guestbookListEl.appendChild(card);
+    });
+  }
+
+  function openGuestbookModal() {
+    if (!guestbookModal) return;
+    keys.clear();
+    resetTouchInputs();
+    if (document.pointerLockElement === canvas && document.exitPointerLock) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+    if (guestbookModalTitle) {
+      guestbookModalTitle.textContent = isPersonalWorld()
+        ? `${currentWorldMeta.ownerName || currentWorldId} 방명록`
+        : "311동 캠퍼스 방명록";
+    }
+    renderGuestbookList();
+    guestbookModal.classList.remove("hidden");
+    if (guestbookInput) setTimeout(() => guestbookInput.focus(), 40);
+  }
+
+  function closeGuestbookModal() {
+    if (!guestbookModal) return;
+    guestbookModal.classList.add("hidden");
+    relockPointerIfPlaying();
+  }
+
+  if (btnHudGuestbook) {
+    btnHudGuestbook.addEventListener("click", () => {
+      btnHudGuestbook.blur();
+      openGuestbookModal();
+    });
+  }
+  if (btnGuestbookClose) btnGuestbookClose.addEventListener("click", closeGuestbookModal);
+  if (guestbookModal) {
+    guestbookModal.addEventListener("click", (e) => {
+      if (e.target === guestbookModal) closeGuestbookModal();
+    });
+  }
+  if (guestbookForm) {
+    guestbookForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!guestbookInput) return;
+      const msg = String(guestbookInput.value || "").trim();
+      if (!msg) return;
+      if (!multiplayerConnected) {
+        showToast("서버에 연결된 뒤 방명록을 남길 수 있습니다.");
+        return;
+      }
+      const res = await postAction({ action: "guestbook_add", message: msg });
+      if (!res || !res.ok) {
+        const err = res ? await res.json().catch(() => null) : null;
+        showToast((err && err.error) || "방명록 작성 실패");
+        return;
+      }
+      guestbookInput.value = "";
+      showToast("방명록을 남겼습니다!");
+    });
+  }
+
+  function openInfoBoardModal(opts) {
+    if (!infoBoardModal || !opts) return;
+    keys.clear();
+    resetTouchInputs();
+    if (document.pointerLockElement === canvas && document.exitPointerLock) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+    if (infoBoardTitle) infoBoardTitle.textContent = opts.title || "연구실 안내";
+    if (infoBoardMeta) infoBoardMeta.textContent = opts.meta || "";
+    if (infoBoardBody) infoBoardBody.textContent = opts.body || "";
+    if (infoBoardLink) {
+      const safeUrl = typeof opts.link === "string" && /^https:\/\//i.test(opts.link) ? opts.link : "";
+      if (safeUrl) {
+        infoBoardLink.href = safeUrl;
+        infoBoardLink.classList.remove("hidden");
+      } else {
+        infoBoardLink.removeAttribute("href");
+        infoBoardLink.classList.add("hidden");
+      }
+    }
+    infoBoardModal.classList.remove("hidden");
+  }
+
+  function closeInfoBoardModal() {
+    if (!infoBoardModal) return;
+    infoBoardModal.classList.add("hidden");
+    relockPointerIfPlaying();
+  }
+
+  if (btnInfoBoardClose) btnInfoBoardClose.addEventListener("click", closeInfoBoardModal);
+  if (infoBoardModal) {
+    infoBoardModal.addEventListener("click", (e) => {
+      if (e.target === infoBoardModal) closeInfoBoardModal();
+    });
+  }
+
+  function openScheduleDetailModal(boardTitle, variant) {
+    if (labScheduleState.status === "locked") {
+      openInfoBoardModal({
+        title: boardTitle,
+        meta: variant === "pavilion" ? `오늘 공용 재떨이: ${ashtrayState.count}개비 (자정 KST 초기화)` : "연구실 멤버 전용",
+        body: "연구실 일정은 GitHub로 로그인한 연구실 멤버에게만 공개됩니다.\n(메뉴에서 연구실 GitHub 계정으로 로그인해 주세요.)"
+      });
+      return;
+    }
+    const lines = labScheduleState.events.length
+      ? labScheduleState.events.map((ev) => {
+          const when = `${ev.date}${ev.endDate && ev.endDate !== ev.date ? ` ~ ${ev.endDate}` : ""}${ev.time ? ` ${ev.time}` : ""}`;
+          const pres = ev.presenters && ev.presenters.length ? `\n   발표: ${ev.presenters.join(", ")}` : "";
+          const loc = ev.location ? ` (${ev.location})` : "";
+          return `• [${when}] ${ev.title}${loc}${pres}`;
+        })
+      : ["향후 2주간 예정된 연구실 일정이 없습니다."];
+    const meta = variant === "pavilion"
+      ? `오늘 흡연장 공용 재떨이: ${ashtrayState.count}개비 (자정 KST 초기화)`
+      : `DI-LAB 향후 2주 일정 (${labScheduleState.events.length}건)`;
+    openInfoBoardModal({ title: boardTitle, meta, body: lines.join("\n\n") });
+  }
+
+  function dismissSinceVisitCard() {
+    if (sinceVisitHideTimer) {
+      clearTimeout(sinceVisitHideTimer);
+      sinceVisitHideTimer = null;
+    }
+    if (sinceVisitCard) sinceVisitCard.classList.add("hidden");
+  }
+
+  if (btnSinceVisitClose) {
+    btnSinceVisitClose.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dismissSinceVisitCard();
+    });
+  }
+
+  function showSinceLastVisitCard() {
+    if (!sinceVisitCard || !sinceVisitList || !isPlaying) return;
+    pendingSinceLastVisit = false;
+    if (lastVisitSummaryShownFor === currentWorldId) return;
+    lastVisitSummaryShownFor = currentWorldId;
+    const visitKey = `yhih_last_visit_ms_${currentWorldId}`;
+    let prevMs = 0;
+    try {
+      prevMs = Number(localStorage.getItem(visitKey) || "0") || 0;
+      localStorage.setItem(visitKey, String(Date.now()));
+    } catch (_) {}
+    if (!prevMs) return;
+
+    const myKey = getMyOwnerKey();
+    const newGuestbook = guestbookEntries.filter((e) => e.createdAt > prevMs && (!myKey || e.authorKey !== myKey)).length;
+    const recentBuilders = latestInitActivity.filter((a) => a.lastTs * 1000 > prevMs && (!myKey || a.actorKey !== myKey));
+    const totalEdits = recentBuilders.reduce((acc, a) => acc + (a.edits || 0), 0);
+
+    const bullets = [];
+    if (newGuestbook > 0) bullets.push(`새 방명록 ${newGuestbook}건이 올라왔습니다.`);
+    if (totalEdits > 0) bullets.push(`최근 7일간 다른 멤버가 블록 ${totalEdits}곳을 꾸몄습니다.`);
+    if (!isPersonalWorld() && ashtrayState.count > 0 && ashtrayState.date === getKstDateString(0)) {
+      bullets.push(`오늘 흡연장 공용 재떨이: ${ashtrayState.count}개비`);
+    }
+    if (labScheduleState.status === "ready" && labScheduleState.events.length > 0) {
+      const nextEv = labScheduleState.events[0];
+      bullets.push(`다음 일정: ${nextEv.date.slice(5)} ${nextEv.title}`);
+    }
+    if (bullets.length === 0) return;
+
+    sinceVisitList.innerHTML = "";
+    bullets.forEach((line) => {
+      const li = document.createElement("li");
+      li.textContent = line;
+      sinceVisitList.appendChild(li);
+    });
+    sinceVisitCard.classList.remove("hidden");
+    if (sinceVisitHideTimer) clearTimeout(sinceVisitHideTimer);
+    sinceVisitHideTimer = setTimeout(dismissSinceVisitCard, 12000);
+  }
+
+  // Keep daily KST ashtray count and schedule board header fresh across midnight rollover.
+  setInterval(() => {
+    const today = getKstDateString(0);
+    if (ashtrayState.date && ashtrayState.date !== today) {
+      applyAshtrayState({ date: today, count: 0 });
+      if (!authState.isGuest && authState.ghLogin) fetchLabScheduleIfMember(true);
+    }
+  }, 60000);
 
   function startGitHubOAuthLogin() {
     const relay = GITHUB_OAUTH_RELAY.replace(/\/+$/, "");
@@ -10620,6 +11458,13 @@
 
     syncWorldBounds();
     mainWorldOnlyGroup.visible = !isPersonalWorld();
+    personalWorldOnlyGroup.visible = isPersonalWorld();
+    guestbookEntries = [];
+    if (typeof renderGuestbookList === "function") renderGuestbookList();
+    applyAshtrayState({ date: getKstDateString(0), count: 0 });
+    lastVisitSummaryShownFor = "";
+    pendingSinceLastVisit = false;
+    dismissSinceVisitCard();
     build311Building();
     syncPortalGatePosition();
 
@@ -10746,22 +11591,65 @@
   }
 
   function getNearbySpecialInteract() {
+    let best = null;
+    let bestDist = Infinity;
+    const consider = (dist, item) => {
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = item;
+      }
+    };
     const pPos = getActivePortalPos();
     const dPortal = Math.hypot(player.x - pPos.x, player.z - pPos.z);
     if (dPortal < 3.4 && Math.abs(player.y - pPos.y) < 2.6) {
-      return {
+      consider(dPortal, {
         label: isPersonalWorld() ? "🌀 메인 / 다른 월드 포탈 열기 (F)" : "🌀 개인 월드 포탈 열기 (F)",
         run: openPortalModal
-      };
+      });
+    }
+    const gbSpot = isPersonalWorld() ? PERSONAL_GUESTBOOK_SPOT : MAIN_GUESTBOOK_SPOT;
+    const dGb = Math.hypot(player.x - gbSpot.x, player.z - gbSpot.z);
+    if (dGb < 2.2 && Math.abs(player.y - gbSpot.y) < 1.8) {
+      consider(dGb, { label: "방명록 보기 · 작성 (F)", run: openGuestbookModal });
     }
     if (!isPersonalWorld()) {
+      for (let i = 0; i < scheduleBoardSpots.length; i++) {
+        const sb = scheduleBoardSpots[i];
+        const dSb = Math.hypot(player.x - sb.x, player.z - sb.z);
+        if (dSb < 2.4 && Math.abs(player.y - sb.y) < 1.8) {
+          consider(dSb, {
+            label: `${sb.title} 보기 (F)`,
+            run: () => openScheduleDetailModal(sb.title, sb.variant)
+          });
+        }
+      }
+      for (let i = 0; i < posterSpots.length; i++) {
+        const ps = posterSpots[i];
+        const dPs = Math.hypot(player.x - ps.x, player.z - ps.z);
+        if (dPs < 2.1 && Math.abs(player.y - ps.y) < 1.8 && isFacingPoint(ps.x, ps.z, 2.3)) {
+          consider(dPs, {
+            label: ps.isLatest ? "최신 논문 포스터 보기 (F)" : "논문 포스터 보기 (F)",
+            run: () => {
+              const pub = ps.pub;
+              openInfoBoardModal({
+                title: `${ps.isLatest ? "[최신 논문] " : ""}${pub.title || "논문"}`,
+                meta: `${pub.journal || ""} · ${pub.year || ""}${pub.status ? ` (${pub.status})` : ""}`,
+                body: `저자: ${pub.authors || ""}`,
+                link: pub.link || ""
+              });
+            }
+          });
+        }
+      }
       for (let i = 0; i < labLoungeSpots.length; i++) {
         const s = labLoungeSpots[i];
-        if (Math.hypot(player.x - s.x, player.z - s.z) < 1.6 && Math.abs(player.y - s.y) < 1.8) {
-          return { label: s.label, run: s.run };
+        const dLs = Math.hypot(player.x - s.x, player.z - s.z);
+        if (dLs < 1.6 && Math.abs(player.y - s.y) < 1.8) {
+          consider(dLs, { label: s.label, run: s.run });
         }
       }
     }
+    if (best) return best;
     for (let i = 0; i < placedProps.length; i++) {
       const pr = placedProps[i];
       const d = Math.hypot(player.x - pr.x, player.z - pr.z);

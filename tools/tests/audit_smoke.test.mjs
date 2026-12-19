@@ -1304,14 +1304,14 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.equal(guardedResets.length, 2, "Both reset buttons ask first");
   assert.equal((gameSrc.match(/action: "reset"/g) || []).length, 1);
 
-  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.6</);
-  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.6 /);
+  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.7</);
+  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.7 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220a"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220b"`), `${asset} must carry the release cache key`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed63"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed63";/);
-  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012]\b/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed64"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed64";/);
+  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[0123]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
 
@@ -1521,8 +1521,8 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
   assert.doesNotMatch(gameSrc, /if \(isFlying && gameMode === "creative" && authState\.isHuiyeol\)/);
   assert.match(gameSrc, /const sx0 = toMapX\(-29\);[\s\S]*const sy1 = toMapY\(16\);/);
   assert.match(yhihHtml, /id="btn-fly-down"/);
-  assert.equal(verJson.version, "0.5.6");
-  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.6";/);
+  assert.equal(verJson.version, "0.5.7");
+  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.7";/);
 });
 
 test("YHIH worker: smoke_puff needs a joined player and allows 6 puffs per 10 seconds", async () => {
@@ -2525,4 +2525,277 @@ test("YHIH client: shared ashtray butts, guestbook modal, since-last-visit card,
   for (const id of ["since-visit-card", "guestbook-modal", "info-board-modal", "btn-hud-guestbook"]) {
     assert.ok(yhihHtml.includes(`id="${id}"`), `Missing DOM element #${id}`);
   }
+});
+
+function createPixelCanvasFactory() {
+  return () => {
+    let w = 0;
+    let h = 0;
+    let buf = new Uint8ClampedArray(0);
+    const ensure = () => {
+      if (buf.length !== w * h * 4) buf = new Uint8ClampedArray(w * h * 4);
+    };
+    const cv = {
+      get width() { return w; },
+      set width(v) { w = v | 0; ensure(); },
+      get height() { return h; },
+      set height(v) { h = v | 0; ensure(); },
+      getContext() {
+        return {
+          fillStyle: "#000",
+          strokeStyle: "#000",
+          lineWidth: 1,
+          font: "",
+          textAlign: "left",
+          textBaseline: "top",
+          createImageData: (cw, ch) => ({ width: cw, height: ch, data: new Uint8ClampedArray(cw * ch * 4) }),
+          putImageData: (im) => { buf = new Uint8ClampedArray(im.data); },
+          getImageData: (x, y, cw, ch) => ({ width: cw, height: ch, data: new Uint8ClampedArray(buf) }),
+          createLinearGradient: () => ({ addColorStop() {} }),
+          createRadialGradient: () => ({ addColorStop() {} }),
+          clearRect() {},
+          fillRect() {},
+          strokeRect() {},
+          fillText() {},
+          measureText: (s) => ({ width: String(s || "").length * 10 }),
+          beginPath() {},
+          moveTo() {},
+          lineTo() {},
+          arc() {},
+          arcTo() {},
+          closePath() {},
+          fill() {},
+          stroke() {},
+          save() {},
+          restore() {},
+          translate() {},
+          rotate() {},
+          clip() {},
+          drawImage() {}
+        };
+      }
+    };
+    return cv;
+  };
+}
+
+function loadThreeWithCoreAndProps(opts = {}) {
+  const makeCanvas = createPixelCanvasFactory();
+  const store = new Map(Object.entries(opts.storage || {}));
+  const isTouch = Boolean(opts.isTouch);
+  const win = {
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k)
+    },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    matchMedia: (q) => ({
+      matches: q.includes("pointer: coarse") ? isTouch : q.includes("any-pointer: fine") ? !isTouch : false
+    })
+  };
+  const ctx = {
+    window: win,
+    self: win,
+    document: { createElement: (tag) => (tag === "canvas" ? makeCanvas() : {}) },
+    Image: class MockImage { set src(v) { this._src = v; } },
+    FileReader: class MockFileReader {},
+    Math,
+    Float32Array,
+    Uint8ClampedArray,
+    Int32Array,
+    Uint16Array,
+    Uint32Array,
+    ArrayBuffer,
+    Map,
+    Set,
+    console
+  };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(readRepoFile("js/three.min.js"), ctx);
+  win.THREE = ctx.THREE;
+  vm.runInNewContext(readRepoFile("your-home-is-here/js/engine/yhih_core.js"), ctx);
+  if (opts.withProps) {
+    vm.runInNewContext(readRepoFile("your-home-is-here/js/props.js"), ctx);
+  }
+  return { THREE: ctx.THREE, core: win.YHIHCore, props: win.YHIHProps, store };
+}
+
+test("YHIH core: 32px pixel-aligned PBR, 4-step quantized 35-deg normals, selective maps, and Clean/Shader presets", () => {
+  const { THREE, core } = loadThreeWithCoreAndProps({ isTouch: false });
+
+  // Desktop defaults to Shader ("high"); mobile touch-only defaults to Clean ("low").
+  assert.equal(core.getGraphicsQuality(), "high");
+  const mobile = loadThreeWithCoreAndProps({ isTouch: true });
+  assert.equal(mobile.core.getGraphicsQuality(), "low");
+  const mobileOverride = loadThreeWithCoreAndProps({ isTouch: true, storage: { yhih_gfx_quality_v1: "high" } });
+  assert.equal(mobileOverride.core.getGraphicsQuality(), "high");
+
+  // Full G-B block: brick -> 32x32 Nearest-filtered albedo, normal (<= 35 deg), roughness.
+  const brick = core.getPbrTextureSet("brick");
+  assert.equal(brick.texSize, 32);
+  assert.equal(brick.pixelAligned, true);
+  assert.equal(brick.map.magFilter, THREE.NearestFilter);
+  assert.ok(brick.normalMap && brick.normalMap.magFilter === THREE.NearestFilter);
+  assert.ok(brick.roughnessMap && brick.roughnessMap.magFilter === THREE.NearestFilter);
+  const normPx = brick.normalMap.image.getContext("2d").getImageData(0, 0, 32, 32).data;
+  const minNz = Math.cos((35.5 * Math.PI) / 180);
+  let tiltedCount = 0;
+  for (let i = 0; i < 32 * 32; i++) {
+    const nx = (normPx[i * 4] / 255) * 2 - 1;
+    const ny = (normPx[i * 4 + 1] / 255) * 2 - 1;
+    const nz = (normPx[i * 4 + 2] / 255) * 2 - 1;
+    assert.ok(nz >= minNz - 0.02, `Brick normal tilt exceeded 35 deg (nz=${nz.toFixed(3)})`);
+    if (Math.hypot(nx, ny) > 0.05) tiltedCount++;
+  }
+  assert.ok(tiltedCount > 0, "Mortar seams should still produce tilted edge normals");
+
+  // Albedo-only matte presets have neither normalMap nor roughnessMap, and tiled clones never throw.
+  for (const id of ["grass", "plaster", "carpet_teal", "wall_teal"]) {
+    const s = core.getPbrTextureSet(id);
+    assert.equal(s.texSize, 32, id);
+    assert.equal(s.normalMap, null, `${id} should be albedo-only`);
+    assert.equal(s.roughnessMap, null, `${id} should omit roughnessMap`);
+  }
+  const tiledPlaster = core.createPbrMaterial("plaster", { repU: 3, repV: 2, unique: true });
+  assert.equal(tiledPlaster.normalMap, null);
+  assert.equal(tiledPlaster.roughnessMap, null);
+  assert.ok(tiledPlaster.roughness < 1.0 && tiledPlaster.roughness >= 0.8, "Albedo-only roughness stays at scalar fallback");
+
+  // Polished / metallic presets omit normalMap while keeping roughnessMap and envMapIntensity.
+  for (const id of ["marble", "brushed_steel", "aluminum_panel", "steel_grating"]) {
+    const s = core.getPbrTextureSet(id);
+    assert.equal(s.texSize, 32, id);
+    assert.equal(s.normalMap, null, `${id} omits normalMap`);
+    assert.ok(s.roughnessMap !== null, `${id} keeps roughnessMap`);
+  }
+  // Cutout alpha preservation for steel_grating after 4x4 downsampling (source ~26% solid -> stays 20-45% solid).
+  const gratePx = core.getPbrTextureSet("steel_grating").canvas.getContext("2d").getImageData(0, 0, 32, 32).data;
+  let opaque = 0;
+  let transparent = 0;
+  for (let i = 0; i < 32 * 32; i++) {
+    if (gratePx[i * 4 + 3] >= 128) opaque++;
+    else transparent++;
+  }
+  const solidRatio = opaque / (32 * 32);
+  assert.ok(solidRatio >= 0.20 && solidRatio <= 0.45, `steel_grating solid ratio=${solidRatio.toFixed(3)} should stay near 26% source`);
+
+  // Race track asphalt stays 256px smooth for race.js.
+  const track = core.getPbrTextureSet("asphalt");
+  assert.equal(track.texSize, 256);
+  assert.equal(track.pixelAligned, false);
+});
+
+test("YHIH props: geometry merging (<=3 draw calls, triangle budget), shared GPU geo safety, and emissive-only floor_lamp", () => {
+  const { THREE, props } = loadThreeWithCoreAndProps({ withProps: true });
+  assert.equal(props.PROP_CATALOG.length, 28, "14 existing + 14 added modern props");
+
+  const HIGH_TRI_BUDGET_IDS = new Set([
+    "vending_machine", "arcade_machine", "rgb_desk", "nature_trophy",
+    "sofa", "glow_aquarium", "conference_table", "lab_bench", "office_chair", "bookcase", "potted_plant", "modern_planter"
+  ]);
+
+  for (const def of props.PROP_CATALOG) {
+    const built = props.createCatalogProp(def.id);
+    assert.ok(built && built.group, `${def.id} failed to build`);
+    assert.equal(built.light, null, `${def.id} must not spawn a WebGL PointLight`);
+
+    let pointLights = 0;
+    const bodyMeshes = [];
+    let totalTris = 0;
+    const bbox = new THREE.Box3();
+    built.group.updateMatrixWorld(true);
+    built.group.traverse((obj) => {
+      if (obj.isPointLight) pointLights++;
+      if (obj.isMesh && !(obj.userData && obj.userData.isBlobShadow)) {
+        bodyMeshes.push(obj);
+        const geo = obj.geometry;
+        const tris = geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
+        totalTris += tris;
+        bbox.expandByObject(obj);
+      }
+    });
+    assert.equal(pointLights, 0, `${def.id} must contain zero PointLights`);
+    assert.ok(bodyMeshes.length >= 1 && bodyMeshes.length <= 3, `${def.id} draw calls=${bodyMeshes.length} (budget <= 3)`);
+    const triLimit = HIGH_TRI_BUDGET_IDS.has(def.id) ? 1500 : 800;
+    assert.ok(totalTris > 0 && totalTris <= triLimit, `${def.id} tris=${totalTris} (budget <= ${triLimit})`);
+    assert.ok(bbox.min.y >= -0.06, `${def.id} sinks below floor (minY=${bbox.min.y.toFixed(3)})`);
+  }
+
+  // Merged normals stay unit-length after non-uniform scale/rotation (beanbag), and seatHeight matches visible cushion top.
+  const bb = props.createCatalogProp("beanbag");
+  const bbMeshes = bb.group.children.filter((m) => m.isMesh && !m.userData.isBlobShadow);
+  assert.equal(bbMeshes.length, 2, "Beanbag keeps both base fabric and visible seat cushion materials");
+  assert.equal(bb.def.seatHeight, 0.45);
+  for (const m of bbMeshes) {
+    const nArr = m.geometry.attributes.normal.array;
+    for (let i = 0; i < nArr.length; i += 3) {
+      const len = Math.hypot(nArr[i], nArr[i + 1], nArr[i + 2]);
+      assert.ok(Math.abs(len - 1) < 0.02, `Merged beanbag normal must stay unit-length (got ${len.toFixed(4)})`);
+    }
+  }
+
+  // Smoking pavilion static merge preserves 24 hidden noMerge ashtrayButts, 3 lights, 18 seats, and separate plaque.
+  const pav = props.createSmokingPavilion(-23.6, 3.0, 12.6);
+  assert.equal(pav.ashtrayButts.length, 24);
+  assert.equal(pav.lights.length, 3);
+  assert.equal(pav.seats.length, 18);
+  for (const butt of pav.ashtrayButts) {
+    assert.equal(butt.visible, false, "Ashtray butts start hidden and unmerged");
+    assert.equal(butt.userData.noMerge, true);
+  }
+  let plaqueNodes = 0;
+  pav.group.traverse((o) => { if (o.isMesh && o.userData && o.userData.noMerge) plaqueNodes++; });
+  assert.equal(plaqueNodes, 1, "Pavilion signage plaque stays unmerged");
+
+  // Static props share cached merged BufferGeometry across instances, and disposing one does not dispose shared GPU buffers.
+  const c1 = props.createCatalogProp("office_chair");
+  const c2 = props.createCatalogProp("office_chair");
+  const c1Body = c1.group.children.filter((m) => m.isMesh && !m.userData.isBlobShadow);
+  const c2Body = c2.group.children.filter((m) => m.isMesh && !m.userData.isBlobShadow);
+  assert.equal(c1Body.length, c2Body.length);
+  assert.equal(c1Body[0].geometry, c2Body[0].geometry, "Static prop instances share merged BufferGeometry");
+  assert.equal(c1Body[0].geometry.userData.sharedPropGeo, true);
+  let sharedDisposed = false;
+  const origDispose = c1Body[0].geometry.dispose.bind(c1Body[0].geometry);
+  c1Body[0].geometry.dispose = () => { sharedDisposed = true; origDispose(); };
+  c1.dispose();
+  assert.equal(sharedDisposed, false, "Disposing one prop instance must preserve shared BufferGeometry");
+
+  // game.js disposePropGroup must also respect sharedPropGeo.
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  assert.match(loadFunctionFromSource(gameSrc, /function disposePropGroup\(/), /sharedPropGeo/);
+  assert.match(loadFunctionFromSource(gameSrc, /function makeMat\(/), /const highRoughness = \(pbr && pbr\.roughnessMap\) \? 1\.0 : fallbackRoughness;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function updateAdaptiveQuality\(/), /const baseCap = gfxQuality === "low" \? 1\.5 : 1\.75;/);
+});
+
+test("YHIH worker & client: all 14 new modern props are accepted and writable whiteboard syncs prop_images", async () => {
+  const NEW_PROP_IDS = [
+    "whiteboard", "server_rack", "standing_desk", "conference_table", "coffee_table",
+    "bookcase", "file_cabinet", "lab_bench", "bar_stool", "beanbag",
+    "recycling_bin", "modern_planter", "metal_railing", "standing_ashtray"
+  ];
+  const { act, count } = await openWorldRoom();
+  for (let i = 0; i < NEW_PROP_IDS.length; i++) {
+    const res = await act(ALICE, putProp(`p_new_${i}`, NEW_PROP_IDS[i], 30 + (i % 5) * 2, 3, 40 + Math.floor(i / 5) * 2));
+    assert.equal(res.status, 200, `${NEW_PROP_IDS[i]} must be accepted by worker`);
+  }
+  assert.equal((await act(ALICE, putProp("p_bad", "unknown_gadget", 30, 3, 40))).status, 400);
+
+  // Whiteboard stores text + deduplicated image in prop_images cleanly.
+  const img = `data:image/png;base64,${"B".repeat(2000)}`;
+  const wbRes = await act(ALICE, putProp("p_wb", "whiteboard", 34, 3, 44, {
+    meta: { screenTitle: "Lab Notes", screenText: "DFT convergence check", screenImage: img }
+  }));
+  assert.equal(wbRes.status, 200);
+  assert.match(wbRes.body.prop.meta.screenImageHash, /^img_\d+_[0-9a-f]{32}$/);
+  assert.equal(count("prop_images"), 1);
+
+  // Client whiteboard exposes isDisplay + updateScreen.
+  const { props } = loadThreeWithCoreAndProps({ withProps: true });
+  const wbBuilt = props.createCatalogProp("whiteboard", { screenTitle: "Memo", screenText: "Hello" });
+  assert.equal(wbBuilt.def.isDisplay, true);
+  assert.equal(typeof wbBuilt.group.userData.updateScreen, "function");
+  wbBuilt.group.userData.updateScreen({ screenTitle: "Updated", screenText: "World" });
+  assert.equal(wbBuilt.group.userData.screenMeta.screenTitle, "Updated");
 });

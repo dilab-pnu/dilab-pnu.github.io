@@ -93,12 +93,17 @@
     return null;
   }
 
+  const isTouchOnlyDevice =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches &&
+    !window.matchMedia("(any-pointer: fine)").matches;
+
   function getGraphicsQuality() {
     try {
-      return window.localStorage.getItem(GFX_QUALITY_KEY) === "low" ? "low" : "high";
-    } catch (_) {
-      return "high";
-    }
+      const saved = window.localStorage.getItem(GFX_QUALITY_KEY);
+      if (saved === "low" || saved === "high") return saved;
+    } catch (_) {}
+    return isTouchOnlyDevice ? "low" : "high";
   }
 
   function setGraphicsQuality(level) {
@@ -474,7 +479,103 @@
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
 
-  function heightBufToNormalTex(heightBuf, size, strength) {
+  const ALBEDO_ONLY_PRESETS = new Set([
+    "grass", "grassTop", "grassSide", "dirt", "sand", "leaves",
+    "carpet_teal", "carpet_cream", "fabric_woven",
+    "plaster", "beige", "wall_slate_blue", "wall_teal",
+    "acoustic_ceiling", "led_panel"
+  ]);
+  const NO_NORMAL_PRESETS = new Set([
+    "marble", "polished_concrete", "lab_epoxy", "glass", "frosted_glass",
+    "brushed_steel", "dark_steel", "aluminum_panel", "gold_block",
+    "copper_block", "server_rack", "steel_grating"
+  ]);
+  const HIGH_RES_TRACK_PRESETS = new Set([
+    "asphalt", "tartan_track", "curb_stripe", "guardrail"
+  ]);
+  const MAX_PIXEL_NORMAL_TILT_DEG = 35;
+
+  function quantizeHeight4(hBuf) {
+    const out = new Float32Array(hBuf.length);
+    for (let i = 0; i < hBuf.length; i++) {
+      const clamped = hBuf[i] < 0 ? 0 : hBuf[i] > 1 ? 1 : hBuf[i];
+      out[i] = Math.round(clamped * 3) / 3;
+    }
+    return out;
+  }
+
+  function downsamplePbrToPixelGrid(srcCanvas, srcHeight, srcRough, srcSize, targetSize, opts) {
+    const step = Math.max(1, Math.floor(srcSize / targetSize));
+    const cutoutAlpha = Boolean(opts && opts.cutoutAlpha);
+    const sCtx = srcCanvas.getContext("2d");
+    const sPx = sCtx.getImageData(0, 0, srcSize, srcSize).data;
+
+    const dstCv = document.createElement("canvas");
+    dstCv.width = targetSize;
+    dstCv.height = targetSize;
+    const dCtx = dstCv.getContext("2d");
+    const dImg = dCtx.createImageData(targetSize, targetSize);
+    const dPx = dImg.data;
+    const dstH = new Float32Array(targetSize * targetSize);
+    const dstR = new Float32Array(targetSize * targetSize);
+    const area = step * step;
+
+    for (let ty = 0; ty < targetSize; ty++) {
+      for (let tx = 0; tx < targetSize; tx++) {
+        let sumR = 0, sumG = 0, sumB = 0, sumA = 0;
+        let opqR = 0, opqG = 0, opqB = 0, opqCount = 0;
+        let sumH = 0, sumRg = 0;
+        const sy0 = ty * step;
+        const sx0 = tx * step;
+        for (let dy = 0; dy < step; dy++) {
+          const rowOff = (sy0 + dy) * srcSize + sx0;
+          for (let dx = 0; dx < step; dx++) {
+            const si = rowOff + dx;
+            const sp = si * 4;
+            const a = sPx[sp + 3];
+            sumR += sPx[sp];
+            sumG += sPx[sp + 1];
+            sumB += sPx[sp + 2];
+            sumA += a;
+            if (a >= 128) {
+              opqR += sPx[sp];
+              opqG += sPx[sp + 1];
+              opqB += sPx[sp + 2];
+              opqCount++;
+            }
+            sumH += srcHeight[si];
+            sumRg += srcRough[si];
+          }
+        }
+        const di = ty * targetSize + tx;
+        const dp = di * 4;
+        if (cutoutAlpha) {
+          if (opqCount >= Math.ceil(area * 0.5)) {
+            dPx[dp] = clamp255(Math.round(opqR / opqCount));
+            dPx[dp + 1] = clamp255(Math.round(opqG / opqCount));
+            dPx[dp + 2] = clamp255(Math.round(opqB / opqCount));
+            dPx[dp + 3] = 255;
+          } else {
+            dPx[dp] = clamp255(Math.round(sumR / area));
+            dPx[dp + 1] = clamp255(Math.round(sumG / area));
+            dPx[dp + 2] = clamp255(Math.round(sumB / area));
+            dPx[dp + 3] = 0;
+          }
+        } else {
+          dPx[dp] = clamp255(Math.round(sumR / area));
+          dPx[dp + 1] = clamp255(Math.round(sumG / area));
+          dPx[dp + 2] = clamp255(Math.round(sumB / area));
+          dPx[dp + 3] = clamp255(Math.round(sumA / area));
+        }
+        dstH[di] = sumH / area;
+        dstR[di] = sumRg / area;
+      }
+    }
+    dCtx.putImageData(dImg, 0, 0);
+    return { canvas: dstCv, heightBuf: quantizeHeight4(dstH), roughBuf: dstR };
+  }
+
+  function heightBufToNormalTex(heightBuf, size, strength, opts) {
     const cv = document.createElement("canvas");
     cv.width = size;
     cv.height = size;
@@ -482,6 +583,8 @@
     const img = ctx.createImageData(size, size);
     const out = img.data;
     const str = strength != null ? strength : 1.2;
+    const maxTiltDeg = opts && opts.maxTiltDeg > 0 ? opts.maxTiltDeg : 0;
+    const maxSlope = maxTiltDeg > 0 ? Math.tan((maxTiltDeg * Math.PI) / 180) : 0;
     const mask = size - 1;
     const isPow2 = (size & mask) === 0;
     const at = (x, y) => {
@@ -504,6 +607,14 @@
         let nx = -dx * str;
         // Canvas rows run downward while texture V runs upward, so the row gradient keeps its sign.
         let ny = dy * str;
+        if (maxSlope > 0) {
+          const slope = Math.hypot(nx, ny);
+          if (slope > maxSlope) {
+            const scale = maxSlope / slope;
+            nx *= scale;
+            ny *= scale;
+          }
+        }
         let nz = 1.0;
         const invLen = 1 / Math.hypot(nx, ny, nz);
         nx *= invLen;
@@ -520,11 +631,18 @@
     const tex = new THREE.CanvasTexture(cv);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
+    if (opts && opts.pixelAligned) {
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.generateMipmaps = true;
+      tex.anisotropy = isTouchOnlyDevice ? 4 : 8;
+    } else {
+      tex.anisotropy = 4;
+    }
     return tex;
   }
 
-  function roughBufToTex(roughBuf, size) {
+  function roughBufToTex(roughBuf, size, opts) {
     const cv = document.createElement("canvas");
     cv.width = size;
     cv.height = size;
@@ -543,22 +661,24 @@
     const tex = new THREE.CanvasTexture(cv);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
+    if (opts && opts.pixelAligned) {
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.generateMipmaps = true;
+      tex.anisotropy = isTouchOnlyDevice ? 4 : 8;
+    } else {
+      tex.anisotropy = 4;
+    }
     return tex;
   }
 
-  const isTouchOnlyDevice =
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(pointer: coarse)").matches &&
-    !window.matchMedia("(any-pointer: fine)").matches;
-
-  function finalizeAlbedoTex(cv) {
+  function finalizeAlbedoTex(cv, opts) {
     const tex = new THREE.CanvasTexture(cv);
     if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.magFilter = THREE.LinearFilter;
+    tex.magFilter = opts && opts.pixelAligned ? THREE.NearestFilter : THREE.LinearFilter;
     tex.generateMipmaps = true;
     tex.anisotropy = isTouchOnlyDevice ? 4 : 8;
     return tex;
@@ -1340,16 +1460,40 @@
     else if (id === "ore_gold") { metalness = 0.58; emissive = 0xca8a04; emissiveIntensity = 0.28; }
     else if (id === "grass" || id === "grassTop" || id === "carpet_teal" || id === "carpet_cream" || id === "fabric_woven") metalness = 0.0;
 
-    const map = finalizeAlbedoTex(cv);
-    const normalMap = heightBufToNormalTex(hBuf, size, normalStrength);
-    const roughnessMap = roughBufToTex(rBuf, size);
+    const pixelAligned = !HIGH_RES_TRACK_PRESETS.has(id) && size === 128;
+    let outCv = cv;
+    let outH = hBuf;
+    let outR = rBuf;
+    let outSize = size;
+    if (pixelAligned) {
+      const ds = downsamplePbrToPixelGrid(cv, hBuf, rBuf, size, 32, { cutoutAlpha: id === "steel_grating" });
+      outCv = ds.canvas;
+      outH = ds.heightBuf;
+      outR = ds.roughBuf;
+      outSize = 32;
+    }
+
+    const albedoOnly = ALBEDO_ONLY_PRESETS.has(id);
+    const noNormal = albedoOnly || NO_NORMAL_PRESETS.has(id);
+    const map = finalizeAlbedoTex(outCv, { pixelAligned });
+    const normalMap = noNormal
+      ? null
+      : heightBufToNormalTex(outH, outSize, normalStrength, {
+          pixelAligned,
+          maxTiltDeg: pixelAligned ? MAX_PIXEL_NORMAL_TILT_DEG : 0
+        });
+    const roughnessMap = albedoOnly
+      ? null
+      : roughBufToTex(outR, outSize, { pixelAligned });
     map.userData.sharedPbrTex = true;
-    normalMap.userData.sharedPbrTex = true;
-    roughnessMap.userData.sharedPbrTex = true;
+    if (normalMap) normalMap.userData.sharedPbrTex = true;
+    if (roughnessMap) roughnessMap.userData.sharedPbrTex = true;
 
     const set = {
       id,
-      canvas: cv,
+      canvas: outCv,
+      texSize: outSize,
+      pixelAligned,
       map,
       normalMap,
       roughnessMap,
@@ -1378,19 +1522,25 @@
     let roughnessMap = set.roughnessMap;
     if (needClone) {
       map = set.map.clone(); map.repeat.set(repU, repV); map.needsUpdate = true; tr(map);
-      normalMap = set.normalMap.clone(); normalMap.repeat.set(repU, repV); normalMap.needsUpdate = true; tr(normalMap);
-      roughnessMap = set.roughnessMap.clone(); roughnessMap.repeat.set(repU, repV); roughnessMap.needsUpdate = true; tr(roughnessMap);
+      if (normalMap) {
+        normalMap = set.normalMap.clone(); normalMap.repeat.set(repU, repV); normalMap.needsUpdate = true; tr(normalMap);
+      }
+      if (roughnessMap) {
+        roughnessMap = set.roughnessMap.clone(); roughnessMap.repeat.set(repU, repV); roughnessMap.needsUpdate = true; tr(roughnessMap);
+      }
     }
 
-    const highRoughness = o.roughness != null ? o.roughness : 1.0;
     const fallbackRoughness =
       presetId === "glass" ? 0.12
-      : presetId === "marble" ? 0.24
-      : presetId === "brushed_steel" || presetId === "gold_block" ? 0.28
-      : presetId === "dark_steel" || presetId === "server_rack" || presetId === "guardrail" || presetId === "copper_block" ? 0.36
-      : presetId === "slate_tile" ? 0.44
-      : presetId === "planks" || presetId === "wood_panel" || presetId === "dark_oak" ? 0.60
+      : presetId === "marble" || presetId === "polished_concrete" || presetId === "lab_epoxy" ? 0.38
+      : presetId === "brushed_steel" || presetId === "gold_block" || presetId === "aluminum_panel" ? 0.35
+      : presetId === "dark_steel" || presetId === "server_rack" || presetId === "guardrail" || presetId === "copper_block" || presetId === "steel_grating" ? 0.38
+      : presetId === "slate_tile" || presetId === "tile_white" || presetId === "tile_gray" || presetId === "tile_black" || presetId === "terrazzo" ? 0.42
+      : presetId === "planks" || presetId === "wood_panel" || presetId === "dark_oak" || presetId === "oak_floor" ? 0.62
+      : presetId === "frosted_glass" ? 0.60
+      : presetId === "carpet_teal" || presetId === "carpet_cream" || presetId === "fabric_woven" || presetId === "acoustic_ceiling" ? 0.92
       : 0.85;
+    const highRoughness = o.roughness != null ? o.roughness : (roughnessMap ? 1.0 : fallbackRoughness);
     const envInt = o.envMapIntensity != null ? o.envMapIntensity : set.envMapIntensity;
     const isLow = getGraphicsQuality() === "low";
 

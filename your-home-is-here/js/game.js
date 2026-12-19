@@ -25,22 +25,47 @@
     worldId: currentWorldId,
     ownerKey: currentWorldId.startsWith("home-") ? currentWorldId.slice(5) : "",
     ownerName: currentWorldId.startsWith("home-") ? currentWorldId.slice(5) : "311 메인 월드",
-    allowVisitors: false
+    allowVisitors: false,
+    visitorAccess: "view"
   };
+  // Personal-world visitor tiers: "view" (look only), "members" (lab GitHub members build), "all".
+  // Older servers only send the allowVisitors boolean: true maps to "all", false to "view".
+  const VISITOR_ACCESS_LEVELS = ["view", "members", "all"];
+  const VISITOR_ACCESS_LABELS = { view: "구경만", members: "멤버 건축", all: "모두 건축" };
+  function normalizeVisitorAccess(access, allowVisitors) {
+    if (VISITOR_ACCESS_LEVELS.includes(access)) return access;
+    return allowVisitors ? "all" : "view";
+  }
+  // Merges a server meta record, keeping visitorAccess and the legacy allowVisitors flag in step.
+  function mergeWorldMeta(base, incoming) {
+    const next = Object.assign({}, base, incoming);
+    const hasAccess = incoming && VISITOR_ACCESS_LEVELS.includes(incoming.visitorAccess);
+    const hasAllow = incoming && typeof incoming.allowVisitors === "boolean";
+    if (hasAccess || hasAllow) {
+      next.visitorAccess = normalizeVisitorAccess(hasAccess ? incoming.visitorAccess : "", incoming.allowVisitors);
+    } else {
+      next.visitorAccess = normalizeVisitorAccess(next.visitorAccess, next.allowVisitors);
+    }
+    next.allowVisitors = next.visitorAccess !== "view";
+    return next;
+  }
   function isPersonalWorld() {
     return currentWorldId !== "main" && currentWorldId.startsWith("home-");
   }
+  // Personal worlds span 64x64 blocks; diffs saved under the older 32x32 bounds stay centred.
+  const PERSONAL_MIN_XZ = -32;
+  const PERSONAL_MAX_XZ = 31;
   function syncWorldBounds() {
     if (isPersonalWorld()) {
-      WORLD_MIN_X = -16; WORLD_MAX_X = 15;
-      WORLD_MIN_Z = -16; WORLD_MAX_Z = 15;
+      WORLD_MIN_X = PERSONAL_MIN_XZ; WORLD_MAX_X = PERSONAL_MAX_XZ;
+      WORLD_MIN_Z = PERSONAL_MIN_XZ; WORLD_MAX_Z = PERSONAL_MAX_XZ;
     } else {
       WORLD_MIN_X = -64; WORLD_MAX_X = 63;
       WORLD_MIN_Z = -64; WORLD_MAX_Z = 63;
     }
   }
   syncWorldBounds();
-  const CLIENT_VERSION = "0.5.4";
+  const CLIENT_VERSION = "0.5.5";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
   let idleKicked = false;
@@ -331,6 +356,9 @@
       else if (kind === "chime") {
         playBeep("sine", 659, 659, 0.14, 0.07, 0);
         playBeep("sine", 880, 880, 0.24, 0.08, 0.12);
+      } else if (kind === "smoke_ring") {
+        playBeep("sine", 523, 784, 0.16, 0.04, 0);
+        playBeep("sine", 1047, 1047, 0.22, 0.035, 0.1);
       } else if (kind === "hurt") {
         playBeep("sawtooth", 165, 48, 0.24, 0.14, 0);
         playBeep("square", 105, 38, 0.20, 0.10, 0.03);
@@ -1338,7 +1366,26 @@
     emissive: 0xef4444,
     emissiveIntensity: 0.55
   });
+  const vapeLedMat = new THREE.MeshLambertMaterial({
+    color: 0x0f766e,
+    emissive: 0x2dd4bf,
+    emissiveIntensity: 0.55
+  });
   const emberTipObj = new THREE.Object3D();
+
+  // Three free smoking styles; the choice is kept on this device only.
+  const SMOKE_STYLES = ["classic", "slim", "vape"];
+  const SMOKE_STYLE_LABELS = { classic: "클래식", slim: "슬림", vape: "전자담배" };
+  const SMOKE_STYLE_STORAGE_KEY = "yhih_smoke_style_v1";
+  function loadSmokeStyle() {
+    try {
+      const saved = localStorage.getItem(SMOKE_STYLE_STORAGE_KEY);
+      if (SMOKE_STYLES.includes(saved)) return saved;
+    } catch (_) {}
+    return "classic";
+  }
+  let activeSmokeStyle = loadSmokeStyle();
+
   const cigaretteParts = (function buildCigaretteRig() {
     const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c7b0 });
     const finger1 = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.11), skinMat);
@@ -1364,16 +1411,44 @@
     const ember = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0088, 0.012, 8), emberMat);
     ember.position.set(0, -0.151, 0);
     emberTipObj.position.set(0, -0.16, 0);
-    cigGroup.add(filter, barrel, ash, ember, emberTipObj);
+
+    // Slim: a cool teal band where the filter meets the paper
+    const slimRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0096, 0.0096, 0.006, 8),
+      new THREE.MeshLambertMaterial({ color: 0x0f766e })
+    );
+    slimRing.position.set(0, -0.008, 0);
+    slimRing.visible = false;
+
+    // Vape: dark slate pod with a glowing teal LED tip; it never burns down
+    const vapePod = new THREE.Group();
+    const podBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0115, 0.0115, 0.15, 10),
+      new THREE.MeshLambertMaterial({ color: 0x334155 })
+    );
+    podBody.position.set(0, -0.06, 0);
+    const podMouth = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0065, 0.009, 0.028, 10),
+      new THREE.MeshLambertMaterial({ color: 0x1e293b })
+    );
+    podMouth.position.set(0, 0.029, 0);
+    const podLed = new THREE.Mesh(new THREE.CylinderGeometry(0.0108, 0.0108, 0.01, 10), vapeLedMat);
+    podLed.position.set(0, -0.14, 0);
+    vapePod.add(podBody, podMouth, podLed);
+    vapePod.visible = false;
+
+    cigGroup.add(filter, barrel, ash, ember, slimRing, vapePod, emberTipObj);
 
     cigaretteRig.add(palm, finger1, finger2, cigGroup);
-    return { barrel, ash, ember };
+    return { cigGroup, filter, barrel, ash, ember, slimRing, vapePod };
   })();
 
   // Shortens the paper barrel as it burns; the filter end stays fixed and the ember follows.
+  // A vape pod keeps its full length.
   const CIGARETTE_BARREL_LEN = 0.12;
   function setCigaretteLength(burn) {
-    const remain = 1 - 0.85 * Math.max(0, Math.min(1, burn));
+    const shownBurn = activeSmokeStyle === "vape" ? 0 : burn;
+    const remain = 1 - 0.85 * Math.max(0, Math.min(1, shownBurn));
     const shift = CIGARETTE_BARREL_LEN * (1 - remain);
     cigaretteParts.barrel.scale.y = remain;
     cigaretteParts.barrel.position.y = -0.011 - CIGARETTE_BARREL_LEN * 0.5 * remain;
@@ -1385,7 +1460,7 @@
   const fxSystem =
     window.YHIHCore && typeof window.YHIHCore.createFxSystem === "function"
       ? window.YHIHCore.createFxSystem(scene, null, { maxParticles: isTouchDevice ? 48 : 96 })
-      : { spawnSmokePuff() {}, update() {}, getActiveCount() { return 0; }, dispose() {} };
+      : { spawnSmokePuff() {}, spawnBoostSpark() {}, update() {}, getActiveCount() { return 0; }, dispose() {} };
 
   // Smoking is free: the session only tracks one lit cigarette and is never saved.
   const SMOKE_BURN_SEC = 180;
@@ -1398,8 +1473,150 @@
     idleClock: 0,
     puffPhase: -1,
     exhaledCount: 0,
-    wispAccum: 0
+    wispAccum: 0,
+    ringAttempted: false,
+    ringPending: false
   };
+
+  // Smoke ring timing: one extra press per puff during the inhale (t < 1.10 s) is an attempt,
+  // and it lands while the ember glows brightest.
+  const SMOKE_RING_SWEET_START = 0.60;
+  const SMOKE_RING_SWEET_END = 1.05;
+  const SMOKE_RING_WINDOW_END = 1.10;
+  const SMOKE_RING_PUFFS = 10;
+  // Lighting up next to a smoker borrows their ember.
+  const SHARE_LIGHT_RANGE = 2.0;
+
+  function applySmokeStyleToRig() {
+    const isVape = activeSmokeStyle === "vape";
+    const isSlim = activeSmokeStyle === "slim";
+    cigaretteParts.filter.visible = !isVape;
+    cigaretteParts.barrel.visible = !isVape;
+    cigaretteParts.ash.visible = !isVape;
+    cigaretteParts.ember.visible = !isVape;
+    cigaretteParts.slimRing.visible = isSlim;
+    cigaretteParts.vapePod.visible = isVape;
+    const girth = isSlim ? 0.7 : 1;
+    cigaretteParts.cigGroup.scale.set(girth, 1, girth);
+    setCigaretteLength(smokeSession.burn);
+  }
+  applySmokeStyleToRig();
+
+  function cycleSmokeStyle() {
+    const idx = SMOKE_STYLES.indexOf(activeSmokeStyle);
+    activeSmokeStyle = SMOKE_STYLES[(idx + 1) % SMOKE_STYLES.length];
+    try {
+      localStorage.setItem(SMOKE_STYLE_STORAGE_KEY, activeSmokeStyle);
+    } catch (_) {}
+    applySmokeStyleToRig();
+    playVoxelSfx("place");
+    showToast(`스타일 변경: ${SMOKE_STYLE_LABELS[activeSmokeStyle]} (무료)`);
+    lastPropActionSig = "";
+    renderPropActionBar();
+    sendMove(true);
+  }
+
+  // A ring of small puffs around `origin`, perpendicular to `dir`, drifting forward and widening.
+  const ringRight = new THREE.Vector3();
+  const ringUp = new THREE.Vector3();
+  const ringPuffPos = new THREE.Vector3();
+  const ringWorldUp = new THREE.Vector3(0, 1, 0);
+  const ringLook = { sway: 0, opacityPower: 1.6, endScaleAdd: 0.08 };
+  function spawnSmokeRing(origin, dir) {
+    ringRight.crossVectors(dir, ringWorldUp);
+    if (ringRight.lengthSq() < 1e-4) ringRight.set(1, 0, 0);
+    ringRight.normalize();
+    ringUp.crossVectors(ringRight, dir).normalize();
+    for (let i = 0; i < SMOKE_RING_PUFFS; i++) {
+      const a = (i / SMOKE_RING_PUFFS) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const rx = ringRight.x * c + ringUp.x * s;
+      const ry = ringRight.y * c + ringUp.y * s;
+      const rz = ringRight.z * c + ringUp.z * s;
+      ringPuffPos.set(origin.x + rx * 0.11, origin.y + ry * 0.11, origin.z + rz * 0.11);
+      fxSystem.spawnSmokePuff(
+        ringPuffPos,
+        dir.x * 0.85 + rx * 0.22,
+        dir.y * 0.85 + ry * 0.22 + 0.05,
+        dir.z * 0.85 + rz * 0.22,
+        0.07,
+        2.3,
+        0.5,
+        ringLook
+      );
+    }
+  }
+
+  const remoteRingDir = new THREE.Vector3();
+  const remoteRingOrigin = new THREE.Vector3();
+  function spawnRemoteSmokeRing(entry) {
+    const yaw = entry.targetYaw || 0;
+    remoteRingDir.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+    remoteRingOrigin.copy(entry.grp.position).addScaledVector(remoteRingDir, 0.45);
+    remoteRingOrigin.y += 1.55;
+    spawnSmokeRing(remoteRingOrigin, remoteRingDir);
+  }
+
+  // Exhale origin and direction, from the camera in first person or the avatar's mouth otherwise.
+  function setExhaleOrigin(isFirstPerson) {
+    if (isFirstPerson) {
+      camera.getWorldDirection(tempLookDir);
+      tempEmberPos.copy(camera.position);
+    } else {
+      tempLookDir.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      tempEmberPos.set(player.x, player.y + player.eyeHeight, player.z);
+    }
+    tempEmberPos.addScaledVector(tempLookDir, 0.34);
+    tempEmberPos.y -= 0.06;
+  }
+
+  // Returns true when the press landed in the sweet spot and a ring will follow the exhale.
+  function tryStartSmokeRing() {
+    const t = smokeAnim.puffPhase;
+    if (!smokeSession.lit || t < 0 || t > SMOKE_RING_WINDOW_END || smokeAnim.ringAttempted) return false;
+    smokeAnim.ringAttempted = true;
+    if (t < SMOKE_RING_SWEET_START || t > SMOKE_RING_SWEET_END) return false;
+    smokeAnim.ringPending = true;
+    playVoxelSfx("smoke_ring");
+    showToast("연기 고리 준비!");
+    return true;
+  }
+
+  // Nearest remote smoker within SHARE_LIGHT_RANGE metres (3D), or null.
+  function findShareLightPartner() {
+    let best = null;
+    let bestDist = SHARE_LIGHT_RANGE;
+    remotePlayers.forEach((entry, cid) => {
+      if (!entry || !entry.data || !entry.data.smoking || !entry.grp) return;
+      const pos = entry.grp.position;
+      const d = Math.hypot(pos.x - player.x, pos.y - player.y, pos.z - player.z);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = { cid, entry, name: entry.data.name || "Guest" };
+      }
+    });
+    return best;
+  }
+
+  // A small spark and wisp halfway between this player and another avatar, at hand height.
+  function spawnShareLightSpark(otherPos) {
+    const mid = new THREE.Vector3(
+      (otherPos.x + player.x) * 0.5,
+      (otherPos.y + player.y) * 0.5 + 1.35,
+      (otherPos.z + player.z) * 0.5
+    );
+    fxSystem.spawnBoostSpark(mid, 0xfbbf24);
+    spawnSmokePuff(mid, 0, 0.28, 0, 0.07, 1.3, 0.32);
+  }
+
+  function shareLightWith(partner) {
+    showToast(`${partner.name}님에게 불을 빌렸습니다.`);
+    spawnShareLightSpark(partner.entry.grp.position);
+    if (multiplayerConnected) {
+      postAction({ action: "smoke_fx", kind: "share_light", targetCid: partner.cid });
+    }
+  }
 
   const smokeLook = { sway: 0.08, opacityPower: 1.35, endScaleAdd: 0 };
   function spawnSmokePuff(worldPos, vx, vy, vz, startScale, maxLife, startOpacity) {
@@ -1435,10 +1652,14 @@
     heldMesh.visible = shouldShowHeldMesh();
     smokeAnim.puffPhase = -1;
     smokeAnim.exhaledCount = 0;
+    smokeAnim.ringAttempted = false;
+    smokeAnim.ringPending = false;
     emberMat.emissiveIntensity = 0.55;
+    vapeLedMat.emissiveIntensity = 0.55;
   }
 
   function lightCigarette() {
+    const partner = findShareLightPartner();
     smokeSession.lit = true;
     smokeSession.burn = 0;
     smokeAnim.idleClock = 0;
@@ -1446,6 +1667,7 @@
     setCigaretteLength(0);
     renderPropActionBar();
     sendMove(true);
+    if (partner) shareLightWith(partner);
   }
 
   function extinguishCigarette(toastText) {
@@ -1459,9 +1681,13 @@
     if (toastText) showToast(toastText);
   }
 
-  // Lights a cigarette when none is lit, then takes a puff. Every smoking input goes through here.
+  // Lights a cigarette when none is lit, then takes a puff. Every smoking input goes through here;
+  // a press during a running puff is the smoke ring attempt instead.
   function triggerSmokePuff() {
-    if (smokeAnim.puffPhase >= 0) return;
+    if (smokeAnim.puffPhase >= 0) {
+      tryStartSmokeRing();
+      return;
+    }
     if (isInside311Building(player.x, player.y, player.z)) {
       showToast("311동 안은 금연입니다. 건물 서쪽 흡연장을 이용해 주세요.");
       return;
@@ -1470,6 +1696,8 @@
     smokeSession.burn = Math.min(1, smokeSession.burn + SMOKE_BURN_PER_PUFF);
     smokeAnim.puffPhase = 0;
     smokeAnim.exhaledCount = 0;
+    smokeAnim.ringAttempted = false;
+    smokeAnim.ringPending = false;
     playVoxelSfx("puff");
     if (multiplayerConnected) {
       postAction({ action: "smoke_puff" });
@@ -1523,18 +1751,18 @@
 
       // Exhale billowing smoke clouds forward & upward between t = 1.35s .. 2.25s
       if (t >= 1.35 && t <= 2.25) {
+        // A landed ring replaces the billowing exhale for this puff.
+        if (smokeAnim.ringPending) {
+          smokeAnim.ringPending = false;
+          smokeAnim.exhaledCount = 10;
+          setExhaleOrigin(isFirstPerson);
+          spawnSmokeRing(tempEmberPos, tempLookDir);
+          if (multiplayerConnected) postAction({ action: "smoke_fx", kind: "ring" });
+        }
         const expected = Math.floor(((t - 1.35) / 0.90) * 10);
         while (smokeAnim.exhaledCount < expected && smokeAnim.exhaledCount < 10) {
           smokeAnim.exhaledCount++;
-          if (isFirstPerson) {
-            camera.getWorldDirection(tempLookDir);
-            tempEmberPos.copy(camera.position);
-          } else {
-            tempLookDir.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-            tempEmberPos.set(player.x, player.y + player.eyeHeight, player.z);
-          }
-          tempEmberPos.addScaledVector(tempLookDir, 0.34);
-          tempEmberPos.y -= 0.06;
+          setExhaleOrigin(isFirstPerson);
           spawnSmokePuff(
             tempEmberPos,
             tempLookDir.x * (0.72 + Math.random() * 0.25) + (Math.random() - 0.5) * 0.14,
@@ -1571,6 +1799,7 @@
       -0.18 + (-0.06 - -0.18) * raiseAmt
     );
     emberMat.emissiveIntensity = 0.55 + flare * 1.95;
+    vapeLedMat.emissiveIntensity = 0.55 + flare * 1.6;
 
     // Gentle idle ember wisp every ~0.22s from the updated cigarette tip pose
     if (smokeAnim.wispAccum >= 0.22) {
@@ -1798,7 +2027,7 @@
   function build311Building() {
     buildingMap.clear();
     if (isPersonalWorld()) {
-      // Cozy 32x32 Personal World: clean marble/slate Return Portal Plaza at (0, 2, 11)
+      // 64x64 Personal World: clean marble/slate Return Portal Plaza at (0, 2, 11)
       for (let x = -3; x <= 3; x++) {
         for (let z = 8; z <= 13; z++) {
           const isBorder = Math.abs(x) === 3 || z === 8 || z === 13;
@@ -2698,7 +2927,7 @@
     });
 
     if (hudBlockCount) {
-      const szLabel = isPersonalWorld() ? "32×32" : "128×128";
+      const szLabel = isPersonalWorld() ? "64×64" : "128×128";
       hudBlockCount.textContent = `${szLabel} · ${loadedChunks.size}청크`;
     }
   }
@@ -3236,7 +3465,13 @@
     if (!isPersonalWorld()) {
       for (let i = 0; i < roomDoors.length; i++) {
         const d = roomDoors[i];
-        if (d.isOpen) continue;
+        if (!isDoorBlocking(d)) continue;
+        // Let a player already standing inside a closing doorway step out instead of trapping them.
+        const curOverlap =
+          player.x + r > d.minX && player.x - r < d.maxX &&
+          player.y + h > d.minY && player.y < d.maxY &&
+          player.z + r > d.minZ && player.z - r < d.maxZ;
+        if (curOverlap) continue;
         if (pMaxX > d.minX && pMinX < d.maxX && pMaxY > d.minY && pMinY < d.maxY && pMaxZ > d.minZ && pMinZ < d.maxZ) {
           return true;
         }
@@ -4058,8 +4293,11 @@
       armL,
       armR,
       cigGroup,
+      cigPaper,
+      cigFilter,
       cigEmberMat,
       cigEmberTip,
+      smokeStyle: "",
       smokeWispAccum: 0,
       smokePuffPhase: -1,
       smokeExhaledCount: 0,
@@ -4075,7 +4313,26 @@
       lastSeenAt: performance.now()
     };
     if (p.vehicle) setRemoteAvatarVehicle(createdEntry, p.vehicle);
+    applyRemoteSmokeStyle(createdEntry, p.smokeStyle);
     return createdEntry;
+  }
+
+  // Held-piece look per smoking style. Players from older clients send no style and stay classic.
+  const REMOTE_SMOKE_LOOKS = {
+    classic: { paper: 0xf8fafc, filter: 0xd97706, ember: 0xf97316, glow: 0xff5a1f, girth: 1 },
+    slim: { paper: 0xf8fafc, filter: 0x0f766e, ember: 0xf97316, glow: 0xff5a1f, girth: 0.7 },
+    vape: { paper: 0x334155, filter: 0x1e293b, ember: 0x0f766e, glow: 0x2dd4bf, girth: 1.15 }
+  };
+  function applyRemoteSmokeStyle(entry, style) {
+    const key = Object.prototype.hasOwnProperty.call(REMOTE_SMOKE_LOOKS, style) ? style : "classic";
+    if (!entry || entry.smokeStyle === key) return;
+    entry.smokeStyle = key;
+    const look = REMOTE_SMOKE_LOOKS[key];
+    entry.cigPaper.material.color.setHex(look.paper);
+    entry.cigFilter.material.color.setHex(look.filter);
+    entry.cigEmberMat.color.setHex(look.ember);
+    entry.cigEmberMat.emissive.setHex(look.glow);
+    entry.cigGroup.scale.set(look.girth, look.girth, 1);
   }
 
   function buildRemoteVehicleGroup(vehId) {
@@ -4217,7 +4474,8 @@
       x: player.x,
       y: player.y,
       z: player.z,
-      yaw: player.yaw
+      yaw: player.yaw,
+      smokeStyle: activeSmokeStyle
     });
     localPlayerAvatar.grp.visible = cameraViewMode !== 0;
     localAvatarSig = sig;
@@ -4283,7 +4541,10 @@
     setRemoteAvatarVehicle(av, actVeh);
     const isSit = Boolean(sittingSeat);
     // While lit, updateSmokingAnimation() poses the right arm after this function runs.
-    if (av.cigGroup) av.cigGroup.visible = smokeSession.lit;
+    if (av.cigGroup) {
+      av.cigGroup.visible = smokeSession.lit;
+      applyRemoteSmokeStyle(av, activeSmokeStyle);
+    }
     if (!smokeSession.lit) av.armR.rotation.z = 0;
 
     if (actVeh === "rocket_chair" || actVeh === "kart") {
@@ -4437,6 +4698,7 @@
       entry.data = p;
       entry.targetPos.set(p.x, p.y, p.z);
       entry.targetYaw = p.yaw || 0;
+      applyRemoteSmokeStyle(entry, p.smokeStyle);
       if (typeof p.vehicle === "string") {
         setRemoteAvatarVehicle(entry, p.vehicle);
       }
@@ -4446,6 +4708,8 @@
   function updateOnlineCountUI() {
     onlinePlayerCount = remotePlayers.size + 1;
     updateAdaptiveQuality(false);
+    // Player join/leave both land here, so the lobby board's online count stays current.
+    refreshLobbyDirectoryBoard();
     if (!hudOnline) return;
     hudOnline.textContent = multiplayerConnected ? `ONLINE: ${onlinePlayerCount}명` : "ONLINE: 연결 중...";
   }
@@ -4639,6 +4903,57 @@
     return entry;
   }
 
+  const roomNameplates = new Map();
+  const nameplateGeo = new THREE.PlaneGeometry(0.60, 0.225);
+  // Lobby directory board (built in buildLabAmenities); null until then and in personal worlds.
+  let lobbyBoard = null;
+
+  function getRoomOccupantNames(info) {
+    if (!info || !info.ownerKey) return [];
+    const names = [info.owner || info.ownerKey];
+    if (Array.isArray(info.roommates)) {
+      info.roommates.forEach((rm) => names.push(rm.memberName || rm.memberKey || "룸메이트"));
+    }
+    return names;
+  }
+
+  function drawRoomNameplate(cv, roomId, names) {
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    drawRoundRect(ctx, 4, 4, cv.width - 8, cv.height - 8, 10);
+    ctx.fill();
+    ctx.strokeStyle = names.length ? "#2dd4bf" : "#94a3b8";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "800 30px 'Noto Sans KR', 'JetBrains Mono', sans-serif";
+    ctx.fillText(`${roomId}호`, cv.width * 0.5, 30);
+    let line = "비어 있음 · C로 배정";
+    if (names.length === 1) line = names[0];
+    else if (names.length === 2) line = `${names[0]} · ${names[1]}`;
+    else if (names.length > 2) line = `${names[0]} 외 ${names.length - 1}명`;
+    ctx.fillStyle = names.length ? "#99f6e4" : "#cbd5e1";
+    ctx.font = "600 24px 'Noto Sans KR', sans-serif";
+    ctx.fillText(line, cv.width * 0.5, 68, cv.width - 24);
+  }
+
+  function refreshRoomDoorNameplates() {
+    ROOMS_META.forEach((r) => {
+      const rec = roomNameplates.get(r.id);
+      if (!rec) return;
+      const names = getRoomOccupantNames(roomAssignments[r.id]);
+      const sig = names.join("|");
+      if (sig === rec.sig) return;
+      rec.sig = sig;
+      drawRoomNameplate(rec.cv, r.id, names);
+      rec.tex.needsUpdate = true;
+    });
+  }
+
   function buildRoomDoors() {
     const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.65, metalness: 0.04 });
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.38, metalness: 0.58, envMapIntensity: 1.1 });
@@ -4671,6 +4986,19 @@
       knob.position.set(0.82, 0.96, 0);
 
       pivot.add(panel, trim, peep, knob);
+
+      // Nameplate on the corridor face of the door; it swings with the panel.
+      const plateCv = document.createElement("canvas");
+      plateCv.width = 256;
+      plateCv.height = 96;
+      const plateTex = new THREE.CanvasTexture(plateCv);
+      if (THREE.sRGBEncoding) plateTex.encoding = THREE.sRGBEncoding;
+      const plate = new THREE.Mesh(nameplateGeo, new THREE.MeshBasicMaterial({ map: plateTex, transparent: true }));
+      plate.position.set(0.44, 1.10, isNorth ? 0.045 : -0.045);
+      if (!isNorth) plate.rotation.y = Math.PI;
+      pivot.add(plate);
+      roomNameplates.set(r.id, { cv: plateCv, tex: plateTex, sig: null });
+
       mainWorldOnlyGroup.add(pivot);
 
       roomDoors.push({
@@ -4690,6 +5018,13 @@
         maxZ: hingeZ + 0.10
       });
     });
+  }
+
+  // A closing door only becomes solid once it has swung most of the way shut, so a player
+  // standing in the doorway when it starts closing can still step clear.
+  const DOOR_BLOCK_OPEN_AMT = 0.4;
+  function isDoorBlocking(d) {
+    return !d.isOpen && d.openAmt < DOOR_BLOCK_OPEN_AMT;
   }
 
   function updateRoomDoors(dt) {
@@ -4723,6 +5058,29 @@
       }
     }
     return best;
+  }
+
+  // Placed props farther than 56m are hidden (checked every 250ms). The prop being carried, the
+  // selected prop and the one the player sits on always stay visible. Props carrying a light are
+  // never hidden: a hidden light changes the scene's light count and forces shader recompiles.
+  const PROP_CULL_DIST_SQ = 56 * 56;
+  const PROP_CULL_INTERVAL_MS = 250;
+  let lastPropCullTs = 0;
+  function cullDistantProps() {
+    const grabbedId = grabbedProp ? grabbedProp.id : "";
+    const selectedId = selectedProp ? selectedProp.id : "";
+    const seatPropId = sittingSeat ? sittingSeat.propId : "";
+    for (let i = 0; i < placedProps.length; i++) {
+      const p = placedProps[i];
+      let show = true;
+      if (!p.light && p.id !== grabbedId && p.id !== selectedId && p.id !== seatPropId) {
+        const dx = p.x - player.x;
+        const dy = p.y - player.y;
+        const dz = p.z - player.z;
+        show = dx * dx + dy * dy + dz * dz <= PROP_CULL_DIST_SQ;
+      }
+      if (p.group.visible !== show) p.group.visible = show;
+    }
   }
 
   function clearAllPlacedProps() {
@@ -4799,6 +5157,7 @@
     if (typeof window.YHIHProps.createSmokingPavilion === "function") {
       const pav = window.YHIHProps.createSmokingPavilion(-23.6, 3.0, 12.6);
       mainWorldOnlyGroup.add(pav.group);
+      if (pav.vendingSpot) pavilionVendingSpot = pav.vendingSpot;
       pav.colliders.forEach((c) => staticPropColliders.push(c));
       (pav.seats || []).forEach((s) => staticSeats.push(s));
       (pav.lights || []).forEach((l) => {
@@ -4881,6 +5240,273 @@
     } catch (_) {}
   }
 
+  // =========================================================================
+  // 311 building amenities: lobby directory board, covered walkway to the smoking
+  // pavilion, 2F lounge and 2F server corner. All main-world only, all outside the
+  // eight room interiors, stairwell, elevator shaft and doorways.
+  // =========================================================================
+  let pavilionVendingSpot = null;
+  const labLoungeSpots = [];
+  const serverRackLedMats = [];
+
+  function addAmenityBox(parent, w, h, d, mat, x, y, z) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  }
+
+  function drawLobbyDirectoryBoard(cv) {
+    const ctx = cv.getContext("2d");
+    const W = cv.width;
+    const H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    drawRoundRect(ctx, 6, 6, W - 12, H - 12, 22);
+    ctx.fill();
+    ctx.strokeStyle = "#5eead4";
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "800 46px 'Noto Sans KR', sans-serif";
+    ctx.fillText("311 공동연구기기동 · 층별 안내", 44, 62);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#86efac";
+    ctx.font = "700 30px 'Noto Sans KR', sans-serif";
+    ctx.fillText(multiplayerConnected ? `현재 접속 ${onlinePlayerCount}명` : "접속 정보 연결 중", W - 44, 62);
+
+    ctx.textAlign = "left";
+    const floors = [
+      ["RF", "RF 옥상 테라스"],
+      ["2F", "2F 라운지 · 서버코너 · 연구실 201-204"],
+      ["1F", "1F 로비 · 연구실 101-104"]
+    ];
+    floors.forEach(([tag, text], i) => {
+      const y = 140 + i * 54;
+      ctx.fillStyle = "#0f766e";
+      ctx.beginPath();
+      drawRoundRect(ctx, 44, y - 21, 70, 42, 10);
+      ctx.fill();
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 26px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(tag, 79, y + 1);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 30px 'Noto Sans KR', sans-serif";
+      ctx.fillText(text, 132, y + 1);
+    });
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 26px 'Noto Sans KR', sans-serif";
+    ctx.fillText("연구실 배정 현황", 44, 324);
+    ROOMS_META.forEach((r, i) => {
+      const col = r.floor === 1 ? 0 : 1;
+      const row = i % 4;
+      const x = 44 + col * ((W - 88) / 2);
+      const y = 370 + row * 44;
+      const names = getRoomOccupantNames(roomAssignments[r.id]);
+      let who = "비어 있음";
+      if (names.length === 1) who = names[0];
+      else if (names.length > 1) who = `${names[0]} 외 ${names.length - 1}명`;
+      ctx.fillStyle = names.length ? "#5eead4" : "#64748b";
+      ctx.font = "800 26px 'JetBrains Mono', monospace";
+      ctx.fillText(r.id, x, y);
+      ctx.fillStyle = names.length ? "#f1f5f9" : "#94a3b8";
+      ctx.font = "600 26px 'Noto Sans KR', sans-serif";
+      ctx.fillText(who, x + 76, y, (W - 88) / 2 - 96);
+    });
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "600 24px 'Noto Sans KR', sans-serif";
+    ctx.fillText("실제 연구실: 311동 410B · PI 교수실: 508동 101호", 44, H - 40);
+  }
+
+  function getLobbyDirectorySig() {
+    const rooms = ROOMS_META.map((r) => getRoomOccupantNames(roomAssignments[r.id]).join(",")).join("|");
+    return `${multiplayerConnected ? onlinePlayerCount : -1}#${rooms}`;
+  }
+
+  function refreshLobbyDirectoryBoard() {
+    if (!lobbyBoard) return;
+    const sig = getLobbyDirectorySig();
+    if (sig === lobbyBoard.sig) return;
+    lobbyBoard.sig = sig;
+    drawLobbyDirectoryBoard(lobbyBoard.cv);
+    lobbyBoard.tex.needsUpdate = true;
+  }
+
+  function buildLobbyDirectoryBoard() {
+    // 1F lobby west wall (inner face x = -2), between the corridor opening and the south doors.
+    const cv = document.createElement("canvas");
+    cv.width = 1024;
+    cv.height = 640;
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.4 });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.62, 2.54), frameMat);
+    frame.position.set(-1.97, 4.75, 7.6);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ map: tex }));
+    face.position.set(-1.935, 4.75, 7.6);
+    face.rotation.y = Math.PI * 0.5;
+    mainWorldOnlyGroup.add(frame, face);
+    lobbyBoard = { cv, tex, sig: "" };
+    refreshLobbyDirectoryBoard();
+  }
+
+  function buildCoveredWalkway() {
+    // From the west entrance canopy (x -27, z -1..0) south along the strip between the
+    // stairwell wall (x >= -26) and the park edge, ending at the pavilion's north eave.
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.55, metalness: 0.35 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6, metalness: 0.25 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5, metalness: 0.2 });
+    const grp = new THREE.Group();
+    const z0 = 1.0;
+    const z1 = 8.4;
+    const xW = -28.9;
+    const xE = -26.25;
+    // Canopy underside at y = 6.0 keeps 3m of headroom above the y = 3 walking surface.
+    // The east edge stops just short of the stairwell's outer wall face (x = -26).
+    const roofW = xW - 0.25;
+    const roofE = xE + 0.17;
+    addAmenityBox(grp, roofE - roofW, 0.14, z1 - z0, roofMat, (roofW + roofE) * 0.5, 6.07, (z0 + z1) * 0.5);
+    addAmenityBox(grp, 0.08, 0.2, z1 - z0, trimMat, roofW, 6.0, (z0 + z1) * 0.5);
+    addAmenityBox(grp, 0.08, 0.2, z1 - z0, trimMat, roofE - 0.04, 6.0, (z0 + z1) * 0.5);
+    [2.4, 5.0, 7.6].forEach((pz) => {
+      [xW, xE].forEach((px) => {
+        addAmenityBox(grp, 0.16, 3.0, 0.16, pillarMat, px, 4.5, pz);
+        staticPropColliders.push({ minX: px - 0.1, maxX: px + 0.1, minY: 3.0, maxY: 6.0, minZ: pz - 0.1, maxZ: pz + 0.1 });
+      });
+    });
+    mainWorldOnlyGroup.add(grp);
+  }
+
+  function buildLoungeTwoF() {
+    // 2F south hall (x -2..2, z 4..12, floor y = 9); the corridor opening at z 2..3 stays clear.
+    const y0 = 9.0;
+    const props = window.YHIHProps;
+    if (props && typeof props.createCatalogProp === "function") {
+      const sofa = props.createCatalogProp("sofa");
+      if (sofa && sofa.group) {
+        // Backrest to the west wall, facing +X.
+        sofa.group.position.set(-1.56, y0, 7.0);
+        sofa.group.rotation.y = Math.PI * 0.5;
+        mainWorldOnlyGroup.add(sofa.group);
+        staticPropColliders.push({ minX: -1.96, maxX: -1.16, minY: y0, maxY: y0 + 0.46, minZ: 6.16, maxZ: 7.84 });
+        [6.64, 7.36].forEach((sz) => {
+          staticSeats.push({ x: -1.52, y: y0 + 0.46, z: sz, yaw: -Math.PI * 0.5, label: "2F 라운지 소파", isStatic: true, isSmokingSeat: false });
+        });
+      }
+      const aquarium = props.createCatalogProp("glow_aquarium");
+      if (aquarium && aquarium.group) {
+        aquarium.group.position.set(1.68, y0, 6.4);
+        aquarium.group.rotation.y = -Math.PI * 0.5;
+        mainWorldOnlyGroup.add(aquarium.group);
+        staticPropColliders.push({ minX: 1.38, maxX: 1.98, minY: y0, maxY: y0 + 1.5, minZ: 5.64, maxZ: 7.16 });
+        labLoungeSpots.push({
+          x: 1.0,
+          y: y0,
+          z: 6.4,
+          label: "어항 물멍 힐링 (F)",
+          run: () => {
+            playerHp = MAX_PLAYER_HP;
+            playVoxelSfx("chime");
+            showToast("물멍 힐링! 기분이 상쾌해졌습니다!");
+          }
+        });
+      }
+      const espresso = props.createCatalogProp("espresso_machine");
+      if (espresso && espresso.group) {
+        espresso.group.position.set(1.68, y0, 9.6);
+        espresso.group.rotation.y = -Math.PI * 0.5;
+        mainWorldOnlyGroup.add(espresso.group);
+        staticPropColliders.push({ minX: 1.38, maxX: 1.98, minY: y0, maxY: y0 + 1.28, minZ: 9.2, maxZ: 10.0 });
+        labLoungeSpots.push({
+          x: 1.0,
+          y: y0,
+          z: 9.6,
+          label: "에스프레소 추출 (F)",
+          run: () => activateVitaBuff(2, "에스프레소 추출! 이동속도·점프 업! (1분)")
+        });
+      }
+    }
+    // Low coffee table in front of the sofa.
+    const topMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.55, metalness: 0.05 });
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 });
+    const table = new THREE.Group();
+    addAmenityBox(table, 0.56, 0.05, 1.0, topMat, 0, 0.40, 0);
+    [[-0.22, -0.42], [-0.22, 0.42], [0.22, -0.42], [0.22, 0.42]].forEach(([lx, lz]) => {
+      addAmenityBox(table, 0.05, 0.38, 0.05, legMat, lx, 0.19, lz);
+    });
+    table.position.set(-0.45, y0, 7.0);
+    mainWorldOnlyGroup.add(table);
+    staticPropColliders.push({ minX: -0.73, maxX: -0.17, minY: y0, maxY: y0 + 0.43, minZ: 6.5, maxZ: 7.5 });
+  }
+
+  function buildServerCornerTwoF() {
+    // 2F north hall (x -2..2, z -11..-4, floor y = 9), racks against the west wall.
+    const y0 = 9.0;
+    const rackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.6 });
+    const faceMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.5 });
+    const tealLed = new THREE.MeshStandardMaterial({ color: 0x14b8a6, emissive: 0x2dd4bf, emissiveIntensity: 1.0 });
+    const greenLed = new THREE.MeshStandardMaterial({ color: 0x15803d, emissive: 0x22c55e, emissiveIntensity: 1.0 });
+    serverRackLedMats.push(tealLed, greenLed);
+    [-9.45, -8.7].forEach((rz, ri) => {
+      const rack = new THREE.Group();
+      addAmenityBox(rack, 0.9, 2.0, 0.7, rackMat, 0, 1.0, 0);
+      addAmenityBox(rack, 0.02, 1.84, 0.62, faceMat, 0.46, 1.0, 0);
+      for (let u = 0; u < 7; u++) {
+        const ly = 0.32 + u * 0.24;
+        addAmenityBox(rack, 0.02, 0.035, 0.06, (u + ri) % 2 === 0 ? tealLed : greenLed, 0.475, ly, -0.22);
+        addAmenityBox(rack, 0.02, 0.035, 0.06, (u + ri) % 3 === 0 ? greenLed : tealLed, 0.475, ly, -0.12);
+      }
+      rack.position.set(-1.53, y0, rz);
+      mainWorldOnlyGroup.add(rack);
+      staticPropColliders.push({ minX: -1.98, maxX: -1.08, minY: y0, maxY: y0 + 2.0, minZ: rz - 0.35, maxZ: rz + 0.35 });
+    });
+
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 112;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    drawRoundRect(ctx, 4, 4, cv.width - 8, cv.height - 8, 14);
+    ctx.fill();
+    ctx.strokeStyle = "#2dd4bf";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = "#99f6e4";
+    ctx.font = "800 54px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("DI-LAB HPC", cv.width * 0.5, cv.height * 0.5 + 2);
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.31), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    plate.position.set(-1.94, y0 + 2.45, -9.07);
+    plate.rotation.y = Math.PI * 0.5;
+    mainWorldOnlyGroup.add(plate);
+  }
+
+  // Racks blink out of phase; cheap enough to run every frame while the main world is shown.
+  function updateServerRackLeds(nowMs) {
+    if (serverRackLedMats.length === 0 || !mainWorldOnlyGroup.visible) return;
+    serverRackLedMats[0].emissiveIntensity = 0.45 + (Math.sin(nowMs * 0.011) > 0.2 ? 1.1 : 0);
+    serverRackLedMats[1].emissiveIntensity = 0.45 + (Math.sin(nowMs * 0.007 + 1.7) > -0.1 ? 1.1 : 0);
+  }
+
+  function buildLabAmenities() {
+    buildLobbyDirectoryBoard();
+    buildCoveredWalkway();
+    buildLoungeTwoF();
+    buildServerCornerTwoF();
+  }
+
   // Ownership follows the signed-in account, never the display name. Empty when not signed in.
   function getMyOwnerKey() {
     return normKey(authState.ghLogin || authState.guestOwnerKey);
@@ -4909,8 +5535,8 @@
   function canEditPropAt(px, py, pz) {
     if (authState.isHuiyeol) return { ok: true };
     if (isPersonalWorld()) {
-      if (isMyPersonalWorld() || currentWorldMeta.allowVisitors) return { ok: true };
-      return { ok: false, reason: "이 개인 월드는 현재 구경 모드입니다. (주인이 방문자 건축을 켜면 배치 가능)" };
+      if (isMyPersonalWorld()) return { ok: true };
+      return canVisitorBuildHere();
     }
     if (authState.isGuest) {
       return { ok: false, reason: "게스트는 개인 월드에서만 가구를 배치할 수 있습니다." };
@@ -5074,7 +5700,7 @@
     let ty = Math.floor(player.y + 0.05);
 
     let placedOnProp = false;
-    const propTargets = placedProps.filter((p) => !grabbedProp || p.id !== grabbedProp.id);
+    const propTargets = placedProps.filter((p) => p.group.visible && (!grabbedProp || p.id !== grabbedProp.id));
     if (propTargets.length > 0) {
       const maxReach = CREATIVE_REACH;
       raycaster.setFromCamera(centerVec, camera);
@@ -5245,9 +5871,27 @@
     renderPropActionBar();
   }
 
+  // A seat counts as taken when a seated remote player is within 0.55m (XZ) and 1.2m (Y) of it.
+  // Seated avatars stand at seat.y - 0.42, matching toggleSit below.
+  const SEAT_TAKEN_RADIUS = 0.55;
+  const SEAT_TAKEN_HEIGHT = 1.2;
+  let seatSearchHitTaken = false;
+  function isSeatOccupiedByRemote(seat) {
+    if (!seat) return false;
+    for (const entry of remotePlayers.values()) {
+      const d = entry && entry.data;
+      if (!d || !d.sitting) continue;
+      if (Math.hypot(d.x - seat.x, d.z - seat.z) > SEAT_TAKEN_RADIUS) continue;
+      if (Math.abs(d.y - (seat.y - 0.42)) > SEAT_TAKEN_HEIGHT) continue;
+      return true;
+    }
+    return false;
+  }
+
   function findNearestSeat() {
     const candidates = [];
-    staticSeats.forEach((s) => candidates.push(s));
+    // Static seats belong to main-world furniture, which personal worlds do not show.
+    if (!isPersonalWorld()) staticSeats.forEach((s) => candidates.push(s));
     placedProps.forEach((p) => {
       if (p.def && p.def.sittable && (!grabbedProp || grabbedProp.id !== p.id)) {
         candidates.push({
@@ -5255,7 +5899,8 @@
           y: p.y + (p.def.seatHeight || 0.48),
           z: p.z,
           yaw: p.rotY || 0,
-          label: p.def.name
+          label: p.def.name,
+          propId: p.id
         });
       }
     });
@@ -5270,6 +5915,10 @@
       const dz = s.z - player.z;
       const dist = Math.hypot(dx, dz);
       if (dist > 2.6 || Math.abs(dy) > 1.8) continue;
+      if (isSeatOccupiedByRemote(s)) {
+        seatSearchHitTaken = true;
+        continue;
+      }
       const dot = dist > 0.05 ? (dx * fx + dz * fz) / dist : 1;
       const score = dist - dot * 0.8;
       if (score < bestScore) {
@@ -5283,7 +5932,7 @@
   function findPropSeat(propEntry) {
     if (!propEntry || !propEntry.def || !propEntry.def.sittable) return null;
     const h = propEntry.def.seatHeight || 0.46;
-    return {
+    const seat = {
       x: propEntry.x,
       y: propEntry.y + h,
       z: propEntry.z,
@@ -5292,6 +5941,11 @@
       label: propEntry.def.name,
       propId: propEntry.id
     };
+    if (isSeatOccupiedByRemote(seat)) {
+      seatSearchHitTaken = true;
+      return null;
+    }
+    return seat;
   }
 
   let selectedProp = null;
@@ -5322,15 +5976,20 @@
     // Raycast placedProps (reject props occluded behind closer solid blocks)
     aimedProp = null;
     if (placedProps.length > 0) {
-      const propGroups = placedProps.map((p) => p.group);
-      raycaster.setFromCamera(centerVec, camera);
-      const hits = raycaster.intersectObjects(propGroups, true);
-      const blockDist = currentHit && currentHit.dist != null ? currentHit.dist : Infinity;
-      if (hits.length > 0 && hits[0].distance <= 5.5 && hits[0].distance <= blockDist + 0.05) {
-        let obj = hits[0].object;
-        while (obj && !obj.userData.propInstanceId && obj.parent) obj = obj.parent;
-        if (obj && obj.userData && obj.userData.propInstanceId) {
-          aimedProp = placedProps.find((p) => p.id === obj.userData.propInstanceId) || null;
+      const propGroups = [];
+      for (let i = 0; i < placedProps.length; i++) {
+        if (placedProps[i].group.visible) propGroups.push(placedProps[i].group);
+      }
+      if (propGroups.length > 0) {
+        raycaster.setFromCamera(centerVec, camera);
+        const hits = raycaster.intersectObjects(propGroups, true);
+        const blockDist = currentHit && currentHit.dist != null ? currentHit.dist : Infinity;
+        if (hits.length > 0 && hits[0].distance <= 5.5 && hits[0].distance <= blockDist + 0.05) {
+          let obj = hits[0].object;
+          while (obj && !obj.userData.propInstanceId && obj.parent) obj = obj.parent;
+          if (obj && obj.userData && obj.userData.propInstanceId) {
+            aimedProp = placedProps.find((p) => p.id === obj.userData.propInstanceId) || null;
+          }
         }
       }
     }
@@ -5364,15 +6023,21 @@
     tapNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     let picked = null;
     if (placedProps.length > 0) {
-      raycaster.setFromCamera(tapNdc, camera);
-      tapRayDir.copy(raycaster.ray.direction);
-      const hits = raycaster.intersectObjects(placedProps.map((p) => p.group), true);
-      const hit = hits.length > 0 && hits[0].distance <= TAP_SELECT_REACH ? hits[0] : null;
-      if (hit && !isTapRayBlocked(raycaster.ray.origin, tapRayDir, hit.distance)) {
-        let obj = hit.object;
-        while (obj && !obj.userData.propInstanceId && obj.parent) obj = obj.parent;
-        if (obj && obj.userData && obj.userData.propInstanceId) {
-          picked = placedProps.find((p) => p.id === obj.userData.propInstanceId) || null;
+      const visibleGroups = [];
+      for (let i = 0; i < placedProps.length; i++) {
+        if (placedProps[i].group.visible) visibleGroups.push(placedProps[i].group);
+      }
+      if (visibleGroups.length > 0) {
+        raycaster.setFromCamera(tapNdc, camera);
+        tapRayDir.copy(raycaster.ray.direction);
+        const hits = raycaster.intersectObjects(visibleGroups, true);
+        const hit = hits.length > 0 && hits[0].distance <= TAP_SELECT_REACH ? hits[0] : null;
+        if (hit && !isTapRayBlocked(raycaster.ray.origin, tapRayDir, hit.distance)) {
+          let obj = hit.object;
+          while (obj && !obj.userData.propInstanceId && obj.parent) obj = obj.parent;
+          if (obj && obj.userData && obj.userData.propInstanceId) {
+            picked = placedProps.find((p) => p.id === obj.userData.propInstanceId) || null;
+          }
         }
       }
     }
@@ -5400,8 +6065,15 @@
       openSamtanModal(selectedProp);
       return;
     }
-    const seat = findPropSeat(selectedProp) || aimedSeat || findNearestSeat();
-    if (!seat) return;
+    // aimedSeat is refreshed per frame, so recheck it against seated remote players.
+    seatSearchHitTaken = false;
+    const freshAimed = aimedSeat && !isSeatOccupiedByRemote(aimedSeat) ? aimedSeat : null;
+    if (aimedSeat && !freshAimed) seatSearchHitTaken = true;
+    const seat = findPropSeat(selectedProp) || freshAimed || findNearestSeat();
+    if (!seat) {
+      if (seatSearchHitTaken) showToast("주변 좌석이 모두 사용 중입니다.");
+      return;
+    }
     if (grabbedProp) cancelGrabbedProp();
     selectedProp = null;
     sittingSeat = {
@@ -5952,16 +6624,18 @@
       return;
     }
     const specialAct = typeof getNearbySpecialInteract === "function" ? getNearbySpecialInteract() : null;
+    const vendingAct = !grabbedProp && !sittingSeat && !aimedDoor ? getNearbyVendingInteract() : null;
     // X puts the cigarette out only when no prop is waiting for the same key
     const extinguishLabel = selectedProp ? "끄기" : "끄기 (X)";
     const smokeSig = smokeSession.lit ? `lit:${extinguishLabel}` : "unlit";
+    const vendingSig = vendingAct ? vendingAct.label : "";
     const sig = grabbedProp
       ? `g:${grabbedProp.id || "new"}:${grabbedProp.def.name}`
       : sittingSeat
       ? `s:${sittingSeat.label}:${sittingSeat.isSmokingSeat ? 1 : 0}:${smokeSig}`
       : specialAct
-      ? `sp:${specialAct.label}:${smokeSig}|${selectedProp ? selectedProp.id : ""}`
-      : `a:${smokeSig}|${aimedDoor ? `${aimedDoor.roomId}:${aimedDoor.isOpen ? 1 : 0}` : ""}|${aimedSeat && aimedSeat.isStatic ? aimedSeat.label : ""}|${selectedProp ? selectedProp.id : ""}`;
+      ? `sp:${specialAct.label}:${vendingSig}:${smokeSig}|${selectedProp ? selectedProp.id : ""}`
+      : `a:${smokeSig}|${vendingSig}|${aimedDoor ? `${aimedDoor.roomId}:${aimedDoor.isOpen ? 1 : 0}` : ""}|${aimedSeat && aimedSeat.isStatic ? aimedSeat.label : ""}|${selectedProp ? selectedProp.id : ""}`;
     if (sig === lastPropActionSig) return;
     lastPropActionSig = sig;
 
@@ -5988,6 +6662,9 @@
           btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">${aimedSeat.label} 앉기 (F)</button>`);
         }
       }
+      if (vendingAct) {
+        btns.push(`<button type="button" class="prop-act-btn ${specialAct ? "" : "primary"}" data-pact="vending">${vendingAct.label}</button>`);
+      }
       if (selectedProp) {
         btns.push(`<span class="prop-action-lbl">${selectedProp.def.name}</span>`);
         if (selectedProp.def.isDisplay) {
@@ -6004,7 +6681,7 @@
     }
     if (smokeSession.lit && !grabbedProp) {
       if (!sittingSeat || !sittingSeat.isSmokingSeat) {
-        btns.push(`<button type="button" class="prop-act-btn" data-pact="puff">${aimedDoor ? "한 모금" : "한 모금 (E)"}</button>`);
+        btns.push(`<button type="button" class="prop-act-btn" data-pact="puff">${aimedDoor || vendingAct ? "한 모금" : "한 모금 (E)"}</button>`);
       }
       btns.push(`<button type="button" class="prop-act-btn" data-pact="extinguish">${extinguishLabel}</button>`);
     }
@@ -6022,6 +6699,12 @@
           e.stopPropagation();
           const sp = typeof getNearbySpecialInteract === "function" ? getNearbySpecialInteract() : null;
           if (sp) sp.run();
+        });
+      } else if (act === "vending") {
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const v = getNearbyVendingInteract();
+          if (v) v.run();
         });
       } else if (act === "del") {
         const startHold = (e) => {
@@ -6170,7 +6853,7 @@
     const isSmoking = smokeSession.lit;
     const curVehicle = vehicleState.activeVehicle || "";
     const curVitaTier = (typeof vitaBuff !== "undefined" && vitaBuff.tier > 0 && now < vitaBuff.expiresAt) ? vitaBuff.tier : 0;
-    const modeSig = `${gameMode}_${isFlying ? 1 : 0}_${isSitting ? 1 : 0}_${isSmoking ? 1 : 0}_${curVehicle}_${curVitaTier}`;
+    const modeSig = `${gameMode}_${isFlying ? 1 : 0}_${isSitting ? 1 : 0}_${isSmoking ? 1 : 0}_${activeSmokeStyle}_${curVehicle}_${curVitaTier}`;
     if (!force && now - lastMoveSentTs < 100) return;
     if (!force && dist < 0.03 && dYaw < 0.04 && modeSig === lastSentMode && now - lastMoveSentTs < 4000) return;
     lastMoveSentTs = now;
@@ -6190,6 +6873,7 @@
       flying: isFlying,
       sitting: isSitting,
       smoking: isSmoking,
+      smokeStyle: activeSmokeStyle,
       vehicle: curVehicle,
       vitaTier: curVitaTier
     });
@@ -6214,6 +6898,7 @@
       flying: isFlying,
       sitting: Boolean(sittingSeat),
       smoking: smokeSession.lit,
+      smokeStyle: activeSmokeStyle,
       vehicle: curVehicle,
       vitaTier: curVitaTier
     });
@@ -6241,7 +6926,7 @@
         }
       }
       if (msg.worldMeta && typeof msg.worldMeta === "object") {
-        currentWorldMeta = Object.assign({}, currentWorldMeta, msg.worldMeta);
+        currentWorldMeta = mergeWorldMeta(currentWorldMeta, msg.worldMeta);
         if (typeof syncPortalModalUI === "function") syncPortalModalUI();
       }
       healSavedBuildingDiff();
@@ -6257,6 +6942,7 @@
         clearAllPlacedProps();
         msg.props.forEach((rec) => addPropInstanceFromData(rec));
         savePlacedProps();
+        cullDistantProps();
       }
       if (msg.doors && typeof msg.doors === "object") {
         roomDoors.forEach((d) => {
@@ -6396,6 +7082,19 @@
           spawnSmokePuff(new THREE.Vector3(sx, smoker.grp.position.y + 1.55, sz), -Math.sin(smoker.targetYaw) * 0.35, 0.42, -Math.cos(smoker.targetYaw) * 0.35, 0.22, 1.9, 0.5);
         }
       }
+    } else if (msg.type === "smoke_fx" && msg.cid) {
+      if (msg.cid === clientId) return;
+      const smoker = remotePlayers.get(msg.cid);
+      if (msg.kind === "ring") {
+        if (smoker) {
+          smoker.smokeExhaledCount = 8;
+          if (isRemoteSmokeNear(smoker.grp.position)) spawnRemoteSmokeRing(smoker);
+        }
+      } else if (msg.kind === "share_light" && msg.targetCid === clientId) {
+        const fromName = typeof msg.fromName === "string" && msg.fromName ? msg.fromName : "누군가";
+        showToast(`${fromName}님이 불을 빌려갔습니다.`);
+        if (smoker) spawnShareLightSpark(smoker.grp.position);
+      }
     } else if (msg.type === "chat" && msg.message) {
       // Older clients may still post tagged control lines (coin transfers etc.); they are never shown.
       if (typeof msg.message.text === "string" && /^\[(COIN_SEND|UNIQUE_BOUGHT|PEBBLE|VEH):/.test(msg.message.text)) return;
@@ -6404,7 +7103,7 @@
         showRemoteSpeechBubble(msg.message.cid, msg.message.text);
       }
     } else if (msg.type === "world_meta" && msg.worldMeta) {
-      currentWorldMeta = Object.assign({}, currentWorldMeta, msg.worldMeta);
+      currentWorldMeta = mergeWorldMeta(currentWorldMeta, msg.worldMeta);
       updateRoomHud();
       if (typeof syncPortalModalUI === "function") syncPortalModalUI();
     } else if (msg.type === "world_reset") {
@@ -6696,6 +7395,9 @@
       drawRoomSignCanvas(rec.cv, label, status);
       rec.tex.needsUpdate = true;
     });
+    // Every room-assignment change (init, rooms_update, claim/release, reset) passes through here.
+    refreshRoomDoorNameplates();
+    refreshLobbyDirectoryBoard();
   }
 
   function getContextRoom() {
@@ -6800,7 +7502,7 @@
   function updateRoomHud() {
     if (isPersonalWorld()) {
       const ownerLabel = currentWorldMeta.ownerName || currentWorldId.replace(/^home-/, "");
-      const nextLabel = `🏠 ${ownerLabel}의 개인 월드 (32×32)`;
+      const nextLabel = `🏠 ${ownerLabel}의 개인 월드 (64×64)`;
       if (hudRoomLabel && nextLabel !== lastRoomHudText) {
         lastRoomHudText = nextLabel;
         hudRoomLabel.textContent = nextLabel;
@@ -6911,6 +7613,44 @@
     }
   }
 
+  // Mirrors the worker's public-space table: roads, plazas, the pavilion and its walkway, and the
+  // portal pad, plus a 1-block ring, from the ground up to y = 7. Inclusive [x0, x1, z0, z1].
+  const PUBLIC_SPACE_RECTS = [
+    [-2, 1, 16, 40],
+    [-2, 1, -36, -15],
+    [19, 24, -1, 1],
+    [-44, -28, -1, 1],
+    [-36, 41, 20, 24],
+    [21, 24, -18, 20],
+    [-6, 5, 30, 36],
+    [-16, 16, 32, 34],
+    [-40, -33, -4, 4],
+    [-37, -36, -14, 14],
+    [-29, -19, 7, 16],
+    [-29, -27, 1, 8],
+    [7, 9, 16, 18]
+  ];
+  const PUBLIC_SPACE_MARGIN = 1;
+  function isPublicSpaceBuffer(bx, by, bz) {
+    if (by < 0 || by > 7) return false;
+    for (let i = 0; i < PUBLIC_SPACE_RECTS.length; i++) {
+      const [x0, x1, z0, z1] = PUBLIC_SPACE_RECTS[i];
+      if (bx >= x0 - PUBLIC_SPACE_MARGIN && bx <= x1 + PUBLIC_SPACE_MARGIN && bz >= z0 - PUBLIC_SPACE_MARGIN && bz <= z1 + PUBLIC_SPACE_MARGIN) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Lab GitHub members (not guests) count as members for the "members" visitor tier.
+  function canVisitorBuildHere() {
+    const access = normalizeVisitorAccess(currentWorldMeta.visitorAccess, currentWorldMeta.allowVisitors);
+    if (access === "all") return { ok: true };
+    if (access === "members" && authState.ghLogin && !authState.isGuest) return { ok: true };
+    if (access === "members") return { ok: false, reason: "이 개인 월드는 연구실 GitHub 멤버만 함께 건축할 수 있습니다." };
+    return { ok: false, reason: "이 개인 월드는 현재 구경 모드입니다. (주인이 방문자 건축을 켜면 가능)" };
+  }
+
   function canEditAt(bx, by, bz, op) {
     const adminCanDestroy = Boolean(authState.isHuiyeol && adminDestroyMode);
     if (by <= WORLD_MIN_Y) {
@@ -6920,8 +7660,8 @@
       if (op === "del" && bx >= -3 && bx <= 3 && bz >= 8 && bz <= 13 && by >= 2 && by <= 3 && !adminCanDestroy) {
         return { ok: false, reason: "귀환 포탈 광장은 부술 수 없습니다." };
       }
-      if (isMyPersonalWorld() || currentWorldMeta.allowVisitors) return { ok: true };
-      return { ok: false, reason: "이 개인 월드는 현재 구경 모드입니다. (주인이 방문자 건축을 켜면 가능)" };
+      if (isMyPersonalWorld()) return { ok: true };
+      return canVisitorBuildHere();
     }
     // Main World: protect ALL pre-built base structures (311 building, parks, parking lot, roads, street lamps, ground)
     if (op === "del" && getBaseBlockAt(bx, by, bz) !== null && !adminCanDestroy) {
@@ -6930,6 +7670,14 @@
         reason: authState.isHuiyeol
           ? "안전 잠금: 상단 [관리자 파괴: OFF]를 ON으로 켜야 기본 구조물·가로등·지형을 부술 수 있습니다."
           : "기본 연구실·공원·주차장·가로등 구조물은 부술 수 없습니다. (직접 설치한 블록만 삭제 가능)"
+      };
+    }
+    if (op !== "del" && !adminCanDestroy && isPublicSpaceBuffer(bx, by, bz)) {
+      return {
+        ok: false,
+        reason: authState.isHuiyeol
+          ? "안전 잠금: [관리자 파괴: ON] 상태에서만 공용 도로·광장·흡연장·포탈 주변에 블록을 둘 수 있습니다."
+          : "공용 도로·광장·흡연장·포탈과 그 가장자리 1칸에는 블록을 설치할 수 없습니다."
       };
     }
     if (isRooftopTerrace(bx, by, bz)) {
@@ -7294,7 +8042,7 @@
     ctx.fillText("E", w - offX * 0.5, h * 0.5);
 
     if (isPersonalWorld()) {
-      // Personal World 32x32 Return Portal Pad on Minimap
+      // Personal World 64x64 Return Portal Pad on Minimap
       ctx.fillStyle = "#38bdf8";
       ctx.fillRect(toMapX(-3), toMapY(8), toMapX(4) - toMapX(-3), toMapY(14) - toMapY(8));
       ctx.fillStyle = "#5eead4";
@@ -8079,8 +8827,11 @@
       return;
     }
     if (e.code === "KeyE" && !e.repeat && isPlaying) {
+      const vendingAct = sittingSeat ? null : getNearbyVendingInteract();
       if (sittingSeat && sittingSeat.isSmokingSeat) triggerSmokePuff();
+      else if (smokeSession.lit && smokeAnim.puffPhase >= 0) triggerSmokePuff();
       else if (aimedDoor) toggleRoomDoor(aimedDoor);
+      else if (vendingAct) vendingAct.run();
       else if (smokeSession.lit && !grabbedProp) triggerSmokePuff();
       else placeTargetBlock();
       return;
@@ -9078,6 +9829,11 @@
 
     updateElevatorDoors(dt);
     updateRoomDoors(dt);
+    updateServerRackLeds(ts);
+    if (ts - lastPropCullTs >= PROP_CULL_INTERVAL_MS) {
+      lastPropCullTs = ts;
+      cullDistantProps();
+    }
 
     if (isPlaying && !elevatorBusy) {
       const jumpPressed = keys.has("Space") || touchJumpHeld;
@@ -9399,8 +10155,8 @@
             raiseAmt = 0;
           }
 
-          if (t >= 1.25 && t <= 2.10) {
-            const expected = Math.floor(((t - 1.25) / 0.85) * 8);
+          if (t >= 1.45 && t <= 2.20) {
+            const expected = Math.floor(((t - 1.45) / 0.75) * 8);
             while (entry.smokeExhaledCount < expected && entry.smokeExhaledCount < 8) {
               entry.smokeExhaledCount++;
               if (!smokeNear) continue;
@@ -9716,7 +10472,7 @@
   function syncPortalModalUI() {
     if (portalCurrentLabel) {
       portalCurrentLabel.textContent = isPersonalWorld()
-        ? `🌀 월드 포탈 · 현재: ${currentWorldMeta.ownerName || currentWorldId.slice(5)}의 개인 월드 (32×32)`
+        ? `🌀 월드 포탈 · 현재: ${currentWorldMeta.ownerName || currentWorldId.slice(5)}의 개인 월드 (64×64)`
         : "🌀 월드 포탈 · 현재: 311 메인 월드 (128×128)";
     }
     if (btnPortalMain) btnPortalMain.classList.toggle("hidden", !isPersonalWorld());
@@ -9725,14 +10481,14 @@
       portalOwnerControls.classList.toggle("hidden", !showOwner);
       portalOwnerControls.style.display = showOwner ? "flex" : "none";
       if (btnPortalToggleVisitors) {
-        btnPortalToggleVisitors.textContent = currentWorldMeta.allowVisitors
-          ? "방문자 건축: 허용 중 (클릭해 끄기)"
-          : "방문자 건축: 구경만 허용 (클릭해 켜기)";
+        const access = normalizeVisitorAccess(currentWorldMeta.visitorAccess, currentWorldMeta.allowVisitors);
+        const next = VISITOR_ACCESS_LEVELS[(VISITOR_ACCESS_LEVELS.indexOf(access) + 1) % VISITOR_ACCESS_LEVELS.length];
+        btnPortalToggleVisitors.textContent = `방문자: ${VISITOR_ACCESS_LABELS[access]} (클릭 → ${VISITOR_ACCESS_LABELS[next]})`;
       }
     }
   }
 
-  async function registerMyPersonalWorld(wid, allowVisitorsOpt) {
+  async function registerMyPersonalWorld(wid, visitorAccessOpt) {
     if (!MP_WORKER_ORIGIN || !wid || wid === "main" || !wsAuthTicket) return;
     const ownerName = !authState.isGuest ? authState.name : (authState.isGoogleVisitor ? authState.name : `게스트(${wid.slice(-5)})`);
     const ownerKey = !authState.isGuest
@@ -9744,7 +10500,11 @@
       ownerName,
       title: `${ownerName}의 개인 월드`
     };
-    if (allowVisitorsOpt !== undefined) payload.allowVisitors = Boolean(allowVisitorsOpt);
+    // Both fields go out so an older registry that only knows allowVisitors stays in step.
+    if (visitorAccessOpt !== undefined) {
+      payload.visitorAccess = normalizeVisitorAccess(visitorAccessOpt, false);
+      payload.allowVisitors = payload.visitorAccess !== "view";
+    }
     try {
       await fetch(`${MP_WORKER_ORIGIN}/api/worlds`, {
         method: "POST",
@@ -9781,7 +10541,8 @@
       row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.22);margin-bottom:8px;";
       const isCur = w.worldId === currentWorldId;
       const info = document.createElement("div");
-      info.innerHTML = `<div style="font-weight:700;color:#f8fafc;font-size:13.5px;">🏠 ${String(w.title || w.ownerName || w.worldId).replace(/</g, "&lt;")}</div><div class="mono" style="font-size:11px;color:#94a3b8;">32×32 · ${w.allowVisitors ? "방문자 건축 허용" : "구경 모드"}</div>`;
+      const access = normalizeVisitorAccess(w.visitorAccess, Boolean(w.allowVisitors));
+      info.innerHTML = `<div style="font-weight:700;color:#f8fafc;font-size:13.5px;">🏠 ${String(w.title || w.ownerName || w.worldId).replace(/</g, "&lt;")}</div><div class="mono" style="font-size:11px;color:#94a3b8;">64×64 <span class="world-access-badge access-${access}">${VISITOR_ACCESS_LABELS[access]}</span></div>`;
       const goBtn = document.createElement("button");
       goBtn.type = "button";
       goBtn.className = "hud-btn";
@@ -9844,14 +10605,16 @@
     currentWorldId = targetId;
     syncTourSectionUI();
     if (targetId === "main") {
-      currentWorldMeta = { worldId: "main", ownerKey: "", ownerName: "311 메인 월드", allowVisitors: false };
+      currentWorldMeta = { worldId: "main", ownerKey: "", ownerName: "311 메인 월드", allowVisitors: false, visitorAccess: "view" };
     } else {
       const defaultSlug = targetId.replace(/^home-/, "");
+      const visitorAccess = normalizeVisitorAccess(metaOpt && metaOpt.visitorAccess, Boolean(metaOpt && metaOpt.allowVisitors));
       currentWorldMeta = {
         worldId: targetId,
         ownerKey: (metaOpt && metaOpt.ownerKey) || defaultSlug,
         ownerName: (metaOpt && metaOpt.ownerName) || defaultSlug,
-        allowVisitors: Boolean(metaOpt && metaOpt.allowVisitors)
+        allowVisitors: visitorAccess !== "view",
+        visitorAccess
       };
     }
 
@@ -9893,7 +10656,7 @@
     showToast(
       targetId === "main"
         ? "🏛️ 311 메인 월드 (128×128)로 이동했습니다!"
-        : `🌀 ${currentWorldMeta.ownerName}의 개인 월드 (32×32)에 도착했습니다!`
+        : `🌀 ${currentWorldMeta.ownerName}의 개인 월드 (64×64)에 도착했습니다!`
     );
     relockPointerIfPlaying();
   }
@@ -9921,19 +10684,28 @@
   if (btnPortalToggleVisitors) {
     btnPortalToggleVisitors.addEventListener("click", async () => {
       if (!isPersonalWorld() || !isMyPersonalWorld()) return;
-      const nextAllow = !currentWorldMeta.allowVisitors;
+      // Cycles 구경만 -> 멤버 건축 -> 모두 건축 -> 구경만.
+      const access = normalizeVisitorAccess(currentWorldMeta.visitorAccess, currentWorldMeta.allowVisitors);
+      const nextAccess = VISITOR_ACCESS_LEVELS[(VISITOR_ACCESS_LEVELS.indexOf(access) + 1) % VISITOR_ACCESS_LEVELS.length];
+      const nextAllow = nextAccess !== "view";
       const res = await postAction({
         action: "world_settings",
+        visitorAccess: nextAccess,
         allowVisitors: nextAllow,
         ownerName: currentWorldMeta.ownerName || authState.name,
         name: authState.name,
         ghLogin: authState.ghLogin
       });
       if (res && res.ok) {
-        currentWorldMeta.allowVisitors = nextAllow;
-        registerMyPersonalWorld(currentWorldId, nextAllow);
+        currentWorldMeta = mergeWorldMeta(currentWorldMeta, { visitorAccess: nextAccess, allowVisitors: nextAllow });
+        registerMyPersonalWorld(currentWorldId, nextAccess);
         syncPortalModalUI();
-        showToast(nextAllow ? "방문자 함께 건축이 허용되었습니다!" : "방문자 구경 전용 모드로 전환했습니다.");
+        const toastByAccess = {
+          view: "방문자 구경 전용 모드로 전환했습니다.",
+          members: "연구실 GitHub 멤버만 함께 건축할 수 있습니다.",
+          all: "모든 방문자가 함께 건축할 수 있습니다."
+        };
+        showToast(toastByAccess[nextAccess]);
       }
     });
   }
@@ -9945,6 +10717,34 @@
     });
   }
 
+  // Free smoking-style vending: the pavilion machine (main world) and any placed vending_machine prop.
+  // E also places blocks, so the machine only takes the key when the player stands close and faces it.
+  const VENDING_LABEL = "자판기: 흡연 스타일 변경 (E)";
+  function isFacingPoint(x, z, maxDist) {
+    const dx = x - player.x;
+    const dz = z - player.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > maxDist) return false;
+    if (dist < 0.05) return true;
+    return (dx * -Math.sin(player.yaw) + dz * -Math.cos(player.yaw)) / dist > 0.5;
+  }
+  function getNearbyVendingInteract() {
+    if (sittingSeat || grabbedProp) return null;
+    const spot = !isPersonalWorld() ? pavilionVendingSpot : null;
+    // The spot is 0.8m in front of the pavilion machine, so face the machine itself (0.8m further -Z).
+    if (spot && Math.abs(player.y - spot.y) < 1.6 && Math.hypot(player.x - spot.x, player.z - spot.z) < 1.4 && isFacingPoint(spot.x, spot.z - 0.8, 2.4)) {
+      return { label: VENDING_LABEL, run: cycleSmokeStyle };
+    }
+    for (let i = 0; i < placedProps.length; i++) {
+      const pr = placedProps[i];
+      if (pr.typeId !== "vending_machine") continue;
+      if (Math.abs(player.y - pr.y) < 1.6 && isFacingPoint(pr.x, pr.z, 1.8)) {
+        return { label: VENDING_LABEL, run: cycleSmokeStyle };
+      }
+    }
+    return null;
+  }
+
   function getNearbySpecialInteract() {
     const pPos = getActivePortalPos();
     const dPortal = Math.hypot(player.x - pPos.x, player.z - pPos.z);
@@ -9953,6 +10753,14 @@
         label: isPersonalWorld() ? "🌀 메인 / 다른 월드 포탈 열기 (F)" : "🌀 개인 월드 포탈 열기 (F)",
         run: openPortalModal
       };
+    }
+    if (!isPersonalWorld()) {
+      for (let i = 0; i < labLoungeSpots.length; i++) {
+        const s = labLoungeSpots[i];
+        if (Math.hypot(player.x - s.x, player.z - s.z) < 1.6 && Math.abs(player.y - s.y) < 1.8) {
+          return { label: s.label, run: s.run };
+        }
+      }
     }
     for (let i = 0; i < placedProps.length; i++) {
       const pr = placedProps[i];
@@ -10176,6 +10984,7 @@
   buildElevatorDoors();
   buildBuildingExteriorSign();
   buildWorldProps();
+  buildLabAmenities();
   renderPropMenu();
   renderInvMenu();
   applyTimeOfDay();

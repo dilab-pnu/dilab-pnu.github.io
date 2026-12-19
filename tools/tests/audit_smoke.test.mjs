@@ -1303,13 +1303,14 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.equal(guardedResets.length, 2, "Both reset buttons ask first");
   assert.equal((gameSrc.match(/action: "reset"/g) || []).length, 1);
 
-  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.4</);
-  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.4 /);
+  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.5</);
+  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.5 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261219d"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261219e"`), `${asset} must carry the release cache key`);
   }
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed61";/);
-  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed60/);
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed62";/);
+  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[01]\b/);
+  assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
 
 test("YHIH security permission matrix (cid impersonation, ownership, empty room, guest cap, pavilion) & client PBR/flight/minimap", async () => {
@@ -1518,8 +1519,8 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
   assert.doesNotMatch(gameSrc, /if \(isFlying && gameMode === "creative" && authState\.isHuiyeol\)/);
   assert.match(gameSrc, /const sx0 = toMapX\(-29\);[\s\S]*const sy1 = toMapY\(16\);/);
   assert.match(yhihHtml, /id="btn-fly-down"/);
-  assert.equal(verJson.version, "0.5.4");
-  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.4";/);
+  assert.equal(verJson.version, "0.5.5");
+  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.5";/);
 });
 
 test("YHIH worker: smoke_puff needs a joined player and allows 6 puffs per 10 seconds", async () => {
@@ -1547,6 +1548,137 @@ test("YHIH worker: smoke_puff needs a joined player and allows 6 puffs per 10 se
   assert.equal(limited.status, 429);
   assert.equal(limited.body.error, "잠시 후 다시 시도해 주세요.");
   assert.equal(puffEvents(), 6, "A rejected puff is not broadcast");
+});
+
+test("YHIH worker: smoke_fx broadcasts rings and shared lights, and smokeStyle is sanitized", async () => {
+  const { room, events } = await openWorldRoom();
+  let current = { cid: "smoker", authKind: "github", verifiedGhLogin: "alice", verifiedName: "alice", verifiedOwnerKey: "alice", player: null };
+  const ws = {
+    readyState: 1,
+    deserializeAttachment: () => current,
+    serializeAttachment: (next) => { current = next; },
+    send: () => {}
+  };
+  const fx = (data) => room.handleAction({ action: "smoke_fx", ...data }, ws);
+  const fxEvents = () => JSON.parse(JSON.stringify(events.filter((e) => e.type === "smoke_fx")));
+
+  assert.equal((await fx({ kind: "ring" })).status, 403, "Not joined yet");
+
+  const joined = await room.handleAction({ action: "join", x: -23.6, y: 3, z: 12.6, smoking: true, smokeStyle: "SLIM" }, ws);
+  assert.equal(joined.status, 200);
+  assert.equal(joined.body.player.smokeStyle, "slim", "Case is normalised");
+  await room.handleAction({ action: "move", x: -23.5, y: 3, z: 12.6 }, ws);
+  assert.equal(current.player.smokeStyle, "slim", "A move without a style keeps the current one");
+  await room.handleAction({ action: "move", x: -23.4, y: 3, z: 12.6, smokeStyle: "cigar<script>" }, ws);
+  assert.equal(current.player.smokeStyle, "classic", "Unknown styles fall back to classic");
+  await room.handleAction({ action: "move", x: -23.3, y: 3, z: 12.6, smokeStyle: "vape" }, ws);
+  const lastMove = JSON.parse(JSON.stringify(events.filter((e) => e.type === "player_move").at(-1)));
+  assert.equal(lastMove.player.smokeStyle, "vape", "Other players see the style");
+
+  const badKind = await fx({ kind: "fireworks" });
+  assert.equal(badKind.status, 400);
+  assert.equal(badKind.body.error, "Invalid smoke effect");
+  assert.equal((await fx({})).status, 400);
+  assert.equal(fxEvents().length, 0, "Rejected effects are not broadcast");
+
+  assert.equal((await fx({ kind: "ring", targetCid: "someone" })).status, 200);
+  assert.equal((await fx({ kind: "share_light", targetCid: "bob_cid" })).status, 200);
+  assert.deepEqual(fxEvents(), [
+    { type: "smoke_fx", cid: "smoker", fromName: "alice", kind: "ring", targetCid: "" },
+    { type: "smoke_fx", cid: "smoker", fromName: "alice", kind: "share_light", targetCid: "bob_cid" }
+  ]);
+
+  for (let i = 3; i <= 8; i++) assert.equal((await fx({ kind: "ring" })).status, 200, `Effect ${i} is allowed`);
+  const limited = await fx({ kind: "ring" });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error, "잠시 후 다시 시도해 주세요.");
+  assert.equal(fxEvents().length, 8, "Eight effects per ten seconds");
+});
+
+test("YHIH worker: personal worlds are 64x64 with view, members and all visitor tiers", async () => {
+  const { room, act, events } = await openWorldRoom({ worldId: "home-alice", ownerKey: "alice", ownerName: "Alice", allowVisitors: false });
+
+  // Bounds -32..31 on both axes
+  for (const [x, z] of [[-32, -32], [31, 31], [-32, 31], [0, 0]]) {
+    assert.equal((await act(ALICE, setBlock(x, 3, z, "stone"))).status, 200, `${x},${z} is inside`);
+  }
+  for (const [x, z] of [[-33, 0], [32, 0], [0, -33], [0, 32]]) {
+    const res = await act(ALICE, setBlock(x, 3, z, "stone"));
+    assert.equal(res.status, 403, `${x},${z} is outside`);
+    assert.equal(res.body.error, "월드 범위를 벗어난 위치입니다.");
+  }
+
+  // view: nobody but the owner builds
+  assert.equal(JSON.parse(JSON.stringify(room.getWorldMeta())).visitorAccess, "view");
+  const bobView = await act(BOB, setBlock(5, 3, 5, "stone"));
+  assert.equal(bobView.status, 403);
+  assert.equal(bobView.body.error, "이 개인 월드는 현재 구경 모드입니다.");
+  assert.equal((await act(VISITOR, setBlock(5, 3, 6, "stone"))).status, 403);
+
+  // members: lab GitHub members build, guests do not
+  const toMembers = await act(ALICE, { action: "world_settings", visitorAccess: "members", allowVisitors: true });
+  assert.equal(toMembers.status, 200);
+  assert.equal(toMembers.body.worldMeta.visitorAccess, "members");
+  assert.equal(toMembers.body.worldMeta.allowVisitors, true, "Older clients see the tier as allowed");
+  const metaEvent = JSON.parse(JSON.stringify(events.filter((e) => e.type === "world_meta").at(-1)));
+  assert.equal(metaEvent.worldMeta.visitorAccess, "members");
+  assert.equal((await act(BOB, setBlock(5, 3, 5, "stone"))).status, 200);
+  const guestMembers = await act(VISITOR, setBlock(5, 3, 6, "stone"));
+  assert.equal(guestMembers.status, 403);
+  assert.equal(guestMembers.body.error, "이 개인 월드는 연구실 GitHub 멤버만 함께 건축할 수 있습니다.");
+  assert.equal((await act(VISITOR, putProp("p_guest", "sofa", 4, 3, 4))).status, 403, "Furniture follows the same tier");
+
+  // all: guests build too
+  assert.equal((await act(ALICE, { action: "world_settings", visitorAccess: "all" })).status, 200);
+  assert.equal((await act(VISITOR, setBlock(5, 3, 6, "stone"))).status, 200);
+
+  // Only the owner changes the tier
+  assert.equal((await act(BOB, { action: "world_settings", visitorAccess: "view" })).status, 403);
+
+  // Legacy clients send only allowVisitors: true means all, false means view
+  assert.equal((await act(ALICE, { action: "world_settings", allowVisitors: false })).status, 200);
+  assert.equal(JSON.parse(JSON.stringify(room.getWorldMeta())).visitorAccess, "view");
+  assert.equal((await act(BOB, setBlock(6, 3, 6, "stone"))).status, 403);
+  assert.equal((await act(ALICE, { action: "world_settings", allowVisitors: true })).status, 200);
+  assert.equal(JSON.parse(JSON.stringify(room.getWorldMeta())).visitorAccess, "all");
+  assert.equal((await act(VISITOR, setBlock(6, 3, 7, "stone"))).status, 200);
+
+  // A meta row written before the tier column existed reads through allow_visitors
+  room.setWorldMeta("home-alice", "alice", "Alice", true);
+  assert.equal(JSON.parse(JSON.stringify(room.getWorldMeta())).visitorAccess, "all");
+  room.setWorldMeta("home-alice", "alice", "Alice", undefined, "members");
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(room.getWorldMeta())),
+    { worldId: "home-alice", ownerKey: "alice", ownerName: "Alice", allowVisitors: true, visitorAccess: "members" }
+  );
+
+  const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  assert.match(workerSrc, /ALTER TABLE personal_worlds ADD COLUMN visitor_access TEXT NOT NULL DEFAULT ''/);
+});
+
+test("YHIH worker: public roads, plazas, pavilion and portal keep a 1-block build-free edge", async () => {
+  const { act } = await openWorldRoom();
+  const blocked = [
+    [0, 3, 25, "south walkway"],
+    [2, 3, 28, "walkway edge, 1 block out"],
+    [-24, 3, 6, "pavilion edge"],
+    [-28, 4, 4, "covered walkway"],
+    [8, 3, 19, "portal pad edge"],
+    [30, 3, 25, "south avenue edge"]
+  ];
+  for (const [x, y, z, label] of blocked) {
+    const res = await act(ALICE, setBlock(x, y, z, "stone"));
+    assert.equal(res.status, 403, label);
+    assert.equal(res.body.error, "공용 도로·광장·흡연장·포탈과 그 가장자리 1칸에는 블록을 설치할 수 없습니다.");
+  }
+  assert.equal((await act(ALICE, setBlock(3, 3, 28, "stone"))).status, 200, "Two blocks from the walkway");
+  assert.equal((await act(ALICE, setBlock(0, 9, 25, "stone"))).status, 200, "Above the protected height");
+
+  const adminNoOverride = await act(ADMIN, setBlock(0, 3, 26, "stone"));
+  assert.equal(adminNoOverride.status, 403);
+  assert.match(adminNoOverride.body.error, /관리자 파괴: ON/);
+  assert.equal((await act(ADMIN, setBlock(0, 3, 26, "stone", { adminOverride: true }))).status, 200, "Admin override");
+  assert.equal((await act(ADMIN, delBlock(0, 3, 26))).status, 200, "Removing a placed block from the edge is always allowed");
 });
 
 // Minimal stand-ins for the THREE and canvas calls made by createFxSystem().
@@ -1675,32 +1807,39 @@ test("YHIH client: smoking is free, stays outside building 311 and shares the po
   // Run the session functions themselves against a stubbed game state
   const signatures = [
     /function isInside311Building\(/, /function lightCigarette\(/, /function extinguishCigarette\(/,
-    /function triggerSmokePuff\(/, /function isRemoteSmokeNear\(/
+    /function triggerSmokePuff\(/, /function isRemoteSmokeNear\(/, /function tryStartSmokeRing\(/,
+    /function findShareLightPartner\(/, /function shareLightWith\(/
   ];
-  const constants = gameSrc.match(/const (?:SMOKE_BURN_PER_PUFF|REMOTE_SMOKE_CULL_SQ) = .*;|const smokeSession = .*;/g).join("\n");
+  const constants = gameSrc
+    .match(/const (?:SMOKE_BURN_PER_PUFF|REMOTE_SMOKE_CULL_SQ|SMOKE_RING_[A-Z_]+|SHARE_LIGHT_RANGE) = .*;|const smokeSession = .*;/g)
+    .join("\n");
   const toasts = [];
   const actions = [];
+  const sounds = [];
+  const sparks = [];
   const state = {
     player: { x: -23.6, y: 3.1, z: 12.6 },
     smokeAnim: { idleClock: 0, puffPhase: -1, exhaledCount: 0, wispAccum: 0 },
     performance: { now: () => 1234 },
     personal: false,
     multiplayerConnected: true,
+    remotePlayers: new Map(),
     setCigaretteLength() {},
     renderPropActionBar() {},
-    playVoxelSfx() {},
+    playVoxelSfx: (kind) => sounds.push(kind),
+    spawnShareLightSpark: (pos) => sparks.push(pos),
     sendMove: () => actions.push("move"),
-    postAction: (p) => actions.push(p.action),
+    postAction: (p) => actions.push(p.action === "smoke_fx" ? `smoke_fx:${p.kind}:${p.targetCid || ""}` : p.action),
     showToast: (text) => toasts.push(text)
   };
   state.resetSmokingPose = () => { state.smokeAnim.puffPhase = -1; };
   state.isPersonalWorld = () => state.personal;
   vm.runInNewContext(
     `${constants}\n${signatures.map((s) => loadFunctionFromSource(gameSrc, s)).join("\n")}\n` +
-      "this.api = { smokeSession, isInside311Building, extinguishCigarette, triggerSmokePuff, isRemoteSmokeNear };",
+      "this.api = { smokeSession, isInside311Building, extinguishCigarette, triggerSmokePuff, isRemoteSmokeNear, tryStartSmokeRing, findShareLightPartner };",
     state
   );
-  const { smokeSession, isInside311Building, extinguishCigarette, triggerSmokePuff, isRemoteSmokeNear } = state.api;
+  const { smokeSession, isInside311Building, extinguishCigarette, triggerSmokePuff, isRemoteSmokeNear, tryStartSmokeRing, findShareLightPartner } = state.api;
 
   triggerSmokePuff();
   assert.equal(smokeSession.lit, true, "One press lights the cigarette without any economy state");
@@ -1732,6 +1871,239 @@ test("YHIH client: smoking is free, stays outside building 311 and shares the po
   assert.equal(isRemoteSmokeNear({ x: 12, y: 8, z: 8 }), false, "Height counts toward the 16 m limit");
   assert.match(gameSrc, /const smokeNear = isRemoteSmokeNear\(entry\.grp\.position\);/);
   assert.match(gameSrc, /&& isRemoteSmokeNear\(smoker\.grp\.position\)\)/);
+
+  // Smoke ring: one attempt per puff, and only a press inside 0.60-1.05 s of the puff counts.
+  state.personal = false;
+  state.player = { x: -23.6, y: 3.1, z: 12.6 };
+  toasts.length = 0;
+  actions.length = 0;
+  triggerSmokePuff();
+  state.smokeAnim.puffPhase = 0.3;
+  assert.equal(tryStartSmokeRing(), false, "Too early");
+  state.smokeAnim.puffPhase = 0.8;
+  assert.equal(tryStartSmokeRing(), false, "A missed press uses up the attempt for this puff");
+  assert.deepEqual(toasts, [], "A missed ring is silent");
+  state.smokeAnim.puffPhase = -1;
+  triggerSmokePuff();
+  assert.equal(state.smokeAnim.ringAttempted, false, "A new puff resets the attempt");
+  state.smokeAnim.puffPhase = 0.8;
+  triggerSmokePuff();
+  assert.equal(state.smokeAnim.ringPending, true, "A press during a puff is the ring attempt");
+  assert.deepEqual(toasts, ["연기 고리 준비!"]);
+  assert.ok(sounds.includes("smoke_ring"));
+  state.smokeAnim.puffPhase = -1;
+  triggerSmokePuff();
+  state.smokeAnim.puffPhase = 1.2;
+  assert.equal(tryStartSmokeRing(), false, "After the exhale window");
+  assert.match(gameSrc, /if \(multiplayerConnected\) postAction\(\{ action: "smoke_fx", kind: "ring" \}\);/);
+
+  // Share a light: lighting up within 2 m of a lit remote smoker borrows their ember.
+  extinguishCigarette("off");
+  state.remotePlayers.set("c_far", { data: { smoking: true, name: "Far" }, grp: { position: { x: -21.0, y: 3.1, z: 12.6 } } });
+  state.remotePlayers.set("c_unlit", { data: { smoking: false, name: "Unlit" }, grp: { position: { x: -23.1, y: 3.1, z: 12.6 } } });
+  assert.equal(findShareLightPartner(), null, "2.6 m away, or not smoking");
+  state.remotePlayers.set("c_near", { data: { smoking: true, name: "민지" }, grp: { position: { x: -22.4, y: 3.6, z: 12.6 } } });
+  assert.equal(findShareLightPartner().cid, "c_near");
+  toasts.length = 0;
+  actions.length = 0;
+  triggerSmokePuff();
+  assert.deepEqual(toasts, ["민지님에게 불을 빌렸습니다."]);
+  assert.deepEqual(actions, ["move", "smoke_fx:share_light:c_near", "smoke_puff"]);
+  assert.equal(sparks.length, 1);
+  extinguishCigarette("");
+  state.remotePlayers.get("c_near").grp.position.y = 6.0;
+  assert.equal(findShareLightPartner(), null, "Height counts toward the 2 m range");
+
+  // Receiving: rings only near the smoker; the light toast only for the targeted player.
+  const fxBranch = gameSrc.slice(gameSrc.indexOf('msg.type === "smoke_fx"'), gameSrc.indexOf('msg.type === "chat"'));
+  assert.match(fxBranch, /smoker\.smokeExhaledCount = 8;\s+if \(isRemoteSmokeNear\(smoker\.grp\.position\)\) spawnRemoteSmokeRing\(smoker\);/);
+  assert.match(fxBranch, /msg\.kind === "share_light" && msg\.targetCid === clientId/);
+  assert.match(fxBranch, /님이 불을 빌려갔습니다\./);
+});
+
+test("YHIH client: free smoking styles cycle at the vending machine and travel with the player", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const consts = gameSrc.match(/const SMOKE_STYLES = .*;|const SMOKE_STYLE_LABELS = .*;|const SMOKE_STYLE_STORAGE_KEY = .*;/g).join("\n");
+  const store = new Map();
+  const toasts = [];
+  let moves = 0;
+  const ctx = {
+    localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) },
+    applySmokeStyleToRig() {},
+    playVoxelSfx() {},
+    renderPropActionBar() {},
+    showToast: (t) => toasts.push(t),
+    sendMove: () => { moves++; }
+  };
+  vm.runInNewContext(
+    `${consts}\nlet lastPropActionSig = "";\n${loadFunctionFromSource(gameSrc, /function loadSmokeStyle\(\) \{/)}\n` +
+      `let activeSmokeStyle = loadSmokeStyle();\n${loadFunctionFromSource(gameSrc, /function cycleSmokeStyle\(\) \{/)}\n` +
+      "this.api = { cycleSmokeStyle, loadSmokeStyle, style: () => activeSmokeStyle };",
+    ctx
+  );
+  assert.equal(ctx.api.style(), "classic", "Nothing saved yet");
+  ctx.api.cycleSmokeStyle();
+  ctx.api.cycleSmokeStyle();
+  ctx.api.cycleSmokeStyle();
+  assert.deepEqual(toasts, ["스타일 변경: 슬림 (무료)", "스타일 변경: 전자담배 (무료)", "스타일 변경: 클래식 (무료)"]);
+  assert.equal(store.get("yhih_smoke_style_v1"), "classic");
+  assert.equal(moves, 3, "Every change is pushed to the other players");
+  store.set("yhih_smoke_style_v1", "vape");
+  assert.equal(ctx.api.loadSmokeStyle(), "vape");
+  store.set("yhih_smoke_style_v1", "cigar");
+  assert.equal(ctx.api.loadSmokeStyle(), "classic", "Unknown saved styles fall back");
+
+  assert.match(loadFunctionFromSource(gameSrc, /function sendMove\(/), /smokeStyle: activeSmokeStyle,/);
+  assert.match(loadFunctionFromSource(gameSrc, /function joinRoom\(/), /smokeStyle: activeSmokeStyle,/);
+  const vending = loadFunctionFromSource(gameSrc, /function getNearbyVendingInteract\(\) \{/);
+  assert.match(vending, /pavilionVendingSpot/);
+  assert.match(vending, /pr\.typeId !== "vending_machine"/);
+  assert.match(gameSrc, /const VENDING_LABEL = "자판기: 흡연 스타일 변경 \(E\)";/);
+  assert.match(gameSrc, /else if \(vendingAct\) vendingAct\.run\(\);/);
+  assert.match(loadFunctionFromSource(gameSrc, /function renderPropActionBar\(\) \{/), /getNearbyVendingInteract\(\)/);
+  assert.match(gameSrc, /applyRemoteSmokeStyle\(entry, p\.smokeStyle\);/);
+  assert.match(gameSrc, /applyRemoteSmokeStyle\(createdEntry, p\.smokeStyle\);/);
+});
+
+test("YHIH client: pavilion has 18 seats and seats held by remote players are skipped", () => {
+  const propsSrc = readRepoFile("your-home-is-here/js/props.js");
+  const pavilion = loadFunctionFromSource(propsSrc, /function createSmokingPavilion\(/);
+  const benchRows = pavilion.slice(pavilion.indexOf("const benches = ["), pavilion.indexOf("];", pavilion.indexOf("const benches = [")));
+  assert.equal((benchRows.match(/\{ x:/g) || []).length, 9, "Nine benches");
+  assert.match(pavilion, /\[-0\.4, 0\.4\]\.forEach\(\(off\) => \{\s+seats\.push\(/, "Two seats per bench");
+  assert.match(pavilion, /return \{ group: grp, colliders, seats, lights, vendingSpot \};/);
+
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const remotePlayers = new Map();
+  const occupied = vm.runInNewContext(
+    `${gameSrc.match(/const SEAT_TAKEN_(?:RADIUS|HEIGHT) = .*;/g).join("\n")}\n` +
+      `(${loadFunctionFromSource(gameSrc, /function isSeatOccupiedByRemote\(seat\) \{/)})`,
+    { remotePlayers, Math }
+  );
+  const seat = { x: -26.2, y: 3.54, z: 15.25 };
+  assert.equal(occupied(seat), false);
+  remotePlayers.set("a", { data: { sitting: false, x: -26.2, y: 3.12, z: 15.25 } });
+  assert.equal(occupied(seat), false, "Standing on the spot does not take the seat");
+  remotePlayers.set("b", { data: { sitting: true, x: -25.4, y: 3.12, z: 15.25 } });
+  assert.equal(occupied(seat), false, "The neighbouring seat, 0.8 m away");
+  remotePlayers.set("c", { data: { sitting: true, x: -26.0, y: 3.12, z: 15.4 } });
+  assert.equal(occupied(seat), true);
+  remotePlayers.set("c", { data: { sitting: true, x: -26.0, y: 9.12, z: 15.4 } });
+  assert.equal(occupied(seat), false, "A seat on another floor");
+
+  assert.match(loadFunctionFromSource(gameSrc, /function findNearestSeat\(\) \{/), /if \(isSeatOccupiedByRemote\(s\)\) \{/);
+  assert.match(loadFunctionFromSource(gameSrc, /function findPropSeat\(propEntry\) \{/), /if \(isSeatOccupiedByRemote\(seat\)\) \{/);
+  const sit = loadFunctionFromSource(gameSrc, /function toggleSit\(\) \{/);
+  assert.match(sit, /isSeatOccupiedByRemote\(aimedSeat\)/);
+  assert.match(sit, /if \(seatSearchHitTaken\) showToast\("주변 좌석이 모두 사용 중입니다\."\);/);
+});
+
+test("YHIH client: 311 directory board, door nameplates, closing-door collision and prop culling", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+
+  // Lobby directory board
+  const board = loadFunctionFromSource(gameSrc, /function drawLobbyDirectoryBoard\(cv\) \{/);
+  for (const text of ["RF 옥상 테라스", "2F 라운지 · 서버코너 · 연구실 201-204", "1F 로비 · 연구실 101-104", "311동 410B", "508동 101호"]) {
+    assert.ok(board.includes(text), `Board shows ${text}`);
+  }
+  assert.match(board, /현재 접속 \$\{onlinePlayerCount\}명/);
+  const signs = loadFunctionFromSource(gameSrc, /function refreshRoomSigns\(\) \{/);
+  assert.match(signs, /refreshRoomDoorNameplates\(\);\s+refreshLobbyDirectoryBoard\(\);/, "Every room change redraws plates and board");
+  assert.match(loadFunctionFromSource(gameSrc, /function updateOnlineCountUI\(\) \{/), /refreshLobbyDirectoryBoard\(\);/, "Join and leave update the count");
+  assert.match(gameSrc, /buildWorldProps\(\);\s+buildLabAmenities\(\);/);
+
+  // Nameplates: owner plus roommates, or how to claim an empty room
+  const names = vm.runInNewContext(`(${loadFunctionFromSource(gameSrc, /function getRoomOccupantNames\(info\) \{/)})`, {});
+  assert.deepEqual([...names(null)], []);
+  assert.deepEqual([...names({ owner: "", ownerKey: "" })], []);
+  assert.deepEqual([...names({ owner: "앨리스", ownerKey: "alice" })], ["앨리스"], "Older workers send no roommates");
+  assert.deepEqual([...names({ owner: "앨리스", ownerKey: "alice", roommates: [{ memberKey: "bob", memberName: "밥" }, { memberKey: "carol" }] })], ["앨리스", "밥", "carol"]);
+  const plate = loadFunctionFromSource(gameSrc, /function drawRoomNameplate\(cv, roomId, names\) \{/);
+  assert.match(plate, /"비어 있음 · C로 배정"/);
+  assert.match(loadFunctionFromSource(gameSrc, /function buildRoomDoors\(\) \{/), /roomNameplates\.set\(r\.id, /);
+
+  // A closing door turns solid only once it is mostly shut
+  const blocking = vm.runInNewContext(
+    `${gameSrc.match(/const DOOR_BLOCK_OPEN_AMT = .*;/)[0]}\n(${loadFunctionFromSource(gameSrc, /function isDoorBlocking\(d\) \{/)})`,
+    {}
+  );
+  assert.equal(blocking({ isOpen: false, openAmt: 0 }), true);
+  assert.equal(blocking({ isOpen: false, openAmt: 0.7 }), false, "Still swinging shut");
+  assert.equal(blocking({ isOpen: false, openAmt: 0.39 }), true);
+  assert.equal(blocking({ isOpen: true, openAmt: 0 }), false);
+  assert.match(loadFunctionFromSource(gameSrc, /function collidesAt\(px, py, pz\) \{/), /if \(!isDoorBlocking\(d\)\) continue;/);
+
+  // Prop culling every 250 ms at 56 m, never for carried, selected, sat-on or lit props
+  assert.match(gameSrc, /const PROP_CULL_DIST_SQ = 56 \* 56;/);
+  assert.match(gameSrc, /if \(ts - lastPropCullTs >= PROP_CULL_INTERVAL_MS\) \{\s+lastPropCullTs = ts;\s+cullDistantProps\(\);/);
+  const mk = (id, x, extra) => ({ id, x, y: 3, z: 0, group: { visible: true }, ...extra });
+  const props = [mk("near", 10), mk("far", 80), mk("held", 80), mk("picked", 80), mk("seat", 80), mk("lamp", 80, { light: {} })];
+  vm.runInNewContext(
+    `${gameSrc.match(/const PROP_CULL_DIST_SQ = .*;/)[0]}\n${loadFunctionFromSource(gameSrc, /function cullDistantProps\(\) \{/)}\ncullDistantProps();`,
+    {
+      placedProps: props,
+      player: { x: 0, y: 3, z: 0 },
+      grabbedProp: { id: "held" },
+      selectedProp: { id: "picked" },
+      sittingSeat: { propId: "seat" }
+    }
+  );
+  assert.deepEqual(props.map((p) => [p.id, p.group.visible]), [
+    ["near", true], ["far", false], ["held", true], ["picked", true], ["seat", true], ["lamp", true]
+  ]);
+});
+
+test("YHIH client: visitor access tiers and the public-space buffer match the worker", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  assert.match(gameSrc, /const PERSONAL_MIN_XZ = -32;/);
+  assert.match(gameSrc, /const PERSONAL_MAX_XZ = 31;/);
+
+  const tierCode = [
+    gameSrc.match(/const VISITOR_ACCESS_LEVELS = .*;/)[0],
+    gameSrc.match(/const VISITOR_ACCESS_LABELS = .*;/)[0],
+    loadFunctionFromSource(gameSrc, /function normalizeVisitorAccess\(access, allowVisitors\) \{/),
+    loadFunctionFromSource(gameSrc, /function mergeWorldMeta\(base, incoming\) \{/),
+    loadFunctionFromSource(gameSrc, /function canVisitorBuildHere\(\) \{/)
+  ].join("\n");
+  const ctx = { currentWorldMeta: {}, authState: {} };
+  vm.runInNewContext(`${tierCode}\nthis.api = { normalizeVisitorAccess, mergeWorldMeta, canVisitorBuildHere };`, ctx);
+  const { mergeWorldMeta, canVisitorBuildHere } = ctx.api;
+  const plain = (o) => JSON.parse(JSON.stringify(o));
+
+  assert.deepEqual(plain(mergeWorldMeta({ visitorAccess: "view", allowVisitors: false }, { allowVisitors: true })), { visitorAccess: "all", allowVisitors: true }, "Older servers send only the boolean");
+  assert.deepEqual(plain(mergeWorldMeta({ visitorAccess: "all", allowVisitors: true }, { allowVisitors: true, visitorAccess: "members" })), { visitorAccess: "members", allowVisitors: true });
+  assert.deepEqual(plain(mergeWorldMeta({ visitorAccess: "members", allowVisitors: true }, { ownerName: "A" })), { visitorAccess: "members", allowVisitors: true, ownerName: "A" }, "Unrelated updates keep the tier");
+
+  const check = (meta, auth) => {
+    ctx.currentWorldMeta = meta;
+    ctx.authState = auth;
+    return canVisitorBuildHere().ok;
+  };
+  const member = { ghLogin: "bob", isGuest: false };
+  const guest = { ghLogin: "", isGuest: true };
+  assert.equal(check({ visitorAccess: "view" }, member), false);
+  assert.equal(check({ visitorAccess: "members" }, member), true);
+  assert.equal(check({ visitorAccess: "members" }, guest), false);
+  assert.equal(check({ visitorAccess: "all" }, guest), true);
+  assert.equal(check({ allowVisitors: true }, guest), true, "Legacy boolean only");
+  for (const sig of [/function canEditAt\(/, /function canEditPropAt\(/]) {
+    assert.match(loadFunctionFromSource(gameSrc, sig), /return canVisitorBuildHere\(\);/);
+  }
+
+  // Portal toggle cycles the three tiers and sends both fields
+  const toggle = gameSrc.slice(gameSrc.indexOf("btnPortalToggleVisitors.addEventListener"), gameSrc.indexOf("if (btnPortalResetMine)"));
+  assert.match(toggle, /action: "world_settings",\s+visitorAccess: nextAccess,\s+allowVisitors: nextAllow,/);
+  assert.match(toggle, /registerMyPersonalWorld\(currentWorldId, nextAccess\);/);
+  assert.match(loadFunctionFromSource(gameSrc, /async function registerMyPersonalWorld\(/), /payload\.allowVisitors = payload\.visitorAccess !== "view";/);
+  assert.match(gameSrc, /class="world-access-badge access-\$\{access\}"/);
+  assert.match(readRepoFile("your-home-is-here/css/styles.css"), /\.world-access-badge \{/);
+
+  // The client's public-space table is the worker's table
+  const rects = (src) => JSON.stringify(vm.runInNewContext(`${src.match(/const PUBLIC_SPACE_RECTS = \[[\s\S]*?\n\s*\];/)[0]}\nPUBLIC_SPACE_RECTS;`, {}));
+  assert.equal(rects(gameSrc), rects(workerSrc));
+  const canEdit = loadFunctionFromSource(gameSrc, /function canEditAt\(/);
+  assert.match(canEdit, /if \(op !== "del" && !adminCanDestroy && isPublicSpaceBuffer\(bx, by, bz\)\) \{/);
 });
 
 test("YHIH client: the frame statistics overlay exists only with ?perf=1", () => {
@@ -1903,7 +2275,7 @@ test("YHIH client: PvP is opt-in, patch notes open once per release and furnitur
     const store = new Map(stored === null ? [] : [["yhih_patch_notes_seen_ver", stored]]);
     const modal = { hidden: true, classList: { remove() { modal.hidden = false; }, add() { modal.hidden = true; } } };
     const ctx = {
-      CLIENT_VERSION: "0.5.4",
+      CLIENT_VERSION: "0.5.5",
       PATCH_SEEN_KEY: "yhih_patch_notes_seen_ver",
       patchNotesModal: modal,
       document: { getElementById: () => null },
@@ -1914,9 +2286,9 @@ test("YHIH client: PvP is opt-in, patch notes open once per release and furnitur
     vm.runInNewContext(`${patchFns}\ndismissPatchNotes();`, ctx);
     return { shown, closed: modal.hidden, saved: store.get("yhih_patch_notes_seen_ver") };
   };
-  assert.deepEqual(runPatch(null), { shown: true, closed: true, saved: "0.5.4" });
-  assert.deepEqual(runPatch("0.5.3"), { shown: true, closed: true, saved: "0.5.4" });
-  assert.equal(runPatch("0.5.4").shown, false, "Already seen this release");
+  assert.deepEqual(runPatch(null), { shown: true, closed: true, saved: "0.5.5" });
+  assert.deepEqual(runPatch("0.5.4"), { shown: true, closed: true, saved: "0.5.5" });
+  assert.equal(runPatch("0.5.5").shown, false, "Already seen this release");
   assert.match(yhihHtml, /id="btn-open-patch-notes"/);
 
   // The coin economy is gone from the client.

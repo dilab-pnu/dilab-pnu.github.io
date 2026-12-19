@@ -49,6 +49,29 @@ html, body {
   font-family: var(--mono);
 }
 
+/* Personal-world visitor tier badge on the portal world list */
+.world-access-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+  background: rgba(51, 65, 85, 0.55);
+}
+.world-access-badge.access-members {
+  color: #99f6e4;
+  border-color: rgba(45, 212, 191, 0.55);
+  background: rgba(15, 118, 110, 0.32);
+}
+.world-access-badge.access-all {
+  color: #bbf7d0;
+  border-color: rgba(74, 222, 128, 0.5);
+  background: rgba(21, 128, 61, 0.3);
+}
+
 #game-shell {
   position: relative;
   width: 100vw;

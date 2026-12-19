@@ -40,16 +40,12 @@
     }
   }
   syncWorldBounds();
-  const CLIENT_VERSION = "0.5.3";
+  const CLIENT_VERSION = "0.5.4";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
   let idleKicked = false;
-  const PATCH_SEEN_KEY = "yhih_seen_version_v1";
-  const ECON_STORAGE_KEY = "yhih_econ_v1";
-  function getKstDateKey() {
-    const kst = new Date(Date.now() + 9 * 3600 * 1000);
-    return kst.toISOString().slice(0, 10);
-  }
+  const PATCH_SEEN_KEY = "yhih_patch_notes_seen_ver";
+  const VEHICLE_STORAGE_KEY = "yhih_vehicle_v1";
   function drawRoundRect(ctx, x, y, w, h, r) {
     if (typeof ctx.roundRect === "function") {
       ctx.roundRect(x, y, w, h, r);
@@ -63,17 +59,9 @@
     ctx.arcTo(x, y, x + w, y, rad);
     ctx.closePath();
   }
-  const BASIC_BLOCK_IDS = new Set(["grass", "dirt", "stone", "glass"]);
-  const BASIC_PROP_IDS = new Set(["office_chair", "lab_desk", "pc_setup"]);
-  const ORE_REWARDS = {
-    ore_iron: { name: "철 광석", coins: 50 },
-    ore_lithium: { name: "리튬 광석", coins: 150 },
-    ore_gold: { name: "금 광석", coins: 400 }
-  };
   const CHUNK_SIZE = 16;
   const VIEW_CHUNK_RADIUS = 3; // 7x7 chunks (112x112 blocks visible around player)
 
-  const SURVIVAL_REACH = 5.5;
   const CREATIVE_REACH = 7.5;
   const STORAGE_KEY = "yhih_world_diff_v2";
   const PLAYER_NAME_KEY = "yhih_player_name_v1";
@@ -139,35 +127,66 @@
   };
 
   const BLOCKS = [
-    { id: "grass", name: "잔디", label: "Grass", hotbar: true, keyLabel: "1" },
-    { id: "dirt", name: "흙", label: "Dirt", hotbar: true, keyLabel: "2" },
-    { id: "stone", name: "돌", label: "Stone", hotbar: true, keyLabel: "3" },
-    { id: "planks", name: "판자", label: "Planks", hotbar: true, keyLabel: "4" },
-    { id: "brick", name: "벽돌", label: "Brick", hotbar: true, keyLabel: "5" },
-    { id: "glass", name: "유리", label: "Glass", hotbar: true, keyLabel: "6", transparent: true },
-    { id: "lantern", name: "등불", label: "Lantern", hotbar: true, keyLabel: "7", light: true },
-    { id: "plaster", name: "석고", label: "Plaster", hotbar: true, keyLabel: "8" },
-    { id: "wood_panel", name: "우드패널", label: "WoodPanel", hotbar: true, keyLabel: "9" },
-    { id: "stairs", name: "계단", label: "Stairs", hotbar: true, keyLabel: "0", stair: true },
-    { id: "beige", name: "베이지벽", label: "Beige", hotbar: true, keyLabel: "-" },
-    { id: "wood", name: "원목", label: "Oak Log", hotbar: false },
-    { id: "leaves", name: "나뭇잎", label: "Leaves", hotbar: false },
-    { id: "dark_oak", name: "다크우드", label: "DarkOak", hotbar: false },
-    { id: "marble", name: "대리석", label: "Marble", hotbar: false },
-    { id: "slate_tile", name: "슬레이트", label: "SlateTile", hotbar: false },
-    { id: "carpet_teal", name: "티얼카펫", label: "TealCarpet", hotbar: false },
-    { id: "carpet_cream", name: "크림카펫", label: "CreamCarpet", hotbar: false },
-    { id: "bookshelf", name: "책장", label: "Bookshelf", hotbar: false },
-    { id: "concrete_gray", name: "콘크리트", label: "Concrete", hotbar: false },
-    { id: "terracotta", name: "테라코타", label: "Terracotta", hotbar: false },
-    { id: "gold_block", name: "골드", label: "Gold", hotbar: false },
-    { id: "copper_block", name: "코퍼", label: "Copper", hotbar: false },
-    { id: "moss_stone", name: "이끼돌", label: "MossStone", hotbar: false },
-    { id: "sand", name: "모래", label: "Sand", hotbar: false },
-    { id: "door_block", name: "문", label: "Door", hotbar: false },
-    { id: "ore_iron", name: "철광석", label: "IronOre", hotbar: false, isOre: true },
-    { id: "ore_lithium", name: "리튬광석", label: "LithiumOre", hotbar: false, isOre: true },
-    { id: "ore_gold", name: "금광석", label: "GoldOre", hotbar: false, isOre: true }
+    // Walls and cladding
+    { id: "exposed_concrete", name: "노출 콘크리트", label: "ExposedConcrete", cat: "wall" },
+    { id: "polished_concrete", name: "폴리싱 콘크리트", label: "PolishedConcrete", cat: "wall" },
+    { id: "aluminum_panel", name: "알루미늄 패널", label: "AluminumPanel", cat: "wall" },
+    { id: "wall_slate_blue", name: "도장벽 (슬레이트 블루)", label: "SlateBlueWall", cat: "wall" },
+    { id: "wall_teal", name: "도장벽 (티얼)", label: "TealWall", cat: "wall" },
+    { id: "plaster", name: "백색 석고벽", label: "Plaster", cat: "wall" },
+    { id: "beige", name: "베이지 도장벽", label: "Beige", cat: "wall" },
+    { id: "concrete_gray", name: "회색 콘크리트", label: "Concrete", cat: "wall" },
+    { id: "wood_panel", name: "우드 월패널", label: "WoodPanel", cat: "wall" },
+    { id: "brick", name: "적벽돌", label: "Brick", cat: "wall" },
+    { id: "stone", name: "자연석", label: "Stone", cat: "wall" },
+    // Floors and finishes
+    { id: "tile_white", name: "타일 (화이트)", label: "WhiteTile", cat: "floor" },
+    { id: "tile_gray", name: "타일 (그레이)", label: "GrayTile", cat: "floor" },
+    { id: "tile_black", name: "타일 (블랙)", label: "BlackTile", cat: "floor" },
+    { id: "terrazzo", name: "테라조", label: "Terrazzo", cat: "floor" },
+    { id: "lab_epoxy", name: "실험실 에폭시 바닥", label: "LabEpoxy", cat: "floor" },
+    { id: "oak_floor", name: "오크 마루", label: "OakFloor", cat: "floor" },
+    { id: "dark_oak", name: "월넛 마루", label: "DarkOak", cat: "floor" },
+    { id: "marble", name: "대리석", label: "Marble", cat: "floor" },
+    { id: "slate_tile", name: "슬레이트 타일", label: "SlateTile", cat: "floor" },
+    { id: "carpet_teal", name: "카펫 (티얼)", label: "TealCarpet", cat: "floor" },
+    { id: "carpet_cream", name: "카펫 (크림)", label: "CreamCarpet", cat: "floor" },
+    { id: "stairs", name: "계단", label: "Stairs", cat: "floor", stair: true },
+    // Glazing and screens
+    { id: "glass", name: "투명 유리", label: "Glass", cat: "glazing", transparent: true },
+    { id: "frosted_glass", name: "반투명 유리", label: "FrostedGlass", cat: "glazing", transparent: true },
+    { id: "steel_grating", name: "스틸 그레이팅", label: "SteelGrating", cat: "glazing", transparent: true },
+    // Lighting and ceiling
+    { id: "led_panel", name: "LED 평판 조명", label: "LedPanel", cat: "ceiling", light: true },
+    { id: "acoustic_ceiling", name: "흡음 천장재", label: "AcousticCeiling", cat: "ceiling" },
+    // Outdoor and roads
+    { id: "grass", name: "잔디", label: "Grass", cat: "outdoor" },
+    { id: "leaves", name: "조경 수목", label: "Leaves", cat: "outdoor" },
+    { id: "asphalt", name: "아스팔트", label: "Asphalt", cat: "outdoor" },
+    { id: "road_line_h", name: "차선 (가로)", label: "RoadLineH", cat: "outdoor" },
+    { id: "road_line_v", name: "차선 (세로)", label: "RoadLineV", cat: "outdoor" },
+    // Legacy blocks: still rendered in saved worlds, hidden from the palette
+    { id: "dirt", name: "흙", label: "Dirt", hiddenInInventory: true },
+    { id: "sand", name: "모래", label: "Sand", hiddenInInventory: true },
+    { id: "moss_stone", name: "이끼돌", label: "MossStone", hiddenInInventory: true },
+    { id: "wood", name: "원목", label: "Oak Log", hiddenInInventory: true },
+    { id: "planks", name: "판자", label: "Planks", hiddenInInventory: true },
+    { id: "terracotta", name: "테라코타", label: "Terracotta", hiddenInInventory: true },
+    { id: "gold_block", name: "골드", label: "Gold", hiddenInInventory: true },
+    { id: "copper_block", name: "코퍼", label: "Copper", hiddenInInventory: true },
+    { id: "lantern", name: "등불", label: "Lantern", light: true, hiddenInInventory: true },
+    { id: "door_block", name: "문", label: "Door", hiddenInInventory: true },
+    { id: "bookshelf", name: "책장", label: "Bookshelf", hiddenInInventory: true },
+    { id: "ore_iron", name: "철광석", label: "IronOre", isOre: true, hiddenInInventory: true },
+    { id: "ore_lithium", name: "리튬광석", label: "LithiumOre", isOre: true, hiddenInInventory: true },
+    { id: "ore_gold", name: "금광석", label: "GoldOre", isOre: true, hiddenInInventory: true }
+  ];
+  const BLOCK_CATEGORIES = [
+    { id: "wall", name: "벽체·외장" },
+    { id: "floor", name: "바닥·마감" },
+    { id: "glazing", name: "유리·스크린" },
+    { id: "ceiling", name: "조명·천장" },
+    { id: "outdoor", name: "외부·도로" }
   ];
 
   const BLOCK_BY_ID = {};
@@ -176,8 +195,26 @@
   });
   const HAND_SLOT = { id: "hand", name: "맨손", label: "Hand", isHand: true };
   const PEBBLE_SLOT = { id: "pebble", name: "짱돌", label: "Pebble", isTool: true };
-  const GUN_SLOT = { id: "gun", name: "총", label: "Gun", isTool: true, creativeOnly: true };
-  const HOTBAR_BLOCKS = [HAND_SLOT, PEBBLE_SLOT, BLOCK_BY_ID.grass, BLOCK_BY_ID.dirt, BLOCK_BY_ID.stone, BLOCK_BY_ID.glass];
+  const GUN_SLOT = { id: "gun", name: "총", label: "Gun", isTool: true };
+  const HOTBAR_BLOCKS = [
+    HAND_SLOT,
+    PEBBLE_SLOT,
+    GUN_SLOT,
+    BLOCK_BY_ID.exposed_concrete,
+    BLOCK_BY_ID.plaster,
+    BLOCK_BY_ID.glass,
+    BLOCK_BY_ID.aluminum_panel,
+    BLOCK_BY_ID.oak_floor,
+    BLOCK_BY_ID.tile_gray,
+    BLOCK_BY_ID.led_panel,
+    BLOCK_BY_ID.stairs
+  ];
+  function isLightBlock(id) {
+    return Boolean(BLOCK_BY_ID[id] && BLOCK_BY_ID[id].light);
+  }
+  function isTransparentBlock(id) {
+    return Boolean(BLOCK_BY_ID[id] && BLOCK_BY_ID[id].transparent);
+  }
   const CUSTOM_FACE_UV_KEY = "yhih_custom_face_uv_v1";
   const faceSelectEl = document.getElementById("face-select");
   const chatSendBtn = document.getElementById("chat-send-btn");
@@ -198,7 +235,7 @@
   const invMenu = document.getElementById("inv-menu");
   const invMenuGrid = document.getElementById("inv-menu-grid");
   const btnInvMenuClose = document.getElementById("btn-inv-menu-close");
-  const btnHudMode = document.getElementById("btn-hud-mode");
+  const btnHudPvp = document.getElementById("btn-hud-pvp");
   const btnAdminDestroy = document.getElementById("btn-admin-destroy");
   const btnMenuAdminDestroy = document.getElementById("btn-menu-admin-destroy");
   const btnHudTime = document.getElementById("btn-hud-time");
@@ -262,7 +299,6 @@
   const btnVisitorLogsRefresh = document.getElementById("btn-visitor-logs-refresh");
   const btnVisitorLogsClose = document.getElementById("btn-visitor-logs-close");
   const btnPlay = document.getElementById("btn-play");
-  const btnGamemode = document.getElementById("btn-gamemode");
   const btnToggleTime = document.getElementById("btn-toggle-time");
   const btnToggleGfx = document.getElementById("btn-toggle-gfx");
   const btnResetWorld = document.getElementById("btn-reset-world");
@@ -578,6 +614,90 @@
     ctx.fillRect(10, 4, 2, 1);
   });
 
+  // Architectural palette blocks (procedural PBR presets live in YHIHCore)
+  function drawTileGrid(ctx, baseHex, groutHex, seedOff) {
+    fillNoise(ctx, baseHex, seedOff, 6);
+    ctx.fillStyle = groutHex;
+    ctx.fillRect(0, 0, 16, 1);
+    ctx.fillRect(0, 8, 16, 1);
+    ctx.fillRect(0, 0, 1, 16);
+    ctx.fillRect(8, 0, 1, 16);
+  }
+  function drawRoadLine(ctx, vertical, seedOff) {
+    fillNoise(ctx, "#3a3d40", seedOff, 8);
+    ctx.fillStyle = "#e6e6e0";
+    if (vertical) ctx.fillRect(7, 0, 2, 16);
+    else ctx.fillRect(0, 7, 16, 2);
+  }
+  textures.exposed_concrete = makePbrOrFallback("exposed_concrete", (ctx) => {
+    fillNoise(ctx, "#8e9296", 81, 10);
+    ctx.fillStyle = "#6f7377";
+    [[3, 3], [12, 3], [3, 12], [12, 12]].forEach(([x, y]) => ctx.fillRect(x, y, 1, 1));
+  });
+  textures.polished_concrete = makePbrOrFallback("polished_concrete", (ctx) => fillNoise(ctx, "#b4b8ba", 82, 6));
+  textures.aluminum_panel = makePbrOrFallback("aluminum_panel", (ctx) => {
+    fillNoise(ctx, "#c3c8cc", 83, 5);
+    ctx.fillStyle = "#8f969c";
+    ctx.fillRect(0, 15, 16, 1);
+    ctx.fillRect(15, 0, 1, 16);
+  });
+  textures.wall_slate_blue = makePbrOrFallback("wall_slate_blue", (ctx) => fillNoise(ctx, "#5f7a96", 84, 5));
+  textures.wall_teal = makePbrOrFallback("wall_teal", (ctx) => fillNoise(ctx, "#4f8a87", 85, 5));
+  textures.tile_white = makePbrOrFallback("tile_white", (ctx) => drawTileGrid(ctx, "#e8e9e6", "#b9bcbd", 86));
+  textures.tile_gray = makePbrOrFallback("tile_gray", (ctx) => drawTileGrid(ctx, "#8f9497", "#6b7073", 87));
+  textures.tile_black = makePbrOrFallback("tile_black", (ctx) => drawTileGrid(ctx, "#2f3236", "#4a4e53", 88));
+  textures.terrazzo = makePbrOrFallback("terrazzo", (ctx) => {
+    fillNoise(ctx, "#d6d3cc", 89, 6);
+    const chips = ["#5f7a96", "#4f7a5c", "#8a8f94", "#7d3c46"];
+    for (let i = 0; i < 14; i++) {
+      ctx.fillStyle = chips[i % chips.length];
+      ctx.fillRect((i * 7 + 3) % 16, (i * 11 + 5) % 16, 1, 1);
+    }
+  });
+  textures.lab_epoxy = makePbrOrFallback("lab_epoxy", (ctx) => fillNoise(ctx, "#6f8a78", 90, 4));
+  textures.oak_floor = makePbrOrFallback("oak_floor", (ctx) => {
+    fillNoise(ctx, "#b89468", 91, 10);
+    ctx.fillStyle = "#8c6c48";
+    ctx.fillRect(0, 4, 16, 1);
+    ctx.fillRect(0, 9, 16, 1);
+    ctx.fillRect(0, 14, 16, 1);
+    ctx.fillRect(6, 0, 1, 4);
+    ctx.fillRect(11, 5, 1, 4);
+    ctx.fillRect(3, 10, 1, 4);
+  });
+  textures.frosted_glass = makePbrOrFallback("frosted_glass", (ctx) => {
+    ctx.fillStyle = "rgba(223, 232, 236, 0.62)";
+    ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = "rgba(150, 160, 166, 0.9)";
+    ctx.fillRect(0, 0, 16, 1);
+    ctx.fillRect(0, 15, 16, 1);
+    ctx.fillRect(0, 0, 1, 16);
+    ctx.fillRect(15, 0, 1, 16);
+  });
+  textures.steel_grating = makePbrOrFallback("steel_grating", (ctx) => {
+    ctx.clearRect(0, 0, 16, 16);
+    ctx.fillStyle = "#7c8389";
+    for (let i = 0; i < 16; i += 4) {
+      ctx.fillRect(i, 0, 1, 16);
+      ctx.fillRect(0, i, 16, 1);
+    }
+  });
+  textures.led_panel = makePbrOrFallback("led_panel", (ctx) => {
+    ctx.fillStyle = "#a9afb4";
+    ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = "#f4f6f7";
+    ctx.fillRect(1, 1, 14, 14);
+  });
+  textures.acoustic_ceiling = makePbrOrFallback("acoustic_ceiling", (ctx) => {
+    fillNoise(ctx, "#e4e2dc", 92, 6);
+    ctx.fillStyle = "#9ea2a5";
+    ctx.fillRect(0, 0, 16, 1);
+    ctx.fillRect(0, 0, 1, 16);
+  });
+  textures.asphalt = makePbrOrFallback("asphalt_plain", (ctx) => fillNoise(ctx, "#3a3d40", 93, 8));
+  textures.road_line_h = makePbrOrFallback("road_line_h", (ctx) => drawRoadLine(ctx, false, 94));
+  textures.road_line_v = makePbrOrFallback("road_line_v", (ctx) => drawRoadLine(ctx, true, 95));
+
   let gfxQuality = _pbrCore && _pbrCore.getGraphicsQuality ? _pbrCore.getGraphicsQuality() : "high";
 
   function makeMat(texObj, opts) {
@@ -660,8 +780,33 @@
     door_block: makeMat(textures.door_block, { roughness: 0.72, metalness: 0.06 }),
     ore_iron: makeMat(textures.ore_iron, { roughness: 0.72, metalness: 0.35 }),
     ore_lithium: makeMat(textures.ore_lithium, { emissive: 0x0284c7, emissiveIntensity: 0.38, roughness: 0.55, metalness: 0.25 }),
-    ore_gold: makeMat(textures.ore_gold, { emissive: 0xca8a04, emissiveIntensity: 0.38, roughness: 0.42, metalness: 0.65 })
+    ore_gold: makeMat(textures.ore_gold, { emissive: 0xca8a04, emissiveIntensity: 0.38, roughness: 0.42, metalness: 0.65 }),
+    exposed_concrete: makeMat(textures.exposed_concrete, { roughness: 0.90, metalness: 0.02, envMapIntensity: 0.7 }),
+    polished_concrete: makeMat(textures.polished_concrete, { roughness: 0.40, metalness: 0.04, envMapIntensity: 0.95 }),
+    aluminum_panel: makeMat(textures.aluminum_panel, { roughness: 0.40, envMapIntensity: 1.1 }),
+    wall_slate_blue: makeMat(textures.wall_slate_blue, { roughness: 0.84, metalness: 0.0 }),
+    wall_teal: makeMat(textures.wall_teal, { roughness: 0.84, metalness: 0.0 }),
+    tile_white: makeMat(textures.tile_white, { roughness: 0.40, metalness: 0.02, envMapIntensity: 1.0 }),
+    tile_gray: makeMat(textures.tile_gray, { roughness: 0.40, metalness: 0.02, envMapIntensity: 1.0 }),
+    tile_black: makeMat(textures.tile_black, { roughness: 0.40, metalness: 0.02, envMapIntensity: 1.0 }),
+    terrazzo: makeMat(textures.terrazzo, { roughness: 0.40, metalness: 0.02, envMapIntensity: 1.0 }),
+    lab_epoxy: makeMat(textures.lab_epoxy, { roughness: 0.42, metalness: 0.02, envMapIntensity: 0.95 }),
+    oak_floor: makeMat(textures.oak_floor, { roughness: 0.64, metalness: 0.03, envMapIntensity: 0.9 }),
+    frosted_glass: makeMat(textures.frosted_glass, { transparent: true, opacity: 0.82, roughness: 0.60, metalness: 0.04, envMapIntensity: 0.8 }),
+    steel_grating: makeMat(textures.steel_grating, { roughness: 0.45, envMapIntensity: 1.0 }),
+    led_panel: makeMat(textures.led_panel, { emissive: 0xf2f5f7, emissiveIntensity: 0.95, roughness: 0.60, metalness: 0.02 }),
+    acoustic_ceiling: makeMat(textures.acoustic_ceiling, { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.5 }),
+    asphalt: makeMat(textures.asphalt, { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.5 }),
+    road_line_h: makeMat(textures.road_line_h, { roughness: 0.90, metalness: 0.0, envMapIntensity: 0.5 }),
+    road_line_v: makeMat(textures.road_line_v, { roughness: 0.90, metalness: 0.0, envMapIntensity: 0.5 })
   };
+  // Translucent and cutout blocks: frosted glass blends without writing depth, grating uses an alpha cutout.
+  blockMaterials.frosted_glass.depthWrite = false;
+  blockMaterials.steel_grating.transparent = false;
+  blockMaterials.steel_grating.alphaTest = 0.5;
+  blockMaterials.steel_grating.side = THREE.DoubleSide;
+  // Only the diffuser glows; the aluminum frame stays dark.
+  blockMaterials.led_panel.emissiveMap = textures.led_panel.tex;
 
   // Connected-glass 4x4 high-res architectural glazing atlas (masks 0..15 for top/right/bottom/left mullions)
   const glassConnectedMat = (() => {
@@ -787,6 +932,14 @@
     ore_lithium: textures.ore_lithium.cv,
     ore_gold: textures.ore_gold.cv
   };
+  [
+    "exposed_concrete", "polished_concrete", "aluminum_panel", "wall_slate_blue", "wall_teal",
+    "tile_white", "tile_gray", "tile_black", "terrazzo", "lab_epoxy", "oak_floor",
+    "frosted_glass", "steel_grating", "led_panel", "acoustic_ceiling",
+    "asphalt", "road_line_h", "road_line_v"
+  ].forEach((id) => {
+    previewTexById[id] = textures[id].cv;
+  });
 
   // True 2-step L-shaped 3D Stair Geometry ascending toward -X (matching West stairwell)
   function createStairGeo() {
@@ -1607,12 +1760,6 @@
     return null;
   }
 
-  // Mine removed — clean open campus & personal worlds!
-  function getMineSphereDist() { return 99; }
-  function isMineEntrance() { return false; }
-  function isMineShell() { return false; }
-  function isMineInterior() { return false; }
-
   function getBaseBlockAt(x, y, z) {
     if (!inBounds(x, y, z)) return null;
     if (y <= -4) return "stone";
@@ -2301,6 +2448,7 @@
       const pos = topP[i];
       if (pos) {
         pt.position.set(pos.x, pos.y, pos.z);
+        pt.color.setHex(pos.color || 0xfde68a);
         pt.intensity = targetIntensity;
       } else {
         pt.intensity = 0;
@@ -2320,7 +2468,7 @@
     const id = getBlockAt(x, y, z);
     if (!id) return false;
     const def = BLOCK_BY_ID[id];
-    return !(def && (def.transparent || def.stair));
+    return !(isTransparentBlock(id) || (def && def.stair));
   }
 
   function isExposed(x, y, z) {
@@ -2480,10 +2628,12 @@
           if (hasDiffs && y > scanMaxY && !diffMap.has(kOf(x, y, z))) continue;
           const id = getBlockAt(x, y, z);
           if (!id || !buckets[id]) continue;
-          if (id === "lantern") {
+          if (isLightBlock(id)) {
             const lk = kOf(x, y, z);
             if (!lanternPositions.has(lk)) {
-              lanternPositions.set(lk, { x: x + 0.5, y: y + 0.5, z: z + 0.5 });
+              // LED panels give a neutral white; legacy lanterns keep their warm tone.
+              const color = id === "led_panel" ? 0xf1f4f6 : 0xfde68a;
+              lanternPositions.set(lk, { x: x + 0.5, y: y + 0.5, z: z + 0.5, color });
             }
           }
           if (isExposed(x, y, z)) {
@@ -2515,6 +2665,7 @@
         im.setMatrixAt(i, tempMatrix);
       }
       im.instanceMatrix.needsUpdate = true;
+      if (isTransparentBlock(b.id)) im.renderOrder = 2;
       scene.add(im);
       meshes.push(im);
     });
@@ -2563,10 +2714,10 @@
     if (lz === 0) toRebuild.add(chunkKey(cx, cz - 1));
     if (lz === CHUNK_SIZE - 1) toRebuild.add(chunkKey(cx, cz + 1));
 
-    // Prune deleted lantern position if needed
+    // Prune light positions whose block was removed or replaced
     lanternPositions.forEach((_, lk) => {
       const [px, py, pz] = parseKey(lk);
-      if (getBlockAt(px, py, pz) !== "lantern") {
+      if (!isLightBlock(getBlockAt(px, py, pz))) {
         lanternPositions.delete(lk);
       }
     });
@@ -2590,27 +2741,10 @@
   }
 
   // Hotbar UI (1-9, 0, -) & Block Inventory
-  const HOTBAR_KEY_LABELS = HOTBAR_BLOCKS.map((b) => b.keyLabel || "");
   let activeSlotIdx = 0;
   let invMenuOpen = false;
   const pebbleGeo = new THREE.SphereGeometry(0.11, 10, 8);
   const gunMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.72 });
-  function syncCreativeHotbar() {
-    const gunIdx = HOTBAR_BLOCKS.findIndex((b) => b.id === "gun");
-    if (gameMode === "creative") {
-      if (gunIdx === -1) {
-        HOTBAR_BLOCKS.splice(2, 0, GUN_SLOT);
-        renderHotbar();
-        selectHotbarSlot(activeSlotIdx);
-      }
-    } else if (gunIdx !== -1) {
-      HOTBAR_BLOCKS.splice(gunIdx, 1);
-      if (activeSlotIdx >= HOTBAR_BLOCKS.length) activeSlotIdx = 0;
-      renderHotbar();
-      selectHotbarSlot(activeSlotIdx);
-    }
-  }
-
   function selectHotbarSlot(idx) {
     activeSlotIdx = ((idx % HOTBAR_BLOCKS.length) + HOTBAR_BLOCKS.length) % HOTBAR_BLOCKS.length;
     const blk = HOTBAR_BLOCKS[activeSlotIdx];
@@ -2656,7 +2790,7 @@
       const ictx = icon.getContext("2d");
       ictx.imageSmoothingEnabled = false;
       const srcCv = previewTexById[blk.id];
-      if (srcCv) ictx.drawImage(srcCv, 0, 0);
+      if (srcCv) ictx.drawImage(srcCv, 0, 0, 16, 16);
       btn.appendChild(icon);
 
       const lbl = document.createElement("span");
@@ -2675,13 +2809,6 @@
   function selectInventoryBlock(blockId) {
     const blk = BLOCK_BY_ID[blockId];
     if (!blk) return;
-    if (gameMode !== "creative" && !BASIC_BLOCK_IDS.has(blk.id)) {
-      const stock = (typeof econState !== "undefined" && econState.blockPacks && econState.blockPacks[blk.id]) || 0;
-      if (stock <= 0) {
-        showToast(`${blk.name}은(는) 흡연장 자판기에서 구매 후 사용할 수 있습니다.`);
-        return;
-      }
-    }
     const existingIdx = HOTBAR_BLOCKS.findIndex((b) => b.id === blockId);
     if (existingIdx >= 0) {
       selectHotbarSlot(existingIdx);
@@ -2690,7 +2817,8 @@
       showToast(`${existingIdx + 1}번 슬롯 ← ${blk.name}`);
       return;
     }
-    const minBlockSlot = gameMode === "creative" ? 3 : 2;
+    // Slots 0-2 hold the hand, pebble and gun; blocks go into slot 3 onward.
+    const minBlockSlot = 3;
     const targetIdx = activeSlotIdx < minBlockSlot ? minBlockSlot : activeSlotIdx;
     HOTBAR_BLOCKS[targetIdx] = blk;
     renderHotbar();
@@ -2701,53 +2829,26 @@
   }
 
   let lastConsumableUseAt = 0;
+  let invCategoryFilter = "all";
 
   function renderInvMenu() {
     if (!invMenuGrid) return;
     invMenuGrid.innerHTML = "";
-    // Owned consumables (use on click from inventory)
-    if (typeof econState !== "undefined" && econState) {
-      const cons = econState.consumables || {};
-      const consDefs = [
-        { id: "vita500", name: "비타파워 500", icon: "⚡", count: cons.vita500 || 0, use: () => activateVitaBuff(1, "눈이 맑아졌다! (비타파워 500 · 1분)") },
-        { id: "vita1000", name: "비타파워 1000", icon: "🔋", count: cons.vita1000 || 0, use: () => activateVitaBuff(2, "눈이 맑아지고 힘이 난다! (비타파워 1000 · 1분)") },
-        { id: "vitamax", name: "비타파워 맥스", icon: "🌈", count: cons.vitamax || 0, use: () => activateVitaBuff(3, "뭐든 할 수 있을 것 같다! (비타파워 맥스 · 1분)") },
-        { id: "medkit", name: "구급상자", icon: "🩹", count: cons.medkit || 0, use: () => { playerHp = MAX_PLAYER_HP; playVoxelSfx("chime"); showToast("구급상자로 체력을 모두 회복했습니다!"); } }
-      ];
-      consDefs.forEach((cd) => {
-        if (cd.count <= 0) return;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "inv-card";
-        btn.style.borderColor = "rgba(45, 212, 191, 0.55)";
-        const ic = document.createElement("span");
-        ic.style.cssText = "font-size:22px;line-height:1;";
-        ic.textContent = cd.icon;
-        btn.appendChild(ic);
-        const nm = document.createElement("span");
-        nm.className = "inv-name";
-        nm.textContent = `${cd.name} (${cd.count})`;
-        btn.appendChild(nm);
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          if (!invMenuOpen || performance.now() - lastConsumableUseAt < 500) return;
-          if (!econState.consumables || (econState.consumables[cd.id] || 0) <= 0) return;
-          if (cd.id === "medkit" && playerHp >= MAX_PLAYER_HP) {
-            showToast("이미 체력이 가득합니다!");
-            return;
-          }
-          lastConsumableUseAt = performance.now();
-          btn.blur();
-          setInvMenuOpen(false);
-          econState.consumables[cd.id] -= 1;
-          saveEconState();
-          cd.use();
-          renderInvMenu();
-          relockPointerIfPlaying();
-        });
-        invMenuGrid.appendChild(btn);
+    const pillRow = document.createElement("div");
+    pillRow.className = "inv-cat-pills";
+    [{ id: "all", name: "전체" }].concat(BLOCK_CATEGORIES).forEach((cat) => {
+      const pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = `inv-cat-pill${invCategoryFilter === cat.id ? " active" : ""}`;
+      pill.textContent = cat.name;
+      pill.addEventListener("click", (e) => {
+        e.stopPropagation();
+        invCategoryFilter = cat.id;
+        renderInvMenu();
       });
-    }
+      pillRow.appendChild(pill);
+    });
+    invMenuGrid.appendChild(pillRow);
     const smokeBtn = document.createElement("button");
     smokeBtn.type = "button";
     smokeBtn.className = "inv-card";
@@ -2771,35 +2872,40 @@
     });
     invMenuGrid.appendChild(smokeBtn);
     const activeIds = new Set(HOTBAR_BLOCKS.map((b) => b.id));
-    BLOCKS.forEach((blk) => {
-      if (blk.isOre && gameMode !== "creative") return;
-      const isBasic = BASIC_BLOCK_IDS.has(blk.id);
-      const stock = (typeof econState !== "undefined" && econState.blockPacks && econState.blockPacks[blk.id]) || 0;
-      if (gameMode !== "creative" && !isBasic && stock <= 0) return;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `inv-card${activeIds.has(blk.id) ? " active" : ""}`;
+    BLOCK_CATEGORIES.forEach((cat) => {
+      if (invCategoryFilter !== "all" && invCategoryFilter !== cat.id) return;
+      const blocksInCat = BLOCKS.filter((blk) => !blk.hiddenInInventory && blk.cat === cat.id);
+      if (blocksInCat.length === 0) return;
+      const title = document.createElement("div");
+      title.className = "inv-section-title";
+      title.textContent = cat.name;
+      invMenuGrid.appendChild(title);
+      blocksInCat.forEach((blk) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `inv-card${activeIds.has(blk.id) ? " active" : ""}`;
 
-      const icon = document.createElement("canvas");
-      icon.width = 16;
-      icon.height = 16;
-      icon.className = "inv-icon";
-      const ictx = icon.getContext("2d");
-      ictx.imageSmoothingEnabled = false;
-      const srcCv = previewTexById[blk.id];
-      if (srcCv) ictx.drawImage(srcCv, 0, 0);
-      btn.appendChild(icon);
+        const icon = document.createElement("canvas");
+        icon.width = 16;
+        icon.height = 16;
+        icon.className = "inv-icon";
+        const ictx = icon.getContext("2d");
+        ictx.imageSmoothingEnabled = false;
+        const srcCv = previewTexById[blk.id];
+        if (srcCv) ictx.drawImage(srcCv, 0, 0, 16, 16);
+        btn.appendChild(icon);
 
-      const nm = document.createElement("span");
-      nm.className = "inv-name";
-      nm.textContent = !isBasic && gameMode !== "creative" ? `${blk.name} (${stock})` : blk.name;
-      btn.appendChild(nm);
+        const nm = document.createElement("span");
+        nm.className = "inv-name";
+        nm.textContent = blk.name;
+        btn.appendChild(nm);
 
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        selectInventoryBlock(blk.id);
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          selectInventoryBlock(blk.id);
+        });
+        invMenuGrid.appendChild(btn);
       });
-      invMenuGrid.appendChild(btn);
     });
   }
 
@@ -2979,9 +3085,12 @@
   let hurtFlash = 0;
   let lowHpPulseClock = 0;
   let fallPeakY = 3.0;
+  // PvP is opt-in on both sides: hits are only sent while the attacker has PvP on,
+  // and only applied while the target has PvP on too.
+  let pvpEnabled = false;
 
   function damagePlayer(amount, fromX, fromZ) {
-    if (!isPlaying || gameMode === "creative") return;
+    if (!isPlaying || !pvpEnabled) return;
     const dmg = Math.max(1, Math.round(amount || 1));
     playerHp = Math.max(0, playerHp - dmg);
     hurtFlash = 1.0;
@@ -3014,15 +3123,14 @@
       cancelGrabbedProp();
       cancelHoldDelete();
       extinguishCigarette();
-      if (typeof closeWorkModal === "function") closeWorkModal(false);
-      if (typeof closeShopModal === "function") closeShopModal(false);
       setInvMenuOpen(false);
       setPropMenuOpen(false);
-      if (typeof econState !== "undefined" && econState && econState.activeVehicle) {
-        econState.activeVehicle = "";
+      if (vehicleState.activeVehicle) {
+        vehicleState.activeVehicle = "";
+        saveVehicleState();
         updateEconomyHud();
       }
-      showToast("어둠 속에서 정신을 잃었습니다...");
+      showToast("쓰러졌습니다. 정문 앞에서 다시 시작합니다.");
       sendMove(true);
     }
   }
@@ -3046,17 +3154,13 @@
     lowHpPulseClock += dt;
     if (damageVignetteEl) {
       const lowPulse =
-        playerHp <= 3 && isPlaying && gameMode !== "creative"
+        playerHp <= 3 && isPlaying && pvpEnabled
           ? (0.20 + (3 - playerHp) * 0.08) * (0.55 + 0.45 * Math.sin(lowHpPulseClock * 4.4))
           : 0;
       const op = Math.min(0.92, Math.max(hurtFlash * 0.85, lowPulse));
       damageVignetteEl.style.opacity = op > 0.01 ? op.toFixed(3) : "0";
     }
   }
-
-  // Night creature disabled (removed per request)
-  const nightCreature = { active: false, root: { visible: false } };
-  function updateNightCreature() {}
 
   // Player Physics & State (Spawn right in front of 311 South Main Entrance or Personal World Meadow)
   const player = {
@@ -3245,7 +3349,8 @@
   function hasVerifiedAccess() {
     return Boolean(wsAuthTicket && (!authState.isGuest || authState.isGoogleVisitor));
   }
-  let gameMode = "creative";
+  // Creative is the only mode; the value is still sent to the server for older clients.
+  const gameMode = "creative";
   let adminDestroyMode = false;
   let isFlying = false;
   function canFly() { return gameMode === "creative"; }
@@ -3536,7 +3641,8 @@
   }
 
   function refreshGameModeUI() {
-    gameMode = "creative";
+    // Every flight toggle passes through here; restart fall tracking from the current height.
+    fallPeakY = player.y;
     const modeText = isFlying ? "CREATIVE · FLY" : "CREATIVE";
     if (hudModeLabel) hudModeLabel.textContent = modeText;
     if (btnFlyDown) {
@@ -3547,18 +3653,30 @@
       }
     }
 
-    const btnText = `MODE: CREATIVE ✈`;
-    if (btnHudMode) {
-      btnHudMode.textContent = btnText;
-      btnHudMode.classList.add("active");
-    }
-    if (btnGamemode) {
-      btnGamemode.textContent = btnText;
-      btnGamemode.classList.add("primary");
-    }
     raycaster.far = CREATIVE_REACH;
-    syncCreativeHotbar();
+    refreshPvpUI();
     refreshAuthMenuUI();
+  }
+
+  function refreshPvpUI() {
+    if (!btnHudPvp) return;
+    btnHudPvp.textContent = pvpEnabled ? "PvP: ON" : "PvP: OFF";
+    btnHudPvp.classList.toggle("active", pvpEnabled);
+    btnHudPvp.setAttribute("aria-pressed", pvpEnabled ? "true" : "false");
+  }
+
+  function togglePvp() {
+    pvpEnabled = !pvpEnabled;
+    if (!pvpEnabled) {
+      playerHp = MAX_PLAYER_HP;
+      hpRegenAccum = 0;
+    }
+    refreshPvpUI();
+    showToast(
+      pvpEnabled
+        ? "PvP 켜짐: 짱돌·총이 PvP를 켠 다른 플레이어에게 피해를 줍니다."
+        : "PvP 꺼짐: 짱돌·총은 효과만 보이고 피해를 주거나 받지 않습니다."
+    );
   }
 
   function setIdentity(nextName, nextGhLogin, nextAvatarUrl) {
@@ -3576,35 +3694,12 @@
     if (nextAvatarUrl !== undefined) authState.avatarUrl = cleanGh ? String(nextAvatarUrl || "").trim() : "";
     else if (!cleanGh) authState.avatarUrl = "";
     authState.faceUv = cleanGh ? resolveMemberFaceUv(authState.name, cleanGh) : "";
-    if (cleanGh && typeof syncEconFromServer === "function") {
-      syncEconFromServer(cleanGh);
-    } else if (!cleanGh && typeof loadEconState === "function") {
-      loadEconState();
-    }
     authState.isHuiyeol = isHuiyeolIdentity(authState.name, cleanGh);
     try {
       if (cleanGh) localStorage.setItem(PLAYER_NAME_KEY, authState.name);
       else localStorage.removeItem(PLAYER_NAME_KEY);
     } catch (_) {}
     refreshGameModeUI();
-  }
-
-  function toggleGameMode() {
-    if (!authState.isHuiyeol) {
-      refreshGameModeUI();
-      showToast("현재 모드에서는 전환할 수 없습니다.");
-      return;
-    }
-    if (gameMode === "survival") {
-      gameMode = "creative";
-      showToast("CREATIVE 모드 활성화 (Space 연타로 비행)");
-    } else {
-      gameMode = "survival";
-      isFlying = false;
-      showToast("SURVIVAL 모드로 전환했습니다.");
-    }
-    refreshGameModeUI();
-    sendMove(true);
   }
 
   // Live Chat UI
@@ -4184,7 +4279,7 @@
     av.grp.position.set(player.x, player.y, player.z);
     av.bodyPivot.rotation.y = player.yaw;
 
-    const actVeh = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
+    const actVeh = vehicleState.activeVehicle || "";
     setRemoteAvatarVehicle(av, actVeh);
     const isSit = Boolean(sittingSeat);
     // While lit, updateSmokingAnimation() poses the right arm after this function runs.
@@ -4357,7 +4452,7 @@
 
   // Fast 3D Voxel DDA Raymarch Targeting (zero matrix/chunk raycast overhead)
   const raycaster = new THREE.Raycaster();
-  raycaster.far = SURVIVAL_REACH;
+  raycaster.far = CREATIVE_REACH;
   const centerVec = new THREE.Vector2(0, 0);
   const tempDdaPos = new THREE.Vector3();
   const tempDdaDir = new THREE.Vector3();
@@ -4373,7 +4468,7 @@
       return;
     }
 
-    const maxDist = gameMode === "creative" ? CREATIVE_REACH : SURVIVAL_REACH;
+    const maxDist = CREATIVE_REACH;
     camera.getWorldPosition(tempDdaPos);
     camera.getWorldDirection(tempDdaDir);
 
@@ -4817,6 +4912,9 @@
       if (isMyPersonalWorld() || currentWorldMeta.allowVisitors) return { ok: true };
       return { ok: false, reason: "이 개인 월드는 현재 구경 모드입니다. (주인이 방문자 건축을 켜면 배치 가능)" };
     }
+    if (authState.isGuest) {
+      return { ok: false, reason: "게스트는 개인 월드에서만 가구를 배치할 수 있습니다." };
+    }
     const bx = Math.floor(px);
     const by = Math.floor(py + 0.1);
     const bz = Math.floor(pz);
@@ -4856,6 +4954,7 @@
     propMenu.classList.toggle("hidden", !propMenuOpen);
     if (btnHudProps) btnHudProps.classList.toggle("active", propMenuOpen);
     if (propMenuOpen) {
+      renderPropMenu();
       keys.clear();
       resetTouchInputs();
       cancelHoldDelete();
@@ -4896,32 +4995,37 @@
   function renderPropMenu() {
     if (!propMenuGrid || !window.YHIHProps || !window.YHIHProps.PROP_CATALOG) return;
     propMenuGrid.innerHTML = "";
-    window.YHIHProps.PROP_CATALOG.forEach((item) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "prop-card";
-      const nm = document.createElement("span");
-      nm.className = "prop-card-name";
-      nm.textContent = item.name;
-      const cat = document.createElement("span");
-      cat.className = "prop-card-cat mono";
-      const isBasicProp = BASIC_PROP_IDS.has(item.id);
-      const stockCnt = (econState && econState.propStock && econState.propStock[item.id]) || 0;
-      cat.textContent = isBasicProp || gameMode === "creative" ? item.cat : `보유 ${stockCnt}개`;
-      btn.appendChild(nm);
-      btn.appendChild(cat);
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (gameMode !== "creative" && !isBasicProp) {
-          const cur = (econState && econState.propStock && econState.propStock[item.id]) || 0;
-          if (cur <= 0) {
-            showToast(`${item.name}은(는) 흡연장 자판기에서 구매 후 꺼낼 수 있습니다.`);
-            return;
-          }
-        }
-        spawnPropPreview(item.id);
+    // The Nature trophy is awarded by the admin, so other players never see it in the menu.
+    const visibleProps = window.YHIHProps.PROP_CATALOG.filter((item) => !(item.id === "nature_trophy" && !authState.isHuiyeol));
+    const catOrder = Array.isArray(window.YHIHProps.PROP_CATEGORIES) ? window.YHIHProps.PROP_CATEGORIES.slice() : [];
+    visibleProps.forEach((item) => {
+      if (!catOrder.includes(item.cat)) catOrder.push(item.cat);
+    });
+    catOrder.forEach((catName) => {
+      const items = visibleProps.filter((item) => item.cat === catName);
+      if (items.length === 0) return;
+      const title = document.createElement("div");
+      title.className = "prop-section-title";
+      title.textContent = catName;
+      propMenuGrid.appendChild(title);
+      items.forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "prop-card";
+        const nm = document.createElement("span");
+        nm.className = "prop-card-name";
+        nm.textContent = item.name;
+        const cat = document.createElement("span");
+        cat.className = "prop-card-cat mono";
+        cat.textContent = item.cat;
+        btn.appendChild(nm);
+        btn.appendChild(cat);
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          spawnPropPreview(item.id);
+        });
+        propMenuGrid.appendChild(btn);
       });
-      propMenuGrid.appendChild(btn);
     });
   }
 
@@ -4972,7 +5076,7 @@
     let placedOnProp = false;
     const propTargets = placedProps.filter((p) => !grabbedProp || p.id !== grabbedProp.id);
     if (propTargets.length > 0) {
-      const maxReach = gameMode === "creative" ? CREATIVE_REACH : SURVIVAL_REACH;
+      const maxReach = CREATIVE_REACH;
       raycaster.setFromCamera(centerVec, camera);
       const pHits = raycaster.intersectObjects(
         propTargets.map((p) => p.group),
@@ -5021,9 +5125,15 @@
     syncOutlineBox(propPreviewOutline, grabbedProp, valid ? 0x2dd4bf : 0xf43f5e);
   }
 
+  // Members always sync prop edits. Guests sync only inside personal worlds, where the server
+  // keeps their props; in the main world a guest's furniture stays local to the browser.
+  function canSyncPropEdits() {
+    return !authState.isGuest || isPersonalWorld();
+  }
+
   // Sends a prop that was already changed locally; onRefused(prop) puts it back if the server says no.
   function sendPropUpsert(entry, onRefused) {
-    if (authState.isGuest || !authState.ghLogin) return;
+    if (!canSyncPropEdits()) return;
     postAction({
       action: "prop_upsert",
       name: authState.name,
@@ -5059,17 +5169,6 @@
       return false;
     }
     const prevState = grabbedProp.prevState;
-    const usesStock = !grabbedProp.id && gameMode !== "creative" && !BASIC_PROP_IDS.has(grabbedProp.typeId);
-    if (usesStock) {
-      const cur = (econState && econState.propStock && econState.propStock[grabbedProp.typeId]) || 0;
-      if (cur <= 0) {
-        showToast("보유 중인 가구가 없습니다. 흡연장 자판기에서 구매하세요.");
-        return false;
-      }
-      econState.propStock[grabbedProp.typeId] = cur - 1;
-      saveEconState();
-      renderPropMenu();
-    }
     let placedEntry = null;
     if (grabbedProp.id) {
       // Moving existing prop
@@ -5117,11 +5216,6 @@
           return;
         }
         removePlacedPropNow(live, true);
-        if (usesStock) {
-          econState.propStock[live.typeId] = (econState.propStock[live.typeId] || 0) + 1;
-          saveEconState();
-          renderPropMenu();
-        }
       });
     }
     playVoxelSfx("place");
@@ -5222,7 +5316,7 @@
     if (selectedProp) {
       const stillExists = placedProps.some((p) => p.id === selectedProp.id);
       const distSel = Math.hypot(selectedProp.x - player.x, selectedProp.y - player.y, selectedProp.z - player.z);
-      if (!stillExists || distSel > 6.5) selectedProp = null;
+      if (!stillExists || distSel > TAP_SELECT_REACH + 1.0) selectedProp = null;
     }
 
     // Raycast placedProps (reject props occluded behind closer solid blocks)
@@ -5243,6 +5337,50 @@
     aimedSeat = findNearestSeat();
     aimedDoor = findNearestDoor();
     renderPropActionBar();
+  }
+
+  // Mobile tap-to-select: a short, still tap on the canvas picks the placed prop under the finger.
+  const TAP_SELECT_MAX_MS = 260;
+  const TAP_SELECT_MAX_MOVE_PX = 12;
+  const TAP_SELECT_REACH = 7.5;
+  const tapNdc = new THREE.Vector2();
+  const tapRayDir = new THREE.Vector3();
+
+  // True when a solid voxel sits between the camera and a point `dist` metres along the tap ray.
+  function isTapRayBlocked(origin, dir, dist) {
+    for (let t = 0.2; t < dist - 0.1; t += 0.2) {
+      const bx = Math.floor(origin.x + dir.x * t);
+      const by = Math.floor(origin.y + dir.y * t);
+      const bz = Math.floor(origin.z + dir.z * t);
+      if (isOpaqueAt(bx, by, bz)) return true;
+    }
+    return false;
+  }
+
+  function selectPropAtScreenPoint(clientX, clientY) {
+    if (!isPlaying || grabbedProp || propMenuOpen || invMenuOpen || isAnyModalOpen()) return false;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    tapNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    let picked = null;
+    if (placedProps.length > 0) {
+      raycaster.setFromCamera(tapNdc, camera);
+      tapRayDir.copy(raycaster.ray.direction);
+      const hits = raycaster.intersectObjects(placedProps.map((p) => p.group), true);
+      const hit = hits.length > 0 && hits[0].distance <= TAP_SELECT_REACH ? hits[0] : null;
+      if (hit && !isTapRayBlocked(raycaster.ray.origin, tapRayDir, hit.distance)) {
+        let obj = hit.object;
+        while (obj && !obj.userData.propInstanceId && obj.parent) obj = obj.parent;
+        if (obj && obj.userData && obj.userData.propInstanceId) {
+          picked = placedProps.find((p) => p.id === obj.userData.propInstanceId) || null;
+        }
+      }
+    }
+    // Tapping empty space clears the selection.
+    selectedProp = picked;
+    lastPropActionSig = "";
+    renderPropActionBar();
+    return Boolean(picked);
   }
 
   function toggleSit() {
@@ -5301,7 +5439,7 @@
     }
     const target = selectedProp || aimedProp;
     if (!target) return;
-    if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !authState.isHuiyeol) {
+    if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !authState.isHuiyeol && !isMyPersonalWorld()) {
       showToast("다른 사람의 가구는 이동할 수 없습니다.");
       return;
     }
@@ -5335,7 +5473,7 @@
     }
     const target = selectedProp;
     if (target) {
-      if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !authState.isHuiyeol) {
+      if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !authState.isHuiyeol && !isMyPersonalWorld()) {
         showToast("다른 사람의 가구는 회전할 수 없습니다.");
         return;
       }
@@ -5370,9 +5508,6 @@
       ownerKey: targetProp.ownerKey || "",
       meta: targetProp.meta ? Object.assign({}, targetProp.meta) : undefined
     };
-    const refundedStock = Boolean(
-      !fromRemote && !BASIC_PROP_IDS.has(targetProp.typeId) && (!targetProp.ownerKey || isMyOwnerKey(targetProp.ownerKey))
-    );
     if (targetProp.light) {
       const li = propLights.indexOf(targetProp.light);
       if (li >= 0) propLights.splice(li, 1);
@@ -5385,15 +5520,8 @@
     placedProps.splice(idx, 1);
     if (aimedProp && aimedProp.id === targetProp.id) aimedProp = null;
     if (selectedProp && selectedProp.id === targetProp.id) selectedProp = null;
-    if (refundedStock) {
-      if (!econState.propStock) econState.propStock = {};
-      econState.propStock[targetProp.typeId] = (econState.propStock[targetProp.typeId] || 0) + 1;
-      saveEconState();
-      renderPropMenu();
-      showToast("가구를 회수해 Q 메뉴 재고로 돌려놓았습니다.");
-    }
     savePlacedProps();
-    if (!fromRemote && !authState.isGuest && authState.ghLogin) {
+    if (!fromRemote && canSyncPropEdits()) {
       postAction({
         action: "prop_del",
         id: targetProp.id,
@@ -5403,11 +5531,6 @@
         if (!res || res.ok || res.status < 400 || res.status >= 500) return;
         if (!placedProps.some((p) => p.id === savedRec.id)) {
           addPropInstanceFromData(savedRec);
-        }
-        if (refundedStock && econState.propStock) {
-          econState.propStock[savedRec.typeId] = Math.max(0, (econState.propStock[savedRec.typeId] || 0) - 1);
-          saveEconState();
-          renderPropMenu();
         }
         savePlacedProps();
         renderPropActionBar();
@@ -5497,7 +5620,6 @@
   }
 
   function fireCreativeGun() {
-    if (gameMode !== "creative") return false;
     const now = performance.now();
     if (now - lastGunFireTs < 260) return true;
     lastGunFireTs = now;
@@ -5569,14 +5691,16 @@
       const victim = remotePlayers.get(hitCid);
       if (victim) victim.hitTimer = 0.45;
       playVoxelSfx("punch");
-      postAction({
-        action: "player_attack",
-        targetCid: hitCid,
-        damage: MAX_PLAYER_HP,
-        name: authState.name,
-        fromX: player.x,
-        fromZ: player.z
-      });
+      if (pvpEnabled) {
+        postAction({
+          action: "player_attack",
+          targetCid: hitCid,
+          damage: MAX_PLAYER_HP,
+          name: authState.name,
+          fromX: player.x,
+          fromZ: player.z
+        });
+      }
     }
     return true;
   }
@@ -5616,14 +5740,16 @@
           if (dx * dx + dz * dz <= 0.55 * 0.55 && Math.abs(dy) <= 0.92) {
             entry.hitTimer = 0.36;
             playVoxelSfx("punch");
-            postAction({
-              action: "player_attack",
-              targetCid: cid,
-              damage: 1,
-              name: authState.name,
-              fromX: p.mesh.position.x,
-              fromZ: p.mesh.position.z
-            });
+            if (pvpEnabled) {
+              postAction({
+                action: "player_attack",
+                targetCid: cid,
+                damage: 1,
+                name: authState.name,
+                fromX: p.mesh.position.x,
+                fromZ: p.mesh.position.z
+              });
+            }
             remove = true;
             break;
           }
@@ -5649,55 +5775,9 @@
     }
   }
 
-  // Attack night creature (20 HP, drops random VitaPower into inventory on kill)
-  function damageNightCreature(dmg) {
-    if (!nightCreature || !nightCreature.active || !nightCreature.root.visible) return false;
-    if (typeof nightCreature.hp !== "number") nightCreature.hp = 20;
-    nightCreature.hp -= dmg;
-    playVoxelSfx("punch");
-    if (nightCreature.hp <= 0) {
-      nightCreature.hp = 20;
-      nightCreature.active = false;
-      nightCreature.root.visible = false;
-      nightCreature.deadUntilNextNight = true;
-      if (econState && econState.consumables) {
-        const r = Math.random();
-        let dropId = "vita500";
-        let dropName = "비타파워 500";
-        if (r < 0.15) { dropId = "vitamax"; dropName = "비타파워 맥스"; }
-        else if (r < 0.50) { dropId = "vita1000"; dropName = "비타파워 1000"; }
-        econState.consumables[dropId] = (econState.consumables[dropId] || 0) + 1;
-        saveEconState();
-        renderInvMenu();
-        playVoxelSfx("chime");
-        showToast(`처치 성공! ${dropName} 획득 (인벤토리 I 확인)`);
-      }
-      return true;
-    }
-    showToast(`타격! (남은 체력 ${nightCreature.hp}/20)`);
-    return true;
-  }
-
+  // Melee punch; with PvP off the click falls through to normal block editing.
   function tryAttackRemotePlayer() {
-    if (nightCreature && nightCreature.active && nightCreature.root.visible) {
-      const nowC = performance.now();
-      if (nowC - lastPvpAttackTs >= 450) {
-        camera.getWorldDirection(tempPvpDir);
-        const cdx = nightCreature.x - player.x;
-        const cdy = (nightCreature.y + 1.8) - (player.y + player.eyeHeight);
-        const cdz = nightCreature.z - player.z;
-        const cd = Math.hypot(cdx, cdy, cdz);
-        if (cd < 5.2 && cd > 0.1) {
-          const cdot = (cdx * tempPvpDir.x + cdy * tempPvpDir.y + cdz * tempPvpDir.z) / cd;
-          if (cdot > 0.78) {
-            lastPvpAttackTs = nowC;
-            const dmg = vitaBuff.tier >= 3 ? 2 : 1;
-            return damageNightCreature(dmg);
-          }
-        }
-      }
-    }
-    if (!multiplayerConnected || remotePlayers.size === 0) return false;
+    if (!pvpEnabled || !multiplayerConnected || remotePlayers.size === 0) return false;
     const now = performance.now();
     if (now - lastPvpAttackTs < 550) return false;
     camera.getWorldDirection(tempPvpDir);
@@ -5750,17 +5830,7 @@
       return;
     }
     cancelHoldDelete();
-    const tgtId = currentHit.blockId || getBlockAt(bx, by, bz);
-    let dur = HOLD_DELETE_MS;
-    if (gameMode === "creative") {
-      dur = 130;
-    } else {
-      if (tgtId === "stone") dur = 1850;
-      else if (tgtId && tgtId.startsWith("ore_")) dur = 2500;
-      if (typeof getMiningSpeedMult === "function") {
-        dur = Math.max(160, Math.round(dur / getMiningSpeedMult(tgtId)));
-      }
-    }
+    const dur = 130;
     holdDelete = {
       kind: "block",
       bx,
@@ -5779,7 +5849,7 @@
 
   function startHoldDeleteProp(targetProp) {
     if (!targetProp) return;
-    if (targetProp.ownerKey && !isMyOwnerKey(targetProp.ownerKey) && !authState.isHuiyeol) {
+    if (targetProp.ownerKey && !isMyOwnerKey(targetProp.ownerKey) && !authState.isHuiyeol && !isMyPersonalWorld()) {
       showToast("다른 사람의 가구는 삭제할 수 없습니다.");
       return;
     }
@@ -5851,7 +5921,7 @@
       if (p >= 1) {
         mineTargetBlockNow();
         cancelHoldDelete();
-        nextAutoMineTs = now + (gameMode === "creative" ? 65 : 100);
+        nextAutoMineTs = now + 65;
       }
     } else if (holdDelete.kind === "prop") {
       const targetProp = holdDelete.prop;
@@ -5890,7 +5960,7 @@
       : sittingSeat
       ? `s:${sittingSeat.label}:${sittingSeat.isSmokingSeat ? 1 : 0}:${smokeSig}`
       : specialAct
-      ? `sp:${specialAct.label}:${smokeSig}`
+      ? `sp:${specialAct.label}:${smokeSig}|${selectedProp ? selectedProp.id : ""}`
       : `a:${smokeSig}|${aimedDoor ? `${aimedDoor.roomId}:${aimedDoor.isOpen ? 1 : 0}` : ""}|${aimedSeat && aimedSeat.isStatic ? aimedSeat.label : ""}|${selectedProp ? selectedProp.id : ""}`;
     if (sig === lastPropActionSig) return;
     lastPropActionSig = sig;
@@ -5907,14 +5977,16 @@
         btns.push(`<button type="button" class="prop-act-btn primary" data-pact="puff">${smokeSession.lit ? "한 모금 (E)" : "불 붙이기 (E)"}</button>`);
       }
       btns.push(`<button type="button" class="prop-act-btn ${sittingSeat.isSmokingSeat ? "" : "primary"}" data-pact="sit">일어나기 (F)</button>`);
-    } else if (specialAct) {
-      btns.push(`<button type="button" class="prop-act-btn primary" data-pact="special">${specialAct.label}</button>`);
     } else {
-      if (aimedDoor) {
-        btns.push(`<button type="button" class="prop-act-btn primary" data-pact="door">${aimedDoor.roomId}호 ${aimedDoor.isOpen ? "문 닫기" : "문 열기"} (E)</button>`);
-      }
-      if (aimedSeat && aimedSeat.isStatic) {
-        btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">${aimedSeat.label} 앉기 (F)</button>`);
+      if (specialAct) {
+        btns.push(`<button type="button" class="prop-act-btn primary" data-pact="special">${specialAct.label}</button>`);
+      } else {
+        if (aimedDoor) {
+          btns.push(`<button type="button" class="prop-act-btn primary" data-pact="door">${aimedDoor.roomId}호 ${aimedDoor.isOpen ? "문 닫기" : "문 열기"} (E)</button>`);
+        }
+        if (aimedSeat && aimedSeat.isStatic) {
+          btns.push(`<button type="button" class="prop-act-btn primary" data-pact="sit">${aimedSeat.label} 앉기 (F)</button>`);
+        }
       }
       if (selectedProp) {
         btns.push(`<span class="prop-action-lbl">${selectedProp.def.name}</span>`);
@@ -6096,7 +6168,7 @@
     const dYaw = Math.abs(player.yaw - lastSentYaw);
     const isSitting = Boolean(sittingSeat);
     const isSmoking = smokeSession.lit;
-    const curVehicle = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
+    const curVehicle = vehicleState.activeVehicle || "";
     const curVitaTier = (typeof vitaBuff !== "undefined" && vitaBuff.tier > 0 && now < vitaBuff.expiresAt) ? vitaBuff.tier : 0;
     const modeSig = `${gameMode}_${isFlying ? 1 : 0}_${isSitting ? 1 : 0}_${isSmoking ? 1 : 0}_${curVehicle}_${curVitaTier}`;
     if (!force && now - lastMoveSentTs < 100) return;
@@ -6125,7 +6197,7 @@
 
   function joinRoom() {
     if (idleKicked) return;
-    const curVehicle = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
+    const curVehicle = vehicleState.activeVehicle || "";
     const curVitaTier = (typeof vitaBuff !== "undefined" && vitaBuff.tier > 0 && performance.now() < vitaBuff.expiresAt) ? vitaBuff.tier : 0;
     postAction({
       action: "join",
@@ -6185,12 +6257,6 @@
         clearAllPlacedProps();
         msg.props.forEach((rec) => addPropInstanceFromData(rec));
         savePlacedProps();
-      }
-      worldClaimedUniques.clear();
-      if (Array.isArray(msg.uniques)) {
-        msg.uniques.forEach((u) => {
-          if (u && u.typeId) worldClaimedUniques.add(u.typeId);
-        });
       }
       if (msg.doors && typeof msg.doors === "object") {
         roomDoors.forEach((d) => {
@@ -6252,16 +6318,6 @@
           if (Math.hypot(nums[0] - player.x, nums[2] - player.z) < 42) playVoxelSfx("gunshot");
         }
       }
-    } else if (msg.type === "coin_recv") {
-      const amt = Number.parseInt(msg.amount, 10) || 0;
-      if (amt > 0 && msg.fromCid !== clientId) {
-        playVoxelSfx("chime");
-        addCoins(amt, `${msg.fromName || "플레이어"}님으로부터 송금 수신!`);
-        saveEconState(true);
-      }
-    } else if (msg.type === "unique_bought" && msg.typeId) {
-      worldClaimedUniques.add(msg.typeId);
-      if (typeof isShopModalOpen === "function" && isShopModalOpen()) renderShopBody();
     } else if (msg.type === "player_leave") {
       const old = remotePlayers.get(msg.cid);
       if (old) {
@@ -6341,9 +6397,8 @@
         }
       }
     } else if (msg.type === "chat" && msg.message) {
-      if (typeof handleCoinTransferChat === "function" && handleCoinTransferChat(msg.message)) {
-        return;
-      }
+      // Older clients may still post tagged control lines (coin transfers etc.); they are never shown.
+      if (typeof msg.message.text === "string" && /^\[(COIN_SEND|UNIQUE_BOUGHT|PEBBLE|VEH):/.test(msg.message.text)) return;
       appendChatLine(msg.message.name, msg.message.text, msg.message.color, false);
       if (msg.message.cid && msg.message.cid !== clientId) {
         showRemoteSpeechBubble(msg.message.cid, msg.message.text);
@@ -6353,17 +6408,9 @@
       updateRoomHud();
       if (typeof syncPortalModalUI === "function") syncPortalModalUI();
     } else if (msg.type === "world_reset") {
-      placedProps.forEach((p) => {
-        if (p && !BASIC_PROP_IDS.has(p.typeId) && p.ownerKey && isMyOwnerKey(p.ownerKey)) {
-          if (!econState.propStock) econState.propStock = {};
-          econState.propStock[p.typeId] = (econState.propStock[p.typeId] || 0) + 1;
-        }
-      });
-      saveEconState(true);
       diffMap.clear();
       guestPlacedBlocks.clear();
       editUndoStack.length = 0;
-      worldClaimedUniques.clear();
       cancelGrabbedProp();
       if (sittingSeat) toggleSit();
       clearAllPlacedProps();
@@ -6949,11 +6996,7 @@
       return;
     }
     const item = editUndoStack.pop();
-    const { bx, by, bz, prevId, nextId } = item;
-    if (prevId && BLOCK_BY_ID[prevId] && BLOCK_BY_ID[prevId].isOre) {
-      showToast("광석 채굴은 되돌릴 수 없습니다.");
-      return;
-    }
+    const { bx, by, bz, prevId } = item;
     const key = kOf(bx, by, bz);
     const prevDiffVal = diffMap.get(key);
     const prevGuestRec = guestPlacedBlocks.get(key);
@@ -6963,23 +7006,11 @@
         showToast(perm.reason);
         return;
       }
-      const usedStock = gameMode !== "creative" && !BASIC_BLOCK_IDS.has(prevId);
-      if (usedStock) {
-        if (!consumeBlockStock(prevId)) {
-          showToast("재고가 부족해 유료 블록을 되돌릴 수 없습니다.");
-          return;
-        }
-      }
       diffMap.set(key, prevId);
       if (authState.isGuest && !isMyPersonalWorld()) {
         guestPlacedBlocks.set(key, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
       }
-      sendBlockEdit({ op: "set", x: bx, y: by, z: bz, blockId: prevId }, prevDiffVal, prevGuestRec, () => {
-        if (!usedStock) return;
-        if (!econState.blockPacks) econState.blockPacks = {};
-        econState.blockPacks[prevId] = (econState.blockPacks[prevId] || 0) + 1;
-        saveEconState();
-      });
+      sendBlockEdit({ op: "set", x: bx, y: by, z: bz, blockId: prevId }, prevDiffVal, prevGuestRec);
     } else {
       const perm = canEditAt(bx, by, bz, "del");
       if (!perm.ok) {
@@ -6989,17 +7020,7 @@
       guestPlacedBlocks.delete(key);
       if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
       else diffMap.set(key, "__DEL__");
-      const refundedStock = Boolean(gameMode !== "creative" && nextId && !BASIC_BLOCK_IDS.has(nextId));
-      if (refundedStock) {
-        if (!econState.blockPacks) econState.blockPacks = {};
-        econState.blockPacks[nextId] = (econState.blockPacks[nextId] || 0) + 1;
-        saveEconState();
-      }
-      sendBlockEdit({ op: "del", x: bx, y: by, z: bz }, prevDiffVal, prevGuestRec, () => {
-        if (!refundedStock || !econState.blockPacks) return;
-        econState.blockPacks[nextId] = Math.max(0, (econState.blockPacks[nextId] || 0) - 1);
-        saveEconState();
-      });
+      sendBlockEdit({ op: "del", x: bx, y: by, z: bz }, prevDiffVal, prevGuestRec);
     }
     playVoxelSfx("place");
     rebuildChunksAroundBlock(bx, bz);
@@ -7017,17 +7038,13 @@
       return;
     }
     const prevBlock = getBlockAt(bx, by, bz);
-    const isOreBlock = Boolean(prevBlock && BLOCK_BY_ID[prevBlock] && BLOCK_BY_ID[prevBlock].isOre);
-    if (!isOreBlock && !isMineInterior(bx, by, bz)) {
-      pushUndoEdit(bx, by, bz, prevBlock, null);
-    }
+    pushUndoEdit(bx, by, bz, prevBlock, null);
     const key = kOf(bx, by, bz);
     const prevDiffVal = diffMap.get(key);
     const prevGuestRec = guestPlacedBlocks.get(key);
     guestPlacedBlocks.delete(key);
     if (getBaseBlockAt(bx, by, bz) === null) diffMap.delete(key);
     else diffMap.set(key, "__DEL__");
-    if (typeof onBlockMinedReward === "function") onBlockMinedReward(prevBlock);
     playVoxelSfx("break");
     rebuildChunksAroundBlock(bx, bz);
     saveWorldDiff(false);
@@ -7055,13 +7072,6 @@
       showToast(perm.reason);
       return;
     }
-    const usesStock = gameMode !== "creative" && !BASIC_BLOCK_IDS.has(blk.id);
-    if (usesStock) {
-      if (typeof consumeBlockStock === "function" && !consumeBlockStock(blk.id)) {
-        showToast(`${blk.name} 재고가 없습니다! 흡연장 자판기에서 100개 팩을 구매하세요.`);
-        return;
-      }
-    }
     const pk = kOf(px, py, pz);
     const prevDiffVal = diffMap.has(pk) ? diffMap.get(pk) : undefined;
     const prevGuestRec = guestPlacedBlocks.has(pk) ? guestPlacedBlocks.get(pk) : undefined;
@@ -7075,11 +7085,7 @@
     playVoxelSfx("place");
     rebuildChunksAroundBlock(px, pz);
     saveWorldDiff(false);
-    sendBlockEdit({ op: "set", x: px, y: py, z: pz, blockId: blk.id }, prevDiffVal, prevGuestRec, () => {
-      if (!usesStock) return;
-      econState.blockPacks[blk.id] = (econState.blockPacks[blk.id] || 0) + 1;
-      saveEconState();
-    });
+    sendBlockEdit({ op: "set", x: px, y: py, z: pz, blockId: blk.id }, prevDiffVal, prevGuestRec);
     updateTargetBlock();
   }
 
@@ -7126,6 +7132,7 @@
   let touchJumpHeld = false;
   let touchFlyDownHeld = false;
   let lastTouchTs = 0;
+  let lookTapStart = null;
 
   function applyTouchModeClass() {
     if (gameShell) {
@@ -7143,6 +7150,7 @@
   function resetTouchInputs() {
     joyTouchId = null;
     lookTouchId = null;
+    lookTapStart = null;
     touchMoveX = 0;
     touchMoveY = 0;
     touchSprint = false;
@@ -7553,8 +7561,6 @@
 
   function isAnyModalOpen() {
     return Boolean(
-      (typeof isWorkModalOpen === "function" && isWorkModalOpen()) ||
-      (typeof isShopModalOpen === "function" && isShopModalOpen()) ||
       (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) ||
       (typeof isPortalModalOpen === "function" && isPortalModalOpen()) ||
       isVisitorLogsModalOpen() ||
@@ -7754,11 +7760,14 @@
       if (!isPlaying || isChatTyping()) return;
       activateTouchUi();
       e.preventDefault();
-      if (lookTouchId === null && e.changedTouches.length > 0) {
+      if (e.touches.length > 1) {
+        lookTapStart = null;
+      } else if (lookTouchId === null && e.changedTouches.length > 0) {
         const t = e.changedTouches[0];
         lookTouchId = t.identifier;
         lastLookX = t.clientX;
         lastLookY = t.clientY;
+        lookTapStart = { x: t.clientX, y: t.clientY, ts: performance.now(), maxMove: 0 };
       }
     },
     { passive: false }
@@ -7776,6 +7785,9 @@
           const dy = t.clientY - lastLookY;
           lastLookX = t.clientX;
           lastLookY = t.clientY;
+          if (lookTapStart) {
+            lookTapStart.maxMove = Math.max(lookTapStart.maxMove, Math.hypot(t.clientX - lookTapStart.x, t.clientY - lookTapStart.y));
+          }
           const sens = 0.0052;
           player.yaw -= dx * sens;
           player.pitch = Math.max(-1.48, Math.min(1.48, player.pitch - dy * sens));
@@ -7789,8 +7801,18 @@
   const endCanvasLook = (e) => {
     if (lookTouchId === null) return;
     for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier === lookTouchId) {
+      const t = e.changedTouches[i];
+      if (t.identifier === lookTouchId) {
         lookTouchId = null;
+        const tap = lookTapStart;
+        lookTapStart = null;
+        // A short, still single-finger touch is a tap: pick the prop under the finger instead of looking around.
+        if (e.type === "touchend" && e.touches.length === 0 && tap && isPlaying && !isChatTyping()) {
+          const moved = Math.max(tap.maxMove, Math.hypot(t.clientX - tap.x, t.clientY - tap.y));
+          if (performance.now() - tap.ts < TAP_SELECT_MAX_MS && moved < TAP_SELECT_MAX_MOVE_PX) {
+            selectPropAtScreenPoint(t.clientX, t.clientY);
+          }
+        }
         break;
       }
     }
@@ -7806,8 +7828,11 @@
         e.preventDefault();
         btnTouchMine.classList.add("active");
         if (grabbedProp) placeGrabbedProp();
-        else if (aimedProp) startHoldDeleteProp(aimedProp);
-        else if (tryUseHeldTool()) return;
+        else if (aimedProp) {
+          // Select instead of hold-deleting; deletion stays behind the action bar's hold button.
+          selectedProp = aimedProp;
+          renderPropActionBar();
+        } else if (tryUseHeldTool()) return;
         else if (tryAttackRemotePlayer()) return;
         else {
           mineButtonHeld = true;
@@ -7952,14 +7977,6 @@
         closePortalModal(true);
         return;
       }
-      if (typeof isWorkModalOpen === "function" && isWorkModalOpen()) {
-        closeWorkModal(true);
-        return;
-      }
-      if (typeof isShopModalOpen === "function" && isShopModalOpen()) {
-        closeShopModal(true);
-        return;
-      }
       if (invMenuOpen) {
         setInvMenuOpen(false);
         relockPointerIfPlaying();
@@ -8033,10 +8050,6 @@
     if (e.code === "KeyM" && !e.repeat) {
       if (isPlaying) setMenuOpen(true);
       else startOrResumeGame();
-      return;
-    }
-    if (e.code === "KeyG" && !e.repeat) {
-      toggleGameMode();
       return;
     }
     if (e.code === "KeyC" && !e.repeat && isPlaying) {
@@ -8548,9 +8561,12 @@
     if (samtanImgStatus) {
       samtanImgStatus.textContent = activeSamtanImgData ? "사진 첨부됨" : "첨부 사진 없음 (텍스트 모드)";
     }
+    // Same rule as the server: admin, the personal-world owner, or the prop's own owner
+    // (guests only inside personal worlds, where their edits are stored).
     const canEdit =
       authState.isHuiyeol ||
-      (!authState.isGuest && (!propEntry.ownerKey || isMyOwnerKey(propEntry.ownerKey)));
+      isMyPersonalWorld() ||
+      (canSyncPropEdits() && (!propEntry.ownerKey || isMyOwnerKey(propEntry.ownerKey)));
     if (samtanEditSection) samtanEditSection.classList.toggle("hidden", !canEdit);
     samtanModal.classList.remove("hidden");
   }
@@ -8826,8 +8842,13 @@
     syncTourSectionUI();
   }
   if (btnClaimRoom) btnClaimRoom.addEventListener("click", claimOrReleaseRoom);
-  if (btnHudMode) btnHudMode.addEventListener("click", toggleGameMode);
-  if (btnGamemode) btnGamemode.addEventListener("click", toggleGameMode);
+  if (btnHudPvp) {
+    btnHudPvp.addEventListener("click", (e) => {
+      e.stopPropagation();
+      btnHudPvp.blur();
+      togglePvp();
+    });
+  }
   function syncGfxButtons() {
     const isLow = gfxQuality === "low";
     if (btnHudGfx) btnHudGfx.textContent = isLow ? "그래픽: 가벼움" : "그래픽: PBR";
@@ -9089,7 +9110,7 @@
         : (fwd > 0 && (doubleTapSprinting || touchSprint)) || keys.has("ShiftLeft") || keys.has("ShiftRight");
       const moveMult = flyingActive ? 1 : (typeof getMoveSpeedMult === "function" ? getMoveSpeedMult() : 1);
       const baseSpd = (flyingActive ? (sprint ? 11.5 : 8.4) : sprint ? 7.4 : 4.8) * moveMult;
-      const actVeh = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
+      const actVeh = vehicleState.activeVehicle || "";
       let targetFov = sprint && fwd > 0 ? 78 : 72;
       if (fwd > 0 && actVeh === "rocket_chair") targetFov = 86;
       else if (fwd > 0 && actVeh === "scooter") targetFov = 81;
@@ -9118,7 +9139,10 @@
         let flyY = 0;
         if (jumpPressed) flyY += 6.8;
         if (keys.has("ShiftLeft") || keys.has("ShiftRight") || touchFlyDownHeld) flyY -= 6.8;
-        player.vy = flyY;
+        // Ease toward the target climb rate so starting and stopping a climb does not jolt the camera.
+        player.vy += (flyY - player.vy) * Math.min(1, dt * 10);
+        if (Math.abs(player.vy) < 0.02 && flyY === 0) player.vy = 0;
+        fallPeakY = player.y;
       } else {
         if (jumpPressed && player.onGround) {
           const jumpMult = typeof getJumpBoostMult === "function" ? getJumpBoostMult() : 1;
@@ -9159,19 +9183,11 @@
         }
       } else {
         if (player.vy < 0) {
-          const wasAirborne = !player.onGround;
-          const landedFromFlight = isFlying;
           player.onGround = true;
           player.y = getLandingSurfaceY(player.x, nextY, player.z);
           if (isFlying) {
             isFlying = false;
             refreshGameModeUI();
-          }
-          if (wasAirborne && !landedFromFlight && gameMode !== "creative") {
-            const fallDist = fallPeakY - player.y;
-            if (fallDist >= 20) {
-              damagePlayer(MAX_PLAYER_HP, player.x, player.z);
-            }
           }
           fallPeakY = player.y;
         } else if (player.vy > 0) {
@@ -9215,7 +9231,6 @@
     fxSystem.update(dt);
     updateSmokingAnimation(dt);
     updatePlayerHealth(dt);
-    updateNightCreature(dt);
     updateCombatProjectiles(dt);
 
     // Interpolate remote 3D players (legs, arms, sitting, smoking wisps/puffs, speech bubbles)
@@ -9451,21 +9466,9 @@
     if (perfHud) perfHud.refresh(ts);
   }
 
-  // === Economy, Computer Typing Job, Smoking Vending Shop, VitaPower, Vehicles & Version Gate (v0.1.0) ===
-  const hudCoinsEl = document.getElementById("hud-coins");
+  // === Vehicles, VitaPower buff & version gate ===
   const hudBuffEl = document.getElementById("hud-buff");
   const btnHudVehicle = document.getElementById("btn-hud-vehicle");
-  const workModal = document.getElementById("work-modal");
-  const btnWorkClose = document.getElementById("btn-work-close");
-  const workForm = document.getElementById("work-form");
-  const workInput = document.getElementById("work-input");
-  const workProgressLabel = document.getElementById("work-progress-label");
-  const workFeedback = document.getElementById("work-feedback");
-  const shopModal = document.getElementById("shop-modal");
-  const btnShopClose = document.getElementById("btn-shop-close");
-  const shopCoinBal = document.getElementById("shop-coin-bal");
-  const shopTabsEl = document.getElementById("shop-tabs");
-  const shopBodyEl = document.getElementById("shop-body");
   const versionGateOverlay = document.getElementById("version-gate-overlay");
   const btnVersionReload = document.getElementById("btn-version-reload");
   const patchNotesModal = document.getElementById("patch-notes-modal");
@@ -9481,251 +9484,37 @@
   if (window.YHIHRegistry && typeof window.YHIHRegistry.registerVehicle === "function") {
     VEHICLES.forEach((v) => window.YHIHRegistry.registerVehicle(v));
   }
-  const SHOP_BLOCK_PACKS = BLOCKS.filter((b) => !BASIC_BLOCK_IDS.has(b.id) && !b.isOre).map((b) => ({
-    id: b.id,
-    name: `${b.name} 100개`,
-    price: b.id === "lantern" || b.id === "gold_block" ? 100 : 50
-  }));
+  const VEHICLE_IDS = new Set(VEHICLES.map((v) => v.id));
 
-  function defaultEconState() {
-    return {
-      coins: 0,
-      drill: false,
-      rooftopUnlocked: false,
-      consumables: { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 },
-      vehicles: [],
-      activeVehicle: "",
-      blockPacks: {},
-      propStock: {},
-      workDate: getKstDateKey(),
-      workSetsToday: 0,
-      lastMineDate: getKstDateKey(),
-      dailyStipendDate: "",
-      trophyDate: "",
-      arcadeDate: "",
-      arcadePlaysToday: 0,
-      updatedAt: 0
-    };
+  // Vehicles are free in creative mode; only the currently ridden one is remembered locally.
+  const vehicleState = { activeVehicle: "" };
+  function loadVehicleState() {
+    try {
+      const raw = localStorage.getItem(VEHICLE_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      const id = parsed && typeof parsed.activeVehicle === "string" ? parsed.activeVehicle : "";
+      vehicleState.activeVehicle = VEHICLE_IDS.has(id) ? id : "";
+    } catch (_) {
+      vehicleState.activeVehicle = "";
+    }
+  }
+  function saveVehicleState() {
+    try {
+      localStorage.setItem(VEHICLE_STORAGE_KEY, JSON.stringify({ activeVehicle: vehicleState.activeVehicle || "" }));
+    } catch (_) {}
   }
 
-  let econState = defaultEconState();
-  const worldClaimedUniques = new Set();
   let vitaBuff = { tier: 0, expiresAt: 0 }; // tier: 1=500, 2=1000, 3=max
-  let currentShopTab = "consumables";
-  let workSetCount = 0;
-  let workRewardPerSet = 100;
-  let lastWorkInputLen = 0;
   let clientOutdated = false;
   let versionCheckIntervalId = null;
   let heartbeatIntervalId = null;
   let idleCheckIntervalId = null;
   let mpEventSource = null;
 
-  function getEconStorageKey(ghLogin) {
-    const clean = normKey(ghLogin || "");
-    return clean ? `${ECON_STORAGE_KEY}_${clean}` : `${ECON_STORAGE_KEY}_guest`;
-  }
-
-  function normalizeEconObject(rawObj) {
-    const base = defaultEconState();
-    const merged = Object.assign(base, rawObj && typeof rawObj === "object" ? rawObj : {});
-    merged.consumables = Object.assign(
-      { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 },
-      merged.consumables && typeof merged.consumables === "object" ? merged.consumables : {}
-    );
-    merged.blockPacks = merged.blockPacks && typeof merged.blockPacks === "object" ? merged.blockPacks : {};
-    merged.propStock = merged.propStock && typeof merged.propStock === "object" ? merged.propStock : {};
-    const validVeh = new Set(VEHICLES.map((v) => v.id));
-    merged.vehicles = Array.from(new Set((Array.isArray(merged.vehicles) ? merged.vehicles : []).filter((v) => validVeh.has(v))));
-    if (merged.activeVehicle && !merged.vehicles.includes(merged.activeVehicle)) {
-      merged.activeVehicle = "";
-    }
-    return merged;
-  }
-
-  function applyDailyStipendAndReset() {
-    return false;
-  }
-
-  function readLocalEconForAccount(ghLogin) {
-    const scopedKey = getEconStorageKey(ghLogin);
-    try {
-      let raw = localStorage.getItem(scopedKey);
-      if (!raw && ghLogin) {
-        const legacy = localStorage.getItem(ECON_STORAGE_KEY);
-        if (legacy) raw = legacy;
-      }
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
-          return normalizeEconObject(parsed);
-        }
-      }
-    } catch (_) {}
-    return defaultEconState();
-  }
-
-  function loadEconState() {
-    econState = readLocalEconForAccount(authState.isGuest ? "" : authState.ghLogin);
-    // Defer daily stipend for logged-in accounts until syncEconFromServer finishes
-    if (authState.isGuest || !authState.ghLogin) {
-      applyDailyStipendAndReset(true);
-    }
-    updateEconomyHud();
-    renderInvMenu();
-    renderPropMenu();
-  }
-
-  let _econSyncTimer = null;
-  let _econPendingPush = false;
-  function flushEconToServer(useBeacon) {
-    if (!_econPendingPush) return;
-    if (authState.isGuest || !authState.ghLogin || !MP_WORKER_ORIGIN) return;
-    _econPendingPush = false;
-    if (_econSyncTimer) {
-      clearTimeout(_econSyncTimer);
-      _econSyncTimer = null;
-    }
-    const payloadObj = {
-      ghLogin: authState.ghLogin,
-      econ: econState,
-      updatedAt: econState.updatedAt || Date.now()
-    };
-    if (wsAuthTicket) payloadObj.ticket = wsAuthTicket;
-    const payload = JSON.stringify(payloadObj);
-    const url = `${MP_WORKER_ORIGIN}/api/econ${wsAuthTicket ? `?gt=${encodeURIComponent(wsAuthTicket)}` : ""}`;
-    if (useBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
-      try {
-        navigator.sendBeacon(url, new Blob([payload], { type: "text/plain;charset=UTF-8" }));
-        return;
-      } catch (_) {}
-    }
-    const headers = { "Content-Type": "application/json" };
-    if (wsAuthTicket) {
-      headers["X-YHIH-Ticket"] = wsAuthTicket;
-    } else {
-      try {
-        const ghTok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
-        if (ghTok) headers["Authorization"] = `Bearer ${ghTok}`;
-      } catch (_) {}
-    }
-    fetch(url, {
-      method: "POST",
-      headers,
-      body: payload,
-      keepalive: Boolean(useBeacon)
-    }).catch(() => {});
-  }
-
-  function saveEconState(immediate) {
-    econState.updatedAt = Date.now();
-    try {
-      localStorage.setItem(getEconStorageKey(authState.isGuest ? "" : authState.ghLogin), JSON.stringify(econState));
-    } catch (_) {}
-    if (!authState.isGuest && authState.ghLogin && MP_WORKER_ORIGIN) {
-      _econPendingPush = true;
-      if (immediate) {
-        flushEconToServer(false);
-        return;
-      }
-      if (_econSyncTimer) clearTimeout(_econSyncTimer);
-      _econSyncTimer = setTimeout(() => {
-        flushEconToServer(false);
-      }, 450);
-    }
-  }
-
-  window.addEventListener("pagehide", () => flushEconToServer(true));
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flushEconToServer(true);
-  });
-  window.addEventListener("storage", (ev) => {
-    const curKey = getEconStorageKey(authState.isGuest ? "" : authState.ghLogin);
-    if (ev.key === curKey && ev.newValue) {
-      try {
-        const parsed = JSON.parse(ev.newValue);
-        if (parsed && typeof parsed === "object" && (parsed.updatedAt || 0) > (econState.updatedAt || 0)) {
-          econState = normalizeEconObject(parsed);
-          updateEconomyHud();
-          renderInvMenu();
-          renderPropMenu();
-          if (isShopModalOpen()) renderShopBody();
-        }
-      } catch (_) {}
-    }
-  });
-
-  async function syncEconFromServer(ghLogin) {
-    if (!ghLogin || !MP_WORKER_ORIGIN) return;
-    const localState = readLocalEconForAccount(ghLogin);
-    econState = localState;
-    try {
-      const econHeaders = {};
-      if (wsAuthTicket) {
-        econHeaders["X-YHIH-Ticket"] = wsAuthTicket;
-      } else {
-        try {
-          const ghTok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
-          if (ghTok) econHeaders["Authorization"] = `Bearer ${ghTok}`;
-        } catch (_) {}
-      }
-      const res = await fetch(`${MP_WORKER_ORIGIN}/api/econ?ghLogin=${encodeURIComponent(ghLogin)}`, {
-        headers: econHeaders,
-        cache: "no-store"
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.econ && typeof data.econ === "object") {
-          const remote = normalizeEconObject(data.econ);
-          const remoteTs = Number(remote.updatedAt || data.updatedAt || 0);
-          const localTs = Number(localState.updatedAt || 0);
-          // Server is authoritative when remote is newer or equal, or when local has no scoped save timestamp
-          if (remoteTs >= localTs || localTs === 0) {
-            econState = remote;
-            econState.updatedAt = remoteTs || Date.now();
-          } else {
-            econState = localState;
-            saveEconState(true);
-          }
-        } else {
-          saveEconState(true);
-        }
-      }
-    } catch (_) {}
-    applyDailyStipendAndReset(true);
-    try {
-      localStorage.setItem(getEconStorageKey(ghLogin), JSON.stringify(econState));
-    } catch (_) {}
-    updateEconomyHud();
-    renderInvMenu();
-    renderPropMenu();
-    if (isShopModalOpen()) renderShopBody();
-    if (multiplayerConnected) sendMove(true);
-  }
-
-  function addCoins(amount, reason) {
-    if (!amount) return;
-    econState.coins = Math.max(0, Math.floor((econState.coins || 0) + amount));
-    saveEconState();
-    updateEconomyHud();
-    if (reason) showToast(`${reason} (+${amount} C)`);
-  }
-
-  function spendCoins(amount) {
-    if ((econState.coins || 0) < amount) {
-      showToast(`코인이 부족합니다. (필요: ${amount} C)`);
-      return false;
-    }
-    econState.coins -= amount;
-    saveEconState();
-    updateEconomyHud();
-    return true;
-  }
-
   function updateEconomyHud() {
     if (btnHudVehicle) {
       btnHudVehicle.classList.remove("hidden");
-      const activeObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
+      const activeObj = VEHICLES.find((v) => v.id === vehicleState.activeVehicle);
       btnHudVehicle.textContent = activeObj ? `${activeObj.name} (B)` : "탈것 (B)";
       btnHudVehicle.classList.toggle("active", Boolean(activeObj));
     }
@@ -9751,22 +9540,10 @@
     if (multiplayerConnected) sendMove(true);
   }
 
-  function getMiningSpeedMult(blockId) {
-    let mult = 1.0;
-    if (econState.drill && (blockId === "stone" || (blockId && blockId.startsWith("ore_")))) {
-      mult *= 3.2;
-    }
-    const now = performance.now();
-    if (vitaBuff.tier >= 1 && now < vitaBuff.expiresAt) {
-      mult *= vitaBuff.tier >= 3 ? 2.0 : 1.5;
-    }
-    return mult;
-  }
-
   function getMoveSpeedMult() {
     let mult = 1.0;
-    if (econState && econState.activeVehicle) {
-      const vObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
+    if (vehicleState.activeVehicle) {
+      const vObj = VEHICLES.find((v) => v.id === vehicleState.activeVehicle);
       if (vObj && vObj.speedMult) mult *= vObj.speedMult;
     }
     const now = performance.now();
@@ -9784,473 +9561,19 @@
     return 1.0;
   }
 
-  function onBlockMinedReward(blockId) {
-    const ore = ORE_REWARDS[blockId];
-    if (ore) {
-      playVoxelSfx("chime");
-      addCoins(ore.coins, `${ore.name} 채굴!`);
-    }
-  }
-
-  function consumeBlockStock(blockId) {
-    const cur = (econState.blockPacks && econState.blockPacks[blockId]) || 0;
-    if (cur <= 0) return false;
-    econState.blockPacks[blockId] = cur - 1;
-    saveEconState();
-    return true;
-  }
-
-  function handleCoinTransferChat(msg) {
-    if (!msg || typeof msg.text !== "string") return false;
-    // Block all legacy chat-based protocol spoofing (handled via dedicated server actions now)
-    if (
-      msg.text.startsWith("[VEH:") ||
-      msg.text.startsWith("[PEBBLE:") ||
-      msg.text.startsWith("[UNIQUE_BOUGHT:") ||
-      msg.text.startsWith("[COIN_SEND:")
-    ) {
-      return true;
-    }
-    return false;
-  }
-
-  let _coinSendInFlight = false;
-  async function sendCoinsToPlayer(targetCid, amount) {
-    if (_coinSendInFlight) return;
-    const amt = Math.floor(Number(amount) || 0);
-    if (!targetCid || amt <= 0) {
-      showToast("받는 사람과 올바른 금액을 입력하세요.");
-      return;
-    }
-    if (!multiplayerConnected) {
-      showToast("서버에 연결되어 있지 않아 송금할 수 없습니다.");
-      return;
-    }
-    if ((econState.coins || 0) < amt) {
-      showToast(`코인이 부족합니다. (필요: ${amt} C)`);
-      return;
-    }
-    const targetEntry = remotePlayers.get(targetCid);
-    if (!targetEntry || !targetEntry.data) {
-      showToast("상대 플레이어가 오프라인 상태입니다.");
-      renderShopBody();
-      return;
-    }
-    _coinSendInFlight = true;
-    try {
-      const res = await postAction({
-        action: "coin_send",
-        targetCid,
-        amount: amt,
-        name: authState.name
-      });
-      if (!res || !res.ok) {
-        let errMsg = "송금에 실패했습니다.";
-        try {
-          const j = res ? await res.json() : null;
-          if (j && j.error) errMsg = j.error;
-        } catch (_) {}
-        showToast(errMsg);
-        return;
-      }
-      if (!spendCoins(amt)) return;
-      saveEconState(true);
-      playVoxelSfx("chime");
-      showToast(`${targetEntry.data.name}님에게 ${amt} C 송금했습니다!`);
-      renderShopBody();
-    } finally {
-      _coinSendInFlight = false;
-    }
-  }
-
-  function isWorkModalOpen() {
-    return Boolean(workModal && !workModal.classList.contains("hidden"));
-  }
-  function isShopModalOpen() {
-    return Boolean(shopModal && !shopModal.classList.contains("hidden"));
-  }
-
-  // Computer Typing Job Modal ("강준희 만세" x3 = 100C, 10 sets/day, anti-paste)
-  function openWorkModal(isRgbDesk) {
-    if (!workModal) return;
-    workRewardPerSet = isRgbDesk ? 200 : 100;
-    applyDailyStipendAndReset(true);
-    workModal.classList.remove("hidden");
-    keys.clear();
-    resetTouchInputs();
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
-    workSetCount = 0;
-    lastWorkInputLen = 0;
-    if (workInput) workInput.value = "";
-    if (workFeedback) workFeedback.textContent = "";
-    updateWorkProgressUI();
-    setTimeout(() => { if (workInput) workInput.focus(); }, 40);
-  }
-
-  function closeWorkModal(relock) {
-    if (workModal) workModal.classList.add("hidden");
-    if (relock !== false) relockPointerIfPlaying();
-  }
-
-  function updateWorkProgressUI() {
-    if (!workProgressLabel) return;
-    workProgressLabel.textContent = `현재 세트: ${workSetCount} / 3 · 오늘 완료: ${econState.workSetsToday} / 10 세트`;
-  }
-
-  if (btnWorkClose) btnWorkClose.addEventListener("click", () => closeWorkModal(true));
-  if (workInput) {
-    workInput.addEventListener("paste", (e) => {
-      e.preventDefault();
-      if (workFeedback) workFeedback.textContent = "복사/붙여넣기는 사용할 수 없습니다! 직접 타이핑하세요.";
-    });
-    workInput.addEventListener("drop", (e) => {
-      e.preventDefault();
-    });
-    workInput.addEventListener("input", () => {
-      const len = workInput.value.length;
-      if (len - lastWorkInputLen > 3) {
-        workInput.value = "";
-        lastWorkInputLen = 0;
-        if (workFeedback) workFeedback.textContent = "일괄 입력이 감지되어 초기화되었습니다. 직접 입력하세요.";
-        return;
-      }
-      lastWorkInputLen = len;
-    });
-  }
-  if (workForm) {
-    workForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      applyDailyStipendAndReset(true);
-      if (econState.workSetsToday >= 10) {
-        if (workFeedback) workFeedback.textContent = "오늘 알바 한도(10세트)를 모두 완료했습니다! 내일 다시 도전하세요.";
-        return;
-      }
-      const val = (workInput ? workInput.value : "").trim();
-      if (val !== "강준희 만세") {
-        if (workFeedback) workFeedback.textContent = "정확히 '강준희 만세'를 입력해 주세요.";
-        return;
-      }
-      workSetCount++;
-      if (workInput) workInput.value = "";
-      lastWorkInputLen = 0;
-      if (workSetCount >= 3) {
-        workSetCount = 0;
-        econState.workSetsToday++;
-        playVoxelSfx("chime");
-        addCoins(workRewardPerSet, workRewardPerSet >= 200 ? "RGB 데스크 2배 연구비 지급!" : "연구비 지급 완료!");
-        if (workFeedback) workFeedback.textContent = `세트 완료! +${workRewardPerSet} C 지급 (오늘 ${econState.workSetsToday}/10)`;
-      } else {
-        playVoxelSfx("place");
-        if (workFeedback) workFeedback.textContent = `좋아요! (${workSetCount}/3)`;
-      }
-      updateWorkProgressUI();
-    });
-  }
-
-  // Smoking Area Vending Machine Shop Modal
-  function openShopModal() {
-    if (!shopModal) return;
-    shopModal.classList.remove("hidden");
-    keys.clear();
-    resetTouchInputs();
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
-    updateEconomyHud();
-    renderShopBody();
-  }
-  function closeShopModal(relock) {
-    if (shopModal) shopModal.classList.add("hidden");
-    if (relock !== false) relockPointerIfPlaying();
-  }
-  if (btnShopClose) btnShopClose.addEventListener("click", () => closeShopModal(true));
-  if (shopTabsEl) {
-    shopTabsEl.querySelectorAll(".shop-tab").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        currentShopTab = btn.getAttribute("data-shop-tab") || "consumables";
-        shopTabsEl.querySelectorAll(".shop-tab").forEach((b) => b.classList.toggle("active", b === btn));
-        renderShopBody();
-      });
-    });
-  }
-
-  function makeShopCard(title, desc, priceText, btnLabel, disabled, onClick, iconCanvasOrEmoji, isPremium) {
-    const div = document.createElement("div");
-    div.className = isPremium ? "shop-item premium" : "shop-item";
-    const hdr = document.createElement("div");
-    hdr.style.cssText = "display:flex;align-items:center;gap:10px;";
-    if (iconCanvasOrEmoji && iconCanvasOrEmoji.tagName === "CANVAS") {
-      const c = document.createElement("canvas");
-      c.width = 36;
-      c.height = 36;
-      c.style.cssText = "width:36px;height:36px;border-radius:8px;image-rendering:pixelated;flex-shrink:0;background:rgba(15,23,42,.6);";
-      const cx = c.getContext("2d");
-      cx.imageSmoothingEnabled = false;
-      cx.drawImage(iconCanvasOrEmoji, 0, 0, 36, 36);
-      hdr.appendChild(c);
-    } else if (iconCanvasOrEmoji) {
-      const badge = document.createElement("div");
-      badge.style.cssText = "width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;background:rgba(15,23,42,.65);border:1px solid rgba(148,163,184,.25);";
-      badge.textContent = String(iconCanvasOrEmoji);
-      hdr.appendChild(badge);
-    }
-    const meta = document.createElement("div");
-    const titleEl = document.createElement("div");
-    titleEl.className = "shop-item-title";
-    titleEl.textContent = title;
-    const descEl = document.createElement("div");
-    descEl.className = "shop-item-desc";
-    descEl.textContent = desc;
-    meta.appendChild(titleEl);
-    meta.appendChild(descEl);
-    hdr.appendChild(meta);
-    div.appendChild(hdr);
-    const foot = document.createElement("div");
-    foot.className = "shop-item-foot";
-    const priceEl = document.createElement("span");
-    priceEl.className = "shop-price mono";
-    priceEl.textContent = priceText;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "shop-buy-btn";
-    btn.textContent = btnLabel;
-    if (disabled) btn.disabled = true;
-    foot.appendChild(priceEl);
-    foot.appendChild(btn);
-    div.appendChild(foot);
-    if (!disabled) btn.addEventListener("click", onClick);
-    return div;
-  }
-
-  let _uniqueBuyInFlight = false;
-  function renderShopBody() {
-    if (!shopBodyEl) return;
-    shopBodyEl.innerHTML = "";
-    if (currentShopTab === "consumables") {
-      const cons = econState.consumables || {};
-      shopBodyEl.appendChild(makeShopCard(`비타파워 500 (보유 ${cons.vita500 || 0})`, "인벤토리(I)에서 사용 · 1분 야간시야 + 채굴속도 업", "50 C", "구매", false, () => {
-        if (!spendCoins(50)) return;
-        if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
-        econState.consumables.vita500 = (econState.consumables.vita500 || 0) + 1;
-        saveEconState();
-        renderInvMenu();
-        playVoxelSfx("chime");
-        showToast("비타파워 500 구매 완료! 인벤토리(I)에서 사용하세요.");
-        renderShopBody();
-      }, "⚡"));
-      shopBodyEl.appendChild(makeShopCard(`비타파워 1000 (보유 ${cons.vita1000 || 0})`, "인벤토리(I)에서 사용 · 1분 야간시야 + 채굴 + 달리기 업", "120 C", "구매", false, () => {
-        if (!spendCoins(120)) return;
-        if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
-        econState.consumables.vita1000 = (econState.consumables.vita1000 || 0) + 1;
-        saveEconState();
-        renderInvMenu();
-        playVoxelSfx("chime");
-        showToast("비타파워 1000 구매 완료! 인벤토리(I)에서 사용하세요.");
-        renderShopBody();
-      }, "🔋"));
-      shopBodyEl.appendChild(makeShopCard(`비타파워 맥스 (보유 ${cons.vitamax || 0})`, "인벤토리(I)에서 사용 · 1분 올스탯 업 + 무지개 발광", "400 C", "구매", false, () => {
-        if (!spendCoins(400)) return;
-        if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
-        econState.consumables.vitamax = (econState.consumables.vitamax || 0) + 1;
-        saveEconState();
-        renderInvMenu();
-        playVoxelSfx("chime");
-        showToast("비타파워 맥스 구매 완료! 인벤토리(I)에서 사용하세요.");
-        renderShopBody();
-      }, "🌈"));
-      shopBodyEl.appendChild(makeShopCard(`구급상자 (보유 ${cons.medkit || 0})`, "인벤토리(I)에서 사용 · 체력 100% 즉시 회복", "50 C", "구매", false, () => {
-        if (!spendCoins(50)) return;
-        if (!econState.consumables) econState.consumables = { vita500: 0, vita1000: 0, vitamax: 0, medkit: 0 };
-        econState.consumables.medkit = (econState.consumables.medkit || 0) + 1;
-        saveEconState();
-        renderInvMenu();
-        playVoxelSfx("chime");
-        showToast("구급상자 구매 완료! 인벤토리(I)에서 사용하세요.");
-        renderShopBody();
-      }, "🩹"));
-    } else if (currentShopTab === "blocks") {
-      SHOP_BLOCK_PACKS.forEach((bp) => {
-        const owned = (econState.blockPacks && econState.blockPacks[bp.id]) || 0;
-        shopBodyEl.appendChild(makeShopCard(bp.name, `현재 보유: ${owned}개 (I키 인벤토리에서 선택)`, `${bp.price} C`, "100개 구매", false, () => {
-          if (!spendCoins(bp.price)) return;
-          if (!econState.blockPacks) econState.blockPacks = {};
-          econState.blockPacks[bp.id] = (econState.blockPacks[bp.id] || 0) + 100;
-          saveEconState();
-          renderInvMenu();
-          playVoxelSfx("chime");
-          showToast(`${bp.name} 구매 완료! (보유 ${econState.blockPacks[bp.id]}개)`);
-          renderShopBody();
-        }, previewTexById[bp.id]));
-      });
-    } else if (currentShopTab === "furniture") {
-      const cat = window.YHIHProps ? window.YHIHProps.PROP_CATALOG : [];
-      const furnIcons = {
-        park_bench: "🪑", sofa: "🛋️", potted_plant: "🪴", floor_lamp: "💡", vending_machine: "🏪",
-        arcade_machine: "🕹️", rgb_desk: "🖥️", glow_aquarium: "🐠", espresso_machine: "☕", nature_trophy: "🏆"
-      };
-      cat.filter((p) => !BASIC_PROP_IDS.has(p.id)).forEach((p) => {
-        const owned = (econState.propStock && econState.propStock[p.id]) || 0;
-        const isSoldOut = Boolean(
-          p.worldUnique &&
-          (owned > 0 || worldClaimedUniques.has(p.id) || placedProps.some((pp) => pp && pp.typeId === p.id))
-        );
-        const tag = p.worldUnique ? "월드 1개 한정 · " : "";
-        const desc = p.isEspresso
-          ? `${tag}보유 ${owned}개 · 배치 후 F키로 비타파워 1000 커피 추출!`
-          : `${tag}보유 ${owned}개 · Q키 가구 메뉴에서 배치`;
-        shopBodyEl.appendChild(makeShopCard(
-          p.name,
-          desc,
-          `${(p.price || 1000).toLocaleString()} C`,
-          isSoldOut ? "품절 (1/1)" : "1개 구매",
-          isSoldOut,
-          async () => {
-            const liveOwned = (econState.propStock && econState.propStock[p.id]) || 0;
-            const liveSoldOut = Boolean(
-              p.worldUnique &&
-              (liveOwned > 0 || worldClaimedUniques.has(p.id) || placedProps.some((pp) => pp && pp.typeId === p.id))
-            );
-            if (liveSoldOut) {
-              renderShopBody();
-              return;
-            }
-            const cost = p.price || 1000;
-            if ((econState.coins || 0) < cost) {
-              showToast(`코인이 부족합니다. (필요: ${cost} C)`);
-              return;
-            }
-            if (p.worldUnique) {
-              if (_uniqueBuyInFlight) return;
-              if (authState.isGuest || !authState.ghLogin) {
-                showToast("월드 한정 가구는 GitHub 로그인 후 구매할 수 있습니다.");
-                return;
-              }
-              _uniqueBuyInFlight = true;
-              try {
-                const res = await postAction({
-                  action: "unique_buy",
-                  typeId: p.id,
-                  name: authState.name,
-                  ghLogin: authState.ghLogin
-                });
-                if (!res || !res.ok) {
-                  let errMsg = "이미 다른 플레이어가 구매한 가구입니다.";
-                  try {
-                    const j = res ? await res.json() : null;
-                    if (j && j.error) errMsg = j.error;
-                  } catch (_) {}
-                  worldClaimedUniques.add(p.id);
-                  showToast(errMsg);
-                  renderShopBody();
-                  return;
-                }
-                worldClaimedUniques.add(p.id);
-              } finally {
-                _uniqueBuyInFlight = false;
-              }
-            }
-            if (!spendCoins(cost)) return;
-            if (!econState.propStock) econState.propStock = {};
-            econState.propStock[p.id] = (econState.propStock[p.id] || 0) + 1;
-            saveEconState(true);
-            renderPropMenu();
-            playVoxelSfx("chime");
-            showToast(`${p.name} 구매 완료!${p.worldUnique ? " (월드 단 1개 한정 획득!)" : ""}`);
-            renderShopBody();
-          },
-          furnIcons[p.id] || "🪑",
-          Boolean(p.worldUnique)
-        ));
-      });
-    } else if (currentShopTab === "vehicles") {
-      shopBodyEl.appendChild(makeShopCard("전동 드릴", "돌·광물 채굴 속도 3배 이상 향상 (영구)", "500 C", econState.drill ? "보유 중" : "구매", econState.drill, () => {
-        if (econState.drill) return;
-        if (!spendCoins(500)) return;
-        econState.drill = true;
-        saveEconState(true);
-        playVoxelSfx("chime");
-        showToast("전동 드릴 해금! 돌과 광물을 빠르게 캘 수 있습니다.");
-        renderShopBody();
-      }, "⛏️"));
-      shopBodyEl.appendChild(makeShopCard("옥상 테라스 이용권", "311동 옥상 테라스 건축·엘리베이터 권한 해금 (영구)", "4,000 C", econState.rooftopUnlocked ? "해금됨" : "구매", econState.rooftopUnlocked, () => {
-        if (econState.rooftopUnlocked) return;
-        if (!spendCoins(4000)) return;
-        econState.rooftopUnlocked = true;
-        saveEconState(true);
-        playVoxelSfx("chime");
-        showToast("311동 옥상 테라스 이용권이 해금되었습니다!");
-        renderShopBody();
-      }, "🏢"));
-      const vehIcons = { bike: "🚲", scooter: "🛴", rocket_chair: "🚀" };
-      VEHICLES.forEach((v) => {
-        const owned = Array.isArray(econState.vehicles) && econState.vehicles.includes(v.id);
-        shopBodyEl.appendChild(makeShopCard(v.name, v.desc, `${v.price.toLocaleString()} C`, owned ? "보유 중 (B)" : "구매", owned, () => {
-          if (!Array.isArray(econState.vehicles)) econState.vehicles = [];
-          if (econState.vehicles.includes(v.id)) return;
-          if (!spendCoins(v.price)) return;
-          econState.vehicles.push(v.id);
-          econState.activeVehicle = v.id;
-          saveEconState(true);
-          updateEconomyHud();
-          sendMove(true);
-          playVoxelSfx("chime");
-          showToast(`${v.name} 구매 완료! B키로 보유 탈것을 순서대로 전환합니다.`);
-          renderShopBody();
-        }, vehIcons[v.id] || "🚲"));
-      });
-    } else if (currentShopTab === "transfer") {
-      const box = document.createElement("div");
-      box.className = "shop-transfer-box";
-      const desc = document.createElement("div");
-      desc.className = "work-desc";
-      desc.textContent = "접속 중인 GitHub 로그인 플레이어에게 보유 코인을 실시간 송금합니다.";
-      const sel = document.createElement("select");
-      sel.id = "transfer-target";
-      const defOpt = document.createElement("option");
-      defOpt.value = "";
-      defOpt.textContent = "받는 사람 선택...";
-      sel.appendChild(defOpt);
-      remotePlayers.forEach((entry, cid) => {
-        if (entry.data && entry.data.name && !entry.data.isGuest) {
-          const opt = document.createElement("option");
-          opt.value = cid;
-          opt.textContent = entry.data.name;
-          sel.appendChild(opt);
-        }
-      });
-      const amtInput = document.createElement("input");
-      amtInput.type = "number";
-      amtInput.id = "transfer-amt";
-      amtInput.min = "1";
-      amtInput.step = "10";
-      amtInput.placeholder = "보낼 코인 금액";
-      const btnSend = document.createElement("button");
-      btnSend.type = "button";
-      btnSend.className = "menu-cta primary";
-      btnSend.id = "btn-transfer-send";
-      btnSend.textContent = "송금하기";
-      btnSend.addEventListener("click", () => {
-        sendCoinsToPlayer(sel.value, amtInput.value);
-      });
-      box.appendChild(desc);
-      box.appendChild(sel);
-      box.appendChild(amtInput);
-      box.appendChild(btnSend);
-      shopBodyEl.appendChild(box);
-    }
-  }
-
-  // Toggle Vehicle (B key or HUD button): cycles freely through ALL 4 vehicles in Creative Mode!
+  // Toggle Vehicle (B key or HUD button): cycles through all vehicles, then back to walking.
   function cycleVehicle() {
     const allIds = VEHICLES.map((v) => v.id);
-    econState.vehicles = allIds;
-    if (!econState.activeVehicle) {
-      econState.activeVehicle = allIds[0];
+    if (!vehicleState.activeVehicle) {
+      vehicleState.activeVehicle = allIds[0];
     } else {
-      const idx = allIds.indexOf(econState.activeVehicle);
-      econState.activeVehicle = idx < 0 || idx >= allIds.length - 1 ? "" : allIds[idx + 1];
+      const idx = allIds.indexOf(vehicleState.activeVehicle);
+      vehicleState.activeVehicle = idx < 0 || idx >= allIds.length - 1 ? "" : allIds[idx + 1];
     }
+    saveVehicleState();
     updateEconomyHud();
     sendMove(true);
-    const activeObj = VEHICLES.find((v) => v.id === econState.activeVehicle);
+    const activeObj = VEHICLES.find((v) => v.id === vehicleState.activeVehicle);
     if (activeObj) {
       const pos = allIds.indexOf(activeObj.id) + 1;
       showToast(`${activeObj.name} 탑승! (${pos}/${allIds.length})`);
@@ -10263,38 +9586,6 @@
       e.stopPropagation();
       cycleVehicle();
     });
-  }
-
-  function checkPremiumPropPermission(pr, requireOwnerOnly) {
-    if (authState.isHuiyeol) return { ok: true };
-    if (pr.ownerKey && isMyOwnerKey(pr.ownerKey)) return { ok: true };
-    const r = findRoomEditAt(Math.floor(pr.x), Math.floor(pr.y + 0.5), Math.floor(pr.z));
-    if (r) {
-      const rInfo = roomAssignments[r.id] || { owner: "", ownerKey: "" };
-      if (rInfo.ownerKey && isMyOwnerKey(rInfo.ownerKey)) return { ok: true };
-      if (requireOwnerOnly) {
-        return { ok: false, reason: `방 주인(${rInfo.owner || "소유자"}님)만 사용할 수 있는 프리미엄 가구입니다.` };
-      }
-      if (rInfo.ownerKey) {
-        let ownerHere = false;
-        remotePlayers.forEach((entry) => {
-          const ed = entry.data;
-          if (!ed) return;
-          const matchOwner = Boolean(ed.ghLogin && normKey(ed.ghLogin) === normKey(rInfo.ownerKey));
-          if (!matchOwner) return;
-          const ex = entry.grp.position.x;
-          const ey = entry.grp.position.y + 0.5;
-          const ez = entry.grp.position.z;
-          if (ex >= r.x0 && ex <= r.x1 + 1 && ez >= r.z0 && ez <= r.z1 + 1 && ey >= r.y0 && ey <= r.y1 + 1) {
-            ownerHere = true;
-          }
-        });
-        if (!ownerHere) {
-          return { ok: false, reason: `방 주인(${rInfo.owner}님)과 함께 방에 있을 때만 사용할 수 있습니다!` };
-        }
-      }
-    }
-    return { ok: true };
   }
 
   // === 3D Interdimensional Portal Gate + Personal Worlds Directory ===
@@ -10688,41 +9979,6 @@
     return null;
   }
 
-  function runArcadeMachine(pr) {
-    const today = getKstDateKey();
-    if (econState.arcadeDate !== today) {
-      econState.arcadeDate = today;
-      econState.arcadePlaysToday = 0;
-    }
-    if ((econState.arcadePlaysToday || 0) >= 20) {
-      showToast("🎰 오늘의 오락기 이용 한도(20회)를 모두 사용했습니다! 내일 다시 도전하세요.");
-      return;
-    }
-    const perm = checkPremiumPropPermission(pr, false);
-    if (!perm.ok) {
-      showToast(`🎰 ${perm.reason}`);
-      return;
-    }
-    if (!spendCoins(100)) return;
-    econState.arcadePlaysToday = (econState.arcadePlaysToday || 0) + 1;
-    saveEconState(true);
-    const roll = Math.random();
-    const remTxt = ` (${econState.arcadePlaysToday}/20)`;
-    if (roll < 0.015) {
-      playVoxelSfx("chime");
-      addCoins(1500, `🎰 오락기 잭팟!! 대박 당첨!${remTxt}`);
-    } else if (roll < 0.08) {
-      playVoxelSfx("chime");
-      addCoins(500, `🎰 오락기 대박 당첨!${remTxt}`);
-    } else if (roll < 0.34) {
-      playVoxelSfx("place");
-      addCoins(150, `🎰 오락기 소소한 당첨!${remTxt}`);
-    } else {
-      playVoxelSfx("break");
-      showToast(`🎰 아쉽네요... 꽝! (-100 C)${remTxt}`);
-    }
-  }
-
   // B key Vehicle toggle & P key World Portal shortcut
   window.addEventListener("keydown", (e) => {
     if (e.repeat || !isPlaying || isChatTyping() || propMenuOpen || invMenuOpen || isAnyModalOpen()) return;
@@ -10767,7 +10023,7 @@
     }
 
     // Rocket Lab Chair flame particles only when moving
-    if (econState.activeVehicle === "rocket_chair" && isPlaying && Math.hypot(player.vx, player.vz) > 0.25) {
+    if (vehicleState.activeVehicle === "rocket_chair" && isPlaying && Math.hypot(player.vx, player.vz) > 0.25) {
       rocketFlameAccum += dt;
       if (rocketFlameAccum >= 0.06) {
         rocketFlameAccum = 0;
@@ -10810,9 +10066,6 @@
   idleCheckIntervalId = setInterval(() => {
     if (idleKicked || !hasStartedOnce || Date.now() - lastActivityAt < IDLE_KICK_MS) return;
     idleKicked = true;
-    flushEconToServer(true);
-    closeWorkModal(false);
-    closeShopModal(false);
     setInvMenuOpen(false);
     setPropMenuOpen(false);
     setMenuOpen(true);
@@ -10859,6 +10112,14 @@
     if (vBadge) vBadge.textContent = `v${CLIENT_VERSION}`;
     const pTitle = document.getElementById("patch-notes-title");
     if (pTitle) pTitle.textContent = `UPDATE v${CLIENT_VERSION} · 업데이트 공지`;
+    // Auto-open once per release; the menu button can always reopen it.
+    let seenVersion = "";
+    try {
+      seenVersion = localStorage.getItem(PATCH_SEEN_KEY) || "";
+    } catch (_) {}
+    if (patchNotesModal && seenVersion !== CLIENT_VERSION) {
+      patchNotesModal.classList.remove("hidden");
+    }
   }
   function dismissPatchNotes() {
     try {
@@ -10876,7 +10137,8 @@
   if (btnPatchOk) btnPatchOk.addEventListener("click", dismissPatchNotes);
 
   function initEconomyAndVersionSystems() {
-    loadEconState();
+    loadVehicleState();
+    updateEconomyHud();
     renderPropMenu();
     renderInvMenu();
     maybeShowPatchNotes();

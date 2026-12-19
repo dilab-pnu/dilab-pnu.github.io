@@ -1023,21 +1023,23 @@
   }
 
   const PROP_CATALOG = [
-    { id: "samtanbyme", name: "삼탠바이미 (글·사진 디스플레이)", cat: "기본", sittable: false, isDisplay: true, halfX: 0.60, halfZ: 0.34, height: 1.72, isBasic: true },
-    { id: "office_chair", name: "사무용 의자", cat: "기본", sittable: true, seatHeight: 0.48, halfX: 0.30, halfZ: 0.30, height: 1.05, isBasic: true },
-    { id: "lab_desk", name: "연구실 책상", cat: "기본", sittable: false, halfX: 0.78, halfZ: 0.40, height: 0.76, isBasic: true },
-    { id: "pc_setup", name: "모니터·PC", cat: "기본", sittable: false, halfX: 0.42, halfZ: 0.26, height: 0.56, isBasic: true },
-    { id: "park_bench", name: "공원 벤치", cat: "상점", sittable: true, seatHeight: 0.48, halfX: 0.83, halfZ: 0.24, height: 0.54, price: 150 },
-    { id: "sofa", name: "2인 소파", cat: "상점", sittable: true, seatHeight: 0.46, halfX: 0.84, halfZ: 0.40, height: 0.86, price: 250 },
-    { id: "potted_plant", name: "화분", cat: "상점", sittable: false, halfX: 0.24, halfZ: 0.24, height: 1.05, price: 100 },
-    { id: "floor_lamp", name: "스탠드 조명", cat: "상점", sittable: false, halfX: 0.22, halfZ: 0.22, height: 1.65, hasLight: true, price: 200 },
-    { id: "vending_machine", name: "자판기", cat: "상점", sittable: false, halfX: 0.46, halfZ: 0.36, height: 1.86, price: 400 },
-    { id: "arcade_machine", name: "네온 아케이드 오락기", cat: "한정", sittable: false, halfX: 0.40, halfZ: 0.38, height: 1.72, price: 5000, worldUnique: true },
-    { id: "rgb_desk", name: "RGB 트리플 모니터 데스크", cat: "한정", sittable: false, halfX: 0.86, halfZ: 0.42, height: 1.25, price: 5000, worldUnique: true },
-    { id: "glow_aquarium", name: "대형 발광 어항", cat: "한정", sittable: false, halfX: 0.76, halfZ: 0.30, height: 1.50, price: 5000, worldUnique: true },
-    { id: "espresso_machine", name: "에스프레소 머신", cat: "한정", sittable: false, halfX: 0.40, halfZ: 0.30, height: 1.28, price: 5000, isEspresso: true, worldUnique: true },
-    { id: "nature_trophy", name: "황금 Nature 논문 트로피", cat: "한정", sittable: false, halfX: 0.30, halfZ: 0.30, height: 1.42, price: 5000, worldUnique: true }
+    { id: "office_chair", name: "사무용 의자", cat: "좌석", sittable: true, seatHeight: 0.48, halfX: 0.30, halfZ: 0.30, height: 1.05, isBasic: true },
+    { id: "sofa", name: "2인 소파", cat: "좌석", sittable: true, seatHeight: 0.46, halfX: 0.84, halfZ: 0.40, height: 0.86 },
+    { id: "park_bench", name: "공원 벤치", cat: "좌석", sittable: true, seatHeight: 0.48, halfX: 0.83, halfZ: 0.24, height: 0.54 },
+    { id: "lab_desk", name: "연구실 책상", cat: "책상·작업", sittable: false, halfX: 0.78, halfZ: 0.40, height: 0.76, isBasic: true },
+    { id: "rgb_desk", name: "트리플 모니터 데스크", cat: "책상·작업", sittable: false, halfX: 0.86, halfZ: 0.42, height: 1.25, worldUnique: true },
+    { id: "pc_setup", name: "모니터·PC", cat: "디지털 기기", sittable: false, halfX: 0.42, halfZ: 0.26, height: 0.56, isBasic: true },
+    { id: "samtanbyme", name: "삼탠바이미 (글·사진 디스플레이)", cat: "디지털 기기", sittable: false, isDisplay: true, halfX: 0.60, halfZ: 0.34, height: 1.72, isBasic: true },
+    { id: "floor_lamp", name: "스탠드 조명", cat: "조명", sittable: false, halfX: 0.22, halfZ: 0.22, height: 1.65, hasLight: true },
+    { id: "potted_plant", name: "화분", cat: "식물·수조", sittable: false, halfX: 0.24, halfZ: 0.24, height: 1.05 },
+    { id: "glow_aquarium", name: "대형 어항", cat: "식물·수조", sittable: false, halfX: 0.76, halfZ: 0.30, height: 1.50, worldUnique: true },
+    { id: "vending_machine", name: "자판기", cat: "라운지·편의", sittable: false, halfX: 0.46, halfZ: 0.36, height: 1.86 },
+    { id: "espresso_machine", name: "에스프레소 머신", cat: "라운지·편의", sittable: false, halfX: 0.40, halfZ: 0.30, height: 1.28, isEspresso: true, worldUnique: true },
+    { id: "arcade_machine", name: "아케이드 오락기", cat: "라운지·편의", sittable: false, halfX: 0.40, halfZ: 0.38, height: 1.72, worldUnique: true },
+    { id: "nature_trophy", name: "Nature 논문 트로피 (관리자 수여)", cat: "기념·장식", sittable: false, halfX: 0.30, halfZ: 0.30, height: 1.42, worldUnique: true, adminOnly: true }
   ];
+  // Display order of the furniture menu sections.
+  const PROP_CATEGORIES = ["좌석", "책상·작업", "디지털 기기", "조명", "식물·수조", "라운지·편의", "기념·장식"];
 
   const PROP_DEF_BY_ID = {};
   PROP_CATALOG.forEach((p) => {
@@ -1116,6 +1118,7 @@
 
   window.YHIHProps = {
     PROP_CATALOG,
+    PROP_CATEGORIES,
     PROP_DEF_BY_ID,
     createCatalogProp,
     updateSamtanbymeScreen,

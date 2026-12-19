@@ -1303,13 +1303,13 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.equal(guardedResets.length, 2, "Both reset buttons ask first");
   assert.equal((gameSrc.match(/action: "reset"/g) || []).length, 1);
 
-  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.3</);
-  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.3 /);
-  for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261219c"`), `${asset} must carry the release cache key`);
+  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.4</);
+  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.4 /);
+  for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261219d"`), `${asset} must carry the release cache key`);
   }
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed60";/);
-  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed59/);
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed61";/);
+  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed60/);
 });
 
 test("YHIH security permission matrix (cid impersonation, ownership, empty room, guest cap, pavilion) & client PBR/flight/minimap", async () => {
@@ -1518,8 +1518,8 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
   assert.doesNotMatch(gameSrc, /if \(isFlying && gameMode === "creative" && authState\.isHuiyeol\)/);
   assert.match(gameSrc, /const sx0 = toMapX\(-29\);[\s\S]*const sy1 = toMapY\(16\);/);
   assert.match(yhihHtml, /id="btn-fly-down"/);
-  assert.equal(verJson.version, "0.5.3");
-  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.3";/);
+  assert.equal(verJson.version, "0.5.4");
+  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.4";/);
 });
 
 test("YHIH worker: smoke_puff needs a joined player and allows 6 puffs per 10 seconds", async () => {
@@ -1763,4 +1763,215 @@ test("YHIH client: the frame statistics overlay exists only with ?perf=1", () =>
   assert.equal(el.textContent, "", "Nothing is written before the refresh interval");
   hud.refresh(600);
   assert.equal(el.textContent, "FPS 71.4\nP95 50.0 ms\nCALLS 321\nTRIS 45678\nCHUNKS 49\nFX 7");
+});
+
+const ARCHITECTURAL_BLOCK_IDS = [
+  "exposed_concrete", "polished_concrete", "aluminum_panel", "wall_slate_blue", "wall_teal",
+  "tile_white", "tile_gray", "tile_black", "terrazzo", "lab_epoxy", "oak_floor",
+  "frosted_glass", "steel_grating", "led_panel", "acoustic_ceiling",
+  "asphalt", "road_line_h", "road_line_v"
+];
+const HIDDEN_LEGACY_BLOCK_IDS = [
+  "dirt", "sand", "moss_stone", "wood", "planks", "terracotta", "gold_block", "copper_block",
+  "lantern", "door_block", "bookshelf", "ore_iron", "ore_lithium", "ore_gold"
+];
+
+test("YHIH worker: every palette block is accepted and members build on the rooftop without a permit", async () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const blocksSrc = gameSrc.slice(gameSrc.indexOf("const BLOCKS = ["));
+  const clientIds = [...blocksSrc.slice(0, blocksSrc.indexOf("];")).matchAll(/\{ id: "([a-z_]+)"/g)].map((m) => m[1]);
+  const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const allowedSrc = workerSrc.match(/const ALLOWED_BLOCKS = new Set\(\[([\s\S]*?)\]\)/)[1];
+  const allowed = new Set([...allowedSrc.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
+  for (const id of [...clientIds, ...ARCHITECTURAL_BLOCK_IDS, ...HIDDEN_LEGACY_BLOCK_IDS]) {
+    assert.ok(allowed.has(id), `${id} must be accepted by the worker`);
+  }
+  assert.doesNotMatch(workerSrc, /hasRooftopAccess|rooftopUnlocked/);
+
+  const { act, query, cell } = await openWorldRoom();
+  const ids = [...ARCHITECTURAL_BLOCK_IDS, ...HIDDEN_LEGACY_BLOCK_IDS];
+  for (let i = 0; i < ids.length; i++) {
+    assert.equal((await act(ALICE, setBlock(20 + i, 5, 31, ids[i]))).status, 200, `${ids[i]} can be placed`);
+  }
+  assert.equal(cell("37,5,31").block_id, ids[17]);
+  assert.equal((await act(ALICE, setBlock(20, 6, 31, "diamond_block"))).status, 400);
+
+  // 299 rooftop blocks already placed by Dave; no permit is ever bought.
+  query(
+    `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 298)
+     INSERT INTO diff_add (k, block_id, author_key) SELECT ((i % 30) - 15) || ',20,' || ((i / 30) - 5), 'stone', 'dave' FROM n`
+  );
+  const DAVE = memberAuth("dave");
+  assert.equal((await act(DAVE, setBlock(0, 22, 0, "led_panel"))).status, 200, "The 300th rooftop block needs no permit");
+  assert.equal((await act(DAVE, setBlock(1, 22, 0, "glass"))).status, 403, "Rooftop cap of 300");
+  assert.equal(cell("0,22,0").author_key, "dave");
+});
+
+test("YHIH guests keep furniture in their own personal world and manage only their own pieces", async () => {
+  const OTHER_GUEST = visitorAuth("gzz9");
+  const home = await openWorldRoom({ worldId: "home-gabc123", ownerKey: "gabc123", ownerName: "Visitor", allowVisitors: true });
+
+  const placed = await home.act(VISITOR, putProp("p_screen", "samtanbyme", 2, 2, 2));
+  assert.equal(placed.status, 200, "A guest furnishes the personal world it owns");
+  assert.equal(placed.body.prop.ownerKey, "gabc123");
+  const meta = { screenTitle: "공지", screenText: "세미나 3시", screenImage: "" };
+  assert.equal((await home.act(VISITOR, putProp("p_screen", "samtanbyme", 2, 2, 2, { meta }))).status, 200);
+  assert.match(home.query("SELECT meta_json FROM props WHERE id = 'p_screen'")[0].meta_json, /세미나 3시/);
+
+  assert.equal((await home.act(OTHER_GUEST, putProp("p_visit", "sofa", 4, 2, 2))).status, 200, "allowVisitors lets visitors furnish");
+  assert.equal((await home.act(OTHER_GUEST, putProp("p_screen", "samtanbyme", 3, 2, 2))).status, 403);
+  assert.equal((await home.act(OTHER_GUEST, { action: "prop_del", id: "p_screen" })).status, 403, "Visitors cannot delete the owner's prop");
+  assert.equal((await home.act(OTHER_GUEST, putProp("p_visit", "sofa", 5, 2, 2))).status, 200, "Visitors move their own prop");
+  assert.equal((await home.act(VISITOR, { action: "prop_del", id: "p_visit" })).status, 200, "The owner tidies the world");
+  assert.equal((await home.act(VISITOR, { action: "prop_del", id: "p_screen" })).status, 200);
+  assert.equal(home.count("props"), 0);
+
+  const closed = await openWorldRoom({ worldId: "home-gabc123", ownerKey: "gabc123", ownerName: "Visitor", allowVisitors: false });
+  assert.equal((await closed.act(OTHER_GUEST, putProp("p_x", "sofa", 4, 2, 2))).status, 403);
+
+  const main = await openWorldRoom();
+  assert.equal((await main.act(VISITOR, putProp("p_main", "sofa", 40, 2, 40))).status, 403, "Guests do not furnish the shared campus");
+  assert.equal((await main.act(ALICE, putProp("p_main", "sofa", 40, 2, 40))).status, 200);
+  assert.equal((await main.act(VISITOR, putProp("p_main", "sofa", 41, 2, 40))).status, 403);
+  assert.equal((await main.act(VISITOR, { action: "prop_del", id: "p_main" })).status, 403);
+
+  assert.equal((await main.act(ALICE, { action: "coin_send", targetCid: "x", amount: 10 })).status, 410);
+  assert.equal((await main.act(ALICE, { action: "unique_buy", typeId: "rgb_desk" })).status, 410);
+  assert.equal(main.count("world_uniques"), 0, "Retired purchases store nothing");
+});
+
+test("YHIH client palette: hidden legacy blocks, architectural blocks and the 11-slot hotbar", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const coreSrc = readRepoFile("your-home-is-here/js/engine/yhih_core.js");
+  const start = gameSrc.indexOf("const BLOCKS = [");
+  const transparentSig = gameSrc.indexOf("function isTransparentBlock(id) {");
+  const end = transparentSig + loadFunctionFromSource(gameSrc, /function isTransparentBlock\(id\) \{/).length;
+  const sandbox = {};
+  vm.runInNewContext(
+    `${gameSrc.slice(start, end)}\nthis.out = { BLOCKS, BLOCK_CATEGORIES, HOTBAR_BLOCKS, isLightBlock, isTransparentBlock };`,
+    sandbox
+  );
+  const { BLOCKS, BLOCK_CATEGORIES, HOTBAR_BLOCKS, isLightBlock, isTransparentBlock } = sandbox.out;
+
+  const hidden = Array.from(BLOCKS.filter((b) => b.hiddenInInventory).map((b) => b.id));
+  assert.deepEqual(hidden.slice().sort(), HIDDEN_LEGACY_BLOCK_IDS.slice().sort());
+  const visible = BLOCKS.filter((b) => !b.hiddenInInventory);
+  const catIds = new Set(BLOCK_CATEGORIES.map((c) => c.id));
+  for (const b of visible) assert.ok(catIds.has(b.cat), `${b.id} needs a palette category`);
+  for (const id of ARCHITECTURAL_BLOCK_IDS) {
+    assert.ok(visible.some((b) => b.id === id), `${id} is in the palette`);
+    const preset = id === "asphalt" ? "asphalt_plain" : id;
+    assert.match(gameSrc, new RegExp(`textures\\.${id} = makePbrOrFallback\\("${preset}"`));
+    assert.match(gameSrc, new RegExp(`\\n    ${id}: makeMat\\(textures\\.${id},`));
+    assert.ok(coreSrc.includes(`id === "${preset}"`), `${preset} has a PBR preset`);
+  }
+
+  assert.deepEqual(Array.from(HOTBAR_BLOCKS.map((b) => b.id)), [
+    "hand", "pebble", "gun", "exposed_concrete", "plaster", "glass", "aluminum_panel",
+    "oak_floor", "tile_gray", "led_panel", "stairs"
+  ]);
+  assert.equal("creativeOnly" in HOTBAR_BLOCKS[2], false, "The gun works for everyone");
+
+  assert.equal(isLightBlock("led_panel"), true);
+  assert.equal(isLightBlock("lantern"), true, "Saved lanterns keep their light");
+  assert.equal(isLightBlock("glass"), false);
+  for (const id of ["glass", "frosted_glass", "steel_grating"]) assert.equal(isTransparentBlock(id), true, id);
+  for (const id of ["exposed_concrete", "led_panel", "not_a_block"]) assert.equal(isTransparentBlock(id), false, id);
+});
+
+test("YHIH client: PvP is opt-in, patch notes open once per release and furniture taps select", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const yhihHtml = readRepoFile("your-home-is-here/index.html");
+
+  // PvP: off by default, and every hit path is gated.
+  assert.match(gameSrc, /let pvpEnabled = false;/);
+  assert.match(yhihHtml, /id="btn-hud-pvp"[^>]*>PvP: OFF</);
+  assert.match(loadFunctionFromSource(gameSrc, /function damagePlayer\(/), /^function damagePlayer\([^)]*\) \{\s+if \(!isPlaying \|\| !pvpEnabled\) return;/);
+  for (const sig of [/function fireCreativeGun\(/, /function updateCombatProjectiles\(/]) {
+    const body = loadFunctionFromSource(gameSrc, sig);
+    assert.match(body, /if \(pvpEnabled\) \{\s+postAction\(\{\s+action: "player_attack"/);
+    assert.equal((body.match(/action: "player_attack"/g) || []).length, 1);
+  }
+  assert.match(loadFunctionFromSource(gameSrc, /function tryAttackRemotePlayer\(/), /if \(!pvpEnabled \|\|/);
+  assert.equal((gameSrc.match(/action: "player_attack"/g) || []).length, 3);
+
+  // Patch notes: auto-open only when the stored release differs; closing records it.
+  const patchFns = ["maybeShowPatchNotes", "dismissPatchNotes"]
+    .map((name) => loadFunctionFromSource(gameSrc, new RegExp(`function ${name}\\(\\) \\{`)))
+    .join("\n");
+  const runPatch = (stored) => {
+    const store = new Map(stored === null ? [] : [["yhih_patch_notes_seen_ver", stored]]);
+    const modal = { hidden: true, classList: { remove() { modal.hidden = false; }, add() { modal.hidden = true; } } };
+    const ctx = {
+      CLIENT_VERSION: "0.5.4",
+      PATCH_SEEN_KEY: "yhih_patch_notes_seen_ver",
+      patchNotesModal: modal,
+      document: { getElementById: () => null },
+      localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) }
+    };
+    vm.runInNewContext(`${patchFns}\nmaybeShowPatchNotes();`, ctx);
+    const shown = !modal.hidden;
+    vm.runInNewContext(`${patchFns}\ndismissPatchNotes();`, ctx);
+    return { shown, closed: modal.hidden, saved: store.get("yhih_patch_notes_seen_ver") };
+  };
+  assert.deepEqual(runPatch(null), { shown: true, closed: true, saved: "0.5.4" });
+  assert.deepEqual(runPatch("0.5.3"), { shown: true, closed: true, saved: "0.5.4" });
+  assert.equal(runPatch("0.5.4").shown, false, "Already seen this release");
+  assert.match(yhihHtml, /id="btn-open-patch-notes"/);
+
+  // The coin economy is gone from the client.
+  for (const stale of [/\/api\/econ/, /econState/, /id="hud-coins"/, /id="shop-modal"/, /id="work-modal"/, /btn-gamemode/]) {
+    assert.doesNotMatch(`${gameSrc}\n${yhihHtml}`, stale);
+  }
+
+  // Furniture menu: seven categories, no prices, trophy only for the admin.
+  const propsSrc = readRepoFile("your-home-is-here/js/props.js");
+  const categories = JSON.parse(propsSrc.match(/const PROP_CATEGORIES = (\[[^\]]*\]);/)[1]);
+  assert.equal(categories.length, 7);
+  const catalog = propsSrc.slice(propsSrc.indexOf("const PROP_CATALOG = ["));
+  const catalogSrc = catalog.slice(0, catalog.indexOf("];"));
+  assert.doesNotMatch(catalogSrc, /price:/);
+  for (const m of catalogSrc.matchAll(/cat: "([^"]+)"/g)) assert.ok(categories.includes(m[1]), m[1]);
+
+  const renderPropMenuSrc = loadFunctionFromSource(gameSrc, /function renderPropMenu\(\) \{/);
+  const menuNames = (isHuiyeol) => {
+    const makeEl = () => ({ children: [], appendChild(c) { this.children.push(c); }, addEventListener() {} });
+    const grid = makeEl();
+    vm.runInNewContext(`${renderPropMenuSrc}\nrenderPropMenu();`, {
+      propMenuGrid: grid,
+      authState: { isHuiyeol },
+      document: { createElement: makeEl },
+      spawnPropPreview() {},
+      window: {
+        YHIHProps: {
+          PROP_CATEGORIES: categories,
+          PROP_CATALOG: [
+            { id: "sofa", name: "2인 소파", cat: "좌석" },
+            { id: "nature_trophy", name: "Nature 트로피", cat: "기념·장식" }
+          ]
+        }
+      }
+    });
+    return grid.children.filter((c) => c.className === "prop-card").map((c) => c.children[0].textContent);
+  };
+  assert.deepEqual(menuNames(false), ["2인 소파"]);
+  assert.deepEqual(menuNames(true), ["2인 소파", "Nature 트로피"]);
+
+  // Mobile tap-to-select uses the camera ray and never deletes on a long press.
+  assert.match(gameSrc, /const TAP_SELECT_MAX_MS = 260;/);
+  assert.match(gameSrc, /const TAP_SELECT_MAX_MOVE_PX = 12;/);
+  assert.match(gameSrc, /const TAP_SELECT_REACH = 7\.5;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function selectPropAtScreenPoint\(/), /raycaster\.setFromCamera\(tapNdc, camera\);/);
+
+  // Guests sync props in personal worlds; no blanket guest return remains.
+  const sendSrc = loadFunctionFromSource(gameSrc, /function sendPropUpsert\(/);
+  assert.match(sendSrc, /^function sendPropUpsert\([^)]*\) \{\s+if \(!canSyncPropEdits\(\)\) return;/);
+  assert.doesNotMatch(sendSrc, /authState\.isGuest/);
+  const canSync = (isGuest, personal) => vm.runInNewContext(
+    `(${loadFunctionFromSource(gameSrc, /function canSyncPropEdits\(\) \{/)})()`,
+    { authState: { isGuest }, isPersonalWorld: () => personal }
+  );
+  assert.equal(canSync(false, false), true);
+  assert.equal(canSync(true, true), true);
+  assert.equal(canSync(true, false), false);
 });

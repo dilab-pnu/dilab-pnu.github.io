@@ -10781,12 +10781,38 @@
   function startGitHubOAuthLogin() {
     const relay = GITHUB_OAUTH_RELAY.replace(/\/+$/, "");
     const baseAuthUrl = `${relay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=yhih`;
+    let inIframe = false;
+    try {
+      inIframe = window.self !== window.top;
+    } catch (_) {
+      inIframe = true;
+    }
+    const redirectToAuth = () => {
+      try {
+        localStorage.setItem(
+          "dilab_oauth_return_yhih",
+          JSON.stringify({ ts: Date.now(), mode: inIframe ? "playground" : "standalone" })
+        );
+      } catch (_) {}
+      // GitHub sends X-Frame-Options: DENY, so an embedded iframe must navigate the top window.
+      if (inIframe) {
+        try {
+          window.top.location.assign(baseAuthUrl);
+          return;
+        } catch (_) {}
+        try {
+          const opened = window.open(baseAuthUrl, "_top");
+          if (opened) return;
+        } catch (_) {}
+      }
+      window.location.assign(baseAuthUrl);
+    };
     const isStandaloneOrMobile =
       (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
       window.navigator.standalone === true ||
       /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
     if (isStandaloneOrMobile) {
-      window.location.assign(baseAuthUrl);
+      redirectToAuth();
       return;
     }
     const popupUrl = `${baseAuthUrl}&popup=1`;
@@ -10800,7 +10826,7 @@
       activeGhPopup = null;
     }
     if (!activeGhPopup) {
-      window.location.assign(baseAuthUrl);
+      redirectToAuth();
       return;
     }
     // Poll same-origin localStorage token in case OAuth relay redirects popup to main site

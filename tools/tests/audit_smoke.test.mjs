@@ -1307,10 +1307,10 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
   assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220e"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220f"`), `${asset} must carry the release cache key`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed66"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed66";/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed67"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed67";/);
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
@@ -2990,6 +2990,12 @@ test("YHIH lighting & smoke: desktop-only shadows and dynamic day/night/pavilion
   const cycleSrc = loadFunctionFromSource(gameSrc, /function updateDayNightCycle\(/);
   assert.match(cycleSrc, /Math\.round\(theta \/ angStep\)/);
   assert.doesNotMatch(cycleSrc, /\bsunAngle\b/);
+
+  // 1c) Embedded iframe mobile OAuth must navigate window.top (GitHub sends X-Frame-Options: DENY) and return to YHIH.
+  const oauthSrc = loadFunctionFromSource(gameSrc, /function startGitHubOAuthLogin\(/);
+  assert.match(oauthSrc, /window\.top\.location\.assign\(baseAuthUrl\)/);
+  assert.match(oauthSrc, /dilab_oauth_return_yhih/);
+  assert.match(readRepoFile("js/app.js"), /dilab_oauth_return_yhih/);
   assert.match(gameSrc, /buildLabAmenities\(\);\s+applyPropShadowFlags\(mainWorldOnlyGroup\);/);
 
   // 2) Dynamic smoke tint reacts to pavilion warm lamps vs night/sunset/day outdoors.

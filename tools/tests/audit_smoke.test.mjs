@@ -1307,7 +1307,7 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
   assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220d"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220e"`), `${asset} must carry the release cache key`);
   }
   assert.ok(yhihHtml.includes('"../js/data.js?v=ed66"'), "YHIH must link lab publications directly from ../js/data.js");
   assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed66";/);
@@ -2961,6 +2961,8 @@ test("YHIH lighting & smoke: desktop-only shadows and dynamic day/night/pavilion
   const gameSrc = readRepoFile("your-home-is-here/js/game.js");
 
   // 1) Desktop-only shadows: enabled only on desktop Shader ("high"), disabled on Clean ("low") and touch devices.
+  // Also verifies early boot syncShadowSettings(true) does not trigger TDZ ReferenceError before scene globals exist.
+  assert.match(gameSrc, /syncShadowSettings\(true\);/);
   const shadowFns = [
     loadFunctionFromSource(gameSrc, /function isDesktopShadowEnabled\(/),
     loadFunctionFromSource(gameSrc, /function syncShadowSettings\(/)
@@ -2968,18 +2970,26 @@ test("YHIH lighting & smoke: desktop-only shadows and dynamic day/night/pavilion
   const checkShadow = (gfxQuality, isTouchDevice) => {
     const renderer = { shadowMap: { enabled: false, type: 0, needsUpdate: false } };
     const sunLight = { castShadow: false };
-    vm.runInNewContext(`${shadowFns}\nsyncShadowSettings();`, {
-      gfxQuality,
-      isTouchDevice,
-      renderer,
-      sunLight,
-      THREE: { PCFSoftShadowMap: 2 }
-    });
+    vm.runInNewContext(
+      `${shadowFns}\nsyncShadowSettings(true);\nconst mainWorldOnlyGroup = null;\nlet placedProps = [];\nconst remotePlayers = new Map();\nsyncShadowSettings();`,
+      {
+        gfxQuality,
+        isTouchDevice,
+        renderer,
+        sunLight,
+        THREE: { PCFSoftShadowMap: 2 }
+      }
+    );
     return { enabled: renderer.shadowMap.enabled, castShadow: sunLight.castShadow };
   };
   assert.deepEqual(checkShadow("high", false), { enabled: true, castShadow: true });
   assert.deepEqual(checkShadow("low", false), { enabled: false, castShadow: false });
   assert.deepEqual(checkShadow("high", true), { enabled: false, castShadow: false });
+
+  // 1b) updateDayNightCycle must quantize `theta` (never an undefined `sunAngle` symbol).
+  const cycleSrc = loadFunctionFromSource(gameSrc, /function updateDayNightCycle\(/);
+  assert.match(cycleSrc, /Math\.round\(theta \/ angStep\)/);
+  assert.doesNotMatch(cycleSrc, /\bsunAngle\b/);
   assert.match(gameSrc, /buildLabAmenities\(\);\s+applyPropShadowFlags\(mainWorldOnlyGroup\);/);
 
   // 2) Dynamic smoke tint reacts to pavilion warm lamps vs night/sunset/day outdoors.

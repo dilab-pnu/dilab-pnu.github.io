@@ -1374,7 +1374,7 @@
     return gfxQuality !== "low" && !isTouchDevice;
   }
 
-  function syncShadowSettings() {
+  function syncShadowSettings(skipSceneBlobs) {
     const enabled = isDesktopShadowEnabled();
     if (renderer.shadowMap) {
       renderer.shadowMap.enabled = enabled;
@@ -1382,6 +1382,7 @@
       renderer.shadowMap.needsUpdate = true;
     }
     sunLight.castShadow = enabled;
+    if (skipSceneBlobs) return;
     const hideBlobs = enabled;
     const syncBlobs = (root) => {
       if (!root) return;
@@ -1391,11 +1392,11 @@
         }
       });
     };
-    if (typeof mainWorldOnlyGroup !== "undefined") syncBlobs(mainWorldOnlyGroup);
-    if (typeof placedProps !== "undefined" && Array.isArray(placedProps)) {
+    if (mainWorldOnlyGroup) syncBlobs(mainWorldOnlyGroup);
+    if (Array.isArray(placedProps)) {
       for (let i = 0; i < placedProps.length; i++) syncBlobs(placedProps[i].group);
     }
-    if (typeof remotePlayers !== "undefined" && remotePlayers) {
+    if (remotePlayers) {
       remotePlayers.forEach((entry) => { if (entry && entry.grp) syncBlobs(entry.grp); });
     }
   }
@@ -1418,7 +1419,7 @@
     });
   }
 
-  syncShadowSettings();
+  syncShadowSettings(true);
 
   // 1st-Person Cigarette Rig & Smoke (shown while a cigarette is lit)
   const cigaretteRig = new THREE.Group();
@@ -3616,7 +3617,7 @@
 
     // Update directional light angle only in >= 0.5 deg steps and texel-snap shadow center in light space to stop edge shimmer
     const angStep = Math.PI / 360;
-    const quantAngle = Math.round(sunAngle / angStep) * angStep;
+    const quantAngle = Math.round(theta / angStep) * angStep;
     const qElev = Math.sin(quantAngle);
     const qHoriz = Math.cos(quantAngle);
     const qMoonElev = -qElev;
@@ -12423,6 +12424,7 @@
   buildWorldProps();
   buildLabAmenities();
   applyPropShadowFlags(mainWorldOnlyGroup);
+  syncShadowSettings();
   renderPropMenu();
   renderInvMenu();
   applyTimeOfDay();

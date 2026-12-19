@@ -134,7 +134,7 @@ function isLabBuildingZone(bx, by, bz) {
   const inEastEnt = bx === 18 && bz >= -1 && bz <= 1 && by >= 2 && by <= 6;
   const inWestEnt = bx === -27 && bz >= -1 && bz <= 0 && by >= 2 && by <= 6;
   const inNorthEnt = bx >= -1 && bx <= 0 && bz === -14 && by >= 2 && by <= 6;
-  const inPavilion = bx >= -28 && bx <= -19 && bz >= 7 && bz <= 13 && by >= 0 && by <= 8;
+  const inPavilion = bx >= -29 && bx <= -19 && bz >= 7 && bz <= 16 && by >= 0 && by <= 8;
   return inMain || inStair || inCanopy || inEastEnt || inWestEnt || inNorthEnt || inPavilion;
 }
 
@@ -152,15 +152,17 @@ function normKey(val) {
   return String(val || "").replace(/[\s_-]+/g, "").toLowerCase();
 }
 
-function matchesOwner(ownerKey, actorName, actorGh, ownerName) {
+// Display names are chosen by the client, so only the verified GitHub login or account key counts.
+function matchesOwner(ownerKey, actorGh, actorOwnerKey) {
   const ok = normKey(ownerKey);
-  const on = normKey(ownerName || "");
-  if (!ok && !on) return false;
-  const ak = normKey(actorName);
-  const gh = normKey(actorGh);
-  if (ok && ((ak && ok === ak) || (gh && ok === gh))) return true;
-  if (on && ((ak && on === ak) || (gh && on === gh))) return true;
-  return false;
+  return Boolean(ok) && (ok === normKey(actorGh) || ok === normKey(actorOwnerKey));
+}
+
+function isSameVerifiedIdentity(att, auth) {
+  if (!att || !auth || !auth.authKind || att.authKind !== auth.authKind) return false;
+  const field = auth.authKind === "github" ? "verifiedGhLogin" : "verifiedOwnerKey";
+  const expected = String(auth[field] || "").toLowerCase();
+  return Boolean(expected) && String(att[field] || "").toLowerCase() === expected;
 }
 
 function isHuiyeolIdentity(_name, ghLogin) {
@@ -619,6 +621,13 @@ export class WorldRoom extends DurableObject {
     return out;
   }
 
+  findUnclaimedRoomAt(x, y, z) {
+    const room = findRoomInteriorAt(x, y, z);
+    if (!room) return null;
+    const info = this.sql.exec("SELECT owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
+    return info && info.owner_key ? null : room;
+  }
+
   sanitizeScreenMeta(raw) {
     if (!raw || typeof raw !== "object") return null;
     const screenTitle = String(raw.screenTitle || "").trim().slice(0, 80);
@@ -690,13 +699,15 @@ export class WorldRoom extends DurableObject {
     return Array.from(seen.values());
   }
 
-  findSocketByCid(cid) {
+  findSocketByCid(cid, requiredAuth = null) {
     for (const ws of this.ctx.getWebSockets()) {
       let att = null;
       try {
         att = ws.deserializeAttachment();
       } catch (_) {}
-      if (att && att.cid === cid) return { ws, att };
+      if (!att || att.cid !== cid) continue;
+      if (requiredAuth && !isSameVerifiedIdentity(att, requiredAuth)) continue;
+      return { ws, att };
     }
     return null;
   }
@@ -1836,8 +1847,9 @@ export class WorldRoom extends DurableObject {
 
     let targetWs = ws;
     let targetAtt = att;
-    if (!targetWs) {
-      const found = this.findSocketByCid(cid);
+    if (!targetWs && httpAuth) {
+      // The cid is client-supplied, so an HTTP caller may only drive a socket opened by the same account.
+      const found = this.findSocketByCid(cid, httpAuth);
       if (found) {
         targetWs = found.ws;
         targetAtt = found.att;
@@ -1847,7 +1859,7 @@ export class WorldRoom extends DurableObject {
       return { status: 401, body: { error: "인증된 세션이 필요합니다." } };
     }
     const currentPlayer = targetAtt ? targetAtt.player : null;
-    const authSource = targetAtt && targetAtt.authKind ? targetAtt : httpAuth;
+    const authSource = httpAuth || targetAtt;
     const verifiedKind = authSource && authSource.authKind ? authSource.authKind : "";
     const verifiedGh = authSource && authSource.verifiedGhLogin ? authSource.verifiedGhLogin : "";
     const verifiedName = authSource && authSource.verifiedName ? authSource.verifiedName : "";
@@ -1864,11 +1876,8 @@ export class WorldRoom extends DurableObject {
       "Guest"
     ).trim().slice(0, 24) || "Guest";
     const actorOwnerKey = verifiedOwnerKey || (actorGh ? normKey(actorGh) : "");
-    const matchesPersonalOwner = (worldMeta) =>
-      verifiedIsAdmin ||
-      matchesOwner(worldMeta.ownerKey, actorName, actorGh, worldMeta.ownerName) ||
-      (actorOwnerKey && normKey(worldMeta.ownerKey) === normKey(actorOwnerKey)) ||
-      normKey(worldMeta.ownerKey) === normKey(cid);
+    const isVerifiedOwner = (ownerKey) => matchesOwner(ownerKey, actorGh, actorOwnerKey);
+    const matchesPersonalOwner = (worldMeta) => verifiedIsAdmin || isVerifiedOwner(worldMeta.ownerKey);
     const nowSec = Date.now() / 1000;
 
     if (action === "join") {
@@ -2068,11 +2077,11 @@ export class WorldRoom extends DurableObject {
       }
 
       const cur = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", rid).toArray()[0];
-      if (cur && cur.owner_key && !matchesOwner(cur.owner_key, actorName, actorGh, cur.owner)) {
+      if (cur && cur.owner_key && !isVerifiedOwner(cur.owner_key)) {
         return { status: 403, body: { error: `ROOM ${rid}은(는) 이미 ${cur.owner}님의 개인 방입니다.` } };
       }
       const allRooms = this.sql.exec("SELECT id, owner, owner_key FROM rooms WHERE id != ?", rid).toArray();
-      const other = allRooms.find((r) => r.owner_key && matchesOwner(r.owner_key, actorName, actorGh, r.owner));
+      const other = allRooms.find((r) => isVerifiedOwner(r.owner_key));
       if (other) {
         return {
           status: 400,
@@ -2100,7 +2109,7 @@ export class WorldRoom extends DurableObject {
       if (!cur || !cur.owner_key) {
         return { status: 200, body: { ok: true, rooms: this.getRoomsSnapshot() } };
       }
-      if (!matchesOwner(cur.owner_key, actorName, actorGh, cur.owner) && !isAdmin) {
+      if (!isVerifiedOwner(cur.owner_key) && !isAdmin) {
         return { status: 403, body: { error: `${cur.owner}님 또는 관리자만 방을 반납할 수 있습니다.` } };
       }
       this.sql.exec("DELETE FROM rooms WHERE id = ?", rid);
@@ -2159,7 +2168,11 @@ export class WorldRoom extends DurableObject {
             }
           } else {
             const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
-            if (info && info.owner_key && !matchesOwner(info.owner_key, actorName, actorGh, info.owner) && !adminCanDestroy) {
+            if (!info || !info.owner_key) {
+              if (!isAdmin) {
+                return { status: 403, body: { error: `ROOM ${room.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
+              }
+            } else if (!isVerifiedOwner(info.owner_key) && !adminCanDestroy) {
               return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
             }
           }
@@ -2172,14 +2185,24 @@ export class WorldRoom extends DurableObject {
         this.sql.exec("INSERT OR IGNORE INTO diff_del (k) VALUES (?)", key);
         event = { type: "block_update", cid, op: "del", x: bx, y: by, z: bz };
       } else if (op === "set" && ALLOWED_BLOCKS.has(blockId)) {
+        const isTimedGuestBlock = isGuest && !isPersonal;
+        const guestKey = verifiedOwnerKey || cid;
+        if (isTimedGuestBlock) {
+          const active = this.sql
+            .exec("SELECT COUNT(*) AS c FROM diff_add WHERE guest_cid = ? AND expires_at > ? AND k != ?", guestKey, nowSec, key)
+            .one();
+          if (active.c >= MAX_GUEST_BLOCKS_PER_CID) {
+            return { status: 403, body: { error: `게스트는 블록을 최대 ${MAX_GUEST_BLOCKS_PER_CID}개까지 설치할 수 있습니다. 기존 블록이 사라진 뒤 다시 시도해 주세요.` } };
+          }
+        }
         this.sql.exec("DELETE FROM diff_del WHERE k = ?", key);
-        if (isGuest && !isPersonal) {
+        if (isTimedGuestBlock) {
           const expiresAtSec = nowSec + GUEST_BLOCK_TTL_SEC;
           this.sql.exec(
             "INSERT OR REPLACE INTO diff_add (k, block_id, guest_cid, expires_at) VALUES (?, ?, ?, ?)",
             key,
             blockId,
-            cid,
+            guestKey,
             expiresAtSec
           );
           await this.scheduleNextGuestAlarm();
@@ -2208,31 +2231,32 @@ export class WorldRoom extends DurableObject {
         return { status: 400, body: { error: "Invalid prop coords" } };
       }
 
-      const actorKey = normKey(actorOwnerKey || actorGh || actorName || cid) || cid;
+      const actorKey = normKey(actorOwnerKey) || cid;
       const isAdmin = verifiedIsAdmin;
+      const pid = String(prec.id).slice(0, 48);
+      const existing = this.sql.exec("SELECT owner_key, x, y, z FROM props WHERE id = ?", pid).toArray()[0];
       const worldMeta = this.getWorldMeta();
       const isPersonal = worldMeta.worldId && worldMeta.worldId.startsWith("home-");
       const isPersonalOwner = isPersonal && matchesPersonalOwner(worldMeta);
       if (isPersonal) {
         if (!isPersonalOwner && !worldMeta.allowVisitors) return { status: 403, body: { error: "이 개인 월드는 현재 구경 모드입니다." } };
       } else if (!isAdmin) {
+        const existingEmptyRoom = existing && this.findUnclaimedRoomAt(existing.x, existing.y, existing.z);
+        if (existingEmptyRoom) {
+          return { status: 403, body: { error: `ROOM ${existingEmptyRoom.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
+        }
         const room = findRoomInteriorAt(px, py, pz);
         if (room) {
           const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
-          if (info && info.owner_key && !matchesOwner(info.owner_key, actorName, actorGh, info.owner)) return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
+          if (!info || !info.owner_key) {
+            return { status: 403, body: { error: `ROOM ${room.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
+          }
+          if (!isVerifiedOwner(info.owner_key)) {
+            return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
+          }
         }
       }
-      const pid = String(prec.id).slice(0, 48);
-      const existing = this.sql.exec("SELECT owner_key FROM props WHERE id = ?", pid).toArray()[0];
-      if (
-        existing &&
-        existing.owner_key &&
-        !matchesOwner(existing.owner_key, actorName, actorGh) &&
-        !(actorOwnerKey && normKey(existing.owner_key) === normKey(actorOwnerKey)) &&
-        !isAdmin &&
-        !isPersonalOwner &&
-        normKey(existing.owner_key) !== normKey(cid)
-      ) {
+      if (existing && existing.owner_key && !isVerifiedOwner(existing.owner_key) && !isAdmin && !isPersonalOwner) {
         return { status: 403, body: { error: "다른 사람의 가구는 이동할 수 없습니다." } };
       }
       const ownerKey = (existing && existing.owner_key ? existing.owner_key : actorKey).slice(0, 40);
@@ -2271,20 +2295,20 @@ export class WorldRoom extends DurableObject {
       const isPersonalOwner = isPersonal && matchesPersonalOwner(worldMeta);
       const existing = this.sql.exec("SELECT owner_key, x, y, z FROM props WHERE id = ?", pid).toArray()[0];
       if (!existing) return { status: 200, body: { ok: true } };
+      if (!isPersonal && !isAdmin) {
+        const emptyRoom = this.findUnclaimedRoomAt(existing.x, existing.y, existing.z);
+        if (emptyRoom) return { status: 403, body: { error: `ROOM ${emptyRoom.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
+      }
       let canDelete =
         isAdmin ||
         isPersonalOwner ||
         (isPersonal && worldMeta.allowVisitors) ||
-        (existing.owner_key && (
-          matchesOwner(existing.owner_key, actorName, actorGh) ||
-          (actorOwnerKey && normKey(existing.owner_key) === normKey(actorOwnerKey)) ||
-          normKey(existing.owner_key) === normKey(cid)
-        ));
+        isVerifiedOwner(existing.owner_key);
       if (!canDelete) {
         const room = findRoomInteriorAt(existing.x, existing.y, existing.z);
         if (room) {
           const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
-          if (info && info.owner_key && matchesOwner(info.owner_key, actorName, actorGh, info.owner)) {
+          if (info && isVerifiedOwner(info.owner_key)) {
             canDelete = true;
           }
         }

@@ -481,7 +481,7 @@
     const ctx = cv.getContext("2d");
     const img = ctx.createImageData(size, size);
     const out = img.data;
-    const str = strength != null ? strength : 2.6;
+    const str = strength != null ? strength : 1.2;
     const mask = size - 1;
     const isPow2 = (size & mask) === 0;
     const at = (x, y) => {
@@ -502,7 +502,8 @@
         const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
         const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
         let nx = -dx * str;
-        let ny = -dy * str;
+        // Canvas rows run downward while texture V runs upward, so the row gradient keeps its sign.
+        let ny = dy * str;
         let nz = 1.0;
         const invLen = 1 / Math.hypot(nx, ny, nz);
         nx *= invLen;
@@ -546,6 +547,11 @@
     return tex;
   }
 
+  const isTouchOnlyDevice =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches &&
+    !window.matchMedia("(any-pointer: fine)").matches;
+
   function finalizeAlbedoTex(cv) {
     const tex = new THREE.CanvasTexture(cv);
     if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
@@ -554,7 +560,7 @@
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.generateMipmaps = true;
-    tex.anisotropy = 4;
+    tex.anisotropy = isTouchOnlyDevice ? 4 : 8;
     return tex;
   }
 
@@ -572,10 +578,15 @@
     const hBuf = new Float32Array(size * size);
     const rBuf = new Float32Array(size * size);
 
+    const isMetallic = id === "brushed_steel" || id === "dark_steel" || id === "server_rack" || id === "gold_block" || id === "copper_block" || id === "guardrail";
+    const isPolishedStone = id === "marble" || id === "slate_tile";
+    const isStructural = id === "brick" || id === "slate_tile" || id === "corrugated_roof" || id === "guardrail" || id === "curb_stripe";
+    const roughFloor = isMetallic ? 0.35 : isPolishedStone ? 0.38 : 0.60;
+
     let metalness = 0.03;
-    let envMapIntensity = 0.85;
-    let normalStrength = 2.4;
-    let normalScaleVal = 0.72;
+    let envMapIntensity = isMetallic ? 1.0 : isPolishedStone ? 0.70 : 0.35;
+    const normalStrength = isStructural ? 1.6 : isMetallic ? 0.8 : 1.2;
+    const normalScaleVal = isStructural ? 0.35 : isMetallic ? 0.20 : 0.30;
     let transparent = false;
     let opacity = 1.0;
     let emissive = 0x000000;
@@ -597,11 +608,11 @@
           const blade = tileNoise2D(u * 2.4, v * 0.9, 24, 17);
           const fine = hash2D(x, y, 23);
           const stripe = 0.5 + 0.5 * Math.sin(u * Math.PI * 2);
-          const lush = macro * 0.55 + blade * 0.30 + fine * 0.15;
+          const lush = macro * 0.55 + blade * 0.30 + 0.0375 + fine * 0.075;
           r = 56 + lush * 48 + stripe * 7;
           g = 104 + lush * 70 + stripe * 10;
           b = 42 + lush * 32;
-          h = blade * 0.65 + fine * 0.35;
+          h = blade * 0.65;
           rough = 0.86 + (1 - lush) * 0.12;
         } else if (id === "grassSide") {
           const lip = 0.24 + tileNoise2D(u, 0.2, 8, 31) * 0.09;
@@ -615,40 +626,40 @@
             h = 0.72 + blade * 0.24;
             rough = 0.90;
           } else {
-            const pebble = fine > 0.965 ? 24 : 0;
+            const pebble = fine > 0.965 ? 12 : 0;
             r = 98 + dirtN * 42 + pebble;
             g = 72 + dirtN * 30 + pebble * 0.8;
             b = 50 + dirtN * 24 + pebble * 0.6;
-            h = dirtN * 0.55 + fine * 0.15 + (pebble ? 0.2 : 0);
+            h = dirtN * 0.55;
             rough = 0.93;
           }
         } else if (id === "dirt") {
           const macro = tileFbm(u, v, 6, 4, 51);
           const fine = hash2D(x, y, 57);
           const pebble = fine > 0.96 ? 1 : 0;
-          r = 96 + macro * 46 + pebble * 28;
-          g = 69 + macro * 34 + pebble * 24;
-          b = 48 + macro * 24 + pebble * 20;
-          h = macro * 0.68 + fine * 0.22 + pebble * 0.25;
+          r = 96 + macro * 46 + pebble * 14;
+          g = 69 + macro * 34 + pebble * 12;
+          b = 48 + macro * 24 + pebble * 10;
+          h = macro * 0.68;
           rough = 0.90 + (1 - macro) * 0.08;
         } else if (id === "stone" || id === "moss_stone" || id === "ore_iron" || id === "ore_lithium" || id === "ore_gold") {
           const macro = tileFbm(u, v, 6, 4, 61);
           const crack = Math.abs(tileFbm(u + 0.15, v - 0.1, 8, 3, 67) - 0.5);
           const micro = hash2D(x, y, 71);
           const crevice = crack < 0.045 ? (crack / 0.045) : 1.0;
-          const base = (106 + macro * 52 + micro * 16) * (0.76 + 0.24 * crevice);
+          const base = (110 + macro * 52 + micro * 8) * (0.76 + 0.24 * crevice);
           r = base * 0.98;
           g = base * 1.01;
           b = base * 1.06;
-          h = (macro * 0.62 + micro * 0.18) * (0.5 + 0.5 * crevice);
+          h = macro * 0.62 * (0.5 + 0.5 * crevice);
           rough = 0.78 + (1 - crevice) * 0.18 + micro * 0.06;
           if (id === "moss_stone") {
             const mossN = tileFbm(u, v, 5, 3, 79);
             if (mossN > 0.56) {
               const t = Math.min(1, (mossN - 0.56) * 4.5);
-              r = r * (1 - t) + (54 + micro * 22) * t;
-              g = g * (1 - t) + (108 + micro * 36) * t;
-              b = b * (1 - t) + (48 + micro * 18) * t;
+              r = r * (1 - t) + (59.5 + micro * 11) * t;
+              g = g * (1 - t) + (117 + micro * 18) * t;
+              b = b * (1 - t) + (52.5 + micro * 9) * t;
               h += t * 0.22;
               rough = rough * (1 - t) + 0.96 * t;
             }
@@ -667,30 +678,30 @@
         } else if (id === "sand") {
           const ripple = 0.5 + 0.5 * Math.sin((v * 5 + tileFbm(u, v, 4, 2, 101) * 0.9) * Math.PI * 2);
           const grain = hash2D(x, y, 103);
-          r = 212 + ripple * 20 + (grain - 0.5) * 18;
-          g = 194 + ripple * 18 + (grain - 0.5) * 16;
-          b = 152 + ripple * 14 + (grain - 0.5) * 14;
-          h = ripple * 0.65 + grain * 0.35;
+          r = 212 + ripple * 20 + (grain - 0.5) * 9;
+          g = 194 + ripple * 18 + (grain - 0.5) * 8;
+          b = 152 + ripple * 14 + (grain - 0.5) * 7;
+          h = ripple * 0.65;
           rough = grain > 0.93 ? 0.38 : 0.90;
         } else if (id === "concrete_gray" || id === "concrete") {
           const n = tileFbm(u, v, 6, 4, 113);
           const pit = hash2D(x, y, 127);
           const seam = x < 2 || y < 2 ? 0.84 : 1.0;
-          const vBase = (118 + n * 32 - (pit < 0.04 ? 22 : 0)) * seam;
+          const vBase = (118 + n * 32 - (pit < 0.04 ? 11 : 0)) * seam;
           r = vBase * 0.97;
           g = vBase * 1.0;
           b = vBase * 1.05;
-          h = (n * 0.55 + (pit < 0.04 ? 0.1 : 0.35)) * seam;
+          h = (n * 0.55 + 0.35) * seam;
           rough = 0.80 + (1 - n) * 0.14;
         } else if (id === "plaster" || id === "beige") {
           const baseRgb = id === "beige" ? [222, 211, 192] : [229, 234, 240];
           const stucco = tileFbm(u, v, 10, 3, 131);
           const micro = hash2D(x, y, 137);
-          const d = (stucco - 0.5) * 18 + (micro - 0.5) * 8;
+          const d = (stucco - 0.5) * 18 + (micro - 0.5) * 4;
           r = baseRgb[0] + d;
           g = baseRgb[1] + d;
           b = baseRgb[2] + d;
-          h = stucco * 0.7 + micro * 0.3;
+          h = stucco * 0.7;
           rough = 0.82 + (1 - stucco) * 0.10;
         } else if (id === "marble") {
           const warp = tileFbm(u, v, 4, 4, 149);
@@ -714,7 +725,7 @@
             h = 0.12;
             rough = 0.95;
           } else {
-            const shade = 64 + n * 34 + (tileSeed % 3) * 4 + (fine - 0.5) * 8;
+            const shade = 64 + n * 34 + (tileSeed % 3) * 4 + (fine - 0.5) * 4;
             r = shade * 0.88;
             g = shade * 0.98;
             b = shade * 1.12;
@@ -757,9 +768,9 @@
           const fissure = Math.abs(Math.sin((u * 8 + ridge * 2.1) * Math.PI));
           const fine = hash2D(x, y, 193);
           const shade = 0.45 + fissure * 0.45 + ridge * 0.20;
-          r = 102 * shade + fine * 10;
-          g = 72 * shade + fine * 8;
-          b = 48 * shade + fine * 6;
+          r = 102 * shade + 2.5 + fine * 5;
+          g = 72 * shade + 2 + fine * 4;
+          b = 48 * shade + 1.5 + fine * 3;
           h = fissure * 0.68 + ridge * 0.32;
           rough = 0.88 + (1 - fissure) * 0.10;
         } else if (id === "woodTop") {
@@ -788,25 +799,25 @@
           const n = tileFbm(u, v, 8, 3, 211 + row * 13);
           const micro = hash2D(x, y, 223);
           if (mortar) {
-            const mg = 192 + (micro - 0.5) * 20;
+            const mg = 192 + (micro - 0.5) * 10;
             r = mg * 0.98; g = mg * 0.96; b = mg * 0.92;
-            h = 0.16 + micro * 0.12;
+            h = 0.22;
             rough = 0.95;
           } else {
             const bVar = hash2D(Math.floor(u * cols + off), row, 227) * 24 - 12;
-            r = 148 + n * 30 + bVar + (micro - 0.5) * 14;
-            g = 64 + n * 18 + bVar * 0.5 + (micro - 0.5) * 10;
-            b = 52 + n * 14 + bVar * 0.4 + (micro - 0.5) * 8;
-            h = 0.68 + n * 0.22 + micro * 0.08;
+            r = 148 + n * 30 + bVar + (micro - 0.5) * 7;
+            g = 64 + n * 18 + bVar * 0.5 + (micro - 0.5) * 5;
+            b = 52 + n * 14 + bVar * 0.4 + (micro - 0.5) * 4;
+            h = 0.72 + n * 0.22;
             rough = 0.76 + (1 - n) * 0.16;
           }
         } else if (id === "terracotta") {
           const n = tileFbm(u, v, 6, 4, 229);
           const micro = hash2D(x, y, 233);
-          r = 164 + n * 28 + (micro - 0.5) * 12;
-          g = 88 + n * 18 + (micro - 0.5) * 10;
-          b = 68 + n * 14 + (micro - 0.5) * 8;
-          h = n * 0.65 + micro * 0.35;
+          r = 164 + n * 28 + (micro - 0.5) * 6;
+          g = 88 + n * 18 + (micro - 0.5) * 5;
+          b = 68 + n * 14 + (micro - 0.5) * 4;
+          h = n * 0.65;
           rough = 0.80 + (1 - n) * 0.12;
         } else if (id === "carpet_teal" || id === "carpet_cream" || id === "fabric_woven") {
           const baseRgb = id === "carpet_teal" ? [15, 114, 108] : id === "carpet_cream" ? [218, 210, 194] : [48, 86, 102];
@@ -841,11 +852,11 @@
             : id === "copper_block"
             ? [196, 112, 72]
             : [176, 186, 198];
-          const k = (bevel ? 0.78 : 0.92) + streak * 0.16 + (fine - 0.5) * 0.08;
+          const k = (bevel ? 0.78 : 0.92) + streak * 0.16 + (fine - 0.5) * 0.04;
           r = baseRgb[0] * k;
           g = baseRgb[1] * k;
           b = baseRgb[2] * k;
-          h = (bevel ? 0.25 : 0.62) + streak * 0.18 + fine * 0.10;
+          h = (bevel ? 0.25 : 0.62) + streak * 0.18;
           rough = (id === "dark_steel" ? 0.30 : 0.20) + (1 - streak) * 0.18;
         } else if (id === "server_rack") {
           const vent = u > 0.12 && u < 0.88 && ((y % 6) < 3) && ((x % 4) < 2);
@@ -861,7 +872,7 @@
         } else if (id === "corrugated_roof") {
           const wave = 0.5 + 0.5 * Math.sin(u * Math.PI * 16);
           const grain = hash2D(x, y, 271);
-          const shade = 0.72 + wave * 0.34 + (grain - 0.5) * 0.08;
+          const shade = 0.72 + wave * 0.34 + (grain - 0.5) * 0.04;
           r = 64 * shade;
           g = 52 * shade;
           b = 48 * shade;
@@ -883,23 +894,23 @@
           const tireL = Math.exp(-Math.pow((u - 0.27) / 0.11, 2));
           const tireR = Math.exp(-Math.pow((u - 0.73) / 0.11, 2));
           const tire = Math.max(tireL, tireR);
-          const base = 42 + macro * 20 + agg2 * 18 + (agg > 0.92 ? 28 : agg * 10) - tire * 11;
+          const base = 45.2 + macro * 20 + agg2 * 18 + (agg > 0.92 ? 14 : agg * 5) - tire * 11;
           r = base * 0.98;
           g = base * 1.0;
           b = base * 1.06;
-          h = agg * 0.52 + agg2 * 0.34 + macro * 0.14;
+          h = agg2 * 0.34 + macro * 0.14;
           rough = 0.86 - tire * 0.28 - (agg > 0.92 ? 0.14 : 0);
 
           // Crisp painted white edge lines + weathered yellow dashed center line
           const isEdgeLine = (u > 0.025 && u < 0.056) || (u > 0.944 && u < 0.975);
           const isCenterDash = Math.abs(u - 0.5) < 0.015 && v > 0.14 && v < 0.64;
           if (isEdgeLine) {
-            const wear = 0.86 + agg * 0.14;
+            const wear = 0.895 + agg * 0.07;
             r = 240 * wear; g = 244 * wear; b = 248 * wear;
             rough = 0.58;
             h += 0.08;
           } else if (isCenterDash) {
-            const wear = 0.88 + agg * 0.12;
+            const wear = 0.91 + agg * 0.06;
             r = 246 * wear; g = 200 * wear; b = 36 * wear;
             rough = 0.54;
             h += 0.08;
@@ -914,11 +925,11 @@
           let br = isRed ? 204 : 236;
           let bg = isRed ? 38 : 240;
           let bb = isRed ? 42 : 244;
-          const k = 0.88 + n * 0.18 + (micro - 0.5) * 0.08;
+          const k = 0.88 + n * 0.18 + (micro - 0.5) * 0.04;
           r = br * k * (1 - scuff) + 34 * scuff;
           g = bg * k * (1 - scuff) + 36 * scuff;
           b = bb * k * (1 - scuff) + 40 * scuff;
-          h = rib * 0.55 + n * 0.30 + micro * 0.15;
+          h = rib * 0.55 + n * 0.30;
           rough = 0.72 + (1 - n) * 0.16 - scuff * 0.15;
         } else if (id === "guardrail") {
           // Corrugated galvanized W-beam steel highway/circuit guardrail
@@ -935,7 +946,7 @@
             rough = 0.62;
           } else {
             const isBlueStripe = v > 0.48 && v < 0.64;
-            const k = 0.84 + wave * 0.16 + streak * 0.14 + (fine - 0.5) * 0.06;
+            const k = 0.84 + wave * 0.16 + streak * 0.14 + (fine - 0.5) * 0.03;
             if (isBlueStripe) {
               r = 16 * k; g = 132 * k; b = 198 * k;
               rough = 0.24;
@@ -951,10 +962,10 @@
         } else if (id === "tartan_track") {
           const gran = hash2D(x, y, 337);
           const n = tileFbm(u, v, 16, 3, 347);
-          r = 138 + n * 26 + (gran - 0.5) * 28;
-          g = 52 + n * 14 + (gran - 0.5) * 14;
-          b = 52 + n * 14 + (gran - 0.5) * 14;
-          h = gran * 0.65 + n * 0.35;
+          r = 138 + n * 26 + (gran - 0.5) * 14;
+          g = 52 + n * 14 + (gran - 0.5) * 7;
+          b = 52 + n * 14 + (gran - 0.5) * 7;
+          h = n * 0.35;
           rough = 0.84 + (1 - gran) * 0.12;
         } else {
           // glass, lantern, bookshelf, door_block handled cleanly via canvas overlay below
@@ -971,7 +982,7 @@
         px[p + 2] = clamp255(b);
         px[p + 3] = clamp255(a);
         hBuf[i] = Math.max(0, Math.min(1, h));
-        rBuf[i] = Math.max(0.06, Math.min(1, rough));
+        rBuf[i] = Math.max(roughFloor, Math.min(1, rough));
       }
     }
 
@@ -982,9 +993,7 @@
       transparent = true;
       opacity = 0.42;
       metalness = 0.18;
-      envMapIntensity = 1.6;
-      normalStrength = 1.2;
-      normalScaleVal = 0.28;
+      envMapIntensity = 0.90;
       ctx.clearRect(0, 0, size, size);
       const grad = ctx.createLinearGradient(0, 0, size, size);
       grad.addColorStop(0, "rgba(204, 238, 255, 0.48)");
@@ -1007,13 +1016,11 @@
       ctx.closePath();
       ctx.fill();
       hBuf.fill(0.5);
-      rBuf.fill(0.08);
+      rBuf.fill(0.15);
     } else if (id === "lantern") {
       emissive = 0xfde047;
       emissiveIntensity = 0.95;
       metalness = 0.25;
-      envMapIntensity = 1.1;
-      normalStrength = 2.0;
       ctx.fillStyle = "#1e293b";
       ctx.fillRect(0, 0, size, size);
       const lg = ctx.createRadialGradient(size * 0.5, size * 0.5, 6, size * 0.5, size * 0.5, size * 0.45);
@@ -1025,10 +1032,9 @@
       ctx.strokeStyle = "#334155";
       ctx.lineWidth = 6;
       ctx.strokeRect(14, 14, size - 28, size - 28);
-      rBuf.fill(0.24);
+      rBuf.fill(roughFloor);
     } else if (id === "bookshelf") {
       metalness = 0.04;
-      normalStrength = 2.8;
       ctx.fillStyle = "#5c3a21";
       ctx.fillRect(0, 0, size, size);
       const bookCols = ["#1d4ed8", "#0f766e", "#9f1239", "#b45309", "#334155", "#047857", "#475569", "#7c2d12"];
@@ -1052,7 +1058,6 @@
       rBuf.fill(0.68);
     } else if (id === "door_block") {
       metalness = 0.08;
-      normalStrength = 2.6;
       ctx.fillStyle = "#6c3f24";
       ctx.fillRect(0, 0, size, size);
       ctx.strokeStyle = "#3e2212";
@@ -1069,26 +1074,24 @@
       ctx.beginPath();
       ctx.arc(size - 22, size * 0.54, 6, 0, Math.PI * 2);
       ctx.fill();
-      rBuf.fill(0.52);
+      rBuf.fill(roughFloor);
     }
 
-    // Per-preset PBR tuning
-    if (id === "brushed_steel") { metalness = 0.85; envMapIntensity = 1.35; normalStrength = 1.6; normalScaleVal = 0.45; }
-    else if (id === "dark_steel" || id === "server_rack") { metalness = 0.72; envMapIntensity = 1.25; normalStrength = 2.2; normalScaleVal = 0.55; }
-    else if (id === "gold_block") { metalness = 0.88; envMapIntensity = 1.45; normalStrength = 2.0; normalScaleVal = 0.50; }
-    else if (id === "copper_block") { metalness = 0.82; envMapIntensity = 1.35; normalStrength = 2.0; normalScaleVal = 0.50; }
-    else if (id === "guardrail") { metalness = 0.78; envMapIntensity = 1.35; normalStrength = 3.2; normalScaleVal = 0.85; }
-    else if (id === "marble") { metalness = 0.06; envMapIntensity = 1.25; normalStrength = 1.2; normalScaleVal = 0.30; }
-    else if (id === "slate_tile") { metalness = 0.14; envMapIntensity = 1.15; normalStrength = 2.8; normalScaleVal = 0.65; }
-    else if (id === "asphalt") { metalness = 0.04; envMapIntensity = 0.95; normalStrength = 2.6; normalScaleVal = 0.68; }
-    else if (id === "curb_stripe") { metalness = 0.05; envMapIntensity = 0.90; normalStrength = 3.0; normalScaleVal = 0.80; }
-    else if (id === "corrugated_roof") { metalness = 0.42; envMapIntensity = 1.10; normalStrength = 3.2; normalScaleVal = 0.85; }
-    else if (id === "ore_iron") { metalness = 0.34; envMapIntensity = 1.05; }
-    else if (id === "ore_lithium") { metalness = 0.28; emissive = 0x0284c7; emissiveIntensity = 0.32; envMapIntensity = 1.10; }
-    else if (id === "ore_gold") { metalness = 0.58; emissive = 0xca8a04; emissiveIntensity = 0.28; envMapIntensity = 1.25; }
-    else if (id === "grass" || id === "grassTop" || id === "carpet_teal" || id === "carpet_cream" || id === "fabric_woven") {
-      metalness = 0.0; envMapIntensity = 0.55; normalStrength = 2.2; normalScaleVal = 0.65;
-    }
+    // Per-preset metalness and glow
+    if (id === "brushed_steel") metalness = 0.85;
+    else if (id === "dark_steel" || id === "server_rack") metalness = 0.72;
+    else if (id === "gold_block") metalness = 0.88;
+    else if (id === "copper_block") metalness = 0.82;
+    else if (id === "guardrail") metalness = 0.78;
+    else if (id === "marble") metalness = 0.06;
+    else if (id === "slate_tile") metalness = 0.14;
+    else if (id === "asphalt") metalness = 0.04;
+    else if (id === "curb_stripe") metalness = 0.05;
+    else if (id === "corrugated_roof") metalness = 0.42;
+    else if (id === "ore_iron") metalness = 0.34;
+    else if (id === "ore_lithium") { metalness = 0.28; emissive = 0x0284c7; emissiveIntensity = 0.32; }
+    else if (id === "ore_gold") { metalness = 0.58; emissive = 0xca8a04; emissiveIntensity = 0.28; }
+    else if (id === "grass" || id === "grassTop" || id === "carpet_teal" || id === "carpet_cream" || id === "fabric_woven") metalness = 0.0;
 
     const map = finalizeAlbedoTex(cv);
     const normalMap = heightBufToNormalTex(hBuf, size, normalStrength);

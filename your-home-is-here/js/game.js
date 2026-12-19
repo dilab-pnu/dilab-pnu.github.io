@@ -40,7 +40,7 @@
     }
   }
   syncWorldBounds();
-  const CLIENT_VERSION = "0.5.0";
+  const CLIENT_VERSION = "0.5.1";
   const IDLE_KICK_MS = 10 * 60 * 1000;
   let lastActivityAt = Date.now();
   let idleKicked = false;
@@ -235,6 +235,7 @@
   const btnTouchMine = document.getElementById("btn-touch-mine");
   const btnTouchPlace = document.getElementById("btn-touch-place");
   const btnTouchJump = document.getElementById("btn-touch-jump");
+  const btnFlyDown = document.getElementById("btn-fly-down");
   const menuOverlay = document.getElementById("menu-overlay");
   const ghAvatarImg = document.getElementById("gh-avatar-img");
   const ghUserName = document.getElementById("gh-user-name");
@@ -585,7 +586,7 @@
     const isLow = gfxQuality === "low";
     const fallbackRoughness = cfg.roughness != null ? cfg.roughness : 0.86;
     const highRoughness = pbr ? 1.0 : fallbackRoughness;
-    const envInt = cfg.envMapIntensity != null ? cfg.envMapIntensity : (pbr ? pbr.envMapIntensity : 0.42);
+    const envInt = pbr ? pbr.envMapIntensity : (cfg.envMapIntensity != null ? cfg.envMapIntensity : 0.42);
     const matOpts = {
       map: texObj.tex,
       roughness: isLow ? fallbackRoughness : highRoughness,
@@ -703,9 +704,9 @@
       map: tex,
       transparent: true,
       opacity: 0.46,
-      roughness: 0.06,
+      roughness: 0.15,
       metalness: 0.20,
-      envMapIntensity: 1.65,
+      envMapIntensity: 0.90,
       depthWrite: false
     });
   })();
@@ -2180,7 +2181,7 @@
     const inEastEnt = bx === 18 && bz >= -1 && bz <= 1 && by >= 2 && by <= 6;
     const inWestEnt = bx === -27 && bz >= -1 && bz <= 0 && by >= 2 && by <= 6;
     const inNorthEnt = bx >= -1 && bx <= 0 && bz === -14 && by >= 2 && by <= 6;
-    const inPavilion = bx >= -28 && bx <= -19 && bz >= 7 && bz <= 13 && by >= 0 && by <= 8;
+    const inPavilion = bx >= -29 && bx <= -19 && bz >= 7 && bz <= 16 && by >= 0 && by <= 8;
     return inMain || inStair || inCanopy || inEastEnt || inWestEnt || inNorthEnt || inPavilion;
   }
 
@@ -3239,6 +3240,7 @@
   let gameMode = "creative";
   let adminDestroyMode = false;
   let isFlying = false;
+  function canFly() { return gameMode === "creative"; }
   let multiplayerConnected = false;
   const guestPlacedBlocks = new Map();
 
@@ -3529,6 +3531,13 @@
     gameMode = "creative";
     const modeText = isFlying ? "CREATIVE · FLY" : "CREATIVE";
     if (hudModeLabel) hudModeLabel.textContent = modeText;
+    if (btnFlyDown) {
+      btnFlyDown.classList.toggle("hidden", !isFlying);
+      if (!isFlying) {
+        touchFlyDownHeld = false;
+        btnFlyDown.classList.remove("active");
+      }
+    }
 
     const btnText = `MODE: CREATIVE ✈`;
     if (btnHudMode) {
@@ -4768,24 +4777,21 @@
     } catch (_) {}
   }
 
-  function isMyOwnerKey(ownerKey, ownerName) {
-    const myN = normKey(authState.name);
-    const myG = authState.ghLogin ? normKey(authState.ghLogin) : "";
-    const myGuestKey = authState.guestOwnerKey ? normKey(authState.guestOwnerKey) : "";
-    const ok = ownerKey ? normKey(ownerKey) : "";
-    const on = ownerName ? normKey(ownerName) : "";
-    if (!ok && !on) return false;
-    if (myN && (ok === myN || on === myN)) return true;
-    if (myG && (ok === myG || on === myG)) return true;
-    if (myGuestKey && (ok === myGuestKey || on === myGuestKey)) return true;
-    return false;
+  // Ownership follows the signed-in account, never the display name. Empty when not signed in.
+  function getMyOwnerKey() {
+    return normKey(authState.ghLogin || authState.guestOwnerKey);
+  }
+
+  function isMyOwnerKey(ownerKey) {
+    const ok = normKey(ownerKey);
+    return Boolean(ok) && ok === getMyOwnerKey();
   }
 
   function isMyPersonalWorld() {
     if (!isPersonalWorld()) return false;
     if (authState.isHuiyeol) return true;
     const ok = currentWorldMeta.ownerKey || currentWorldId.replace(/^home-/, "");
-    if (isMyOwnerKey(ok, currentWorldMeta.ownerName) || normKey(ok) === normKey(clientId)) return true;
+    if (isMyOwnerKey(ok)) return true;
     if (typeof getMyPersonalWorldId === "function" && currentWorldId === getMyPersonalWorldId()) return true;
     return false;
   }
@@ -4809,11 +4815,23 @@
     }
     if (insideRoom) {
       const info = roomAssignments[insideRoom.id] || { owner: "", ownerKey: "" };
-      if (info.ownerKey && !isMyOwnerKey(info.ownerKey, info.owner)) {
+      if (!info.ownerKey) {
+        return { ok: false, reason: `ROOM ${insideRoom.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` };
+      }
+      if (!isMyOwnerKey(info.ownerKey)) {
         return { ok: false, reason: `ROOM ${insideRoom.id}은(는) ${info.owner}님의 개인 방입니다.` };
       }
     }
     return { ok: true };
+  }
+
+  function getUnclaimedRoomReason(p) {
+    if (authState.isHuiyeol || isPersonalWorld()) return "";
+    const room = ROOMS_META.find(
+      (r) => p.x >= r.x0 && p.x <= r.x1 + 1 && p.z >= r.z0 && p.z <= r.z1 + 1 && p.y >= r.y0 - 0.5 && p.y <= r.y1 + 1
+    );
+    if (!room || (roomAssignments[room.id] && roomAssignments[room.id].ownerKey)) return "";
+    return `ROOM ${room.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.`;
   }
 
   function setPropMenuOpen(open) {
@@ -4848,7 +4866,7 @@
       def: built.def,
       light: built.light || null,
       rotY: snapYaw + Math.PI,
-      ownerKey: normKey(authState.name),
+      ownerKey: getMyOwnerKey(),
       prevState: null
     };
     grabbedProp.group.rotation.y = grabbedProp.rotY;
@@ -5027,7 +5045,7 @@
         y: grabbedProp.y,
         z: grabbedProp.z,
         rotY: grabbedProp.rotY,
-        ownerKey: normKey(authState.name),
+        ownerKey: getMyOwnerKey(),
         group: grabbedProp.group,
         def: grabbedProp.def,
         light: grabbedProp.light || null
@@ -5247,6 +5265,11 @@
       showToast("다른 사람의 가구는 이동할 수 없습니다.");
       return;
     }
+    const lockedReason = getUnclaimedRoomReason(target);
+    if (lockedReason) {
+      showToast(lockedReason);
+      return;
+    }
     selectedProp = null;
     grabbedProp = {
       id: target.id,
@@ -5274,6 +5297,11 @@
     if (target) {
       if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !authState.isHuiyeol) {
         showToast("다른 사람의 가구는 회전할 수 없습니다.");
+        return;
+      }
+      const lockedReason = getUnclaimedRoomReason(target);
+      if (lockedReason) {
+        showToast(lockedReason);
         return;
       }
       target.rotY = (target.rotY || 0) + Math.PI / 4;
@@ -5698,6 +5726,11 @@
     if (!targetProp) return;
     if (targetProp.ownerKey && !isMyOwnerKey(targetProp.ownerKey) && !authState.isHuiyeol) {
       showToast("다른 사람의 가구는 삭제할 수 없습니다.");
+      return;
+    }
+    const lockedReason = getUnclaimedRoomReason(targetProp);
+    if (lockedReason) {
+      showToast(lockedReason);
       return;
     }
     cancelHoldDelete();
@@ -6540,7 +6573,7 @@
       const rec = roomSignSprites.get(r.id);
       if (!rec) return;
       const info = roomAssignments[r.id] || { owner: "", ownerKey: "" };
-      const status = !info.ownerKey ? "empty" : isMyOwnerKey(info.ownerKey, info.owner) ? "mine" : "taken";
+      const status = !info.ownerKey ? "empty" : isMyOwnerKey(info.ownerKey) ? "mine" : "taken";
       const label = info.owner ? `${r.label} · ${info.owner}` : `${r.label} · 빈 방`;
       drawRoomSignCanvas(rec.cv, label, status);
       rec.tex.needsUpdate = true;
@@ -6666,7 +6699,7 @@
         const inBuilding = player.x >= -18 && player.x <= 17 && player.z >= -13 && player.z <= 13;
         const inLobby = player.x >= -2 && player.x <= 1 && player.z >= 2 && player.z <= 12;
         const inStairwell = player.x >= -26 && player.x <= -18 && player.z >= -5 && player.z <= 5;
-        const inSmokingPavilion = player.x >= -28 && player.x <= -19 && player.z >= 7 && player.z <= 13;
+        const inSmokingPavilion = player.x >= -29 && player.x <= -19 && player.z >= 7 && player.z <= 16;
         nextLabel = fl === 3 && inBuilding
           ? "311 옥상 테라스 (RF)"
           : isPlayerNearElevator()
@@ -6695,7 +6728,7 @@
       let btnAct = false;
       if (ctxR) {
         const info = roomAssignments[ctxR.id] || { owner: "", ownerKey: "" };
-        if (info.ownerKey && isMyOwnerKey(info.ownerKey, info.owner)) {
+        if (info.ownerKey && isMyOwnerKey(info.ownerKey)) {
           btnText = `${ctxR.id}호 반납 (C)`;
           btnAct = true;
         } else if (info.ownerKey) {
@@ -6725,7 +6758,7 @@
     }
     const myKey = normKey(authState.ghLogin || authState.name);
     const info = roomAssignments[ctxR.id] || { owner: "", ownerKey: "" };
-    const isMineOrAdmin = isMyOwnerKey(info.ownerKey, info.owner) || (info.ownerKey && authState.isHuiyeol);
+    const isMineOrAdmin = isMyOwnerKey(info.ownerKey) || (info.ownerKey && authState.isHuiyeol);
     const action = !info.ownerKey ? "claim_room" : isMineOrAdmin ? "unclaim_room" : "claim_room";
     const res = await postAction({
       action,
@@ -6798,7 +6831,11 @@
         };
       }
       const info = roomAssignments[room.id] || { owner: "", ownerKey: "" };
-      if (info.ownerKey && !isMyOwnerKey(info.ownerKey, info.owner) && !adminCanDestroy) {
+      if (!info.ownerKey) {
+        if (!authState.isHuiyeol) {
+          return { ok: false, reason: `ROOM ${room.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` };
+        }
+      } else if (!isMyOwnerKey(info.ownerKey) && !adminCanDestroy) {
         return { ok: false, reason: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` };
       }
       return { ok: true };
@@ -6916,6 +6953,8 @@
       }
     }
     const pk = kOf(px, py, pz);
+    const prevDiffVal = diffMap.has(pk) ? diffMap.get(pk) : undefined;
+    const prevGuestRec = guestPlacedBlocks.has(pk) ? guestPlacedBlocks.get(pk) : undefined;
     pushUndoEdit(px, py, pz, null, blk.id);
     diffMap.set(pk, blk.id);
     if (authState.isGuest && !isPersonalWorld()) {
@@ -6936,6 +6975,17 @@
       name: authState.name,
       ghLogin: authState.ghLogin,
       adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode)
+    }).then(async (res) => {
+      if (res && !res.ok && res.status >= 400 && res.status < 500) {
+        if (prevDiffVal === undefined) diffMap.delete(pk);
+        else diffMap.set(pk, prevDiffVal);
+        if (prevGuestRec === undefined) guestPlacedBlocks.delete(pk);
+        else guestPlacedBlocks.set(pk, prevGuestRec);
+        rebuildChunksAroundBlock(px, pz);
+        saveWorldDiff(false);
+        const errJson = await res.json().catch(() => null);
+        if (errJson && errJson.error) showToast(errJson.error);
+      }
     });
     updateTargetBlock();
   }
@@ -6985,6 +7035,7 @@
   let touchMoveY = 0;
   let touchSprint = false;
   let touchJumpHeld = false;
+  let touchFlyDownHeld = false;
   let lastTouchTs = 0;
 
   function applyTouchModeClass() {
@@ -7007,10 +7058,11 @@
     touchMoveY = 0;
     touchSprint = false;
     touchJumpHeld = false;
+    touchFlyDownHeld = false;
     if (touchJoyKnob) {
       touchJoyKnob.style.transform = "translate(0px, 0px)";
     }
-    [btnTouchMine, btnTouchPlace, btnTouchJump, btnTouchChat].forEach((b) => {
+    [btnTouchMine, btnTouchPlace, btnTouchJump, btnFlyDown, btnTouchChat].forEach((b) => {
       if (b) b.classList.remove("active");
     });
   }
@@ -7209,25 +7261,25 @@
       ctx.fillRect(toMapX(-2), toMapY(2), Math.max(2, toMapX(2) - toMapX(-2)), toMapY(14) - toMapY(2));
       ctx.fillStyle = "#0d9488";
       ctx.fillRect(toMapX(-23), toMapY(2), Math.max(3, toMapX(-19) - toMapX(-23)), Math.max(2, toMapY(5) - toMapY(2)));
+
+      // 311 label beside building
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "700 9px 'Noto Sans KR', sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("311동", bx1 + 4, (by0 + by1) * 0.5);
+
+      // Outdoor Smoking Pavilion marker (West of 311: x in [-29..-19], z in [7..16])
+      const sx0 = toMapX(-29);
+      const sy0 = toMapY(7);
+      const sx1 = toMapX(-19);
+      const sy1 = toMapY(16);
+      ctx.fillStyle = "#78402e";
+      ctx.fillRect(sx0, sy0, Math.max(4, sx1 - sx0), Math.max(4, sy1 - sy0));
+      ctx.fillStyle = "#fde68a";
+      ctx.font = "700 8px 'Noto Sans KR', sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText("흡연장", sx0 - 3, (sy0 + sy1) * 0.5);
     }
-
-    // 311 label beside building
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "700 9px 'Noto Sans KR', sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("311동", bx1 + 4, (by0 + by1) * 0.5);
-
-    // Outdoor Smoking Pavilion marker (West of 311: x in [-42..-33], z in [7..13])
-    const sx0 = toMapX(-42);
-    const sy0 = toMapY(7);
-    const sx1 = toMapX(-33);
-    const sy1 = toMapY(13);
-    ctx.fillStyle = "#78402e";
-    ctx.fillRect(sx0, sy0, Math.max(4, sx1 - sx0), Math.max(4, sy1 - sy0));
-    ctx.fillStyle = "#fde68a";
-    ctx.font = "700 8px 'Noto Sans KR', sans-serif";
-    ctx.textAlign = "right";
-    ctx.fillText("흡연장", sx0 - 3, (sy0 + sy1) * 0.5);
 
     // Remote players
     remotePlayers.forEach((entry) => {
@@ -7707,15 +7759,17 @@
         e.preventDefault();
         btnTouchJump.classList.add("active");
         touchJumpHeld = true;
-        if (gameMode === "creative" && authState.isHuiyeol) {
+        if (canFly() && !sittingSeat && !elevatorBusy) {
           const now = performance.now();
           if (now - lastSpaceTapTs <= 280) {
             isFlying = !isFlying;
             player.vy = 0;
+            lastSpaceTapTs = 0;
             refreshGameModeUI();
             sendMove(true);
+          } else {
+            lastSpaceTapTs = now;
           }
-          lastSpaceTapTs = now;
         }
       },
       { passive: false }
@@ -7726,6 +7780,25 @@
     };
     btnTouchJump.addEventListener("touchend", endJump, { passive: true });
     btnTouchJump.addEventListener("touchcancel", endJump, { passive: true });
+  }
+
+  if (btnFlyDown) {
+    btnFlyDown.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!isPlaying || isChatTyping() || !isFlying) return;
+        e.preventDefault();
+        btnFlyDown.classList.add("active");
+        touchFlyDownHeld = true;
+      },
+      { passive: false }
+    );
+    const endFlyDown = () => {
+      touchFlyDownHeld = false;
+      btnFlyDown.classList.remove("active");
+    };
+    btnFlyDown.addEventListener("touchend", endFlyDown, { passive: true });
+    btnFlyDown.addEventListener("touchcancel", endFlyDown, { passive: true });
   }
 
   if (btnTouchChat) {
@@ -7920,15 +7993,17 @@
       }
       lastForwardTapTs = now;
     }
-    if (e.code === "Space" && !e.repeat && isPlaying && gameMode === "creative" && authState.isHuiyeol) {
+    if (e.code === "Space" && !e.repeat && isPlaying && canFly() && !sittingSeat && !elevatorBusy) {
       const now = performance.now();
       if (now - lastSpaceTapTs <= 280) {
         isFlying = !isFlying;
         player.vy = 0;
+        lastSpaceTapTs = 0;
         refreshGameModeUI();
         sendMove(true);
+      } else {
+        lastSpaceTapTs = now;
       }
-      lastSpaceTapTs = now;
     }
     keys.add(e.code);
   });
@@ -8861,9 +8936,12 @@
       if (keys.has("KeyA") || keys.has("ArrowLeft")) strafe -= 1;
       if (keys.has("KeyD") || keys.has("ArrowRight")) strafe += 1;
 
-      const sprint = (fwd > 0 && (doubleTapSprinting || touchSprint)) || keys.has("ShiftLeft") || keys.has("ShiftRight");
-      const moveMult = isFlying ? 1 : (typeof getMoveSpeedMult === "function" ? getMoveSpeedMult() : 1);
-      const baseSpd = (isFlying ? (sprint ? 11.5 : 8.4) : sprint ? 7.4 : 4.8) * moveMult;
+      const flyingActive = isFlying && canFly();
+      const sprint = flyingActive
+        ? fwd > 0 && (doubleTapSprinting || touchSprint)
+        : (fwd > 0 && (doubleTapSprinting || touchSprint)) || keys.has("ShiftLeft") || keys.has("ShiftRight");
+      const moveMult = flyingActive ? 1 : (typeof getMoveSpeedMult === "function" ? getMoveSpeedMult() : 1);
+      const baseSpd = (flyingActive ? (sprint ? 11.5 : 8.4) : sprint ? 7.4 : 4.8) * moveMult;
       const actVeh = (typeof econState !== "undefined" && econState && econState.activeVehicle) || "";
       let targetFov = sprint && fwd > 0 ? 78 : 72;
       if (fwd > 0 && actVeh === "rocket_chair") targetFov = 86;
@@ -8889,10 +8967,10 @@
       player.vx = moveX;
       player.vz = moveZ;
 
-      if (isFlying && gameMode === "creative" && authState.isHuiyeol) {
+      if (flyingActive) {
         let flyY = 0;
         if (jumpPressed) flyY += 6.8;
-        if (keys.has("ShiftLeft") || keys.has("ShiftRight")) flyY -= 6.8;
+        if (keys.has("ShiftLeft") || keys.has("ShiftRight") || touchFlyDownHeld) flyY -= 6.8;
         player.vy = flyY;
       } else {
         if (jumpPressed && player.onGround) {
@@ -9006,6 +9084,7 @@
       const moveDist = Math.hypot(entry.grp.position.x - prevX, entry.grp.position.z - prevZ);
       const isSitting = Boolean(entry.data && entry.data.sitting);
       const isSmoking = Boolean(entry.data && entry.data.smoking);
+      const isRemoteFlying = Boolean(entry.data && entry.data.flying);
       const rVeh = entry.vehicleId || "";
 
       if (rVeh === "rocket_chair") {
@@ -9048,6 +9127,12 @@
         entry.legR.rotation.x += (-1.25 - entry.legR.rotation.x) * Math.min(1, dt * 14);
         entry.armL.rotation.x *= 0.85;
         if (!isSmoking) entry.armR.rotation.x *= 0.85;
+      } else if (isRemoteFlying) {
+        entry.bodyPivot.position.y = 0.08 + Math.sin(nowMs * 0.005 + (entry.walkPhase || 0)) * 0.06;
+        entry.legL.rotation.x += (0.22 - entry.legL.rotation.x) * Math.min(1, dt * 10);
+        entry.legR.rotation.x += (-0.12 - entry.legR.rotation.x) * Math.min(1, dt * 10);
+        entry.armL.rotation.x += (-0.28 - entry.armL.rotation.x) * Math.min(1, dt * 10);
+        if (!isSmoking) entry.armR.rotation.x += (-0.28 - entry.armR.rotation.x) * Math.min(1, dt * 10);
       } else if (moveDist > 0.003) {
         entry.bodyPivot.position.y = 0;
         entry.walkPhase += dt * 12;
@@ -10047,7 +10132,7 @@
     const r = findRoomEditAt(Math.floor(pr.x), Math.floor(pr.y + 0.5), Math.floor(pr.z));
     if (r) {
       const rInfo = roomAssignments[r.id] || { owner: "", ownerKey: "" };
-      if (rInfo.ownerKey && isMyOwnerKey(rInfo.ownerKey, rInfo.owner)) return { ok: true };
+      if (rInfo.ownerKey && isMyOwnerKey(rInfo.ownerKey)) return { ok: true };
       if (requireOwnerOnly) {
         return { ok: false, reason: `방 주인(${rInfo.owner || "소유자"}님)만 사용할 수 있는 프리미엄 가구입니다.` };
       }
@@ -10056,9 +10141,7 @@
         remotePlayers.forEach((entry) => {
           const ed = entry.data;
           if (!ed) return;
-          const matchOwner =
-            (ed.name && normKey(ed.name) === normKey(rInfo.ownerKey)) ||
-            (ed.ghLogin && normKey(ed.ghLogin) === normKey(rInfo.ownerKey));
+          const matchOwner = Boolean(ed.ghLogin && normKey(ed.ghLogin) === normKey(rInfo.ownerKey));
           if (!matchOwner) return;
           const ex = entry.grp.position.x;
           const ey = entry.grp.position.y + 0.5;
@@ -10364,6 +10447,7 @@
     player.yaw = 0.0;
     player.pitch = -0.04;
     isFlying = false;
+    refreshGameModeUI();
 
     updateVisibleChunks(true);
     updateRoomHud();

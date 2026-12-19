@@ -3406,3 +3406,18 @@ test("YHIH input & geometry: Tab/Esc inside modals, samtan relock, quick Space s
   assert.match(gameSrc, /const doorZ = 2\.12;/);
   assert.match(loadFunctionFromSource(gameSrc, /function collidesAt\(/), /pMaxZ > 2\.05 && pMinZ < 2\.19/);
 });
+
+test("MetaLab: open HUD drawer stacks above top-left pills and zone 05/06 readout labels are localized", () => {
+  const css = readRepoFile("css/styles.css");
+  const app = readRepoFile("js/app.js");
+  const openRule = css.match(/\.pg-hud-drawer-wrap\.open\s*\{([^}]*)\}/);
+  assert.ok(openRule, ".pg-hud-drawer-wrap.open rule must exist");
+  const openZ = Number((openRule[1].match(/z-index:\s*(\d+)/) || [])[1]);
+  const topLeftRule = css.match(/\.pg-hud-topleft\s*\{([^}]*)\}/);
+  const topLeftZ = Number((topLeftRule[1].match(/z-index:\s*(\d+)/) || [])[1]);
+  assert.ok(openZ > topLeftZ, `open drawer z-index (${openZ}) must exceed .pg-hud-topleft (${topLeftZ})`);
+  for (const en of ["NEB Li+ Barrier (Ea)", "Local Mechanism", "3d Spin State", "Activity"]) {
+    assert.ok(!app.includes(`<span>${en}</span>`), `"${en}" label must be ko/en conditional`);
+    assert.ok(app.includes(`: "${en}"}</span>`), `"${en}" English fallback kept`);
+  }
+});

@@ -5295,6 +5295,11 @@ body.pg-immersive-active .main-content {
   box-shadow: var(--g-shadow-lg);
 }
 
+.pg-hud-drawer-wrap.open {
+  /* open drawer must stack above top-left HUD pills (z 20) and the d-pad (z 18) so chips stay tappable on mobile */
+  z-index: 21;
+}
+
 .pg-hud-drawer-wrap.open #metaverse-panel {
   display: block;
 }

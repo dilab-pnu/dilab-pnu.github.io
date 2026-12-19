@@ -4171,8 +4171,8 @@
             <button type="button" class="sim-btn secondary ${state.pgLmoStrain === "+2" ? "active" : ""}" data-pg-strain="+2">${ko ? "인장 +2%" : "Strain +2%"}</button>
           </div>
           <div class="sim-output" style="margin-bottom:8px;">
-            <div class="slurm-row" style="font-family:inherit;"><span>NEB Li+ Barrier (Ea)</span><strong>${escapeHtml(sm.ea)}</strong></div>
-            <div class="slurm-row" style="font-family:inherit;"><span>Local Mechanism</span><strong>${escapeHtml(sm.redox)}</strong></div>
+            <div class="slurm-row" style="font-family:inherit;"><span>${ko ? "NEB Li+ 확산 장벽 (Ea)" : "NEB Li+ Barrier (Ea)"}</span><strong>${escapeHtml(sm.ea)}</strong></div>
+            <div class="slurm-row" style="font-family:inherit;"><span>${ko ? "국소 메커니즘" : "Local Mechanism"}</span><strong>${escapeHtml(sm.redox)}</strong></div>
           </div>
           <button type="button" class="sim-btn" id="pg-toggle-diff">
             ${state.pgDiffusion ? (ko ? "Li+ 3D 확산 애니메이션 끄기" : "Pause Li+ Hopping") : ko ? "Li+ 3D 확산 애니메이션 켜기" : "Animate Li+ Hopping"}
@@ -4209,8 +4209,8 @@
             <button type="button" class="sim-btn secondary ${state.pgSacSite === "mnn4_spin" ? "active" : ""}" data-pg-sac="mnn4_spin">${ko ? "스핀제어 Mn–N4" : "Spin Mn–N4"}</button>
           </div>
           <div class="sim-output" style="margin-bottom:8px;">
-            <div class="slurm-row" style="font-family:inherit;"><span>3d Spin State</span><strong>${escapeHtml(sc.spin)}</strong></div>
-            <div class="slurm-row" style="font-family:inherit;"><span>Activity</span><strong>${escapeHtml(sc.eta)}</strong></div>
+            <div class="slurm-row" style="font-family:inherit;"><span>${ko ? "3d 스핀 상태" : "3d Spin State"}</span><strong>${escapeHtml(sc.spin)}</strong></div>
+            <div class="slurm-row" style="font-family:inherit;"><span>${ko ? "촉매 활성" : "Activity"}</span><strong>${escapeHtml(sc.eta)}</strong></div>
           </div>
           <button type="button" class="sim-btn" id="pg-toggle-sac-spin">
             ${state.pgSacSpinAnim ? (ko ? "3D 스핀 궤도 회전 끄기" : "Pause 3D Spin Orbitals") : ko ? "3D 스핀 궤도 회전 켜기" : "Animate 3D Spin Orbitals"}

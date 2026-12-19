@@ -3903,7 +3903,7 @@
         // Let a player already standing inside a closing doorway step out instead of trapping them.
         const curOverlap =
           player.x + r > d.minX && player.x - r < d.maxX &&
-          player.y + h > d.minY && player.y < d.maxY &&
+          player.y + player.height > d.minY && player.y < d.maxY &&
           player.z + r > d.minZ && player.z - r < d.maxZ;
         if (curOverlap) continue;
         if (pMaxX > d.minX && pMinX < d.maxX && pMaxY > d.minY && pMinY < d.maxY && pMaxZ > d.minZ && pMinZ < d.maxZ) {

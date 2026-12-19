@@ -4791,10 +4791,14 @@
       e.preventDefault();
       toggleDrawer();
     };
+    const onMetaSettingsEsc = (e) => {
+      if (e.key === "Escape" && metaSettingsPop && metaSettingsPop.classList.contains("open")) closeMetaSettings();
+    };
     const cleanupEarlyHandlers = () => {
       document.removeEventListener("fullscreenchange", onFsChange);
       document.removeEventListener("click", closeMetaSettings);
       window.removeEventListener("keydown", onTabDrawerKey);
+      window.removeEventListener("keydown", onMetaSettingsEsc);
       if (stampToastTimer) {
         clearTimeout(stampToastTimer);
         stampToastTimer = null;
@@ -4803,6 +4807,7 @@
     document.addEventListener("fullscreenchange", onFsChange);
     document.addEventListener("click", closeMetaSettings);
     window.addEventListener("keydown", onTabDrawerKey);
+    window.addEventListener("keydown", onMetaSettingsEsc);
     pgCleanupFn = cleanupEarlyHandlers;
 
     const sfxBtn = document.getElementById("pg-sfx-toggle");

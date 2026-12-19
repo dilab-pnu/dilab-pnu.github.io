@@ -3421,3 +3421,16 @@ test("MetaLab: open HUD drawer stacks above top-left pills and zone 05/06 readou
     assert.ok(app.includes(`: "${en}"}</span>`), `"${en}" English fallback kept`);
   }
 });
+
+test("MetaLab: zone 3D centerpieces, diorama booth picking, Escape closes settings, mobile drawer clears d-pad", () => {
+  const pg = readRepoFile("js/playground3d.js");
+  const app = readRepoFile("js/app.js");
+  const css = readRepoFile("css/styles.css");
+  assert.match(pg, /bc\.objId && bc\.objId !== "hpc_rack"[\s\S]{0,200}reg\.createObject\(bc\.objId/, "zone objId objects must be instantiated in booths");
+  assert.match(pg, /staticDisposables\.push\(zoneObj\)/, "zone objects must be disposed on exit");
+  assert.match(pg, /function triggerOverviewPick[\s\S]{0,600}intersectObjects\(stationHitMeshes\.concat\(staticBoothHitMeshes\)/, "diorama view must raycast booths");
+  assert.match(pg, /wasOverviewTap[\s\S]{0,200}triggerOverviewPick\(e\.clientX, e\.clientY\)/);
+  assert.match(app, /onMetaSettingsEsc[\s\S]{0,200}closeMetaSettings\(\)/);
+  assert.match(app, /removeEventListener\("keydown", onMetaSettingsEsc\)/, "Escape listener must be cleaned up");
+  assert.match(css, /\.pg-hud-drawer-wrap \{\s*top: calc\(env\(safe-area-inset-top, 0px\) \+ 12px\);\s*right: [^;]+;\s*bottom: calc\(env\(safe-area-inset-bottom, 0px\) \+ 188px\);/, "mobile drawer must end above the d-pad dock");
+});

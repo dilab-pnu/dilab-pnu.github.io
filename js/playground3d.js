@@ -211,6 +211,26 @@
         track(baySign.material);
         if (baySign.userData.tex) track(baySign.userData.tex);
 
+        if (bc.objId && bc.objId !== "hpc_rack") {
+          // Zone centerpiece (KG cluster / robot arm / battery tower / electrolyte cell / LMO lattice / SAC reactor)
+          const zoneObj = reg.createObject(bc.objId, {
+            accent,
+            label: st ? (getState().lang === "ko" ? st.shortKo : st.shortEn) : bid.toUpperCase()
+          });
+          if (zoneObj && zoneObj.group) {
+            zoneObj.group.position.set(bc.x + bc.side * 1.1, 0.02, bc.z);
+            scene.add(zoneObj.group);
+            updatables.push(zoneObj);
+            staticDisposables.push(zoneObj);
+            zoneObj.group.traverse((m) => {
+              if (m.isMesh) {
+                m.userData.boothId = bid;
+                staticBoothHitMeshes.push(m);
+              }
+            });
+          }
+        }
+
         if (bid === "hpc") {
           [-0.65, 0.65].forEach((dzRack) => {
             const rack = reg.createObject("hpc_rack");
@@ -1331,6 +1351,26 @@
       }
     }
 
+    // Diorama (overhead) view: click / tap a research booth on the canvas to open its zone drawer
+    const pickNdc = new THREE.Vector2();
+    function triggerOverviewPick(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      pickNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(pickNdc, camera);
+      const hits = raycaster.intersectObjects(stationHitMeshes.concat(staticBoothHitMeshes), false);
+      const hitObj = hits.length > 0 ? hits[0].object : null;
+      const bid = hitObj && hitObj.userData ? hitObj.userData.boothId : "";
+      if (!bid) return;
+      if (bid === "pi") {
+        sfx.discover();
+        openDreamModal();
+      } else if (typeof onSelectStation === "function") {
+        onSelectStation(bid, true);
+        sfx.discover();
+      }
+    }
+
     // Input Listeners (YHIH-identical WASD + Pointer Lock + Mobile Multi-Touch Pointer Drag & D-pad)
     let dragStartX = 0;
     let dragStartY = 0;
@@ -1406,6 +1446,7 @@
     const onCanvasPointerUp = (e) => {
       if (e.pointerId !== activeLookPointerId) return;
       const wasTap = e.pointerType === "touch" && dragMovedDist < 10 && !overviewMode && !editorOpen;
+      const wasOverviewTap = overviewMode && !editorOpen && e.type === "pointerup" && dragMovedDist < 8;
       activeLookPointerId = null;
       draggingLook = false;
       if (typeof canvas.releasePointerCapture === "function") {
@@ -1413,6 +1454,8 @@
       }
       if (wasTap) {
         triggerCenterInteract();
+      } else if (wasOverviewTap) {
+        triggerOverviewPick(e.clientX, e.clientY);
       }
     };
 

@@ -3240,6 +3240,7 @@ test("YHIH offline dev preview is localhost-only, skips the Worker and never gra
   assert.match(loadFunctionFromSource(gameSrc, /async function postAction\(/), /if \(idleKicked \|\| OFFLINE_DEV_PREVIEW\) return null;/);
   assert.match(loadFunctionFromSource(gameSrc, /function connectMultiplayer\(/), /if \(OFFLINE_DEV_PREVIEW\) return;/);
   assert.match(loadFunctionFromSource(gameSrc, /async function initGoogleSignIn\(/), /OFFLINE_DEV_PREVIEW\) return;/);
+  assert.match(loadFunctionFromSource(gameSrc, /async function fetchLabScheduleIfMember\(/), /if \(!ghLogin \|\| OFFLINE_DEV_PREVIEW\)/);
   const detectSrc = loadFunctionFromSource(gameSrc, /async function detectSavedIdentity\(/);
   assert.match(detectSrc, /setIdentity\("Offline QA", "offline-qa", ""\)/);
   assert.doesNotMatch(detectSrc, /polar2251|isHuiyeol\s*=/, "Offline preview must never impersonate the admin");

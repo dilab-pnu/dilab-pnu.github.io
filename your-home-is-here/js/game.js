@@ -6178,7 +6178,7 @@
 
   async function fetchLabScheduleIfMember(force) {
     const ghLogin = !authState.isGuest ? String(authState.ghLogin || "").trim() : "";
-    if (!ghLogin) {
+    if (!ghLogin || OFFLINE_DEV_PREVIEW) {
       labScheduleState.status = "locked";
       labScheduleState.events = [];
       labScheduleState.fetchedFor = "";

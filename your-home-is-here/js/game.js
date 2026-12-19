@@ -52,6 +52,17 @@
   function isPersonalWorld() {
     return currentWorldId !== "main" && currentWorldId.startsWith("home-");
   }
+  // Local QA preview: only on localhost/127.0.0.1 with ?offline=1. Enters the world without the
+  // multiplayer Worker; edits stay in this browser and no request leaves the page.
+  const OFFLINE_DEV_PREVIEW = (() => {
+    try {
+      const host = window.location.hostname;
+      return (host === "127.0.0.1" || host === "localhost") &&
+        new URLSearchParams(window.location.search).get("offline") === "1";
+    } catch (_) {
+      return false;
+    }
+  })();
   // Personal worlds span 64x64 blocks; diffs saved under the older 32x32 bounds stay centred.
   const PERSONAL_MIN_XZ = -32;
   const PERSONAL_MAX_XZ = 31;
@@ -2518,7 +2529,7 @@
     buildingMap.set(kOf(-37, 5, 0), "lantern");
     buildingMap.set(kOf(-36, 5, 0), "lantern");
     // West Park Corner Lamps
-    [[-44, -14], [-29, -14], [-44, 14], [-29, 14]].forEach(([lx, lz]) => addStreetLamp(lx, lz));
+    [[-44, -14], [-29, -14], [-44, 14], [-31, 14]].forEach(([lx, lz]) => addStreetLamp(lx, lz));
 
     // South Campus Garden Plaza (x: -16..16, z: 26..40)
     for (let gx = -16; gx <= 16; gx++) {
@@ -2649,7 +2660,7 @@
     const doorMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.34, metalness: 0.72 });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.42, metalness: 0.35 });
     const centerX = -21.0;
-    const doorZ = 2.06;
+    const doorZ = 2.12; // front face at z=2.05 keeps open doors pocketed behind the z=2.0 shaft wall face
 
     FLOOR_YS.forEach(({ floor, y0 }) => {
       const grp = new THREE.Group();
@@ -2685,6 +2696,8 @@
 
   function setElevatorDoorState(isOpen, floorOpt) {
     const fl = floorOpt || getPlayerFloorNum();
+    // The rooftop landing (RF) has no elevator door to open or close.
+    if (!elevatorDoorsByFloor[fl]) return;
     elevatorDoorManual[fl] = Boolean(isOpen);
     playVoxelSfx(isOpen ? "chime" : "place");
     showToast(isOpen ? `${fl}층 엘리베이터 문이 열립니다.` : `${fl}층 엘리베이터 문이 닫힙니다.`);
@@ -3399,6 +3412,14 @@
     }
     hotbarEl.querySelectorAll(".hotbar-slot").forEach((el, i) => {
       el.classList.toggle("active", i === activeSlotIdx);
+      // Narrow phones scroll the hotbar; keep the active slot in view (scrollLeft only, so an
+      // embedding page is never scrolled along with it).
+      if (i === activeSlotIdx && hotbarEl.scrollWidth > hotbarEl.clientWidth) {
+        const left = el.offsetLeft;
+        const right = left + el.offsetWidth;
+        if (left < hotbarEl.scrollLeft) hotbarEl.scrollLeft = Math.max(0, left - 4);
+        else if (right > hotbarEl.scrollLeft + hotbarEl.clientWidth) hotbarEl.scrollLeft = right - hotbarEl.clientWidth + 4;
+      }
     });
   }
 
@@ -3913,7 +3934,13 @@
       for (let i = 0; i < FLOOR_YS.length; i++) {
         const { floor, y0 } = FLOOR_YS[i];
         if (!elevatorBusy && elevatorOpenState[floor] > 0.35) continue;
-        if (pMaxX > -22.0 && pMinX < -20.0 && pMaxY > y0 && pMinY < y0 + 2.0 && pMaxZ > 1.98 && pMinZ < 2.14) {
+        // Same escape as room doors: a player already inside the doorway can step out of a closing door.
+        const inDoorway =
+          player.x + r > -22.0 && player.x - r < -20.0 &&
+          player.y + player.height > y0 && player.y < y0 + 2.0 &&
+          player.z + r > 2.05 && player.z - r < 2.19;
+        if (inDoorway) continue;
+        if (pMaxX > -22.0 && pMinX < -20.0 && pMaxY > y0 && pMinY < y0 + 2.0 && pMaxZ > 2.05 && pMinZ < 2.19) {
           return true;
         }
       }
@@ -4017,6 +4044,7 @@
     isHuiyeol: false
   };
   function hasVerifiedAccess() {
+    if (OFFLINE_DEV_PREVIEW) return true;
     return Boolean(wsAuthTicket && (!authState.isGuest || authState.isGoogleVisitor));
   }
   // Creative is the only mode; the value is still sent to the server for older clients.
@@ -6166,7 +6194,7 @@
 
   async function fetchLabScheduleIfMember(force) {
     const ghLogin = !authState.isGuest ? String(authState.ghLogin || "").trim() : "";
-    if (!ghLogin) {
+    if (!ghLogin || OFFLINE_DEV_PREVIEW) {
       labScheduleState.status = "locked";
       labScheduleState.events = [];
       labScheduleState.fetchedFor = "";
@@ -6413,7 +6441,8 @@
       grp.position.set(slot.x, slot.y, slot.z);
       grp.rotation.y = slot.rotY;
       mainWorldOnlyGroup.add(grp);
-      posterSpots.push({ x: slot.spotX, y: 3.0, z: slot.spotZ, pub, isLatest: slot.latest });
+      // Stand at spotX/spotZ (in front of the wall) but face the poster itself, so close reading still works.
+      posterSpots.push({ x: slot.spotX, y: 3.0, z: slot.spotZ, faceX: slot.x, faceZ: slot.z, pub, isLatest: slot.latest });
     });
   }
 
@@ -7793,7 +7822,7 @@
   }
 
   async function postAction(payload) {
-    if (idleKicked) return null;
+    if (idleKicked || OFFLINE_DEV_PREVIEW) return null;
     const bodyObj = Object.assign({ cid: clientId }, payload);
     if (USE_WS_MULTIPLAYER) {
       if (mpWs && mpWs.readyState === WebSocket.OPEN) {
@@ -8358,6 +8387,7 @@
 
   function connectMultiplayer() {
     updateOnlineCountUI();
+    if (OFFLINE_DEV_PREVIEW) return;
     if (USE_WS_MULTIPLAYER) {
       connectWebSocketMultiplayer();
       return;
@@ -8478,8 +8508,15 @@
     elevatorPanel.querySelectorAll("[data-elev-floor]").forEach((btn) => {
       btn.classList.toggle("current", parseInt(btn.getAttribute("data-elev-floor"), 10) === fl);
     });
-    if (btnElevOpen) btnElevOpen.classList.toggle("current", !elevatorBusy && Boolean(elevatorDoorManual[fl]));
-    if (btnElevClose) btnElevClose.classList.toggle("current", elevatorBusy || !elevatorDoorManual[fl]);
+    const hasDoor = Boolean(elevatorDoorsByFloor[fl]);
+    if (btnElevOpen) {
+      btnElevOpen.classList.toggle("hidden", !hasDoor);
+      btnElevOpen.classList.toggle("current", !elevatorBusy && Boolean(elevatorDoorManual[fl]));
+    }
+    if (btnElevClose) {
+      btnElevClose.classList.toggle("hidden", !hasDoor);
+      btnElevClose.classList.toggle("current", elevatorBusy || !elevatorDoorManual[fl]);
+    }
   }
 
   function triggerElevatorToFloor(targetFloor) {
@@ -9674,6 +9711,8 @@
     btnTouchPlace.addEventListener("touchcancel", () => btnTouchPlace.classList.remove("active"), { passive: true });
   }
 
+  // Latches a stand-up request so a quick tap (released before the next frame) still stands up.
+  let standUpRequested = false;
   if (btnTouchJump) {
     btnTouchJump.addEventListener(
       "touchstart",
@@ -9682,6 +9721,7 @@
         e.preventDefault();
         btnTouchJump.classList.add("active");
         touchJumpHeld = true;
+        if (sittingSeat) standUpRequested = true;
         if (canFly() && !sittingSeat && !elevatorBusy) {
           const now = performance.now();
           if (now - lastSpaceTapTs <= 280) {
@@ -9762,12 +9802,17 @@
         if (typeof isGuestbookModalOpen === "function" && isGuestbookModalOpen()) {
           e.preventDefault();
           closeGuestbookModal();
+        } else if (isSamtanModalOpen()) {
+          e.preventDefault();
+          ae.blur();
+          closeSamtanModal();
         }
       }
       return;
     }
 
-    if (e.code === "Tab" && isPlaying) {
+    // Tab opens the player list only in free play; inside modals/menus it moves focus as usual.
+    if (e.code === "Tab" && isPlaying && !isAnyModalOpen() && !propMenuOpen && !invMenuOpen) {
       e.preventDefault();
       if (!tabOverlayOpen) setTabOverlayOpen(true);
       return;
@@ -9796,7 +9841,6 @@
       if (typeof isSamtanModalOpen === "function" && isSamtanModalOpen()) {
         e.preventDefault();
         closeSamtanModal();
-        relockPointerIfPlaying();
         return;
       }
       if (typeof isPortalModalOpen === "function" && isPortalModalOpen()) {
@@ -9929,6 +9973,7 @@
       }
       lastForwardTapTs = now;
     }
+    if (e.code === "Space" && !e.repeat && isPlaying && sittingSeat) standUpRequested = true;
     if (e.code === "Space" && !e.repeat && isPlaying && canFly() && !sittingSeat && !elevatorBusy) {
       const now = performance.now();
       if (now - lastSpaceTapTs <= 280) {
@@ -10165,7 +10210,7 @@
   }
 
   async function initGoogleSignIn() {
-    if (googleSignInReady || !googleSigninBtn) return;
+    if (googleSignInReady || !googleSigninBtn || OFFLINE_DEV_PREVIEW) return;
     let clientIdVal = "";
     try {
       const r = await fetch(`${MP_WORKER_ORIGIN}/api/auth-config`, { cache: "no-store" });
@@ -10364,6 +10409,8 @@
   function closeSamtanModal() {
     if (samtanModal) samtanModal.classList.add("hidden");
     activeSamtanProp = null;
+    // Every close path (button, backdrop, Save, Esc) returns to mouse-look like the guestbook does.
+    relockPointerIfPlaying();
   }
 
   function openSamtanModal(propEntry) {
@@ -11251,8 +11298,10 @@
 
     if (isPlaying && !elevatorBusy) {
       const jumpPressed = keys.has("Space") || touchJumpHeld;
+      if (!sittingSeat) standUpRequested = false;
       if (sittingSeat) {
-        if (jumpPressed) {
+        if (jumpPressed || standUpRequested) {
+          standUpRequested = false;
           toggleSit();
         } else {
           applyLocalCameraAndAvatar(0, dt, false, false);
@@ -11935,7 +11984,7 @@
     if (!portalWorldListEl) return;
     portalWorldListEl.innerHTML = `<div class="work-desc" style="padding:10px;">개인 월드 목록을 불러오는 중...</div>`;
     let worlds = [];
-    try {
+    if (!OFFLINE_DEV_PREVIEW) try {
       const res = await fetch(`${MP_WORKER_ORIGIN}/api/worlds`, { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
@@ -12202,7 +12251,7 @@
       for (let i = 0; i < posterSpots.length; i++) {
         const ps = posterSpots[i];
         const dPs = Math.hypot(player.x - ps.x, player.z - ps.z);
-        if (dPs < 2.1 && Math.abs(player.y - ps.y) < 1.8 && isFacingPoint(ps.x, ps.z, 2.3)) {
+        if (dPs < 2.1 && Math.abs(player.y - ps.y) < 1.8 && isFacingPoint(ps.faceX, ps.faceZ, 3.0)) {
           consider(dPs, {
             label: ps.isLatest ? "최신 논문 포스터 보기 (F)" : "논문 포스터 보기 (F)",
             run: () => {
@@ -12422,6 +12471,12 @@
   }
 
   async function detectSavedIdentity() {
+    if (OFFLINE_DEV_PREVIEW) {
+      // Member-level local identity (never admin) so QA can walk, build and place furniture offline.
+      setIdentity("Offline QA", "offline-qa", "");
+      showToast("OFFLINE DEV PREVIEW · 서버 연결 없이 이 브라우저에서만 동작합니다.");
+      return;
+    }
     setIdentity("Guest", "", "");
     let ghToken = "";
     try {

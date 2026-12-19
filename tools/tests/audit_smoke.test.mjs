@@ -1307,10 +1307,10 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
   assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220g"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220j"`), `${asset} must carry the release cache key`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed68"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed68";/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed70"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed70";/);
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
@@ -2485,7 +2485,7 @@ test("YHIH client: schedule boards stay locked for non-members and link lab publ
   const gameSrc = readRepoFile("your-home-is-here/js/game.js");
   const fetchSrc = loadFunctionFromSource(gameSrc, /async function fetchLabScheduleIfMember\(/);
   assert.match(fetchSrc, /const ghLogin = !authState\.isGuest \? String\(authState\.ghLogin \|\| ""\)\.trim\(\) : "";/);
-  assert.match(fetchSrc, /if \(!ghLogin\) \{/);
+  assert.match(fetchSrc, /if \(!ghLogin( \|\| OFFLINE_DEV_PREVIEW)?\) \{/);
   assert.match(fetchSrc, /\/calendar/);
   assert.doesNotMatch(fetchSrc, /\/board/, "Schedule boards never pull suggestion board posts");
   assert.doesNotMatch(fetchSrc, /credentials\s*:/, "Calendar fetch omits credentials:include to match dilab-oauth CORS");
@@ -3218,4 +3218,191 @@ test("YHIH props mechanics: walkable rug, multi-seat sofa/bench, wall/ceiling mo
   mountCtx.currentHit = null;
   mountCtx.api.updateGrabbedPropPreview();
   assert.equal(mountCtx.grabbedProp.mountOk, false);
+});
+
+test("YHIH offline dev preview is localhost-only, skips the Worker and never grants admin", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const m = gameSrc.match(/const OFFLINE_DEV_PREVIEW = (\(\(\) => \{[\s\S]*?\n  \}\)\(\));/);
+  assert.ok(m, "OFFLINE_DEV_PREVIEW flag must exist");
+  const evalFlag = (hostname, search) =>
+    vm.runInNewContext(m[1], { window: { location: { hostname, search } }, URLSearchParams });
+  assert.equal(evalFlag("127.0.0.1", "?offline=1&perf=1"), true);
+  assert.equal(evalFlag("localhost", "?offline=1"), true);
+  assert.equal(evalFlag("127.0.0.1", ""), false);
+  assert.equal(evalFlag("127.0.0.1", "?offline=0"), false);
+  assert.equal(evalFlag("dilab-pnu.github.io", "?offline=1"), false);
+  assert.equal(evalFlag("192.168.0.5", "?offline=1"), false);
+  assert.equal(evalFlag("localhost.evil.com", "?offline=1"), false);
+
+  // Declared before any function body that reads it at boot.
+  assert.ok(gameSrc.indexOf("const OFFLINE_DEV_PREVIEW") < gameSrc.indexOf("function hasVerifiedAccess("));
+  assert.match(loadFunctionFromSource(gameSrc, /function hasVerifiedAccess\(/), /if \(OFFLINE_DEV_PREVIEW\) return true;/);
+  assert.match(loadFunctionFromSource(gameSrc, /async function postAction\(/), /if \(idleKicked \|\| OFFLINE_DEV_PREVIEW\) return null;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function connectMultiplayer\(/), /if \(OFFLINE_DEV_PREVIEW\) return;/);
+  assert.match(loadFunctionFromSource(gameSrc, /async function initGoogleSignIn\(/), /OFFLINE_DEV_PREVIEW\) return;/);
+  assert.match(loadFunctionFromSource(gameSrc, /async function fetchLabScheduleIfMember\(/), /if \(!ghLogin \|\| OFFLINE_DEV_PREVIEW\)/);
+  const detectSrc = loadFunctionFromSource(gameSrc, /async function detectSavedIdentity\(/);
+  assert.match(detectSrc, /setIdentity\("Offline QA", "offline-qa", ""\)/);
+  assert.doesNotMatch(detectSrc, /polar2251|isHuiyeol\s*=/, "Offline preview must never impersonate the admin");
+});
+
+test("Playground history, like label, viewport-fit, mobile CTA and calendar PWA prompt fixes", () => {
+  const appSrc = readRepoFile("js/app.js");
+  const cssSrc = readRepoFile("css/styles.css");
+  const calSrc = readRepoFile("js/calendar.js");
+
+  // Launching a game pushes its own #playground entry; entering #playground from another route
+  // takes the game from history.state (null => hub); popstate syncs hub <-> game.
+  assert.match(appSrc, /history\.pushState\(\{ pgGame: nextGame, pgPushed: true \}, "", "#playground"\)/);
+  const syncSrc = loadFunctionFromSource(appSrc, /function syncRouteFromHash\(/);
+  assert.match(syncSrc, /if \(nextRoute === "playground" && state\.route !== "playground"\) \{\s*\/\/[^\n]*\n\s*state\.pgActiveGame = \(window\.history\.state && window\.history\.state\.pgGame\) \|\| null;/);
+  assert.match(appSrc, /window\.addEventListener\("popstate", \(\) => \{/);
+  const leaveSrc = loadFunctionFromSource(appSrc, /function leavePlaygroundGame\(/);
+  const runLeave = (histState) => {
+    const calls = [];
+    const ctx = {
+      state: { pgActiveGame: "proctor_race" },
+      window: {
+        history: {
+          state: histState,
+          back: () => calls.push("back"),
+          replaceState: (s, t, u) => calls.push(`replace:${u}`)
+        },
+        scrollTo: () => {}
+      },
+      render: () => calls.push("render")
+    };
+    vm.runInNewContext(`${leaveSrc}; leavePlaygroundGame();`, ctx);
+    return { calls, game: ctx.state.pgActiveGame };
+  };
+  assert.deepEqual(runLeave({ pgGame: "proctor_race", pgPushed: true }), { calls: ["back"], game: "proctor_race" });
+  assert.deepEqual(runLeave(null), { calls: ["replace:#playground", "render"], game: null });
+  for (const exitSite of [/window\.__dilabExitPlaygroundGame = \(\) => \{[\s\S]{0,200}?leavePlaygroundGame\(\);/, /const leaveNow = \(\) => leavePlaygroundGame\(\);/]) {
+    assert.match(appSrc, exitSite);
+  }
+
+  // Like pill text follows liked state and language instead of a hardcoded "Liked".
+  assert.doesNotMatch(appSrc, /<span class="pg-like-label">Liked<\/span>/);
+  const likeLabel = vm.runInNewContext(`(${loadFunctionFromSource(appSrc, /function likeLabelText\(/)})`, { state: { lang: "en" } });
+  assert.equal(likeLabel(false), "Like");
+  assert.equal(likeLabel(true), "Liked");
+  assert.match(loadFunctionFromSource(appSrc, /function syncGameLikeButtons\(/), /labelEl\.textContent = likeLabelText\(liked\)/);
+
+  // Non-immersive viewport keeps viewport-fit=cover so env(safe-area-inset-*) still applies.
+  assert.match(appSrc, /const VIEWPORT_DEFAULT = "width=device-width, initial-scale=1\.0, viewport-fit=cover";/);
+
+  // Mobile hides the duplicate desktop CTA even though .sim-btn sets display later.
+  assert.match(cssSrc, /\.sim-btn\.cal-desktop-add-btn,\s*\.cal-desktop-add-btn \{\s*display: none;/);
+  // Mobile Superliminal drawer sits above the top-left HUD and clears the touch pad.
+  assert.match(cssSrc, /\.pg-hud-drawer-wrap \{\s*top: calc\(env\(safe-area-inset-top, 0px\) \+ 12px\);\s*right: calc\(env\(safe-area-inset-right, 0px\) \+ 10px\);\s*bottom: calc\(env\(safe-area-inset-bottom, 0px\) \+ 188px\);\s*z-index: 21;/);
+
+  // Calendar PWA prompt re-renders while the calendar root is mounted (no #view-calendar in the DOM).
+  assert.doesNotMatch(calSrc, /#view-calendar\.active/);
+  assert.match(calSrc, /if \(activeRoot && activeRoot\.isConnected\) \{/);
+});
+
+test("YHIH campus fixes: ashtray butts in the bowl, poster facing, elevator doorway escape and RF door buttons", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const propsSrc = readRepoFile("your-home-is-here/js/props.js");
+  const yhihCss = readRepoFile("your-home-is-here/css/styles.css");
+
+  // Butts are centred on the ashtray bowl (local x=-0.26) and stay inside its 0.15 radius.
+  assert.match(propsSrc, /ashBowl\.position\.set\(-0\.26, 0\.87, 0\);/);
+  assert.match(propsSrc, /butt\.position\.set\(bx - 0\.26 \+ Math\.cos\(ang\) \* rad, 0\.965, -2\.45 \+ Math\.sin\(ang\) \* rad\);/);
+  assert.match(propsSrc, /const rad = 0\.03 \+ \(\(seed \* 37\) % 100\) \/ 100 \* 0\.09;/);
+
+  // Posters: stand near the spot but face the poster wall itself.
+  assert.match(gameSrc, /posterSpots\.push\(\{ x: slot\.spotX, y: 3\.0, z: slot\.spotZ, faceX: slot\.x, faceZ: slot\.z,/);
+  assert.match(loadFunctionFromSource(gameSrc, /function getNearbySpecialInteract\(/), /isFacingPoint\(ps\.faceX, ps\.faceZ, 3\.0\)/);
+  const isFacingSrc = loadFunctionFromSource(gameSrc, /function isFacingPoint\(/);
+  // 0.5m from the latest poster (x=1.96, z=5.6), looking +X (yaw=-PI/2): must still count as facing.
+  const facing = vm.runInNewContext(`${isFacingSrc}; isFacingPoint(1.96, 5.6, 3.0)`, {
+    Math, player: { x: 1.0, z: 5.6, yaw: -Math.PI / 2 }
+  });
+  assert.equal(facing, true);
+
+  // Elevator: a player already standing in the doorway is not trapped by the closing door.
+  const collidesSrc = loadFunctionFromSource(gameSrc, /function collidesAt\(/);
+  const ctx = {
+    Math,
+    player: { x: -21.0, y: 3.0, z: 2.0, radius: 0.3, height: 1.72 },
+    getBlockAt: () => null,
+    isPersonalWorld: () => false,
+    staticPropColliders: [],
+    placedProps: [],
+    grabbedProp: null,
+    getPropAabb: () => null,
+    roomDoors: [],
+    isDoorBlocking: () => false,
+    FLOOR_YS: [{ floor: 1, y0: 3.0 }],
+    elevatorBusy: false,
+    elevatorOpenState: { 1: 0 }
+  };
+  vm.runInNewContext(`${collidesSrc}\nthis.collidesAt = collidesAt;`, ctx);
+  assert.equal(ctx.collidesAt(-21.0, 3.0, 1.7), false, "Stepping out of the doorway is allowed");
+  ctx.player.z = 1.0;
+  assert.equal(ctx.collidesAt(-21.0, 3.0, 2.0), true, "A closed door still blocks a player walking into it");
+
+  // RF has no elevator door: no open/close buttons and no fake toast.
+  assert.match(loadFunctionFromSource(gameSrc, /function setElevatorDoorState\(/), /if \(!elevatorDoorsByFloor\[fl\]\) return;/);
+  const uiSrc = loadFunctionFromSource(gameSrc, /function updateElevatorUI\(/);
+  assert.match(uiSrc, /btnElevOpen\.classList\.toggle\("hidden", !hasDoor\)/);
+  assert.match(uiSrc, /btnElevClose\.classList\.toggle\("hidden", !hasDoor\)/);
+
+  // Embedded mobile HUD wraps to three rows; chat sits below it.
+  assert.match(yhihCss, /body\.in-embed #chat-wrap \{\s*top: calc\(env\(safe-area-inset-top, 0px\) \+ 148px\);/);
+});
+
+test("Site batch 2: board photo opens as Blob URL, race viewport-fit, admin keep-all, mobile layout fixes", () => {
+  const boardSrc = readRepoFile("js/board.js");
+  const raceSrc = readRepoFile("js/race.js");
+  const cssSrc = readRepoFile("css/styles.css");
+
+  assert.doesNotMatch(boardSrc, /window\.open\(this\.src/);
+  assert.match(boardSrc, /<img class="board-attach-img"/);
+  const openSrc = loadFunctionFromSource(boardSrc, /function openBoardImage\(/);
+  const opened = [];
+  vm.runInNewContext(`${openSrc}; openBoardImage("data:image/png;base64,iVBORw0KGgo="); openBoardImage("javascript:alert(1)");`, {
+    atob: (s) => Buffer.from(s, "base64").toString("binary"),
+    Uint8Array,
+    Blob: class { constructor(parts, opts) { this.type = opts.type; } },
+    URL: { createObjectURL: (b) => `blob:test/${b.type}`, revokeObjectURL: () => {} },
+    window: { open: (u) => opened.push(u) },
+    setTimeout: () => {}
+  });
+  assert.deepEqual(opened, ["blob:test/image/png"], "Only data:image URLs open, as Blob URLs");
+
+  assert.doesNotMatch(raceSrc, /setAttribute\("content", "width=device-width, initial-scale=1\.0"\)/);
+  assert.match(cssSrc, /\.admin-gate-title \{[^}]*word-break: keep-all;/);
+  assert.match(cssSrc, /\.admin-gate-desc \{[^}]*word-break: keep-all;/);
+  assert.match(cssSrc, /\.section-head \{\s*display: flex;\s*flex-wrap: wrap;/);
+  assert.match(cssSrc, /@media \(max-width: 768px\) \{\s*\/\*[^*]*\*\/\s*\.sw-code-block \{\s*padding: 62px 18px 16px;/);
+  assert.match(cssSrc, /\.pg-booth-editor \{\s*top: calc\(env\(safe-area-inset-top, 0px\) \+ 156px\);/);
+});
+
+test("Skip link focuses main, Open ATMOS resets the tool, and the mobile hotbar keeps the active slot visible", () => {
+  const appSrc = readRepoFile("js/app.js");
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  assert.match(appSrc, /skipLink\.addEventListener\("click", \(e\) => \{\s*e\.preventDefault\(\);\s*main\.setAttribute\("tabindex", "-1"\);\s*main\.focus\(\);/);
+  assert.match(appSrc, /closest\("a\.hero-software-link"\)\) state\.swTool = "atmos";/);
+  const selSrc = loadFunctionFromSource(gameSrc, /function selectHotbarSlot\(/);
+  assert.match(selSrc, /hotbarEl\.scrollLeft = right - hotbarEl\.clientWidth \+ 4;/);
+  assert.doesNotMatch(selSrc, /scrollIntoView/);
+});
+
+test("YHIH input & geometry: Tab/Esc inside modals, samtan relock, quick Space stand-up, lamp and elevator door placement", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  assert.match(gameSrc, /if \(e\.code === "Tab" && isPlaying && !isAnyModalOpen\(\) && !propMenuOpen && !invMenuOpen\) \{/);
+  assert.match(gameSrc, /\} else if \(isSamtanModalOpen\(\)\) \{\s*e\.preventDefault\(\);\s*ae\.blur\(\);\s*closeSamtanModal\(\);/);
+  assert.match(loadFunctionFromSource(gameSrc, /function closeSamtanModal\(/), /relockPointerIfPlaying\(\);/);
+  // A quick tap latches a stand-up request that the frame loop consumes while seated.
+  assert.ok(gameSrc.indexOf("let standUpRequested = false;") < gameSrc.indexOf("if (btnTouchJump) {"));
+  assert.match(gameSrc, /if \(e\.code === "Space" && !e\.repeat && isPlaying && sittingSeat\) standUpRequested = true;/);
+  assert.match(gameSrc, /if \(sittingSeat\) \{\s*if \(jumpPressed \|\| standUpRequested\) \{\s*standUpRequested = false;\s*toggleSit\(\);/);
+  // West Park lamp no longer pierces the smoking pavilion (pad x=-28.8..-18.4).
+  assert.doesNotMatch(gameSrc, /\[-29, 14\]\]\.forEach/);
+  assert.match(gameSrc, /\[-31, 14\]\]\.forEach\(\(\[lx, lz\]\) => addStreetLamp\(lx, lz\)\);/);
+  // Elevator doors sit behind the shaft wall face, and the collider follows them.
+  assert.match(gameSrc, /const doorZ = 2\.12;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function collidesAt\(/), /pMaxZ > 2\.05 && pMinZ < 2\.19/);
 });

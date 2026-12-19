@@ -373,6 +373,7 @@ a:hover {
 
 .section-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: 16px;
@@ -3511,12 +3512,14 @@ video.pillar-fig {
   font-size: 28px;
   color: var(--navy);
   margin-bottom: 8px;
+  word-break: keep-all;
 }
 
 .admin-gate-desc {
   font-size: 14.5px;
   color: var(--ink-secondary);
   margin-bottom: 22px;
+  word-break: keep-all;
 }
 
 .admin-gate-actions {
@@ -5415,9 +5418,17 @@ body.pg-immersive-active .main-content {
     max-width: calc(100vw - 118px);
     gap: 5px;
   }
+  /* Above the wrapped top-left HUD row and clear of the touch pad below. */
   .pg-hud-drawer-wrap {
     top: calc(env(safe-area-inset-top, 0px) + 12px);
     right: calc(env(safe-area-inset-right, 0px) + 10px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 188px);
+    z-index: 21;
+  }
+  /* Open below the top-left HUD, which wraps to up to three rows on phones. */
+  .pg-booth-editor {
+    top: calc(env(safe-area-inset-top, 0px) + 156px);
+    max-height: calc(100dvh - 252px);
   }
   .pg-drawer-toggle span {
     display: none;
@@ -5488,6 +5499,9 @@ body.pg-immersive-active .main-content {
     margin-left: auto;
   }
   .pg-immersive-root .pg-interact-prompt {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 232px);
+  }
+  .pg-hud-drawer-wrap {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 232px);
   }
 }
@@ -5759,6 +5773,13 @@ body.pg-immersive-active .main-content {
   position: absolute;
   top: 10px;
   right: 10px;
+}
+
+@media (max-width: 768px) {
+  /* Code scrolls horizontally under the 44px Copy button; start the code below it. */
+  .sw-code-block {
+    padding: 62px 18px 16px;
+  }
 }
 
 .sw-feature-grid {
@@ -11978,6 +11999,8 @@ body {
     display: none;
   }
 
+  /* .sim-btn sets display later in a mobile block; the compound selector keeps this hidden. */
+  .sim-btn.cal-desktop-add-btn,
   .cal-desktop-add-btn {
     display: none;
   }

@@ -636,6 +636,27 @@
     return m ? m[1] : "";
   }
 
+  // Browsers block top-level navigation to data: URLs, so open attached photos as a Blob URL.
+  function openBoardImage(src) {
+    const m = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(src || ""));
+    if (!m) return;
+    try {
+      const bin = atob(m[2]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: m[1] }));
+      window.open(url, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (_) {}
+  }
+  if (!window.__dilabBoardImgClickBound) {
+    window.__dilabBoardImgClickBound = true;
+    document.addEventListener("click", (e) => {
+      const img = e.target && e.target.closest ? e.target.closest("img.board-attach-img") : null;
+      if (img) openBoardImage(img.getAttribute("src"));
+    });
+  }
+
   function renderBoardBodyWithImages(raw) {
     const str = String(raw || "");
     const imgRe = /\[IMG:(data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+)\]/g;
@@ -646,7 +667,7 @@
       if (m.index > lastIdx) {
         html += esc(str.slice(lastIdx, m.index));
       }
-      html += `<img src="${m[1]}" alt="첨부 사진" style="max-width:100%;max-height:420px;border-radius:10px;margin-top:10px;display:block;border:1px solid rgba(148,163,184,0.28);cursor:zoom-in;" onclick="window.open(this.src,'_blank')">`;
+      html += `<img class="board-attach-img" src="${m[1]}" alt="첨부 사진" style="max-width:100%;max-height:420px;border-radius:10px;margin-top:10px;display:block;border:1px solid rgba(148,163,184,0.28);cursor:zoom-in;">`;
       lastIdx = imgRe.lastIndex;
     }
     if (lastIdx < str.length) {

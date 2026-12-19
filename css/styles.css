@@ -5435,6 +5435,10 @@ body.pg-immersive-active .main-content {
     top: calc(env(safe-area-inset-top, 0px) + 156px);
     max-height: calc(100dvh - 252px);
   }
+  /* While the zone drawer is open, stamp toasts pass beneath it so its chips stay readable. */
+  body:has(.pg-hud-drawer-wrap.open) .pg-stamp-toast {
+    z-index: 20;
+  }
   .pg-drawer-toggle span {
     display: none;
   }
@@ -11403,21 +11407,22 @@ body {
 }
 
 .cover-carousel-dark .cover-dot {
-  background: rgba(148, 163, 184, 0.28);
+  /* background-color (not the shorthand) keeps the mobile background-clip: content-box intact */
+  background-color: rgba(148, 163, 184, 0.28);
 }
 
 .cover-carousel-dark .cover-dot.active {
   width: 30px;
-  background: var(--accent-dark);
+  background-color: var(--accent-dark);
 }
 
 .cover-carousel-light .cover-dot {
-  background: var(--border-strong);
+  background-color: var(--border-strong);
 }
 
 .cover-carousel-light .cover-dot.active {
   width: 30px;
-  background: var(--accent);
+  background-color: var(--accent);
 }
 
 .cover-foot-controls {

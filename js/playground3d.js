@@ -221,6 +221,18 @@
             // Face the corridor and sit beside (not behind) the NPC so the centerpiece is not occluded on teleport
             zoneObj.group.position.set(bc.x + bc.side * 1.25, 0.02, bc.z + 0.7);
             zoneObj.group.rotation.y = bc.side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+            if (bid === "robot") {
+              // Zone 02 Cobot Turbo (2x) and Coffee Boost (1.5x) multiply the arm sweep. The arm reads
+              // its clock as the phase, so feed an accumulated phase to avoid jumps when toggling.
+              const rawArmUpdate = zoneObj.update;
+              let armPhase = 0;
+              zoneObj.update = (dt, nowSec) => {
+                const s = getState();
+                const mult = (s.pgRobotTurbo ? 2 : 1) * (s.pgCoffeeBoost ? 1.5 : 1);
+                armPhase += dt * mult;
+                rawArmUpdate.call(zoneObj, dt * mult, armPhase);
+              };
+            }
             scene.add(zoneObj.group);
             updatables.push(zoneObj);
             staticDisposables.push(zoneObj);
@@ -863,44 +875,49 @@
     const viewportEl = canvas.parentElement;
     const rosterCount = Array.isArray(core.OFFICIAL_LAB_ROSTER) ? core.OFFICIAL_LAB_ROSTER.length : 12;
     const editorEl = document.createElement("div");
+    // Booth editor / Samtanbyme viewer copy follows the site language.
+    const L = (koText, enText) => (getState().lang === "ko" ? koText : enText);
     editorEl.id = "pg-booth-editor";
     editorEl.className = "pg-booth-editor";
     editorEl.style.display = "none";
     editorEl.innerHTML = `
       <div class="pg-be-head">
-        <strong id="pg-be-title" class="pg-be-title">부스 꾸미기</strong>
-        <button type="button" id="pg-be-close" class="pg-be-close" aria-label="닫기">✕</button>
+        <strong id="pg-be-title" class="pg-be-title">${L("부스 꾸미기", "Decorate Booth")}</strong>
+        <button type="button" id="pg-be-close" class="pg-be-close" aria-label="${L("닫기", "Close")}">✕</button>
       </div>
       <div id="pg-be-status" class="pg-be-status"></div>
       <div id="pg-be-link-wrap" class="pg-be-link-wrap" style="display:none;">
-        <div class="pg-be-link-note">공식 연구실 명단(${rosterCount}명)에서 본인 이름을 1회 연동하면 담당 부스를 바로 꾸밀 수 있습니다.</div>
+        <div class="pg-be-link-note">${L(
+          `공식 연구실 명단(${rosterCount}명)에서 본인 이름을 1회 연동하면 담당 부스를 바로 꾸밀 수 있습니다.`,
+          `Link your name once from the official lab roster (${rosterCount} members) to decorate your booth.`
+        )}</div>
         <div class="pg-be-row">
           <select id="pg-be-link-select" class="pg-be-field"></select>
-          <button type="button" id="pg-be-link-btn" class="pg-hud-btn pg-be-primary">본인 연동</button>
+          <button type="button" id="pg-be-link-btn" class="pg-hud-btn pg-be-primary">${L("본인 연동", "Link Me")}</button>
         </div>
       </div>
       <div id="pg-be-controls" style="display:none;">
         <select id="pg-be-select" class="pg-be-field" style="width:100%;margin-bottom:8px;"></select>
         <div id="pg-be-screen-box" class="pg-be-screen-box">
-          <div class="pg-be-section-lbl">삼탠바이미 화면 (글 · 사진)</div>
-          <input type="text" id="pg-be-stitle" maxlength="80" placeholder="제목 (예: 연구 소개 / 포스터)" class="pg-be-field">
-          <textarea id="pg-be-stext" rows="2" maxlength="500" placeholder="화면에 표시할 글 입력..." class="pg-be-field" style="resize:vertical;"></textarea>
+          <div class="pg-be-section-lbl">${L("삼탠바이미 화면 (글 · 사진)", "Samtanbyme Screen (Text · Photo)")}</div>
+          <input type="text" id="pg-be-stitle" maxlength="80" placeholder="${L("제목 (예: 연구 소개 / 포스터)", "Title (e.g. Research intro / Poster)")}" class="pg-be-field">
+          <textarea id="pg-be-stext" rows="2" maxlength="500" placeholder="${L("화면에 표시할 글 입력...", "Text to show on the screen...")}" class="pg-be-field" style="resize:vertical;"></textarea>
           <div class="pg-be-row">
             <label class="pg-hud-btn pg-be-btn-sm" style="flex:1;cursor:pointer;">
-              사진 올리기
+              ${L("사진 올리기", "Upload Photo")}
               <input type="file" id="pg-be-sfile" accept="image/*" style="display:none;">
             </label>
-            <button type="button" id="pg-be-sclearimg" class="pg-hud-btn pg-be-btn-sm">사진 지우기</button>
+            <button type="button" id="pg-be-sclearimg" class="pg-hud-btn pg-be-btn-sm">${L("사진 지우기", "Remove Photo")}</button>
           </div>
-          <div id="pg-be-simg-status" class="pg-be-hint">첨부 사진 없음 (텍스트 모드)</div>
-          <button type="button" id="pg-be-sapply" class="pg-hud-btn pg-be-btn-sm pg-be-secondary" style="width:100%;">배치된 삼탠바이미 화면에 반영</button>
+          <div id="pg-be-simg-status" class="pg-be-hint">${L("첨부 사진 없음 (텍스트 모드)", "No photo attached (text mode)")}</div>
+          <button type="button" id="pg-be-sapply" class="pg-hud-btn pg-be-btn-sm pg-be-secondary" style="width:100%;">${L("배치된 삼탠바이미 화면에 반영", "Apply to Placed Samtanbyme")}</button>
         </div>
         <div class="pg-be-row" style="flex-wrap:wrap;margin-bottom:8px;">
-          <button type="button" id="pg-be-add" class="pg-hud-btn pg-be-btn-sm" style="flex:1;">+ 현재 위치 배치</button>
-          <button type="button" id="pg-be-rot" class="pg-hud-btn pg-be-btn-sm">회전 90°</button>
-          <button type="button" id="pg-be-undo" class="pg-hud-btn pg-be-btn-sm">마지막 삭제</button>
+          <button type="button" id="pg-be-add" class="pg-hud-btn pg-be-btn-sm" style="flex:1;">${L("+ 현재 위치 배치", "+ Place Here")}</button>
+          <button type="button" id="pg-be-rot" class="pg-hud-btn pg-be-btn-sm">${L("회전 90°", "Rotate 90°")}</button>
+          <button type="button" id="pg-be-undo" class="pg-hud-btn pg-be-btn-sm">${L("마지막 삭제", "Remove Last")}</button>
         </div>
-        <button type="button" id="pg-be-save" class="pg-hud-btn pg-be-primary" style="width:100%;">서버에 영구 저장</button>
+        <button type="button" id="pg-be-save" class="pg-hud-btn pg-be-primary" style="width:100%;">${L("서버에 영구 저장", "Save to Server")}</button>
       </div>
     `;
     if (viewportEl) viewportEl.appendChild(editorEl);
@@ -913,10 +930,10 @@
     viewerEl.innerHTML = `
       <div class="pg-sv-card">
         <div class="pg-sv-head">
-          <strong id="pg-sv-title" class="pg-sv-title">삼탠바이미 디스플레이</strong>
-          <button type="button" id="pg-sv-close" class="pg-hud-btn">닫기</button>
+          <strong id="pg-sv-title" class="pg-sv-title">${L("삼탠바이미 디스플레이", "Samtanbyme Display")}</strong>
+          <button type="button" id="pg-sv-close" class="pg-hud-btn">${L("닫기", "Close")}</button>
         </div>
-        <img id="pg-sv-img" class="pg-sv-img" style="display:none;" alt="삼탠바이미 화면 이미지">
+        <img id="pg-sv-img" class="pg-sv-img" style="display:none;" alt="${L("삼탠바이미 화면 이미지", "Samtanbyme screen image")}">
         <div id="pg-sv-text" class="pg-sv-text"></div>
       </div>
     `;
@@ -933,7 +950,7 @@
       const m = (meta && meta.meta) || meta || {};
       clearMovementInputs();
       unlockPointer();
-      if (svTitle) svTitle.textContent = m.screenTitle || "삼탠바이미 디스플레이";
+      if (svTitle) svTitle.textContent = m.screenTitle || L("삼탠바이미 디스플레이", "Samtanbyme Display");
       if (svImg) {
         if (m.screenImage) {
           svImg.src = m.screenImage;
@@ -944,7 +961,10 @@
         }
       }
       if (svText) {
-        svText.textContent = m.screenText || (m.screenImage ? "" : "아직 등록된 글이나 사진이 없습니다. 담당자는 B키(부스 꾸미기)에서 화면을 편집할 수 있습니다.");
+        svText.textContent = m.screenText || (m.screenImage ? "" : L(
+          "아직 등록된 글이나 사진이 없습니다. 담당자는 B키(부스 꾸미기)에서 화면을 편집할 수 있습니다.",
+          "No text or photo yet. The booth owner can edit this screen with B (Decorate Booth)."
+        ));
       }
       viewerEl.style.display = "flex";
       syncCrosshairVisibility();
@@ -1007,7 +1027,7 @@
       if (beSText) beSText.value = m.screenText || "";
       pendingScreenImage = m.screenImage || "";
       if (beSImgStatus) {
-        beSImgStatus.textContent = pendingScreenImage ? "사진 첨부됨 (적용/저장 시 반영)" : "첨부 사진 없음 (텍스트 모드)";
+        beSImgStatus.textContent = pendingScreenImage ? L("사진 첨부됨 (적용/저장 시 반영)", "Photo attached (applies on Apply/Save)") : L("첨부 사진 없음 (텍스트 모드)", "No photo attached (text mode)");
       }
       syncScreenEditorVisibility();
     }
@@ -1017,7 +1037,7 @@
       if (!beSelect) return;
       const props = reg.listProps({ tag: "prop" });
       beSelect.innerHTML =
-        `<optgroup label="연구실 가구 · 삼탠바이미 (${props.length})">` +
+        `<optgroup label="${L("연구실 가구 · 삼탠바이미", "Lab Furniture · Samtanbyme")} (${props.length})">` +
         props.map((p) => `<option value="prop:${p.id}">${p.name}</option>`).join("") +
         `</optgroup>`;
       beSelect.value = `${selectedPaletteEntry.kind}:${selectedPaletteEntry.id}`;
@@ -1067,7 +1087,7 @@
             beLinkSelect.innerHTML = "";
             const ph = document.createElement("option");
             ph.value = "";
-            ph.textContent = "본인 이름 선택 (공식 명단)";
+            ph.textContent = L("본인 이름 선택 (공식 명단)", "Select your name (official roster)");
             beLinkSelect.appendChild(ph);
             core.OFFICIAL_LAB_ROSTER.forEach((m) => {
               const opt = document.createElement("option");
@@ -1075,7 +1095,7 @@
               const owner = byMember[m.nameKo];
               if (owner) {
                 opt.disabled = true;
-                opt.textContent = `${m.nameKo} (연동됨 @${owner})`;
+                opt.textContent = L(`${m.nameKo} (연동됨 @${owner})`, `${m.nameKo} (linked @${owner})`);
               } else {
                 opt.textContent = `${m.nameKo} (${m.nameEn})`;
               }
@@ -1089,19 +1109,26 @@
       }
 
       if (!core.getStoredAuthToken()) {
-        beStatus.textContent = "GitHub 로그인(#calendar 또는 YHIH) 후 담당 연구존 부스를 꾸밀 수 있습니다.";
+        beStatus.textContent = L("GitHub 로그인(#calendar 또는 YHIH) 후 담당 연구존 부스를 꾸밀 수 있습니다.", "Sign in with GitHub (#calendar or YHIH) to decorate your research zone booth.");
         beControls.style.display = "none";
       } else if (!canEdit) {
         const who = currentGhUser
           ? currentGhUser.linkedMemberName
             ? `${currentGhUser.linkedMemberName} (@${currentGhUser.login})`
             : `@${currentGhUser.login}`
-          : "확인 중";
-        beStatus.textContent = `현재 계정(${who})은 이 존 담당자가 아닙니다. 본인 담당 연구존에서 B키를 눌러 주세요.`;
+          : L("확인 중", "checking");
+        beStatus.textContent = L(
+          `현재 계정(${who})은 이 존 담당자가 아닙니다. 본인 담당 연구존에서 B키를 눌러 주세요.`,
+          `This account (${who}) does not own this zone. Press B in your own research zone.`
+        );
         beControls.style.display = "none";
       } else {
         const who = currentGhUser.linkedMemberName ? `${currentGhUser.linkedMemberName} (@${currentGhUser.login})` : currentGhUser.login;
-        beStatus.textContent = `담당 권한 확인됨 (${who}) · 배치 ${count}/24 · 회전 ${Math.round((placeRotY * 180) / Math.PI)}°`;
+        const rotDeg = Math.round((placeRotY * 180) / Math.PI);
+        beStatus.textContent = L(
+          `담당 권한 확인됨 (${who}) · 배치 ${count}/24 · 회전 ${rotDeg}°`,
+          `Owner verified (${who}) · Placed ${count}/24 · Rotation ${rotDeg}°`
+        );
         beControls.style.display = "block";
       }
     }
@@ -1111,23 +1138,26 @@
         if (!currentGhUser || !beLinkSelect) return;
         const chosen = String(beLinkSelect.value || "").trim();
         if (!chosen) {
-          beStatus.textContent = "공식 명단에서 본인 이름을 먼저 선택해 주세요.";
+          beStatus.textContent = L("공식 명단에서 본인 이름을 먼저 선택해 주세요.", "Select your name from the official roster first.");
           return;
         }
         if (
           !window.confirm(
-            `${chosen}님으로 현재 GitHub 계정(@${currentGhUser.login})을 연동할까요?\n연동 후 오등록 해제는 관리자에게 문의해야 합니다.`
+            L(
+              `${chosen}님으로 현재 GitHub 계정(@${currentGhUser.login})을 연동할까요?\n연동 후 오등록 해제는 관리자에게 문의해야 합니다.`,
+              `Link the current GitHub account (@${currentGhUser.login}) as ${chosen}?\nTo undo a wrong link later, contact an admin.`
+            )
           )
         ) {
           return;
         }
         beLinkBtn.disabled = true;
-        beLinkBtn.textContent = "연동 중...";
+        beLinkBtn.textContent = L("연동 중...", "Linking...");
         const res = await core.submitMemberLink(chosen, core.getStoredAuthToken(), "link");
         beLinkBtn.disabled = false;
-        beLinkBtn.textContent = "본인 연동";
+        beLinkBtn.textContent = L("본인 연동", "Link Me");
         if (!res.ok) {
-          beStatus.textContent = res.error || "멤버 연동에 실패했습니다.";
+          beStatus.textContent = res.error || L("멤버 연동에 실패했습니다.", "Member link failed.");
           await core.fetchMemberLinks(true);
           updateBoothEditorAccessUI();
           return;
@@ -1175,12 +1205,12 @@
       beSFile.addEventListener("change", async () => {
         const f = beSFile.files && beSFile.files[0];
         if (!f || !window.YHIHProps || !window.YHIHProps.compressScreenImageFile) return;
-        if (beSImgStatus) beSImgStatus.textContent = "사진 최적화 중...";
+        if (beSImgStatus) beSImgStatus.textContent = L("사진 최적화 중...", "Optimizing photo...");
         try {
           pendingScreenImage = await window.YHIHProps.compressScreenImageFile(f, 480, 270, 0.78);
-          if (beSImgStatus) beSImgStatus.textContent = `사진 첨부됨 (${Math.round(pendingScreenImage.length / 1024)}KB)`;
+          if (beSImgStatus) beSImgStatus.textContent = L(`사진 첨부됨 (${Math.round(pendingScreenImage.length / 1024)}KB)`, `Photo attached (${Math.round(pendingScreenImage.length / 1024)} KB)`);
         } catch (err) {
-          if (beSImgStatus) beSImgStatus.textContent = (err && err.message) || "사진 처리 실패";
+          if (beSImgStatus) beSImgStatus.textContent = (err && err.message) || L("사진 처리 실패", "Photo processing failed");
         }
         beSFile.value = "";
       });
@@ -1189,7 +1219,7 @@
       beSClearImg.addEventListener("click", () => {
         beSClearImg.blur();
         pendingScreenImage = "";
-        if (beSImgStatus) beSImgStatus.textContent = "첨부 사진 제거됨 (텍스트 모드)";
+        if (beSImgStatus) beSImgStatus.textContent = L("첨부 사진 제거됨 (텍스트 모드)", "Photo removed (text mode)");
       });
     }
     if (beSApply) {
@@ -1200,13 +1230,13 @@
         if (!bdata) return;
         const samtan = [...bdata.items].reverse().find((it) => it.id === "samtanbyme");
         if (!samtan) {
-          beStatus.textContent = "먼저 '+ 현재 위치 배치'로 삼탠바이미를 부스에 배치해 주세요.";
+          beStatus.textContent = L("먼저 '+ 현재 위치 배치'로 삼탠바이미를 부스에 배치해 주세요.", "Place a Samtanbyme in the booth first with '+ Place Here'.");
           return;
         }
         samtan.meta = readEditorScreenMeta();
         rebuildBoothVisuals(activeBoothId);
         sfx.discover();
-        beStatus.textContent = "삼탠바이미 화면을 반영했습니다. '서버에 영구 저장'을 눌러 저장하세요.";
+        beStatus.textContent = L("삼탠바이미 화면을 반영했습니다. '서버에 영구 저장'을 눌러 저장하세요.", "Screen applied to the Samtanbyme. Press 'Save to Server' to keep it.");
       });
     }
     if (beRotBtn) {
@@ -1264,7 +1294,7 @@
         const tok = core.getStoredAuthToken();
         if (!tok || !canCurrentUserEditBooth(activeBoothId)) return;
         const bdata = boothDataMap.get(activeBoothId);
-        beStatus.textContent = "서버에 저장 중...";
+        beStatus.textContent = L("서버에 저장 중...", "Saving to server...");
         try {
           const res = await fetch(`${WORKER_ORIGIN}/api/metalab-booths`, {
             method: "POST",
@@ -1280,13 +1310,13 @@
           });
           const json = await res.json().catch(() => null);
           if (res.ok && json && json.ok) {
-            beStatus.textContent = "저장 완료! 이제 모든 방문자에게 반영됩니다.";
+            beStatus.textContent = L("저장 완료! 이제 모든 방문자에게 반영됩니다.", "Saved! Every visitor now sees this booth.");
             sfx.discover();
           } else {
-            beStatus.textContent = (json && json.error) || `저장 실패 (HTTP ${res.status})`;
+            beStatus.textContent = (json && json.error) || L(`저장 실패 (HTTP ${res.status})`, `Save failed (HTTP ${res.status})`);
           }
         } catch (_) {
-          beStatus.textContent = "네트워크 오류로 저장하지 못했습니다.";
+          beStatus.textContent = L("네트워크 오류로 저장하지 못했습니다.", "Network error: could not save.");
         }
       });
     }
@@ -1657,17 +1687,26 @@
           const spd = keys.ShiftLeft || keys.ShiftRight ? 8.2 : 5.2;
           const sinY = Math.sin(player.yaw);
           const cosY = Math.cos(player.yaw);
+          const prevX = player.x;
           const prevZ = player.z;
-          const nx = Math.max(-HALF_W + 0.65, Math.min(HALF_W - 0.65, player.x + (-sinY * moveF + cosY * moveR) * spd * dt));
-          let nz = Math.max(Z_NORTH + 0.7, Math.min(Z_SOUTH - 0.7, player.z + (-cosY * moveF - sinY * moveR) * spd * dt));
+          const wallBand = 0.65;
+          const doorwayHalfW = 2.15;
+          // Axis-separated resolution against the glass partition: never teleport, only stop motion
+          // that would push further into the wall.
+          let nx = Math.max(-HALF_W + 0.65, Math.min(HALF_W - 0.65, prevX + (-sinY * moveF + cosY * moveR) * spd * dt));
+          if (Math.abs(prevZ - PARTITION_Z) < wallBand && Math.abs(nx) > doorwayHalfW) {
+            // Inside the doorway band: slide along x only up to the door jamb.
+            const maxAbsX = Math.max(doorwayHalfW, Math.abs(prevX));
+            nx = Math.sign(nx) * Math.min(Math.abs(nx), maxAbsX);
+          }
+          let nz = Math.max(Z_NORTH + 0.7, Math.min(Z_SOUTH - 0.7, prevZ + (-cosY * moveF - sinY * moveR) * spd * dt));
           const blockedByDoor = !labDoorOpen;
-          const blockedBySideWall = Math.abs(nx) > 2.15;
+          const blockedBySideWall = Math.abs(nx) > doorwayHalfW;
           if (blockedByDoor || blockedBySideWall) {
-            const wallBand = 0.65;
             if (prevZ >= PARTITION_Z && nz < PARTITION_Z + wallBand) {
-              nz = PARTITION_Z + wallBand;
+              nz = Math.max(nz, Math.min(prevZ, PARTITION_Z + wallBand));
             } else if (prevZ < PARTITION_Z && nz > PARTITION_Z - wallBand) {
-              nz = PARTITION_Z - wallBand;
+              nz = Math.min(nz, Math.max(prevZ, PARTITION_Z - wallBand));
             }
           }
           player.x = nx;

@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed70";
+  const ASSET_VER = "ed71";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -2313,13 +2313,15 @@
     });
 
     if (groupKeys.length === 0) {
-      return `<p style="color:var(--ink-muted);padding:24px 0;">No publications matched your filter.</p>`;
+      return `<p style="color:var(--ink-muted);padding:24px 0;">${
+        state.lang === "ko" ? "조건에 맞는 논문이 없습니다." : "No publications matched your filter."
+      }</p>`;
     }
 
     return groupKeys
       .map(
         (gk) => `
-        <h2 class="pub-year-heading">${gk}</h2>
+        <h2 class="pub-year-heading">${gk === "2021 & Earlier" && state.lang === "ko" ? "2021년 이전" : gk}</h2>
         <ol class="pub-list">
           ${grouped[gk]
             .map(
@@ -2399,7 +2401,7 @@
               .map(
                 (y) => `
               <button type="button" class="filter-btn ${state.pubYear === y ? "active" : ""}" data-pub-year="${y}">
-                ${y === "all" ? "All" : y === "earlier" ? "2021 & Earlier" : y}
+                ${y === "all" ? (ko ? "전체" : "All") : y === "earlier" ? (ko ? "2021년 이전" : "2021 & Earlier") : y}
               </button>
             `
               )
@@ -3205,7 +3207,7 @@
               .map(
                 (y) => `
               <button type="button" class="filter-btn ${state.photoYear === y ? "active" : ""}" data-photo-year="${y}">
-                ${y === "all" ? "All" : y === "earlier" ? "2022–2023" : y}
+                ${y === "all" ? (ko ? "전체" : "All") : y === "earlier" ? "2022–2023" : y}
               </button>
             `
               )
@@ -3959,7 +3961,9 @@
             "(Ge/Si Co-Doping) ──[lowersBarrierTo]──▶ (Ea = 0.22 eV)",
             "(3D Cage Network) ──[boostsConductivity]──▶ (14.0 mS/cm @ RT)"
           ],
-          stats: "Nodes: 12,480 · Relations: 38,910 · Confidence: 99.2%"
+          stats: ko
+            ? "노드 12,480개 · 관계 38,910개 · 신뢰도 99.2%"
+            : "Nodes: 12,480 · Relations: 38,910 · Confidence: 99.2%"
         },
         pcec: {
           citation: "Adv. Intell. Discov. 2026, e70151 (Protonic Ceramic KG)",
@@ -3968,10 +3972,14 @@
             "(Y/Yb B-Site Dopant) ──[hydratesVacancy]──▶ (OH• Proton Hopping)",
             "(Protonic Electrolyte) ──[delivers]──▶ (24.0 mS/cm @ 600 °C)"
           ],
-          stats: "Papers Mined: 8,640 · Extracted Triples: 21,300"
+          stats: ko
+            ? "분석 논문 8,640편 · 추출 트리플 21,300개"
+            : "Papers Mined: 8,640 · Extracted Triples: 21,300"
         },
         corpus: {
-          citation: "2026 AI Co-Scientist Challenge Korea — Grand Prize Pipeline",
+          citation: ko
+            ? "2026 AI 공동과학자 챌린지 코리아 — 대상 수상 파이프라인"
+            : "2026 AI Co-Scientist Challenge Korea — Grand Prize Pipeline",
           triples: [
             "(Literature PDF Corpus) ──[LLM-RAG Parser]──▶ (Ontology JSON)",
             "(Ontology Graph) ──[GNN Screening]──▶ (Candidate Composition)",
@@ -4003,17 +4011,23 @@
         vial: {
           titleKo: "프로토콜 A · 전구체 바이알 정밀 피킹",
           titleEn: "Protocol A · Precursor Vial Picking",
-          detail: "Li2S : P2S5 : LiCl (5 : 1 : 2 molar) · Gripper Torque 1.8 N·m"
+          detail: ko
+            ? "Li2S : P2S5 : LiCl (몰비 5 : 1 : 2) · 그리퍼 토크 1.8 N·m"
+            : "Li2S : P2S5 : LiCl (5 : 1 : 2 molar) · Gripper Torque 1.8 N·m"
         },
         mix: {
           titleKo: "프로토콜 B · 고에너지 볼밀 혼합 투입",
           titleEn: "Protocol B · Ball-Mill Batch Loading",
-          detail: "ZrO2 Media · 550 rpm · Inert Ar Glovebox Atmosphere (< 0.1 ppm)"
+          detail: ko
+            ? "ZrO2 볼 · 550 rpm · 불활성 Ar 글러브박스 분위기 (< 0.1 ppm)"
+            : "ZrO2 Media · 550 rpm · Inert Ar Glovebox Atmosphere (< 0.1 ppm)"
         },
         dispense: {
           titleKo: "프로토콜 C · 전해질 용액 마이크로 분주",
           titleEn: "Protocol C · Electrolyte Micro-Dispensing",
-          detail: "60 uL LHCE Dosing · Coin/Pouch Cell Assembly Queue Ready"
+          detail: ko
+            ? "LHCE 60 uL 분주 · 코인/파우치 셀 조립 대기열 준비 완료"
+            : "60 uL LHCE Dosing · Coin/Pouch Cell Assembly Queue Ready"
         }
       };
       const m = modes[state.pgRobotMode] || modes.vial;
@@ -4042,27 +4056,27 @@
     } else if (st.id === "aibat") {
       const cells = {
         ncm811: {
-          name: "NCM811 || Graphite-SiO Pouch Cell (1C / 25 °C)",
+          name: ko ? "NCM811 || 흑연-SiO 파우치 셀 (1C / 25 °C)" : "NCM811 || Graphite-SiO Pouch Cell (1C / 25 °C)",
           metrics: [
-            [ko ? "AI 예측 수명 (80% SoH)" : "Predicted 80% SoH Life", "1,440 Cycles"],
-            [ko ? "모델 예측 정확도 (R² / RMSE)" : "Test Accuracy (R² / RMSE)", "0.964 / 21 Cycles"],
-            [ko ? "핵심 열화 인자 (SHAP #1)" : "Top Descriptor (SHAP #1)", "ΔQ(V)_100-10 Variance"]
+            [ko ? "AI 예측 수명 (80% SoH)" : "Predicted 80% SoH Life", ko ? "1,440 사이클" : "1,440 Cycles"],
+            [ko ? "모델 예측 정확도 (R² / RMSE)" : "Test Accuracy (R² / RMSE)", ko ? "0.964 / 21 사이클" : "0.964 / 21 Cycles"],
+            [ko ? "핵심 열화 인자 (SHAP #1)" : "Top Descriptor (SHAP #1)", ko ? "ΔQ(V)_100-10 분산" : "ΔQ(V)_100-10 Variance"]
           ]
         },
         lfp: {
-          name: "LiFePO4 || Graphite Long-Life Cell (2C / 25 °C)",
+          name: ko ? "LiFePO4 || 흑연 장수명 셀 (2C / 25 °C)" : "LiFePO4 || Graphite Long-Life Cell (2C / 25 °C)",
           metrics: [
-            [ko ? "AI 예측 수명 (80% SoH)" : "Predicted 80% SoH Life", "3,280 Cycles"],
-            [ko ? "모델 예측 정확도 (R² / RMSE)" : "Test Accuracy (R² / RMSE)", "0.971 / 34 Cycles"],
-            [ko ? "핵심 열화 인자 (SHAP #1)" : "Top Descriptor (SHAP #1)", "dQ/dV Peak Shift (3.42 V)"]
+            [ko ? "AI 예측 수명 (80% SoH)" : "Predicted 80% SoH Life", ko ? "3,280 사이클" : "3,280 Cycles"],
+            [ko ? "모델 예측 정확도 (R² / RMSE)" : "Test Accuracy (R² / RMSE)", ko ? "0.971 / 34 사이클" : "0.971 / 34 Cycles"],
+            [ko ? "핵심 열화 인자 (SHAP #1)" : "Top Descriptor (SHAP #1)", ko ? "dQ/dV 피크 이동 (3.42 V)" : "dQ/dV Peak Shift (3.42 V)"]
           ]
         },
         fastsi: {
-          name: "Fast-Charge SiC-Graphite Anode Cell (4C)",
+          name: ko ? "급속충전 SiC-흑연 음극 셀 (4C)" : "Fast-Charge SiC-Graphite Anode Cell (4C)",
           metrics: [
-            [ko ? "AI 예측 수명 (80% SoH)" : "Predicted 80% SoH Life", "920 Cycles (@ 4C)"],
-            [ko ? "15분 급속충전 유지율" : "15-min Fast-Charge Ret.", "91.8% @ 500 Cycles"],
-            [ko ? "핵심 열화 인자 (SHAP #1)" : "Top Descriptor (SHAP #1)", "CE_initial & R_ct Slope"]
+            [ko ? "AI 예측 수명 (80% SoH)" : "Predicted 80% SoH Life", ko ? "920 사이클 (@ 4C)" : "920 Cycles (@ 4C)"],
+            [ko ? "15분 급속충전 유지율" : "15-min Fast-Charge Ret.", ko ? "500 사이클에서 91.8%" : "91.8% @ 500 Cycles"],
+            [ko ? "핵심 열화 인자 (SHAP #1)" : "Top Descriptor (SHAP #1)", ko ? "초기 CE 및 R_ct 기울기" : "CE_initial & R_ct Slope"]
           ]
         }
       };
@@ -4846,6 +4860,9 @@
     }
 
     if (typeof window.initDILabPlayground3D === "function") {
+      // Zone 02 speed toggles drive the 3D arm; each new lab session starts at 1x.
+      state.pgRobotTurbo = false;
+      state.pgCoffeeBoost = false;
       try {
         const rawCleanup = window.initDILabPlayground3D({
           canvas,
@@ -5283,6 +5300,8 @@
 
       card.addEventListener("click", openEventLightbox);
       card.addEventListener("keydown", (e) => {
+        // Enter/Space on the prev/next arrows is their own click; only the card itself opens the lightbox.
+        if (e.target && e.target.closest && e.target.closest("[data-ph-step]")) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           openEventLightbox();

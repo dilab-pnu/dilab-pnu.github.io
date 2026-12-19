@@ -48,6 +48,9 @@ const RATE_LIMITED_ACTIONS = new Set([
   "door_toggle",
   "smoke_puff",
   "smoke_fx",
+  "smoke_end",
+  "guestbook_add",
+  "guestbook_del",
   "player_attack",
   "coin_send",
   "unique_buy"
@@ -80,6 +83,29 @@ const ALLOWED_VEHICLES = new Set(["", "kart", "bike", "scooter", "toilet", "rock
 const SMOKE_STYLES = new Set(["classic", "slim", "vape"]);
 const SMOKE_FX_KINDS = new Set(["ring", "share_light"]);
 const VISITOR_ACCESS_LEVELS = new Set(["view", "members", "all"]);
+const MAX_GUESTBOOK_ENTRIES = 200;
+const MAX_GUESTBOOK_PER_AUTHOR = 20;
+const MAX_GUESTBOOK_MSG_LEN = 200;
+const MAX_ASHTRAY_DAILY_COUNT = 9999;
+
+// Cryptographic SHA-256 content hash (128-bit hex prefix + length) for content-addressed prop images.
+async function hashPropImageData(str) {
+  const bytes = new TextEncoder().encode(str);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  let hex = "";
+  for (let i = 0; i < 16; i++) hex += digest[i].toString(16).padStart(2, "0");
+  return `img_${str.length}_${hex}`;
+}
+
+function hasStoredScreenImage(metaJson) {
+  if (!metaJson) return false;
+  try {
+    const parsed = JSON.parse(metaJson);
+    return Boolean(parsed && (parsed.screenImageHash || parsed.screenImage));
+  } catch (_) {
+    return false;
+  }
+}
 
 function sanitizeSmokeStyle(raw, fallback) {
   const s = String(raw || "").trim().toLowerCase();
@@ -705,6 +731,19 @@ export class WorldRoom extends DurableObject {
           chunk TEXT NOT NULL,
           PRIMARY KEY (snapshot_id, idx)
         );
+        CREATE TABLE IF NOT EXISTS prop_images (
+          hash TEXT PRIMARY KEY,
+          data TEXT NOT NULL,
+          created_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS guestbook (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          author_key TEXT NOT NULL,
+          author_name TEXT NOT NULL,
+          is_guest INTEGER NOT NULL DEFAULT 0,
+          message TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
       `);
       this.sql.exec(
         "INSERT OR IGNORE INTO member_links (member_name, gh_login, linked_at) VALUES ('이희열', 'polar2251', ?)",
@@ -956,14 +995,30 @@ export class WorldRoom extends DurableObject {
 
   saveWorldSnapshot(createdBy, reason) {
     const all = (query) => this.sql.exec(query).toArray();
+    const propsRows = all("SELECT id, type_id, x, y, z, rot_y, owner_key, meta_json FROM props");
+    const usedHashes = new Set();
+    for (const r of propsRows) {
+      if (!r.meta_json) continue;
+      try {
+        const m = JSON.parse(r.meta_json);
+        if (m && m.screenImageHash) usedHashes.add(m.screenImageHash);
+      } catch (_) {}
+    }
+    const propImages = [];
+    for (const h of usedHashes) {
+      const imgRow = this.sql.exec("SELECT hash, data, created_at FROM prop_images WHERE hash = ?", h).toArray()[0];
+      if (imgRow) propImages.push(imgRow);
+    }
     const payload = {
       diffAdd: all("SELECT k, block_id, guest_cid, expires_at, author_key, placed_at FROM diff_add"),
       diffDel: all("SELECT k FROM diff_del").map((r) => r.k),
-      props: all("SELECT id, type_id, x, y, z, rot_y, owner_key, meta_json FROM props"),
+      props: propsRows,
+      propImages,
       rooms: all("SELECT id, owner, owner_key FROM rooms"),
       roomMembers: all("SELECT room_id, member_key, member_name, added_at FROM room_members"),
       doors: all("SELECT room_id, is_open FROM doors"),
-      uniques: all("SELECT type_id, owner_key, owner_name, bought_at FROM world_uniques")
+      uniques: all("SELECT type_id, owner_key, owner_name, bought_at FROM world_uniques"),
+      guestbook: all("SELECT id, author_key, author_name, is_guest, message, created_at FROM guestbook ORDER BY id ASC")
     };
     // Resetting an already empty world must not push a useful snapshot out of the retained set.
     if (Object.values(payload).every((list) => list.length === 0)) return 0;
@@ -1011,13 +1066,87 @@ export class WorldRoom extends DurableObject {
   }
 
   clearWorldTables() {
-    this.sql.exec("DELETE FROM diff_del; DELETE FROM diff_add; DELETE FROM props; DELETE FROM rooms; DELETE FROM room_members; DELETE FROM world_uniques; DELETE FROM doors;");
+    this.sql.exec("DELETE FROM diff_del; DELETE FROM diff_add; DELETE FROM props; DELETE FROM prop_images; DELETE FROM rooms; DELETE FROM room_members; DELETE FROM world_uniques; DELETE FROM doors; DELETE FROM guestbook;");
     this.authorZoneCounts.clear();
+  }
+
+  pruneUnusedPropImages() {
+    const propsRows = this.sql.exec("SELECT meta_json FROM props WHERE meta_json != ''").toArray();
+    const used = new Set();
+    for (const r of propsRows) {
+      try {
+        const m = JSON.parse(r.meta_json);
+        if (m && m.screenImageHash) used.add(m.screenImageHash);
+      } catch (_) {}
+    }
+    const stored = this.sql.exec("SELECT hash FROM prop_images").toArray();
+    for (const row of stored) {
+      if (!used.has(row.hash)) {
+        this.sql.exec("DELETE FROM prop_images WHERE hash = ?", row.hash);
+      }
+    }
+  }
+
+  getAshtraySnapshot() {
+    const today = getKstDateKey();
+    const rows = this.sql.exec("SELECT k, v FROM meta WHERE k IN ('ashtray_date', 'ashtray_count')").toArray();
+    const m = {};
+    for (const r of rows) m[r.k] = r.v;
+    if (m.ashtray_date !== today) return { date: today, count: 0 };
+    const count = Math.max(0, Math.min(MAX_ASHTRAY_DAILY_COUNT, Number.parseInt(m.ashtray_count, 10) || 0));
+    return { date: today, count };
+  }
+
+  incrementAshtrayCount() {
+    const cur = this.getAshtraySnapshot();
+    const nextCount = Math.min(MAX_ASHTRAY_DAILY_COUNT, cur.count + 1);
+    this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('ashtray_date', ?)", cur.date);
+    this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('ashtray_count', ?)", String(nextCount));
+    return { date: cur.date, count: nextCount };
+  }
+
+  getGuestbookSnapshot(limit = 40) {
+    const lim = Math.max(1, Math.min(MAX_GUESTBOOK_ENTRIES, Number(limit) || 40));
+    return this.sql
+      .exec("SELECT id, author_key, author_name, is_guest, message, created_at FROM guestbook ORDER BY id DESC LIMIT ?", lim)
+      .toArray()
+      .map((r) => ({
+        id: r.id,
+        authorKey: r.author_key || "",
+        authorName: r.author_name || "Guest",
+        isGuest: Boolean(r.is_guest),
+        message: r.message || "",
+        createdAt: r.created_at || 0
+      }));
+  }
+
+  getRecentActivitySnapshot() {
+    const cutoffSec = Math.floor(Date.now() / 1000) - 7 * 86400;
+    const rows = this.sql
+      .exec(
+        "SELECT actor_key, COUNT(*) AS edits, MAX(ts) AS last_ts FROM edit_log WHERE ts >= ? GROUP BY actor_key ORDER BY last_ts DESC LIMIT 12",
+        cutoffSec
+      )
+      .toArray();
+    return rows.map((r) => ({
+      actorKey: r.actor_key || "",
+      edits: Number(r.edits) || 0,
+      lastTs: Number(r.last_ts) || 0
+    }));
   }
 
   applyWorldSnapshot(payload) {
     const nowSec = Date.now() / 1000;
     this.clearWorldTables();
+    if (Array.isArray(payload.propImages)) {
+      for (const img of payload.propImages) {
+        if (!img || !img.hash || !img.data) continue;
+        this.sql.exec(
+          "INSERT OR REPLACE INTO prop_images (hash, data, created_at) VALUES (?, ?, ?)",
+          img.hash, img.data, Number(img.created_at) || Date.now()
+        );
+      }
+    }
     for (const r of payload.diffAdd) {
       if (typeof r.expires_at === "number" && r.expires_at <= nowSec) continue;
       this.sql.exec(
@@ -1052,9 +1181,18 @@ export class WorldRoom extends DurableObject {
         r.type_id, r.owner_key, r.owner_name, r.bought_at
       );
     }
+    if (Array.isArray(payload.guestbook)) {
+      for (const g of payload.guestbook) {
+        if (!g || !g.message) continue;
+        this.sql.exec(
+          "INSERT OR REPLACE INTO guestbook (id, author_key, author_name, is_guest, message, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+          g.id, g.author_key || "", g.author_name || "Guest", g.is_guest ? 1 : 0, g.message, Number(g.created_at) || 0
+        );
+      }
+    }
   }
 
-  buildInitPayload(excludeCid) {
+  buildInitPayload(excludeCid, options = {}) {
     const delRows = this.sql.exec("SELECT k FROM diff_del").toArray().map((r) => r.k);
     const addRows = this.sql
       .exec("SELECT k, block_id FROM diff_add ORDER BY k ASC")
@@ -1076,18 +1214,36 @@ export class WorldRoom extends DurableObject {
       players: this.getActivePlayers(excludeCid),
       diff: { del: delRows, add: addRows },
       rooms: this.getRoomsSnapshot(),
-      props: this.getPropsSnapshot(),
+      props: this.getPropsSnapshot({ inlineImages: !options.omitInlineImages }),
       uniques: this.getUniquesSnapshot(),
       doors: this.getDoorsSnapshot(),
       chat: chatRows,
+      ashtray: this.getAshtraySnapshot(),
+      guestbook: this.getGuestbookSnapshot(30),
+      recentActivity: this.getRecentActivitySnapshot(),
       serverTimeMs: Date.now()
     };
   }
 
-  // Re-sends the full state as a regular "init", which every deployed client already applies from scratch.
-  // Clients drop their own cid from the player list, so one payload fits all sockets.
+  // Re-sends the full state as a regular "init", respecting each socket's imgRef preference.
   broadcastFullState(notice) {
-    this.broadcast({ ...this.buildInitPayload(), notice });
+    let rawInline = null;
+    let rawRef = null;
+    for (const client of this.ctx.getWebSockets()) {
+      if (client.readyState !== WebSocket.OPEN) continue;
+      let att = null;
+      try { att = client.deserializeAttachment(); } catch (_) {}
+      const wantsRef = Boolean(att && att.imgRef);
+      try {
+        if (wantsRef) {
+          if (rawRef === null) rawRef = JSON.stringify({ ...this.buildInitPayload(undefined, { omitInlineImages: true }), notice });
+          client.send(rawRef);
+        } else {
+          if (rawInline === null) rawInline = JSON.stringify({ ...this.buildInitPayload(undefined, { omitInlineImages: false }), notice });
+          client.send(rawInline);
+        }
+      } catch (_) {}
+    }
   }
 
   findUnclaimedRoomAt(x, y, z) {
@@ -1107,30 +1263,86 @@ export class WorldRoom extends DurableObject {
       (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(screenImage) ||
         /^https:\/\/[^\s"'<>]{6,500}$/i.test(screenImage));
     if (!okImg) screenImage = "";
+    const rawHash = String(raw.screenImageHash || "").trim();
+    let screenImageHash = /^img_\d+_[0-9a-f]{16,64}$/.test(rawHash) ? rawHash : "";
+    if (!screenImage && screenImageHash) {
+      const found = this.sql.exec("SELECT data FROM prop_images WHERE hash = ?", screenImageHash).toArray()[0];
+      if (found && found.data) screenImage = found.data;
+      else screenImageHash = "";
+    }
     if (!screenTitle && !screenText && !screenImage) return null;
     return { screenTitle, screenText, screenImage };
   }
 
-  getPropsSnapshot() {
-    return this.sql
+  async storePropMeta(cleanMeta) {
+    if (!cleanMeta) return { storageJson: "", publicMeta: undefined };
+    const { screenTitle, screenText, screenImage } = cleanMeta;
+    if (screenImage && screenImage.startsWith("data:image/")) {
+      const hash = await hashPropImageData(screenImage);
+      this.sql.exec(
+        "INSERT OR IGNORE INTO prop_images (hash, data, created_at) VALUES (?, ?, ?)",
+        hash,
+        screenImage,
+        Date.now()
+      );
+      return {
+        storageJson: JSON.stringify({ screenTitle, screenText, screenImageHash: hash }),
+        publicMeta: { screenTitle, screenText, screenImage, screenImageHash: hash }
+      };
+    }
+    return {
+      storageJson: JSON.stringify({ screenTitle, screenText, screenImage }),
+      publicMeta: { screenTitle, screenText, screenImage }
+    };
+  }
+
+  getPropsSnapshot(options = {}) {
+    const inlineImages = options.inlineImages !== false;
+    const rows = this.sql
       .exec("SELECT id, type_id, x, y, z, rot_y, owner_key, meta_json FROM props")
-      .toArray()
-      .map((r) => {
-        let meta = null;
-        if (r.meta_json) {
-          try { meta = JSON.parse(r.meta_json); } catch (_) {}
+      .toArray();
+    const imageCache = new Map();
+    const loadImage = (hash) => {
+      if (imageCache.has(hash)) return imageCache.get(hash);
+      const row = this.sql.exec("SELECT data FROM prop_images WHERE hash = ?", hash).toArray()[0];
+      const val = row && row.data ? row.data : "";
+      imageCache.set(hash, val);
+      return val;
+    };
+    return rows.map((r) => {
+      let meta = null;
+      if (r.meta_json) {
+        try { meta = JSON.parse(r.meta_json); } catch (_) {}
+      }
+      if (meta && meta.screenImageHash) {
+        if (inlineImages) {
+          const data = loadImage(meta.screenImageHash);
+          meta = {
+            screenTitle: meta.screenTitle || "",
+            screenText: meta.screenText || "",
+            screenImage: data,
+            screenImageHash: meta.screenImageHash
+          };
+        } else {
+          meta = {
+            screenTitle: meta.screenTitle || "",
+            screenText: meta.screenText || "",
+            screenImage: "",
+            screenImageHash: meta.screenImageHash
+          };
         }
-        return {
-          id: r.id,
-          typeId: r.type_id,
-          x: r.x,
-          y: r.y,
-          z: r.z,
-          rotY: r.rot_y,
-          ownerKey: r.owner_key || "",
-          meta: meta || undefined
-        };
-      });
+      }
+      return {
+        id: r.id,
+        typeId: r.type_id,
+        x: r.x,
+        y: r.y,
+        z: r.z,
+        rotY: r.rot_y,
+        ownerKey: r.owner_key || "",
+        meta: meta || undefined
+      };
+    });
   }
 
   getUniquesSnapshot() {
@@ -1764,6 +1976,7 @@ export class WorldRoom extends DurableObject {
         });
       }
 
+      const imgRef = url.searchParams.get("imgRef") === "1";
       const pair = new WebSocketPair();
       const client = pair[0];
       const server = pair[1];
@@ -1776,11 +1989,29 @@ export class WorldRoom extends DurableObject {
         verifiedGhLogin,
         verifiedName,
         verifiedOwnerKey,
-        ipHash
+        ipHash,
+        imgRef
       });
 
-      server.send(JSON.stringify(this.buildInitPayload(cid)));
+      server.send(JSON.stringify(this.buildInitPayload(cid, { omitInlineImages: imgRef })));
       return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (url.pathname === "/api/prop-image" && request.method === "GET") {
+      const hash = String(url.searchParams.get("hash") || "").trim();
+      if (!/^img_\d+_[0-9a-f]{16,64}$/.test(hash)) {
+        return jsonResponse(request, 400, { error: "Invalid image hash" });
+      }
+      const row = this.sql.exec("SELECT data FROM prop_images WHERE hash = ?", hash).toArray()[0];
+      if (!row || !row.data) return jsonResponse(request, 404, { error: "Image not found" });
+      return new Response(JSON.stringify({ ok: true, hash, data: row.data }), {
+        status: 200,
+        headers: {
+          ...buildCorsHeaders(request),
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=31536000, immutable"
+        }
+      });
     }
 
     if (url.pathname === "/api/race-status" && request.method === "GET") {
@@ -2754,11 +2985,11 @@ export class WorldRoom extends DurableObject {
             return { status: 403, body: { error: `이 월드에는 가구를 최대 ${MAX_PROPS_PER_WORLD}개까지 놓을 수 있습니다.` } };
           }
         }
-        const hadImage = Boolean(existing && existing.meta_json && !existing.meta_json.includes('"screenImage":""'));
+        const hadImage = Boolean(existing && hasStoredScreenImage(existing.meta_json));
         if (cleanMeta && cleanMeta.screenImage && !hadImage) {
           const images = this.sql
             .exec(
-              "SELECT COUNT(*) AS c FROM props WHERE owner_key = ? AND id != ? AND meta_json LIKE '%\"screenImage\":\"%' AND meta_json NOT LIKE '%\"screenImage\":\"\"%'",
+              "SELECT COUNT(*) AS c FROM props WHERE owner_key = ? AND id != ? AND (meta_json LIKE '%\"screenImageHash\":\"%' OR (meta_json LIKE '%\"screenImage\":\"%' AND meta_json NOT LIKE '%\"screenImage\":\"\"%'))",
               ownerKey,
               pid
             )
@@ -2768,6 +2999,7 @@ export class WorldRoom extends DurableObject {
           }
         }
       }
+      const { storageJson, publicMeta } = await this.storePropMeta(cleanMeta);
       const saved = {
         id: pid,
         typeId,
@@ -2776,7 +3008,7 @@ export class WorldRoom extends DurableObject {
         z: Math.round(pz * 1000) / 1000,
         rotY: Math.round(prot * 10000) / 10000,
         ownerKey,
-        meta: cleanMeta || undefined
+        meta: publicMeta
       };
       this.sql.exec(
         "INSERT OR REPLACE INTO props (id, type_id, x, y, z, rot_y, owner_key, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -2787,8 +3019,11 @@ export class WorldRoom extends DurableObject {
         saved.z,
         saved.rotY,
         saved.ownerKey,
-        cleanMeta ? JSON.stringify(cleanMeta) : ""
+        storageJson
       );
+      if (existing && existing.meta_json && existing.meta_json !== storageJson) {
+        this.pruneUnusedPropImages();
+      }
       this.broadcast({ type: "prop_upsert", cid, prop: saved }, cid);
       return { status: 200, body: { ok: true, prop: saved } };
     }
@@ -2827,6 +3062,7 @@ export class WorldRoom extends DurableObject {
         return { status: 403, body: { error: "다른 사람의 가구는 삭제할 수 없습니다." } };
       }
       this.sql.exec("DELETE FROM props WHERE id = ?", pid);
+      this.pruneUnusedPropImages();
       this.broadcast({ type: "prop_del", cid, id: pid }, cid);
       return { status: 200, body: { ok: true } };
     }
@@ -2860,6 +3096,73 @@ export class WorldRoom extends DurableObject {
       const targetCid = kind === "share_light" ? String(data.targetCid || "").trim().slice(0, 64) : "";
       this.broadcast({ type: "smoke_fx", cid, fromName: actorName, kind, targetCid }, cid);
       return { status: 200, body: { ok: true } };
+    }
+
+    // Shared daily pavilion ashtray counter (resets at KST midnight).
+    if (action === "smoke_end") {
+      if (!currentPlayer) return { status: 403, body: { error: "Not joined" } };
+      if (!this.checkRateLimit(authorKey, "smoke_end", 3, 60000)) {
+        return { status: 429, body: { error: "잠시 후 다시 시도해 주세요." } };
+      }
+      const ashtray = this.incrementAshtrayCount();
+      this.broadcast({ type: "smoke_end", cid, ashtray }, cid);
+      return { status: 200, body: { ok: true, ashtray } };
+    }
+
+    // Campus & personal-world guestbook (author/owner/admin may delete).
+    if (action === "guestbook_add") {
+      if (!currentPlayer) return { status: 403, body: { error: "Not joined" } };
+      const message = String(data.message || "").replace(/\s+/g, " ").trim().slice(0, MAX_GUESTBOOK_MSG_LEN);
+      if (!message) return { status: 400, body: { error: "방명록 내용을 입력해 주세요." } };
+      if (!this.checkRateLimit(authorKey, "guestbook_add", 3, 60000)) {
+        return { status: 429, body: { error: "방명록은 1분에 3건까지 남길 수 있습니다." } };
+      }
+      const gbAuthorKey = authorKey.slice(0, 48);
+      const authorName = String(actorName || "Guest").trim().slice(0, 28) || "Guest";
+      const createdAt = Date.now();
+      this.sql.exec(
+        "INSERT INTO guestbook (author_key, author_name, is_guest, message, created_at) VALUES (?, ?, ?, ?, ?)",
+        gbAuthorKey,
+        authorName,
+        verifiedIsGuest ? 1 : 0,
+        message,
+        createdAt
+      );
+      const inserted = this.sql.exec("SELECT MAX(id) AS id FROM guestbook").one();
+      const id = inserted ? inserted.id : 0;
+      this.sql.exec(
+        "DELETE FROM guestbook WHERE author_key = ? AND id NOT IN (SELECT id FROM guestbook WHERE author_key = ? ORDER BY id DESC LIMIT ?)",
+        gbAuthorKey,
+        gbAuthorKey,
+        MAX_GUESTBOOK_PER_AUTHOR
+      );
+      this.sql.exec(
+        "DELETE FROM guestbook WHERE id NOT IN (SELECT id FROM guestbook ORDER BY id DESC LIMIT ?)",
+        MAX_GUESTBOOK_ENTRIES
+      );
+      const entry = { id, authorKey: gbAuthorKey, authorName, isGuest: verifiedIsGuest, message, createdAt };
+      this.broadcast({ type: "guestbook_update", entry });
+      return { status: 200, body: { ok: true, entry } };
+    }
+
+    if (action === "guestbook_del") {
+      if (!currentPlayer) return { status: 403, body: { error: "Not joined" } };
+      const entryId = parseStrictNum(data.id);
+      if (!Number.isInteger(entryId) || entryId < 1) {
+        return { status: 400, body: { error: "Invalid guestbook id" } };
+      }
+      const existing = this.sql.exec("SELECT id, author_key FROM guestbook WHERE id = ?", entryId).toArray()[0];
+      if (!existing) return { status: 404, body: { error: "해당 방명록 글을 찾을 수 없습니다." } };
+      const worldMeta = this.getWorldMeta();
+      const isPersonal = worldMeta.worldId && worldMeta.worldId.startsWith("home-");
+      const isPersonalOwner = isPersonal && matchesPersonalOwner(worldMeta);
+      const canDelete = verifiedIsAdmin || isPersonalOwner || isVerifiedOwner(existing.author_key);
+      if (!canDelete) {
+        return { status: 403, body: { error: "본인이 작성한 방명록 글만 삭제할 수 있습니다." } };
+      }
+      this.sql.exec("DELETE FROM guestbook WHERE id = ?", entryId);
+      this.broadcast({ type: "guestbook_delete", id: entryId });
+      return { status: 200, body: { ok: true, id: entryId } };
     }
 
     if (action === "player_attack") {
@@ -3076,7 +3379,7 @@ export default {
       const stub = env.WORLD_ROOM.getByName(wid === "main" ? "main-311" : wid);
       return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
-    if (url.pathname === "/api/state") {
+    if (url.pathname === "/api/state" || url.pathname === "/api/prop-image") {
       const wid = sanitizeWorldId(url.searchParams.get("world") || "main");
       const stub = env.WORLD_ROOM.getByName(wid === "main" ? "main-311" : wid);
       return stub.fetch(request);

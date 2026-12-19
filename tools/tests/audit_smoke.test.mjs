@@ -1187,9 +1187,10 @@ test("YHIH reset keeps a snapshot and restore_snapshot brings the world back", a
   assert.equal((await act(ALICE, { action: "room_add_member", roomId: "101", memberKey: "bob", memberName: "Bob" })).status, 200);
   assert.equal((await act(ALICE, setBlock(40, 4, 40, "stone"))).status, 200);
   assert.equal((await act(ADMIN, delBlock(41, 1, 40, { adminOverride: true }))).status, 200);
-  // Enough image data that the snapshot needs more than one storage row.
-  const meta = { screenTitle: "", screenText: "", screenImage: `data:image/png;base64,${"A".repeat(120000)}` };
+  // Enough distinct image data that the snapshot needs more than one storage row even with prop_images dedup.
   for (let i = 0; i < 6; i++) {
+    const ch = String.fromCharCode(65 + i);
+    const meta = { screenTitle: "", screenText: "", screenImage: `data:image/png;base64,${ch.repeat(120000)}` };
     assert.equal((await act(ADMIN, putProp(`p_big${i}`, "samtanbyme", 30 + i, 2, 40, { meta }))).status, 200);
   }
   const worldState = () => JSON.parse(JSON.stringify({
@@ -1303,13 +1304,14 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   assert.equal(guardedResets.length, 2, "Both reset buttons ask first");
   assert.equal((gameSrc.match(/action: "reset"/g) || []).length, 1);
 
-  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.5</);
-  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.5 /);
+  assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.6</);
+  assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.6 /);
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261219e"`), `${asset} must carry the release cache key`);
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261220a"`), `${asset} must carry the release cache key`);
   }
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed62";/);
-  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[01]\b/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed63"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed63";/);
+  assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
 
@@ -1519,8 +1521,8 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
   assert.doesNotMatch(gameSrc, /if \(isFlying && gameMode === "creative" && authState\.isHuiyeol\)/);
   assert.match(gameSrc, /const sx0 = toMapX\(-29\);[\s\S]*const sy1 = toMapY\(16\);/);
   assert.match(yhihHtml, /id="btn-fly-down"/);
-  assert.equal(verJson.version, "0.5.5");
-  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.5";/);
+  assert.equal(verJson.version, "0.5.6");
+  assert.match(gameSrc, /const CLIENT_VERSION = "0\.5\.6";/);
 });
 
 test("YHIH worker: smoke_puff needs a joined player and allows 6 puffs per 10 seconds", async () => {
@@ -1971,7 +1973,7 @@ test("YHIH client: pavilion has 18 seats and seats held by remote players are sk
   const benchRows = pavilion.slice(pavilion.indexOf("const benches = ["), pavilion.indexOf("];", pavilion.indexOf("const benches = [")));
   assert.equal((benchRows.match(/\{ x:/g) || []).length, 9, "Nine benches");
   assert.match(pavilion, /\[-0\.4, 0\.4\]\.forEach\(\(off\) => \{\s+seats\.push\(/, "Two seats per bench");
-  assert.match(pavilion, /return \{ group: grp, colliders, seats, lights, vendingSpot \};/);
+  assert.match(pavilion, /return \{ group: grp, colliders, seats, lights, vendingSpot, ashtrayButts \};/);
 
   const gameSrc = readRepoFile("your-home-is-here/js/game.js");
   const remotePlayers = new Map();
@@ -2346,4 +2348,181 @@ test("YHIH client: PvP is opt-in, patch notes open once per release and furnitur
   assert.equal(canSync(false, false), true);
   assert.equal(canSync(true, true), true);
   assert.equal(canSync(true, false), false);
+});
+
+test("YHIH worker: prop_images deduplicates screen images, shrinks meta_json, serves /api/prop-image, and prunes on delete", async () => {
+  const { room, act, query, count } = await openWorldRoom();
+  const sampleImg = `data:image/png;base64,${"A".repeat(4000)}`;
+  const meta = { screenTitle: "Poster", screenText: "Summary", screenImage: sampleImg };
+
+  const r1 = await act(ALICE, putProp("p_img1", "samtanbyme", 30, 3, 40, { meta }));
+  const r2 = await act(ALICE, putProp("p_img2", "samtanbyme", 32, 3, 40, { meta }));
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 200);
+  const hash1 = r1.body.prop.meta.screenImageHash;
+  const hash2 = r2.body.prop.meta.screenImageHash;
+  assert.match(hash1, /^img_\d+_[0-9a-f]{32}$/);
+  assert.equal(hash1, hash2, "Identical images share one content hash");
+  assert.equal(count("prop_images"), 1, "Deduplicated into a single prop_images row");
+
+  // Updating text while image is still lazy-loading preserves screenImageHash without wiping prop_images.
+  const textOnly = await act(ALICE, putProp("p_img1", "samtanbyme", 30, 3, 40, {
+    meta: { screenTitle: "Updated", screenText: "New body", screenImage: "", screenImageHash: hash1 }
+  }));
+  assert.equal(textOnly.status, 200);
+  assert.equal(textOnly.body.prop.meta.screenImageHash, hash1, "Text-only edit preserves existing image hash");
+  assert.equal(count("prop_images"), 1);
+
+  const storedMeta = query("SELECT meta_json FROM props WHERE id = 'p_img1'")[0].meta_json;
+  assert.ok(storedMeta.length < 300, "props.meta_json stores only the compact hash, not the base64 blob");
+  assert.ok(!storedMeta.includes("data:image/png"));
+
+  // Legacy init hydrates screenImage; imgRef=1 init omits the inline base64 blob.
+  const fullInit = room.buildInitPayload(undefined, { omitInlineImages: false });
+  const refInit = room.buildInitPayload(undefined, { omitInlineImages: true });
+  assert.equal(fullInit.props.find((p) => p.id === "p_img1").meta.screenImage, sampleImg);
+  assert.equal(refInit.props.find((p) => p.id === "p_img1").meta.screenImage, "");
+  assert.equal(refInit.props.find((p) => p.id === "p_img1").meta.screenImageHash, hash1);
+
+  // /api/prop-image serves the cached image with immutable headers and 404s unknown hashes.
+  const fetchRes = await room.fetch(new Request(`https://worker/api/prop-image?hash=${hash1}`));
+  assert.equal(fetchRes.status, 200);
+  assert.match(fetchRes.headers.get("Cache-Control") || "", /immutable/);
+  assert.equal((await fetchRes.json()).data, sampleImg);
+  assert.equal((await room.fetch(new Request("https://worker/api/prop-image?hash=bad"))).status, 400);
+  assert.equal((await room.fetch(new Request("https://worker/api/prop-image?hash=img_1_0000000000000000"))).status, 404);
+
+  // Deleting one prop keeps the shared image; deleting the last reference prunes prop_images.
+  assert.equal((await act(ALICE, { action: "prop_del", id: "p_img1" })).status, 200);
+  assert.equal(count("prop_images"), 1);
+  assert.equal((await act(ALICE, { action: "prop_del", id: "p_img2" })).status, 200);
+  assert.equal(count("prop_images"), 0);
+});
+
+test("YHIH worker: smoke_end increments daily KST ashtray count, enforces rate limit, and resets on KST date change", async () => {
+  const { room, events } = await openWorldRoom();
+  let current = { cid: "ashtray_alice", authKind: "github", verifiedGhLogin: "alice", verifiedName: "Alice", verifiedOwnerKey: "alice", player: null };
+  const ws = { readyState: 1, deserializeAttachment: () => current, serializeAttachment: (n) => { current = n; }, send: () => {} };
+  const smokeEnd = () => room.handleAction({ action: "smoke_end" }, ws);
+  assert.equal((await smokeEnd()).status, 403, "Must be joined first");
+
+  assert.equal((await room.handleAction({ action: "join", name: "Alice" }, ws)).status, 200);
+  for (let i = 1; i <= 3; i++) {
+    const res = await smokeEnd();
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ashtray.count, i);
+  }
+  assert.equal(events.filter((e) => e.type === "smoke_end").length, 3);
+  assert.equal((await smokeEnd()).status, 429, "Rate limited after 3 per minute");
+  assert.equal(room.buildInitPayload().ashtray.count, 3);
+
+  // Simulate previous KST date in meta table -> snapshot automatically resets to 0.
+  room.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('ashtray_date', '2000-01-01')");
+  assert.equal(room.getAshtraySnapshot().count, 0);
+});
+
+test("YHIH worker: guestbook enforces joined auth, 200-char trim, rate limit, and author/owner/admin-only delete", async () => {
+  const { room, events } = await openWorldRoom();
+  const makeSock = (base) => {
+    let cur = { cid: `sock_${base.verifiedOwnerKey}`, ...base, player: null };
+    return { readyState: 1, deserializeAttachment: () => cur, serializeAttachment: (n) => { cur = n; }, send: () => {} };
+  };
+  const wsAlice = makeSock(ALICE);
+  const wsBob = makeSock(BOB);
+  const wsAdmin = makeSock(ADMIN);
+
+  assert.equal((await room.handleAction({ action: "guestbook_add", message: "hello" }, wsAlice)).status, 403);
+  assert.equal((await room.handleAction({ action: "join", name: "Alice" }, wsAlice)).status, 200);
+  assert.equal((await room.handleAction({ action: "join", name: "Bob" }, wsBob)).status, 200);
+  assert.equal((await room.handleAction({ action: "join", name: "Huiyeol" }, wsAdmin)).status, 200);
+
+  assert.equal((await room.handleAction({ action: "guestbook_add", message: "   " }, wsAlice)).status, 400);
+  const longMsg = "x".repeat(260);
+  const added = await room.handleAction({ action: "guestbook_add", message: longMsg }, wsAlice);
+  assert.equal(added.status, 200);
+  assert.equal(added.body.entry.message.length, 200);
+  const entryId = added.body.entry.id;
+  assert.equal(events.at(-1).type, "guestbook_update");
+
+  // Rate limit: 3 per minute
+  assert.equal((await room.handleAction({ action: "guestbook_add", message: "second" }, wsAlice)).status, 200);
+  assert.equal((await room.handleAction({ action: "guestbook_add", message: "third" }, wsAlice)).status, 200);
+  assert.equal((await room.handleAction({ action: "guestbook_add", message: "fourth" }, wsAlice)).status, 429);
+
+  // Unauthenticated GET /api/guestbook route is removed; guestbook arrives via init payload instead.
+  const listRes = await room.fetch(new Request("https://worker/api/guestbook?limit=10"));
+  assert.equal(listRes.status, 404);
+  assert.equal(room.buildInitPayload().guestbook.length, 3);
+
+  // Another member cannot delete Alice's entry; Alice and Admin can.
+  assert.equal((await room.handleAction({ action: "guestbook_del", id: entryId }, wsBob)).status, 403);
+  assert.equal((await room.handleAction({ action: "guestbook_del", id: "" }, wsAlice)).status, 400);
+  assert.equal((await room.handleAction({ action: "guestbook_del", id: 99999 }, wsAlice)).status, 404);
+  assert.equal((await room.handleAction({ action: "guestbook_del", id: entryId }, wsAlice)).status, 200);
+  assert.equal(events.at(-1).type, "guestbook_delete");
+
+  const bobPost = await room.handleAction({ action: "guestbook_add", message: "from bob" }, wsBob);
+  assert.equal((await room.handleAction({ action: "guestbook_del", id: bobPost.body.entry.id }, wsAdmin)).status, 200);
+
+  // Personal-world owner can delete a visitor's guestbook entry, and snapshots preserve guestbook entries.
+  const home = await openWorldRoom({ worldId: "home-alice", ownerKey: "alice", ownerName: "Alice", allowVisitors: true });
+  const wsHomeOwner = makeSock(ALICE);
+  const wsHomeVisitor = makeSock(VISITOR);
+  assert.equal((await home.room.handleAction({ action: "join", name: "Alice" }, wsHomeOwner)).status, 200);
+  assert.equal((await home.room.handleAction({ action: "join", name: "Visitor" }, wsHomeVisitor)).status, 200);
+  const visEntry = await home.room.handleAction({ action: "guestbook_add", message: "nice room" }, wsHomeVisitor);
+  assert.equal(visEntry.status, 200);
+  const snapId = home.room.saveWorldSnapshot("alice", "before-del");
+  assert.equal((await home.room.handleAction({ action: "guestbook_del", id: visEntry.body.entry.id }, wsHomeOwner)).status, 200);
+  assert.equal(home.room.buildInitPayload().guestbook.length, 0);
+  const loadedPayload = home.room.readWorldSnapshot(snapId);
+  assert.ok(loadedPayload && Array.isArray(loadedPayload.guestbook));
+  home.room.applyWorldSnapshot(loadedPayload);
+  assert.equal(home.room.buildInitPayload().guestbook.length, 1, "Snapshot restores guestbook entries");
+});
+
+test("YHIH client: schedule boards stay locked for non-members and link lab publications from data.js", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const fetchSrc = loadFunctionFromSource(gameSrc, /async function fetchLabScheduleIfMember\(/);
+  assert.match(fetchSrc, /const ghLogin = !authState\.isGuest \? String\(authState\.ghLogin \|\| ""\)\.trim\(\) : "";/);
+  assert.match(fetchSrc, /if \(!ghLogin\) \{/);
+  assert.match(fetchSrc, /\/calendar/);
+  assert.doesNotMatch(fetchSrc, /\/board/, "Schedule boards never pull suggestion board posts");
+  assert.doesNotMatch(fetchSrc, /credentials\s*:/, "Calendar fetch omits credentials:include to match dilab-oauth CORS");
+  assert.match(fetchSrc, /if \(authState\.isGuest \|\| authState\.ghLogin !== ghLogin\) return;/);
+
+  const dataSandbox = { window: {} };
+  vm.runInNewContext(readRepoFile("js/data.js"), dataSandbox);
+  const getPubs = vm.runInNewContext(
+    `(${loadFunctionFromSource(gameSrc, /function getRecentLabPublications\(/)})`,
+    { window: dataSandbox.window }
+  );
+  const recent = getPubs(6);
+  assert.equal(recent.length, 6);
+  assert.ok(recent[0].title && recent[0].journal);
+
+  assert.match(gameSrc, /buildSmokingScheduleBoard\(\);/);
+  assert.match(gameSrc, /buildSeminarScreenTwoF\(\);/);
+  assert.match(gameSrc, /buildPosterHallOneF\(\);/);
+});
+
+test("YHIH client: shared ashtray butts, guestbook modal, since-last-visit card, and imgRef lazy hydration", () => {
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const propsSrc = readRepoFile("your-home-is-here/js/props.js");
+  const yhihHtml = readRepoFile("your-home-is-here/index.html");
+
+  assert.match(propsSrc, /return \{ group: grp, colliders, seats, lights, vendingSpot, ashtrayButts \};/);
+  assert.match(gameSrc, /action: "smoke_end"/);
+  assert.match(gameSrc, /msg\.type === "smoke_end" && msg\.ashtray/);
+  assert.match(gameSrc, /msg\.type === "guestbook_update"/);
+  assert.match(gameSrc, /msg\.type === "guestbook_delete"/);
+  assert.match(gameSrc, /&imgRef=1/);
+  assert.match(gameSrc, /\/api\/prop-image\?world=/);
+  assert.match(gameSrc, /yhih_last_visit_ms_/);
+  assert.doesNotMatch(gameSrc, /setToolsMenuOpen/, "HUD guestbook button must not call nonexistent setToolsMenuOpen");
+  assert.match(gameSrc, /if \(btnHudGuestbook\) \{\s+btnHudGuestbook\.addEventListener\("click", \(\) => \{\s+btnHudGuestbook\.blur\(\);\s+openGuestbookModal\(\);/);
+  assert.match(gameSrc, /if \(!activeSamtanImgTouched && !nextMeta\.screenImage && activeSamtanImgHash\) \{/);
+  for (const id of ["since-visit-card", "guestbook-modal", "info-board-modal", "btn-hud-guestbook"]) {
+    assert.ok(yhihHtml.includes(`id="${id}"`), `Missing DOM element #${id}`);
+  }
 });

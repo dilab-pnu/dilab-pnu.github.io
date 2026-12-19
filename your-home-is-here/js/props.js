@@ -542,12 +542,33 @@
     addCollider(-0.46, 0.46, 0.08, 1.94, -2.91, -2.19);
     const vendingSpot = { x: originX, y: originY, z: originZ - 1.75 };
 
-    // 6) Standing Ashtray & Trash Bins on both sides
-    [-1.45, 1.45].forEach((bx) => {
+    // 6) Standing Ashtray & Trash Bins on both sides + pre-allocated daily cigarette butts
+    const ashtrayButts = [];
+    const buttFilterMat = new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.72, metalness: 0.0 });
+    const buttAshMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85, metalness: 0.0 });
+    const buttFilterGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.032, 6);
+    const buttAshGeo = new THREE.CylinderGeometry(0.0085, 0.009, 0.022, 6);
+    [-1.45, 1.45].forEach((bx, binIdx) => {
       const bin = createAshtrayBin(mats);
       bin.position.set(bx, 0.08, -2.45);
       grp.add(bin);
       addCollider(bx - 0.42, bx + 0.42, 0.08, 0.96, -2.72, -2.18);
+      for (let i = 0; i < 12; i++) {
+        const seed = binIdx * 17 + i * 11 + 3;
+        const ang = (seed * 2.39996) % (Math.PI * 2);
+        const rad = 0.04 + ((seed * 37) % 100) / 100 * 0.14;
+        const butt = new THREE.Group();
+        const fMesh = new THREE.Mesh(buttFilterGeo, buttFilterMat);
+        fMesh.position.y = -0.012;
+        const aMesh = new THREE.Mesh(buttAshGeo, buttAshMat);
+        aMesh.position.y = 0.014;
+        butt.add(fMesh, aMesh);
+        butt.position.set(bx + Math.cos(ang) * rad, 0.965, -2.45 + Math.sin(ang) * rad);
+        butt.rotation.set(Math.PI * 0.46, ang + 0.7, ((seed % 7) - 3) * 0.08);
+        butt.visible = false;
+        grp.add(butt);
+        ashtrayButts.push(butt);
+      }
     });
 
     // 7) Classic Street Lamp outside North-West Corner
@@ -557,7 +578,7 @@
     lights.push(lamp.light);
     addCollider(-5.2, -4.8, 0.0, 4.3, -3.45, -3.05);
 
-    return { group: grp, colliders, seats, lights, vendingSpot };
+    return { group: grp, colliders, seats, lights, vendingSpot, ashtrayButts };
   }
 
   // =========================================================================

@@ -218,7 +218,9 @@
             label: st ? (getState().lang === "ko" ? st.shortKo : st.shortEn) : bid.toUpperCase()
           });
           if (zoneObj && zoneObj.group) {
-            zoneObj.group.position.set(bc.x + bc.side * 1.1, 0.02, bc.z);
+            // Face the corridor and sit beside (not behind) the NPC so the centerpiece is not occluded on teleport
+            zoneObj.group.position.set(bc.x + bc.side * 1.25, 0.02, bc.z + 0.7);
+            zoneObj.group.rotation.y = bc.side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
             scene.add(zoneObj.group);
             updatables.push(zoneObj);
             staticDisposables.push(zoneObj);

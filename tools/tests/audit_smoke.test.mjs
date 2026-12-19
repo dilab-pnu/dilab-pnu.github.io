@@ -3428,6 +3428,7 @@ test("MetaLab: zone 3D centerpieces, diorama booth picking, Escape closes settin
   const css = readRepoFile("css/styles.css");
   assert.match(pg, /bc\.objId && bc\.objId !== "hpc_rack"[\s\S]{0,200}reg\.createObject\(bc\.objId/, "zone objId objects must be instantiated in booths");
   assert.match(pg, /staticDisposables\.push\(zoneObj\)/, "zone objects must be disposed on exit");
+  assert.match(pg, /zoneObj\.group\.rotation\.y = bc\.side > 0/, "zone objects must face the corridor");
   assert.match(pg, /function triggerOverviewPick[\s\S]{0,600}intersectObjects\(stationHitMeshes\.concat\(staticBoothHitMeshes\)/, "diorama view must raycast booths");
   assert.match(pg, /wasOverviewTap[\s\S]{0,200}triggerOverviewPick\(e\.clientX, e\.clientY\)/);
   assert.match(app, /onMetaSettingsEsc[\s\S]{0,200}closeMetaSettings\(\)/);

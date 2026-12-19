@@ -1673,7 +1673,8 @@
     if (!pwaGlobalHooked) {
       pwaGlobalHooked = true;
       const syncPromptUi = () => {
-        if (activeRoot && activeRoot.closest("#view-calendar.active")) {
+        // activeRoot mounts straight under #app-main; it is detached once the user leaves #calendar.
+        if (activeRoot && activeRoot.isConnected) {
           const detailsEl = activeRoot.querySelector("#cal-pwa-details");
           const wasOpen = Boolean(detailsEl && detailsEl.open);
           renderCalendar();

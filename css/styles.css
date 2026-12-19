@@ -5415,9 +5415,12 @@ body.pg-immersive-active .main-content {
     max-width: calc(100vw - 118px);
     gap: 5px;
   }
+  /* Above the wrapped top-left HUD row and clear of the touch pad below. */
   .pg-hud-drawer-wrap {
     top: calc(env(safe-area-inset-top, 0px) + 12px);
     right: calc(env(safe-area-inset-right, 0px) + 10px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 188px);
+    z-index: 21;
   }
   .pg-drawer-toggle span {
     display: none;
@@ -5488,6 +5491,9 @@ body.pg-immersive-active .main-content {
     margin-left: auto;
   }
   .pg-immersive-root .pg-interact-prompt {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 232px);
+  }
+  .pg-hud-drawer-wrap {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 232px);
   }
 }
@@ -11978,6 +11984,8 @@ body {
     display: none;
   }
 
+  /* .sim-btn sets display later in a mobile block; the compound selector keeps this hidden. */
+  .sim-btn.cal-desktop-add-btn,
   .cal-desktop-add-btn {
     display: none;
   }

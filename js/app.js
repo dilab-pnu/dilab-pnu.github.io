@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed68";
+  const ASSET_VER = "ed69";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -191,7 +191,7 @@
     const label = state.lang === "ko" ? "좋아요" : "Like";
     const likeHtml = `<button type="button" class="pg-like-btn ${liked ? "liked" : ""}" data-like-game="${escapeHtml(gameId)}" aria-pressed="${liked}" aria-label="${label}" title="${label}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7-4.55-9.2-8.45C1.2 9.2 2.4 5.5 6 4.7c2.2-.48 4.45.45 6 2.3 1.55-1.85 3.8-2.78 6-2.3 3.6.8 4.8 4.5 3.2 7.35C19 15.95 12 20.5 12 20.5z" stroke-linejoin="round"/></svg>
-      <span class="pg-like-label">Liked</span>
+      <span class="pg-like-label">${likeLabelText(liked)}</span>
       <span class="pg-like-count">${count}</span>
     </button>`;
     if (gameId === "proctor_race") {
@@ -269,12 +269,20 @@
     }
   }
 
+  // Visible pill text: "Like" until pressed, "Liked" after; Korean always reads "좋아요".
+  function likeLabelText(liked) {
+    if (state.lang === "ko") return "좋아요";
+    return liked ? "Liked" : "Like";
+  }
+
   function syncGameLikeButtons(gameId) {
     const liked = isGameLiked(gameId);
     const count = typeof state.pgLikes[gameId] === "number" ? state.pgLikes[gameId] : 0;
     document.querySelectorAll(`[data-like-game="${gameId}"]`).forEach((btn) => {
       btn.classList.toggle("liked", liked);
       btn.setAttribute("aria-pressed", String(liked));
+      const labelEl = btn.querySelector(".pg-like-label");
+      if (labelEl) labelEl.textContent = likeLabelText(liked);
       const cntEl = btn.querySelector(".pg-like-count");
       if (cntEl) cntEl.textContent = String(count);
     });
@@ -4890,7 +4898,9 @@
           render();
           window.scrollTo({ top: 0, behavior: "instant" });
         } else {
-          window.location.hash = "#playground";
+          // Tag the new entry with the game so entering #playground does not reset it to the hub.
+          window.history.pushState({ pgGame: "superliminal" }, "", "#playground");
+          syncRouteFromHash();
         }
       });
     }
@@ -5612,9 +5622,7 @@
         if (typeof window.disposeDILabProctorRace === "function") {
           window.disposeDILabProctorRace();
         }
-        state.pgActiveGame = null;
-        render();
-        window.scrollTo({ top: 0, behavior: "instant" });
+        leavePlaygroundGame();
       };
       const raceRoot = document.getElementById("race-app-root");
       if (raceRoot) {
@@ -5669,9 +5677,7 @@
       if (exitBtn) {
         exitBtn.addEventListener("click", () => {
           document.body.style.overflow = "";
-          state.pgActiveGame = null;
-          render();
-          window.scrollTo({ top: 0, behavior: "instant" });
+          leavePlaygroundGame();
         });
       }
     } else if (state.route === "playground" && state.pgActiveGame) {
@@ -5762,6 +5768,10 @@
         const nextGame = card.getAttribute("data-launch-game");
         state.pgActiveGame = nextGame;
         state.pgStation = "kg";
+        // Own history entry so Back returns to the hub instead of leaving #playground.
+        try {
+          window.history.pushState({ pgGame: nextGame, pgPushed: true }, "", "#playground");
+        } catch (_) {}
         if (nextGame === "proctor_race" && document.documentElement.requestFullscreen && !document.fullscreenElement) {
           document.documentElement.requestFullscreen().catch(() => {});
         }
@@ -5791,11 +5801,7 @@
     const backToHubBtn = document.getElementById("pg-back-to-hub");
     if (backToHubBtn) {
       backToHubBtn.addEventListener("click", () => {
-        const leaveNow = () => {
-          state.pgActiveGame = null;
-          render();
-          window.scrollTo({ top: 0, behavior: "instant" });
-        };
+        const leaveNow = () => leavePlaygroundGame();
         if (state.pgActiveGame === "superliminal" && typeof window.__pgRunExitTerminal === "function") {
           window.__pgRunExitTerminal(leaveNow);
         } else {
@@ -5805,7 +5811,22 @@
     }
   }
 
-  const VIEWPORT_DEFAULT = "width=device-width, initial-scale=1.0";
+  // Returns from a game to the hub. A game opened from the hub has its own history entry, so
+  // step back onto the hub entry (popstate re-renders); otherwise just clear the game state.
+  function leavePlaygroundGame() {
+    if (window.history.state && window.history.state.pgPushed) {
+      window.history.back();
+      return;
+    }
+    try {
+      window.history.replaceState(null, "", "#playground");
+    } catch (_) {}
+    state.pgActiveGame = null;
+    render();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  const VIEWPORT_DEFAULT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
   const VIEWPORT_IMMERSIVE = "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover";
 
   function setImmersiveViewportLock(locked) {
@@ -5956,6 +5977,10 @@
     }
     closeLightbox();
     closeMemberDossier();
+    if (nextRoute === "playground" && state.route !== "playground") {
+      // Entering #playground shows the hub unless this history entry belongs to a launched game.
+      state.pgActiveGame = (window.history.state && window.history.state.pgGame) || null;
+    }
     state.route = nextRoute;
     navEl.classList.remove("open");
     navToggle.setAttribute("aria-expanded", "false");
@@ -5967,11 +5992,24 @@
   if (pgNavLink) {
     pgNavLink.addEventListener("click", () => {
       if (state.route === "playground" && state.pgActiveGame) {
+        try {
+          window.history.replaceState(null, "", "#playground");
+        } catch (_) {}
         state.pgActiveGame = null;
         render();
       }
     });
   }
+
+  // Back/Forward between the hub entry and a launched game's entry (same #playground hash).
+  window.addEventListener("popstate", () => {
+    if (state.route !== "playground" || (window.location.hash || "").toLowerCase() !== "#playground") return;
+    const histGame = (window.history.state && window.history.state.pgGame) || null;
+    if (state.pgActiveGame === histGame) return;
+    state.pgActiveGame = histGame;
+    render();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  });
 
   // Shared Admin-Only Google Visitor Logs Modal (accessible from Lab Members Hub & Content Studio)
   window.openDILabVisitorLogsModal = function openDILabVisitorLogsModal(tokenOpt) {
@@ -6739,7 +6777,11 @@
         resolvedHash = "#playground";
         state.pgActiveGame = "your_home_is_here";
       }
-      window.history.replaceState(null, "", window.location.pathname + resolvedHash);
+      window.history.replaceState(
+        state.pgActiveGame === "your_home_is_here" ? { pgGame: "your_home_is_here" } : null,
+        "",
+        window.location.pathname + resolvedHash
+      );
       if (oauthPopup) {
         setTimeout(() => {
           try {

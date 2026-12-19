@@ -1309,8 +1309,8 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
     assert.ok(yhihHtml.includes(`"${asset}?v=20261220h"`), `${asset} must carry the release cache key`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed68"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed68";/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed69"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed69";/);
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
@@ -2485,7 +2485,7 @@ test("YHIH client: schedule boards stay locked for non-members and link lab publ
   const gameSrc = readRepoFile("your-home-is-here/js/game.js");
   const fetchSrc = loadFunctionFromSource(gameSrc, /async function fetchLabScheduleIfMember\(/);
   assert.match(fetchSrc, /const ghLogin = !authState\.isGuest \? String\(authState\.ghLogin \|\| ""\)\.trim\(\) : "";/);
-  assert.match(fetchSrc, /if \(!ghLogin\) \{/);
+  assert.match(fetchSrc, /if \(!ghLogin( \|\| OFFLINE_DEV_PREVIEW)?\) \{/);
   assert.match(fetchSrc, /\/calendar/);
   assert.doesNotMatch(fetchSrc, /\/board/, "Schedule boards never pull suggestion board posts");
   assert.doesNotMatch(fetchSrc, /credentials\s*:/, "Calendar fetch omits credentials:include to match dilab-oauth CORS");
@@ -3244,4 +3244,59 @@ test("YHIH offline dev preview is localhost-only, skips the Worker and never gra
   const detectSrc = loadFunctionFromSource(gameSrc, /async function detectSavedIdentity\(/);
   assert.match(detectSrc, /setIdentity\("Offline QA", "offline-qa", ""\)/);
   assert.doesNotMatch(detectSrc, /polar2251|isHuiyeol\s*=/, "Offline preview must never impersonate the admin");
+});
+
+test("Playground history, like label, viewport-fit, mobile CTA and calendar PWA prompt fixes", () => {
+  const appSrc = readRepoFile("js/app.js");
+  const cssSrc = readRepoFile("css/styles.css");
+  const calSrc = readRepoFile("js/calendar.js");
+
+  // Launching a game pushes its own #playground entry; entering #playground from another route
+  // takes the game from history.state (null => hub); popstate syncs hub <-> game.
+  assert.match(appSrc, /history\.pushState\(\{ pgGame: nextGame, pgPushed: true \}, "", "#playground"\)/);
+  const syncSrc = loadFunctionFromSource(appSrc, /function syncRouteFromHash\(/);
+  assert.match(syncSrc, /if \(nextRoute === "playground" && state\.route !== "playground"\) \{\s*\/\/[^\n]*\n\s*state\.pgActiveGame = \(window\.history\.state && window\.history\.state\.pgGame\) \|\| null;/);
+  assert.match(appSrc, /window\.addEventListener\("popstate", \(\) => \{/);
+  const leaveSrc = loadFunctionFromSource(appSrc, /function leavePlaygroundGame\(/);
+  const runLeave = (histState) => {
+    const calls = [];
+    const ctx = {
+      state: { pgActiveGame: "proctor_race" },
+      window: {
+        history: {
+          state: histState,
+          back: () => calls.push("back"),
+          replaceState: (s, t, u) => calls.push(`replace:${u}`)
+        },
+        scrollTo: () => {}
+      },
+      render: () => calls.push("render")
+    };
+    vm.runInNewContext(`${leaveSrc}; leavePlaygroundGame();`, ctx);
+    return { calls, game: ctx.state.pgActiveGame };
+  };
+  assert.deepEqual(runLeave({ pgGame: "proctor_race", pgPushed: true }), { calls: ["back"], game: "proctor_race" });
+  assert.deepEqual(runLeave(null), { calls: ["replace:#playground", "render"], game: null });
+  for (const exitSite of [/window\.__dilabExitPlaygroundGame = \(\) => \{[\s\S]{0,200}?leavePlaygroundGame\(\);/, /const leaveNow = \(\) => leavePlaygroundGame\(\);/]) {
+    assert.match(appSrc, exitSite);
+  }
+
+  // Like pill text follows liked state and language instead of a hardcoded "Liked".
+  assert.doesNotMatch(appSrc, /<span class="pg-like-label">Liked<\/span>/);
+  const likeLabel = vm.runInNewContext(`(${loadFunctionFromSource(appSrc, /function likeLabelText\(/)})`, { state: { lang: "en" } });
+  assert.equal(likeLabel(false), "Like");
+  assert.equal(likeLabel(true), "Liked");
+  assert.match(loadFunctionFromSource(appSrc, /function syncGameLikeButtons\(/), /labelEl\.textContent = likeLabelText\(liked\)/);
+
+  // Non-immersive viewport keeps viewport-fit=cover so env(safe-area-inset-*) still applies.
+  assert.match(appSrc, /const VIEWPORT_DEFAULT = "width=device-width, initial-scale=1\.0, viewport-fit=cover";/);
+
+  // Mobile hides the duplicate desktop CTA even though .sim-btn sets display later.
+  assert.match(cssSrc, /\.sim-btn\.cal-desktop-add-btn,\s*\.cal-desktop-add-btn \{\s*display: none;/);
+  // Mobile Superliminal drawer sits above the top-left HUD and clears the touch pad.
+  assert.match(cssSrc, /\.pg-hud-drawer-wrap \{\s*top: calc\(env\(safe-area-inset-top, 0px\) \+ 12px\);\s*right: calc\(env\(safe-area-inset-right, 0px\) \+ 10px\);\s*bottom: calc\(env\(safe-area-inset-bottom, 0px\) \+ 188px\);\s*z-index: 21;/);
+
+  // Calendar PWA prompt re-renders while the calendar root is mounted (no #view-calendar in the DOM).
+  assert.doesNotMatch(calSrc, /#view-calendar\.active/);
+  assert.match(calSrc, /if \(activeRoot && activeRoot\.isConnected\) \{/);
 });

@@ -1636,8 +1636,12 @@
   }
 
   // Shared Lightweight Particle & VitaPower Aura System
-  function createFxSystem(scene, track) {
-    const tr = typeof track === "function" ? track : (o) => o;
+  // opts.maxParticles caps the sprite pool (default 36). Sprites are created on demand and reused until dispose().
+  function createFxSystem(scene, track, opts) {
+    const isTracked = typeof track === "function";
+    const tr = isTracked ? track : (o) => o;
+    const requestedCap = Math.floor(Number(opts && opts.maxParticles));
+    const maxParticles = requestedCap > 0 ? requestedCap : 36;
     const smokeTex = tr(
       makeCanvasTex(64, 64, (ctx) => {
         const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
@@ -1649,44 +1653,75 @@
       })
     );
 
-    const particles = [];
-    const MAX_PARTICLES = 36;
+    const active = []; // visible particles, oldest first
+    const idle = []; // hidden particles ready for reuse
     const _vitaColor = new THREE.Color();
+    let spawnSeq = 0;
+
+    function createParticle() {
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: smokeTex, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })
+      );
+      sprite.visible = false;
+      scene.add(sprite);
+      return {
+        sprite,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        age: 0,
+        maxLife: 0,
+        startScale: 0,
+        endScale: 0,
+        startOpacity: 0,
+        opacityPower: 1,
+        sway: 0,
+        swayPhase: 0
+      };
+    }
+
+    function acquireParticle() {
+      if (idle.length > 0) return idle.pop();
+      if (active.length < maxParticles) return createParticle();
+      return active.shift();
+    }
 
     function spawnParticle(pos, vx, vy, vz, opts) {
       const o = opts || {};
-      if (particles.length >= MAX_PARTICLES) {
-        const old = particles.shift();
-        scene.remove(old.sprite);
-        old.sprite.material.dispose();
-      }
-      const mat = new THREE.SpriteMaterial({
-        map: smokeTex,
-        color: o.color != null ? o.color : 0xffffff,
-        transparent: true,
-        opacity: o.opacity != null ? o.opacity : 0.55,
-        depthWrite: false
-      });
-      const sp = new THREE.Sprite(mat);
+      const p = acquireParticle();
       const sc = o.scale || 0.25;
+      p.vx = vx || 0;
+      p.vy = vy || 0.4;
+      p.vz = vz || 0;
+      p.age = 0;
+      p.maxLife = o.life || 0.9;
+      p.startScale = sc;
+      p.endScale = (o.endScale != null ? o.endScale : sc * 2.4) + (o.endScaleAdd || 0);
+      p.startOpacity = o.opacity != null ? o.opacity : 0.55;
+      p.opacityPower = o.opacityPower || 1;
+      p.sway = o.sway || 0;
+      p.swayPhase = spawnSeq;
+      spawnSeq = (spawnSeq + 1) % 64;
+
+      const sp = p.sprite;
+      sp.material.color.setHex(o.color != null ? o.color : 0xffffff);
+      sp.material.opacity = p.startOpacity;
       sp.position.copy(pos);
       sp.scale.set(sc, sc, 1);
-      scene.add(sp);
-      particles.push({
-        sprite: sp,
-        vx: vx || 0,
-        vy: vy || 0.4,
-        vz: vz || 0,
-        age: 0,
-        maxLife: o.life || 0.9,
-        startScale: sc,
-        endScale: o.endScale != null ? o.endScale : sc * 2.4,
-        startOpacity: mat.opacity
-      });
+      sp.visible = true;
+      active.push(p);
     }
 
-    function spawnSmokePuff(pos, vx, vy, vz, scale, life, opacity) {
-      spawnParticle(pos, vx, vy, vz, { scale: scale || 0.24, life: life || 0.9, opacity: opacity || 0.5 });
+    // look (optional): { sway, opacityPower, endScaleAdd } for drifting, softer-fading smoke
+    function spawnSmokePuff(pos, vx, vy, vz, scale, life, opacity, look) {
+      spawnParticle(pos, vx, vy, vz, {
+        scale: scale || 0.24,
+        life: life || 0.9,
+        opacity: opacity || 0.5,
+        sway: look && look.sway,
+        opacityPower: look && look.opacityPower,
+        endScaleAdd: look && look.endScaleAdd
+      });
     }
 
     function spawnBoostSpark(pos, hueHex) {
@@ -1702,23 +1737,34 @@
     }
 
     function update(dt) {
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
+      for (let i = active.length - 1; i >= 0; i--) {
+        const p = active[i];
         p.age += dt;
         if (p.age >= p.maxLife) {
-          scene.remove(p.sprite);
-          p.sprite.material.dispose();
-          particles.splice(i, 1);
+          p.sprite.visible = false;
+          active.splice(i, 1);
+          idle.push(p);
           continue;
         }
         const t = p.age / p.maxLife;
-        p.sprite.position.x += p.vx * dt;
+        let vx = p.vx;
+        let vz = p.vz;
+        if (p.sway) {
+          vx += Math.sin(p.age * 3.1 + p.swayPhase) * p.sway;
+          vz += Math.cos(p.age * 2.7 + p.swayPhase) * p.sway;
+        }
+        p.sprite.position.x += vx * dt;
         p.sprite.position.y += p.vy * dt;
-        p.sprite.position.z += p.vz * dt;
+        p.sprite.position.z += vz * dt;
         const sc = p.startScale + (p.endScale - p.startScale) * t;
         p.sprite.scale.set(sc, sc, 1);
-        p.sprite.material.opacity = p.startOpacity * (1 - t);
+        const fade = p.opacityPower === 1 ? 1 - t : Math.pow(1 - t, p.opacityPower);
+        p.sprite.material.opacity = p.startOpacity * fade;
       }
+    }
+
+    function getActiveCount() {
+      return active.length;
     }
 
     function applyVitaAura(mats, tier, nowSec) {
@@ -1759,11 +1805,15 @@
     }
 
     function dispose() {
-      for (let i = 0; i < particles.length; i++) {
-        scene.remove(particles[i].sprite);
-        particles[i].sprite.material.dispose();
-      }
-      particles.length = 0;
+      [active, idle].forEach((list) => {
+        list.forEach((p) => {
+          scene.remove(p.sprite);
+          p.sprite.material.dispose();
+        });
+        list.length = 0;
+      });
+      // A tracked texture is released by the caller's own tracker.
+      if (!isTracked) smokeTex.dispose();
     }
 
     return {
@@ -1772,6 +1822,7 @@
       applyVitaAura,
       clearVitaAura,
       update,
+      getActiveCount,
       dispose
     };
   }

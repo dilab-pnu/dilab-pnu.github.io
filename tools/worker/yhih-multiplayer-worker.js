@@ -2282,7 +2282,7 @@ export class WorldRoom extends DurableObject {
         mode: data.mode === "survival" ? "survival" : "creative",
         flying: Boolean(data.flying),
         sitting: Boolean(data.sitting),
-        smoking: Boolean(data.sitting && data.smoking),
+        smoking: Boolean(data.smoking),
         vehicle: veh,
         vitaTier: vt
       };
@@ -2824,6 +2824,10 @@ export class WorldRoom extends DurableObject {
     }
 
     if (action === "smoke_puff") {
+      if (!currentPlayer) return { status: 403, body: { error: "Not joined" } };
+      if (!this.checkRateLimit(cid, "smoke_puff", 6, 10000)) {
+        return { status: 429, body: { error: "잠시 후 다시 시도해 주세요." } };
+      }
       this.broadcast({ type: "smoke_puff", cid }, cid);
       return { status: 200, body: { ok: true } };
     }

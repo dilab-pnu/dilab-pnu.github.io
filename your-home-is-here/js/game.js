@@ -83,6 +83,9 @@
   const PATCH_SEEN_KEY = "yhih_patch_notes_seen_ver";
   const VEHICLE_STORAGE_KEY = "yhih_vehicle_v1";
   function drawRoundRect(ctx, x, y, w, h, r) {
+    if (window.YHIHCore && typeof window.YHIHCore.drawRoundRect === "function") {
+      return window.YHIHCore.drawRoundRect(ctx, x, y, w, h, r);
+    }
     if (typeof ctx.roundRect === "function") {
       ctx.roundRect(x, y, w, h, r);
       return;
@@ -101,7 +104,6 @@
   const CREATIVE_REACH = 7.5;
   const STORAGE_KEY = "yhih_world_diff_v2";
   const PLAYER_NAME_KEY = "yhih_player_name_v1";
-  const ALLOWED_HUIYEOL_KEYS = new Set(["이희열", "huiyeol", "huiyeollee", "polar2251"]);
   const GITHUB_OAUTH_RELAY = "https://dilab-oauth.pages.dev";
   const GUEST_BLOCK_TTL_MS = 10 * 60 * 1000;
   const LAB_FACE_UV_BY_KEY = {
@@ -1012,11 +1014,6 @@
   }
 
   // Three.js Renderer, Scene & PBR Lighting
-  const _preferDesktopAA = !(
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(pointer: coarse)").matches &&
-    !window.matchMedia("(any-pointer: fine)").matches
-  );
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   let currentAppliedDpr = 0;
   let onlinePlayerCount = 1;
@@ -2022,16 +2019,6 @@
     return null;
   }
 
-  function findRoomXZFloor(bx, by, bz) {
-    for (let i = 0; i < ROOMS_META.length; i++) {
-      const r = ROOMS_META[i];
-      if (bx >= r.x0 && bx <= r.x1 && bz >= r.z0 && bz <= r.z1 && by >= r.editY0 && by <= r.editY1) {
-        return r;
-      }
-    }
-    return null;
-  }
-
   // Separate buildingMap (for 311 Hall + Stairwell + Elevator) + procedural 256x256 terrain + diffMap
   const buildingMap = new Map(); // key -> blockId or "__AIR__"
   const diffMap = new Map();     // key -> blockId or "__DEL__"
@@ -2146,28 +2133,6 @@
     const detail = smoothNoise2D(x * 0.115 - 3.7, z * 0.115 + 5.9) * 3.8;
     const targetH = 1 + ridge + detail;
     return Math.max(1, Math.min(14, Math.round(2 + blend * (targetH - 2))));
-  }
-
-  function getNaturalTreeBlockAt(x, y, z, surfH) {
-    const cellX = Math.floor(x / 7);
-    const cellZ = Math.floor(z / 7);
-    const chance = hash2D(cellX * 19 + 5, cellZ * 23 + 9);
-    if (chance > 0.42) return null;
-    const tx = cellX * 7 + 2 + Math.floor(hash2D(cellX, cellZ) * 3);
-    const tz = cellZ * 7 + 2 + Math.floor(hash2D(cellZ + 17, cellX + 3) * 3);
-    if (Math.hypot(tx, tz) < 76) return null;
-    const baseH = terrainHeightAt(tx, tz);
-    if (baseH > 9) return null;
-    const dx = Math.abs(x - tx);
-    const dz = Math.abs(z - tz);
-    if (dx === 0 && dz === 0 && y > baseH && y <= baseH + 4) return "wood";
-    if (y >= baseH + 4 && y <= baseH + 6) {
-      const r = y === baseH + 6 ? 1 : 2;
-      if (dx <= r && dz <= r && !(y === baseH + 5 && dx === 2 && dz === 2)) {
-        return "leaves";
-      }
-    }
-    return null;
   }
 
   function getBaseBlockAt(x, y, z) {
@@ -4059,7 +4024,7 @@
     return String(s || "").replace(/[\s_-]+/g, "").toLowerCase();
   }
 
-  function isHuiyeolIdentity(name, ghLogin) {
+  function isAdminIdentity(name, ghLogin) {
     if (ghLogin) return normKey(ghLogin) === "polar2251";
     return false;
   }
@@ -4076,7 +4041,12 @@
         return LAB_FACE_UV_BY_KEY[normKey(linkedKo)];
       }
     }
-    return LAB_FACE_UV_BY_KEY[normKey(ghLogin)] || LAB_FACE_UV_BY_KEY[normKey(name)] || "";
+    return (
+      (core && typeof core.lookupFaceUvByName === "function" && (core.lookupFaceUvByName(ghLogin) || core.lookupFaceUvByName(name))) ||
+      LAB_FACE_UV_BY_KEY[normKey(ghLogin)] ||
+      LAB_FACE_UV_BY_KEY[normKey(name)] ||
+      ""
+    );
   }
 
   function renderMemberLinkBox() {
@@ -4112,7 +4082,7 @@
         memberLinkSelect.innerHTML = "";
         const ph = document.createElement("option");
         ph.value = "";
-        ph.textContent = "본인 이름 선택 (공식 명단 14명)";
+        ph.textContent = `본인 이름 선택 (공식 명단 ${core.OFFICIAL_LAB_ROSTER.length}명)`;
         memberLinkSelect.appendChild(ph);
         core.OFFICIAL_LAB_ROSTER.forEach((m) => {
           const opt = document.createElement("option");
@@ -4392,7 +4362,7 @@
     if (nextAvatarUrl !== undefined) authState.avatarUrl = cleanGh ? String(nextAvatarUrl || "").trim() : "";
     else if (!cleanGh) authState.avatarUrl = "";
     authState.faceUv = cleanGh ? resolveMemberFaceUv(authState.name, cleanGh) : "";
-    authState.isHuiyeol = isHuiyeolIdentity(authState.name, cleanGh);
+    authState.isHuiyeol = isAdminIdentity(authState.name, cleanGh);
     try {
       if (cleanGh) localStorage.setItem(PLAYER_NAME_KEY, authState.name);
       else localStorage.removeItem(PLAYER_NAME_KEY);
@@ -4651,7 +4621,6 @@
     const coatMat = new THREE.MeshStandardMaterial({ color: "#f1f5f9", roughness: 0.78 });
     const pantMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.88 });
     const skinMat = new THREE.MeshStandardMaterial({ color: "#f2d2c0", roughness: 0.75 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.78 });
 
     const bodyPivot = new THREE.Group();
     bodyPivot.rotation.order = "YXZ";
@@ -4912,15 +4881,34 @@
   let localAvatarSig = "";
   let localWalkPhase = 0;
 
+  function disposeAvatarGroup(entry) {
+    if (!entry) return;
+    if (entry.grp) scene.remove(entry.grp);
+    if (entry.headTex && typeof entry.headTex.dispose === "function") entry.headTex.dispose();
+    if (entry.headMat && typeof entry.headMat.dispose === "function") entry.headMat.dispose();
+    if (entry.tag && entry.tag.material) {
+      if (entry.tag.material.map) entry.tag.material.map.dispose();
+      entry.tag.material.dispose();
+    }
+    if (entry.speechSprite && entry.speechSprite.material) {
+      if (entry.speechSprite.material.map) entry.speechSprite.material.map.dispose();
+      entry.speechSprite.material.dispose();
+    }
+    if (entry.grp) {
+      const disposedMats = new Set();
+      entry.grp.traverse((obj) => {
+        if (!obj.userData.sharedGeo && obj.geometry && typeof obj.geometry.dispose === "function") obj.geometry.dispose();
+        if (!obj.userData.sharedMat && obj.material && obj !== entry.tag && obj !== entry.speechSprite && !Array.isArray(obj.material) && !disposedMats.has(obj.material)) {
+          disposedMats.add(obj.material);
+          if (typeof obj.material.dispose === "function") obj.material.dispose();
+        }
+      });
+    }
+  }
+
   function disposeLocalPlayerAvatar() {
     if (!localPlayerAvatar) return;
-    scene.remove(localPlayerAvatar.grp);
-    if (localPlayerAvatar.headTex && typeof localPlayerAvatar.headTex.dispose === "function") localPlayerAvatar.headTex.dispose();
-    if (localPlayerAvatar.headMat && typeof localPlayerAvatar.headMat.dispose === "function") localPlayerAvatar.headMat.dispose();
-    if (localPlayerAvatar.tag && localPlayerAvatar.tag.material) {
-      if (localPlayerAvatar.tag.material.map) localPlayerAvatar.tag.material.map.dispose();
-      localPlayerAvatar.tag.material.dispose();
-    }
+    disposeAvatarGroup(localPlayerAvatar);
     localPlayerAvatar = null;
     localAvatarSig = "";
   }
@@ -5097,25 +5085,7 @@
   function removeRemoteAvatar(cid) {
     const entry = remotePlayers.get(cid);
     if (!entry) return;
-    scene.remove(entry.grp);
-    if (entry.headTex && typeof entry.headTex.dispose === "function") entry.headTex.dispose();
-    if (entry.headMat && typeof entry.headMat.dispose === "function") entry.headMat.dispose();
-    if (entry.tag && entry.tag.material) {
-      if (entry.tag.material.map) entry.tag.material.map.dispose();
-      entry.tag.material.dispose();
-    }
-    if (entry.speechSprite && entry.speechSprite.material) {
-      if (entry.speechSprite.material.map) entry.speechSprite.material.map.dispose();
-      entry.speechSprite.material.dispose();
-    }
-    const disposedMats = new Set();
-    entry.grp.traverse((obj) => {
-      if (!obj.userData.sharedGeo && obj.geometry && typeof obj.geometry.dispose === "function") obj.geometry.dispose();
-      if (!obj.userData.sharedMat && obj.material && obj !== entry.tag && !Array.isArray(obj.material) && !disposedMats.has(obj.material)) {
-        disposedMats.add(obj.material);
-        if (typeof obj.material.dispose === "function") obj.material.dispose();
-      }
-    });
+    disposeAvatarGroup(entry);
     remotePlayers.delete(cid);
     updateOnlineCountUI();
   }
@@ -6482,6 +6452,12 @@
     return false;
   }
 
+  function findRoomInteriorAt(px, py, pz) {
+    return ROOMS_META.find(
+      (r) => px >= r.x0 && px <= r.x1 + 1 && pz >= r.z0 && pz <= r.z1 + 1 && py >= r.y0 - 0.5 && py <= r.y1 + 1
+    ) || null;
+  }
+
   function canEditPropAt(px, py, pz) {
     if (authState.isHuiyeol) return { ok: true };
     if (isPersonalWorld()) {
@@ -6491,17 +6467,7 @@
     if (authState.isGuest) {
       return { ok: false, reason: "게스트는 개인 월드에서만 가구를 배치할 수 있습니다." };
     }
-    const bx = Math.floor(px);
-    const by = Math.floor(py + 0.1);
-    const bz = Math.floor(pz);
-    let insideRoom = null;
-    for (let i = 0; i < ROOMS_META.length; i++) {
-      const r = ROOMS_META[i];
-      if (bx >= r.x0 && bx <= r.x1 && bz >= r.z0 && bz <= r.z1 && by >= r.y0 && by <= r.y1) {
-        insideRoom = r;
-        break;
-      }
-    }
+    const insideRoom = findRoomInteriorAt(px, py, pz);
     if (insideRoom) {
       const info = roomAssignments[insideRoom.id] || { owner: "", ownerKey: "" };
       if (!info.ownerKey) {
@@ -6516,9 +6482,7 @@
 
   function getUnclaimedRoomReason(p) {
     if (authState.isHuiyeol || isPersonalWorld()) return "";
-    const room = ROOMS_META.find(
-      (r) => p.x >= r.x0 && p.x <= r.x1 + 1 && p.z >= r.z0 && p.z <= r.z1 + 1 && p.y >= r.y0 - 0.5 && p.y <= r.y1 + 1
-    );
+    const room = findRoomInteriorAt(p.x, p.y, p.z);
     if (!room || (roomAssignments[room.id] && roomAssignments[room.id].ownerKey)) return "";
     return `ROOM ${room.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.`;
   }
@@ -6763,6 +6727,7 @@
   // Sends a prop that was already changed locally; onRefused(prop) puts it back if the server says no.
   function sendPropUpsert(entry, onRefused) {
     if (!canSyncPropEdits()) return;
+    const reqWorldId = currentWorldId;
     postAction({
       action: "prop_upsert",
       name: authState.name,
@@ -6778,7 +6743,7 @@
         meta: entry.meta || undefined
       }
     }).then(async (res) => {
-      if (!res) return;
+      if (!res || currentWorldId !== reqWorldId) return;
       if (res.ok) {
         const okJson = await res.json().catch(() => null);
         const savedMeta = okJson && okJson.prop && okJson.prop.meta;
@@ -7238,13 +7203,14 @@
     if (selectedProp && selectedProp.id === targetProp.id) selectedProp = null;
     savePlacedProps();
     if (!fromRemote && canSyncPropEdits()) {
+      const reqWorldId = currentWorldId;
       postAction({
         action: "prop_del",
         id: targetProp.id,
         name: authState.name,
         ghLogin: authState.ghLogin
       }).then(async (res) => {
-        if (!res || res.ok || res.status < 400 || res.status >= 500) return;
+        if (!res || currentWorldId !== reqWorldId || res.ok || res.status < 400 || res.status >= 500) return;
         if (!placedProps.some((p) => p.id === savedRec.id)) {
           addPropInstanceFromData(savedRec);
         }
@@ -7565,7 +7531,9 @@
 
   function startHoldDeleteProp(targetProp) {
     if (!targetProp) return;
-    if (targetProp.ownerKey && !isMyOwnerKey(targetProp.ownerKey) && !authState.isHuiyeol && !isMyPersonalWorld()) {
+    const targetRoom = !isPersonalWorld() ? findRoomInteriorAt(targetProp.x, targetProp.y, targetProp.z) : null;
+    const isInOwnRoom = Boolean(targetRoom && roomAssignments[targetRoom.id] && isRoomMember(roomAssignments[targetRoom.id]));
+    if (targetProp.ownerKey && !isMyOwnerKey(targetProp.ownerKey) && !authState.isHuiyeol && !isMyPersonalWorld() && !isInOwnRoom) {
       showToast("다른 사람의 가구는 삭제할 수 없습니다.");
       return;
     }
@@ -7977,7 +7945,6 @@
         currentWorldMeta = mergeWorldMeta(currentWorldMeta, msg.worldMeta);
         if (typeof syncPortalModalUI === "function") syncPortalModalUI();
       }
-      healSavedBuildingDiff();
       rebuildAllLoadedChunks();
       applyTimeOfDay();
       updateRoomHud();
@@ -8178,7 +8145,8 @@
       clearAllPlacedProps();
       roomDoors.forEach((d) => { d.isOpen = false; });
       try {
-        localStorage.removeItem(PROPS_STORAGE_KEY);
+        localStorage.removeItem(`${STORAGE_KEY}_${currentWorldId}`);
+        localStorage.removeItem(`${PROPS_STORAGE_KEY}_${currentWorldId}`);
       } catch (_) {}
       if (msg.rooms && typeof msg.rooms === "object") {
         roomAssignments = msg.rooms;
@@ -8211,6 +8179,12 @@
       try {
         old.close(1000, "logout");
       } catch (_) {}
+    }
+    if (mpEventSource) {
+      try {
+        mpEventSource.close();
+      } catch (_) {}
+      mpEventSource = null;
     }
     multiplayerConnected = false;
     updateOnlineCountUI();
@@ -8789,13 +8763,14 @@
   // Sends an edit that was already applied locally and puts the cell back if the server refuses it.
   function sendBlockEdit(edit, prevDiffVal, prevGuestRec, onRefused) {
     const key = kOf(edit.x, edit.y, edit.z);
+    const reqWorldId = currentWorldId;
     postAction(Object.assign({
       action: "block",
       name: authState.name,
       ghLogin: authState.ghLogin,
       adminOverride: Boolean(authState.isHuiyeol && adminDestroyMode)
     }, edit)).then(async (res) => {
-      if (!res || res.ok || res.status < 400 || res.status >= 500) return;
+      if (!res || currentWorldId !== reqWorldId || res.ok || res.status < 400 || res.status >= 500) return;
       if (prevDiffVal === undefined) deleteDiffEntry(key);
       else setDiffEntry(key, prevDiffVal);
       if (prevGuestRec === undefined) guestPlacedBlocks.delete(key);
@@ -9437,7 +9412,7 @@
       setMenuOpen(true);
       return;
     }
-    if (!mpWs) connectMultiplayer();
+    if (!mpWs && !mpEventSource) connectMultiplayer();
     hasStartedOnce = true;
     lastActivityAt = Date.now();
     setMenuOpen(false);
@@ -10330,13 +10305,25 @@
         btnRevoke.textContent = "세션 차단";
         btnRevoke.addEventListener("click", async () => {
           if (!window.confirm(`${item.name} (${item.email})의 활성 세션을 즉시 차단할까요?`)) return;
-          await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
-            body: JSON.stringify({ action: "revoke", email: item.email })
-          });
-          showToast(`${item.name}님의 세션을 차단했습니다.`);
-          loadAdminVisitorLogs();
+          btnRevoke.disabled = true;
+          try {
+            const res = await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
+              body: JSON.stringify({ action: "revoke", email: item.email })
+            });
+            const j = await res.json().catch(() => null);
+            if (!res.ok || (j && j.ok === false)) {
+              showToast((j && j.error) || `세션 차단 실패 (HTTP ${res.status})`);
+              return;
+            }
+            showToast(`${item.name}님의 세션을 차단했습니다.`);
+            loadAdminVisitorLogs();
+          } catch (_) {
+            showToast("네트워크 오류로 세션을 차단하지 못했습니다.");
+          } finally {
+            btnRevoke.disabled = false;
+          }
         });
         actions.appendChild(btnRevoke);
 
@@ -10346,12 +10333,24 @@
         btnDel.style.cssText = "font-size:11px;padding:4px 8px;";
         btnDel.textContent = "기록 삭제";
         btnDel.addEventListener("click", async () => {
-          await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
-            body: JSON.stringify({ action: "delete", id: item.id })
-          });
-          loadAdminVisitorLogs();
+          btnDel.disabled = true;
+          try {
+            const res = await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
+              body: JSON.stringify({ action: "delete", id: item.id })
+            });
+            const j = await res.json().catch(() => null);
+            if (!res.ok || (j && j.ok === false)) {
+              showToast((j && j.error) || `기록 삭제 실패 (HTTP ${res.status})`);
+              return;
+            }
+            loadAdminVisitorLogs();
+          } catch (_) {
+            showToast("네트워크 오류로 기록을 삭제하지 못했습니다.");
+          } finally {
+            btnDel.disabled = false;
+          }
         });
         actions.appendChild(btnDel);
 
@@ -11136,9 +11135,10 @@
     }
     if (!confirmWorldReset() || !(await requestWorldReset())) return;
     try {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(PROPS_STORAGE_KEY);
+      localStorage.removeItem(`${STORAGE_KEY}_${currentWorldId}`);
+      localStorage.removeItem(`${PROPS_STORAGE_KEY}_${currentWorldId}`);
     } catch (_) {}
+    editUndoStack.length = 0;
     if (sittingSeat) sittingSeat = null;
     if (grabbedProp) cancelGrabbedProp();
     placedProps.forEach((p) => {
@@ -11157,7 +11157,7 @@
     });
     player.x = 0.0;
     player.y = 3.0;
-    player.z = 16.5;
+    player.z = isPersonalWorld() ? 7.0 : 16.5;
     player.vx = 0;
     player.vy = 0;
     player.vz = 0;
@@ -11333,6 +11333,7 @@
       let targetFov = sprint && fwd > 0 ? 78 : 72;
       if (fwd > 0 && actVeh === "rocket_chair") targetFov = 86;
       else if (fwd > 0 && actVeh === "scooter") targetFov = 81;
+      else if (fwd > 0 && actVeh === "kart") targetFov = 80;
       else if (fwd > 0 && actVeh === "bike") targetFov = 77;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 12);
@@ -11486,6 +11487,12 @@
             }
           }
         }
+      } else if (rVeh === "kart") {
+        entry.bodyPivot.position.y = 0.10;
+        entry.legL.rotation.x += (-1.25 - entry.legL.rotation.x) * Math.min(1, dt * 14);
+        entry.legR.rotation.x += (-1.25 - entry.legR.rotation.x) * Math.min(1, dt * 14);
+        entry.armL.rotation.x += (-0.55 - entry.armL.rotation.x) * Math.min(1, dt * 14);
+        if (!isSmoking) entry.armR.rotation.x += (-0.55 - entry.armR.rotation.x) * Math.min(1, dt * 14);
       } else if (rVeh === "scooter") {
         entry.bodyPivot.position.y = 0.14;
         entry.legL.rotation.x *= 0.85;
@@ -12045,13 +12052,18 @@
     if (sittingSeat) toggleSit();
     cancelGrabbedProp();
 
-    // Disconnect old WebSocket cleanly
+    // Disconnect old WebSocket / SSE cleanly
+    _clearMpPending("월드 전환");
     if (mpReconnectTimer) { clearTimeout(mpReconnectTimer); mpReconnectTimer = null; }
     if (mpHeartbeatTimer) { clearInterval(mpHeartbeatTimer); mpHeartbeatTimer = null; }
     if (mpWs) {
       const oldWs = mpWs;
       mpWs = null;
       try { oldWs.close(1000, "switch_world"); } catch (_) {}
+    }
+    if (mpEventSource) {
+      try { mpEventSource.close(); } catch (_) {}
+      mpEventSource = null;
     }
     multiplayerConnected = false;
     Array.from(remotePlayers.keys()).forEach((cid) => removeRemoteAvatar(cid));

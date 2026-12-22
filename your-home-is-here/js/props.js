@@ -32,74 +32,110 @@
   }
 
   function createSharedMaterials() {
-    const woodTex = makeCanvasTex(64, 128, (ctx, w, h) => {
-      for (let x = 0; x < w; x++) {
-        const grain = x % 6 === 0 ? "#4e271b" : x % 2 === 0 ? "#6e3927" : "#7d4330";
-        for (let y = 0; y < h; y += 2) {
-          ctx.fillStyle = jitterRgb(grain, x * 13 + y * 5, 10);
-          ctx.fillRect(x, y, 1, 2);
-        }
-      }
-    });
-    const darkWoodTex = makeCanvasTex(64, 64, (ctx, w, h) => {
-      for (let x = 0; x < w; x++) {
-        const grain = x % 5 === 0 ? "#361b12" : "#4e281b";
-        for (let y = 0; y < h; y += 2) {
-          ctx.fillStyle = jitterRgb(grain, x * 17 + y * 9, 8);
-          ctx.fillRect(x, y, 1, 2);
-        }
-      }
-    });
-    const plinthTex = makeCanvasTex(64, 64, (ctx, w, h) => {
-      for (let y = 0; y < h; y += 2) {
-        for (let x = 0; x < w; x += 2) {
-          ctx.fillStyle = jitterRgb("#e5e7eb", x * 19 + y * 11, 8);
-          ctx.fillRect(x, y, 2, 2);
-        }
-      }
-      ctx.fillStyle = "rgba(100,116,139,0.22)";
-      ctx.fillRect(0, h - 6, w, 6);
-    });
-    const padTex = makeCanvasTex(
-      128,
-      128,
-      (ctx, w, h) => {
-        for (let y = 0; y < h; y += 2) {
-          for (let x = 0; x < w; x += 2) {
-            ctx.fillStyle = jitterRgb("#c9b99c", x * 7 + y * 23, 12);
-            ctx.fillRect(x, y, 2, 2);
+    let _woodTex = null;
+    const getWoodTex = () => {
+      if (!_woodTex) {
+        _woodTex = makeCanvasTex(64, 128, (ctx, w, h) => {
+          for (let x = 0; x < w; x++) {
+            const grain = x % 6 === 0 ? "#4e271b" : x % 2 === 0 ? "#6e3927" : "#7d4330";
+            for (let y = 0; y < h; y += 2) {
+              ctx.fillStyle = jitterRgb(grain, x * 13 + y * 5, 10);
+              ctx.fillRect(x, y, 1, 2);
+            }
           }
-        }
-        ctx.strokeStyle = "rgba(100, 116, 139, 0.28)";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(1, 1, w - 2, h - 2);
-      },
-      4,
-      2
-    );
-    const benchSlatTex = makeCanvasTex(128, 32, (ctx, w, h) => {
-      for (let y = 0; y < h; y++) {
-        const col = y % 7 === 0 ? "#b8bec6" : "#d9dfe5";
-        for (let x = 0; x < w; x += 2) {
-          ctx.fillStyle = jitterRgb(col, x * 11 + y * 29, 7);
-          ctx.fillRect(x, y, 2, 1);
-        }
+        });
       }
-    });
-    const roofTex = makeCanvasTex(
-      128,
-      128,
-      (ctx, w, h) => {
-        ctx.fillStyle = "#3f2e28";
-        ctx.fillRect(0, 0, w, h);
-        for (let x = 0; x < w; x += 8) {
-          ctx.fillStyle = x % 16 === 0 ? "#2d201c" : "#4b3831";
-          ctx.fillRect(x, 0, 5, h);
-        }
-      },
-      6,
-      3
-    );
+      return _woodTex;
+    };
+    let _darkWoodTex = null;
+    const getDarkWoodTex = () => {
+      if (!_darkWoodTex) {
+        _darkWoodTex = makeCanvasTex(64, 64, (ctx, w, h) => {
+          for (let x = 0; x < w; x++) {
+            const grain = x % 5 === 0 ? "#361b12" : "#4e281b";
+            for (let y = 0; y < h; y += 2) {
+              ctx.fillStyle = jitterRgb(grain, x * 17 + y * 9, 8);
+              ctx.fillRect(x, y, 1, 2);
+            }
+          }
+        });
+      }
+      return _darkWoodTex;
+    };
+    let _plinthTex = null;
+    const getPlinthTex = () => {
+      if (!_plinthTex) {
+        _plinthTex = makeCanvasTex(64, 64, (ctx, w, h) => {
+          for (let y = 0; y < h; y += 2) {
+            for (let x = 0; x < w; x += 2) {
+              ctx.fillStyle = jitterRgb("#e5e7eb", x * 19 + y * 11, 8);
+              ctx.fillRect(x, y, 2, 2);
+            }
+          }
+          ctx.fillStyle = "rgba(100,116,139,0.22)";
+          ctx.fillRect(0, h - 6, w, 6);
+        });
+      }
+      return _plinthTex;
+    };
+    let _padTex = null;
+    const getPadTex = () => {
+      if (!_padTex) {
+        _padTex = makeCanvasTex(
+          128,
+          128,
+          (ctx, w, h) => {
+            for (let y = 0; y < h; y += 2) {
+              for (let x = 0; x < w; x += 2) {
+                ctx.fillStyle = jitterRgb("#c9b99c", x * 7 + y * 23, 12);
+                ctx.fillRect(x, y, 2, 2);
+              }
+            }
+            ctx.strokeStyle = "rgba(100, 116, 139, 0.28)";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(1, 1, w - 2, h - 2);
+          },
+          4,
+          2
+        );
+      }
+      return _padTex;
+    };
+    let _benchSlatTex = null;
+    const getBenchSlatTex = () => {
+      if (!_benchSlatTex) {
+        _benchSlatTex = makeCanvasTex(128, 32, (ctx, w, h) => {
+          for (let y = 0; y < h; y++) {
+            const col = y % 7 === 0 ? "#b8bec6" : "#d9dfe5";
+            for (let x = 0; x < w; x += 2) {
+              ctx.fillStyle = jitterRgb(col, x * 11 + y * 29, 7);
+              ctx.fillRect(x, y, 2, 1);
+            }
+          }
+        });
+      }
+      return _benchSlatTex;
+    };
+    let _roofTex = null;
+    const getRoofTex = () => {
+      if (!_roofTex) {
+        _roofTex = makeCanvasTex(
+          128,
+          128,
+          (ctx, w, h) => {
+            ctx.fillStyle = "#3f2e28";
+            ctx.fillRect(0, 0, w, h);
+            for (let x = 0; x < w; x += 8) {
+              ctx.fillStyle = x % 16 === 0 ? "#2d201c" : "#4b3831";
+              ctx.fillRect(x, 0, 5, h);
+            }
+          },
+          6,
+          3
+        );
+      }
+      return _roofTex;
+    };
 
     const plaqueTex = makeCanvasTex(256, 96, (ctx, w, h) => {
       ctx.fillStyle = "#0f172a";
@@ -150,14 +186,14 @@
         : null;
 
     return {
-      timberMat: pbr("wood_panel", { color: 0xb07c56 }) || new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.68, metalness: 0.03 }),
-      darkTimberMat: pbr("dark_oak") || new THREE.MeshStandardMaterial({ map: darkWoodTex, roughness: 0.64, metalness: 0.03 }),
-      plinthMat: pbr("concrete_gray", { color: 0xe2e8f0 }) || new THREE.MeshStandardMaterial({ map: plinthTex, roughness: 0.88, metalness: 0.04 }),
-      padMat: pbr("concrete_gray", { color: 0xd9cbb4, repU: 4, repV: 2 }) || new THREE.MeshStandardMaterial({ map: padTex, roughness: 0.86, metalness: 0.02 }),
-      benchSlatMat: pbr("planks", { color: 0xdbe2ea }) || new THREE.MeshStandardMaterial({ map: benchSlatTex, roughness: 0.62, metalness: 0.04 }),
+      timberMat: pbr("wood_panel", { color: 0xb07c56 }) || new THREE.MeshStandardMaterial({ map: getWoodTex(), roughness: 0.68, metalness: 0.03 }),
+      darkTimberMat: pbr("dark_oak") || new THREE.MeshStandardMaterial({ map: getDarkWoodTex(), roughness: 0.64, metalness: 0.03 }),
+      plinthMat: pbr("concrete_gray", { color: 0xe2e8f0 }) || new THREE.MeshStandardMaterial({ map: getPlinthTex(), roughness: 0.88, metalness: 0.04 }),
+      padMat: pbr("concrete_gray", { color: 0xd9cbb4, repU: 4, repV: 2 }) || new THREE.MeshStandardMaterial({ map: getPadTex(), roughness: 0.86, metalness: 0.02 }),
+      benchSlatMat: pbr("planks", { color: 0xdbe2ea }) || new THREE.MeshStandardMaterial({ map: getBenchSlatTex(), roughness: 0.62, metalness: 0.04 }),
       ironMat: pbr("dark_steel", { color: 0x3b4452, metalness: 0.78 }) || new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.42, metalness: 0.72, envMapIntensity: 1.15 }),
-      roofMat: pbr("corrugated_roof", { repU: 5, repV: 2 }) || new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.80, metalness: 0.05 }),
-      soffitMat: pbr("dark_oak", { side: THREE.DoubleSide }) || new THREE.MeshStandardMaterial({ map: darkWoodTex, roughness: 0.72, metalness: 0.02, side: THREE.DoubleSide }),
+      roofMat: pbr("corrugated_roof", { repU: 5, repV: 2 }) || new THREE.MeshStandardMaterial({ map: getRoofTex(), roughness: 0.80, metalness: 0.05 }),
+      soffitMat: pbr("dark_oak", { side: THREE.DoubleSide }) || new THREE.MeshStandardMaterial({ map: getDarkWoodTex(), roughness: 0.72, metalness: 0.02, side: THREE.DoubleSide }),
       steelMat: pbr("brushed_steel") || new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.82, envMapIntensity: 1.25 }),
       darkSteelMat: pbr("dark_steel") || new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.36, metalness: 0.75, envMapIntensity: 1.15 }),
       lampGlowMat: new THREE.MeshBasicMaterial({ color: 0xfef3c7 }),
@@ -2051,14 +2087,28 @@
       );
     });
     const extraOutdoor = [
-      { id: "ashtray_bin", name: "재떨이 쓰레기통", cat: "야외", halfX: 0.25, halfZ: 0.25, height: 0.9, fn: createAshtrayBin },
-      { id: "street_lamp", name: "가로등", cat: "야외", halfX: 0.22, halfZ: 0.22, height: 4.0, fn: createStreetLamp },
-      { id: "smoking_pavilion", name: "흡연 부스", cat: "야외", halfX: 2.2, halfZ: 1.5, height: 2.8, fn: createSmokingPavilion }
+      { id: "ashtray_bin", name: "재떨이 쓰레기통", cat: "야외", halfX: 0.25, halfZ: 0.25, height: 0.9, factory: () => ({ group: createAshtrayBin(getSharedMats()), light: null }) },
+      { id: "street_lamp", name: "가로등", cat: "야외", halfX: 0.22, halfZ: 0.22, height: 4.0, factory: () => createStreetLamp(getSharedMats()) },
+      {
+        id: "smoking_pavilion",
+        name: "흡연 부스",
+        cat: "야외",
+        halfX: 2.2,
+        halfZ: 1.5,
+        height: 2.8,
+        factory: () => {
+          const built = createSmokingPavilion(0, 0, 0);
+          return { group: built.group, light: (built.lights && built.lights[0]) || null };
+        }
+      }
     ];
     extraOutdoor.forEach((ex) => {
       window.YHIHRegistry.registerProp(
         { id: ex.id, name: ex.name, cat: ex.cat, halfX: ex.halfX, halfZ: ex.halfZ, height: ex.height, tags: ["prop", "outdoor"], games: ["all"] },
-        () => ({ group: ex.fn(getSharedMats()), def: ex, light: null })
+        () => {
+          const out = ex.factory();
+          return { group: out.group, def: ex, light: out.light || null };
+        }
       );
     });
   }

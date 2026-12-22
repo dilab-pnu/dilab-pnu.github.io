@@ -28,7 +28,6 @@
       sleeve: new THREE.BoxGeometry(0.18, 0.56, 0.20),
       hand: new THREE.BoxGeometry(0.16, 0.14, 0.18),
       head: new THREE.SphereGeometry(0.285, 22, 16),
-      hair: new THREE.SphereGeometry(0.295, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
       sproutStem: new THREE.CylinderGeometry(0.018, 0.022, 0.22, 6),
       sproutLeaf: new THREE.BoxGeometry(0.14, 0.03, 0.09),
       boostRing: new THREE.RingGeometry(0.54, 0.76, 22),
@@ -622,7 +621,6 @@
     const coatMat = new THREE.MeshStandardMaterial({ color: o.isPI ? "#e2e8f0" : "#f1f5f9", roughness: 0.74 });
     const pantMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.86 });
     const skinMat = new THREE.MeshStandardMaterial({ color: "#f2d2c0", roughness: 0.75 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: o.hairHex || "#1e293b", roughness: 0.78 });
 
     const bodyPivot = new THREE.Group();
     bodyPivot.rotation.order = "YXZ";
@@ -802,7 +800,7 @@
       armL,
       armR,
       nameSprite,
-      bubbleSprite,
+      get bubbleSprite() { return bubbleSprite; },
       sproutGroup,
       boostFx,
       boostMat,

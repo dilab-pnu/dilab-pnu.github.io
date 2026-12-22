@@ -4,16 +4,17 @@
 
 (function () {
   const ORG_NAME = "dilab-pnu";
-  const REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
-  const LEGACY_LOCAL_KEY = "dilab_cal_skeleton_v1";
+  const LOCAL_PREVIEW_KEY = "dilab_cal_skeleton_v1";
   const REMOTE_CACHE_KEY = "dilab_cal_remote_cache_v1";
   const MEMBER_PROFILE_KEY = "dilab_member_profile_v1";
   const NOTIF_CACHE_KEY = "dilab_board_notifications_v1";
   const PWA_START_KEY = "dilab_pwa_start_calendar";
-  const CALENDAR_SHARE_URL = "https://dilab-pnu.github.io/#calendar";
   const CALENDAR_QR_SVG = '<svg class="cal-pwa-qr-svg" viewBox="-4 -4 37 37" shape-rendering="crispEdges" role="img" aria-label="DI Lab 캘린더 접속 QR 코드"><rect x="-4" y="-4" width="37" height="37" fill="#ffffff"/><path d="M0 0h7v1h-7zM10 0h1v1h-1zM15 0h1v1h-1zM19 0h1v1h-1zM22 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h2v1h-2zM11 1h2v1h-2zM15 1h5v1h-5zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM10 2h1v1h-1zM14 2h1v1h-1zM16 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h3v1h-3zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM9 3h1v1h-1zM11 3h1v1h-1zM13 3h1v1h-1zM15 3h1v1h-1zM18 3h1v1h-1zM22 3h1v1h-1zM24 3h3v1h-3zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h3v1h-3zM12 4h4v1h-4zM18 4h2v1h-2zM22 4h1v1h-1zM24 4h3v1h-3zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM11 5h2v1h-2zM14 5h2v1h-2zM19 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h7v1h-7zM9 7h1v1h-1zM11 7h1v1h-1zM15 7h3v1h-3zM19 7h2v1h-2zM0 8h1v1h-1zM2 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM16 8h3v1h-3zM24 8h1v1h-1zM27 8h1v1h-1zM0 9h1v1h-1zM7 9h5v1h-5zM13 9h1v1h-1zM16 9h1v1h-1zM20 9h3v1h-3zM25 9h1v1h-1zM28 9h1v1h-1zM1 10h8v1h-8zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h2v1h-2zM22 10h3v1h-3zM26 10h3v1h-3zM0 11h1v1h-1zM3 11h3v1h-3zM7 11h4v1h-4zM13 11h2v1h-2zM16 11h2v1h-2zM19 11h1v1h-1zM21 11h3v1h-3zM27 11h1v1h-1zM2 12h1v1h-1zM4 12h7v1h-7zM14 12h4v1h-4zM19 12h2v1h-2zM22 12h1v1h-1zM25 12h1v1h-1zM27 12h2v1h-2zM3 13h3v1h-3zM8 13h3v1h-3zM12 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM20 13h3v1h-3zM25 13h1v1h-1zM28 13h1v1h-1zM0 14h3v1h-3zM6 14h3v1h-3zM10 14h2v1h-2zM13 14h1v1h-1zM18 14h1v1h-1zM21 14h1v1h-1zM24 14h2v1h-2zM27 14h2v1h-2zM1 15h1v1h-1zM3 15h3v1h-3zM7 15h1v1h-1zM9 15h1v1h-1zM11 15h2v1h-2zM15 15h4v1h-4zM20 15h1v1h-1zM24 15h2v1h-2zM27 15h1v1h-1zM3 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM12 16h1v1h-1zM16 16h2v1h-2zM20 16h3v1h-3zM25 16h1v1h-1zM27 16h2v1h-2zM1 17h2v1h-2zM4 17h2v1h-2zM8 17h1v1h-1zM10 17h1v1h-1zM13 17h1v1h-1zM16 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM25 17h2v1h-2zM28 17h1v1h-1zM0 18h1v1h-1zM2 18h2v1h-2zM6 18h2v1h-2zM9 18h1v1h-1zM11 18h2v1h-2zM14 18h1v1h-1zM16 18h2v1h-2zM20 18h1v1h-1zM22 18h3v1h-3zM27 18h2v1h-2zM1 19h5v1h-5zM7 19h2v1h-2zM12 19h7v1h-7zM20 19h2v1h-2zM23 19h3v1h-3zM27 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM8 20h2v1h-2zM11 20h2v1h-2zM14 20h11v1h-11zM8 21h1v1h-1zM11 21h1v1h-1zM14 21h1v1h-1zM16 21h1v1h-1zM19 21h2v1h-2zM24 21h1v1h-1zM26 21h3v1h-3zM0 22h7v1h-7zM11 22h1v1h-1zM13 22h1v1h-1zM17 22h1v1h-1zM19 22h2v1h-2zM22 22h1v1h-1zM24 22h2v1h-2zM27 22h2v1h-2zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h1v1h-1zM15 23h1v1h-1zM17 23h4v1h-4zM24 23h2v1h-2zM0 24h1v1h-1zM2 24h3v1h-3zM6 24h1v1h-1zM8 24h2v1h-2zM16 24h3v1h-3zM20 24h5v1h-5zM27 24h2v1h-2zM0 25h1v1h-1zM2 25h3v1h-3zM6 25h1v1h-1zM10 25h3v1h-3zM16 25h2v1h-2zM23 25h2v1h-2zM26 25h3v1h-3zM0 26h1v1h-1zM2 26h3v1h-3zM6 26h1v1h-1zM8 26h1v1h-1zM10 26h4v1h-4zM17 26h4v1h-4zM23 26h3v1h-3zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM12 27h2v1h-2zM17 27h2v1h-2zM20 27h1v1h-1zM22 27h2v1h-2zM27 27h1v1h-1zM0 28h7v1h-7zM8 28h2v1h-2zM11 28h4v1h-4zM16 28h2v1h-2zM19 28h2v1h-2zM23 28h2v1h-2zM27 28h2v1h-2z" fill="#0f2942"/></svg>';
 
   function readCachedNotifications() {
+    if (window.DILabUtil && typeof window.DILabUtil.readCachedNotifications === "function") {
+      return window.DILabUtil.readCachedNotifications();
+    }
     try {
       const raw = window.localStorage.getItem(NOTIF_CACHE_KEY);
       const arr = raw ? JSON.parse(raw) : [];
@@ -24,6 +25,10 @@
   }
 
   function saveCachedNotifications(list) {
+    if (window.DILabUtil && typeof window.DILabUtil.saveCachedNotifications === "function") {
+      window.DILabUtil.saveCachedNotifications(list);
+      return;
+    }
     try {
       window.localStorage.setItem(NOTIF_CACHE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
     } catch (_) {}
@@ -253,10 +258,10 @@
 
   const CalendarStore = {
     loadLocal() {
-      return sortEvents(readStorageJson(LEGACY_LOCAL_KEY));
+      return sortEvents(readStorageJson(LOCAL_PREVIEW_KEY));
     },
     saveLocal(events) {
-      writeStorageJson(LEGACY_LOCAL_KEY, events);
+      writeStorageJson(LOCAL_PREVIEW_KEY, events);
     },
     upsertLocal(evItem) {
       const list = this.loadLocal();
@@ -286,10 +291,6 @@
       this.saveRemoteCache(res.events);
       return res;
     },
-    async fetchRemote(token) {
-      const res = await this.fetchRemoteFull(token);
-      return res.events;
-    },
     async saveRemoteEvent(token, evItem) {
       const res = await remoteRequest(token, "POST", { event: evItem });
       this.saveRemoteCache(res.events);
@@ -299,7 +300,7 @@
       const res = await remoteRequest(token, "POST", { events: evList });
       this.saveRemoteCache(res.events);
       try {
-        localStorage.removeItem(LEGACY_LOCAL_KEY);
+        localStorage.removeItem(LOCAL_PREVIEW_KEY);
       } catch (_) {}
       return res.events;
     },
@@ -307,9 +308,6 @@
       const res = await remoteRequest(token, "POST", { action: "delete", id });
       this.saveRemoteCache(res.events);
       return res.events;
-    },
-    loadEvents() {
-      return this.loadLocal();
     }
   };
 
@@ -510,27 +508,56 @@
     const nowStamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
     const uid = `${String(ev.id || "cal").replace(/[^a-zA-Z0-9_-]/g, "")}@dilab-pnu.github.io`;
 
-    const timeMatch = !endIso
-      ? String(ev.time || "").match(/(\d{1,2}):(\d{2})(?:\s*[~–-]\s*(\d{1,2}):(\d{2}))?/)
-      : null;
+    const parseTimePart = (rawTime) => {
+      const s = String(rawTime || "").trim();
+      const re = /(오전|오후|am|pm)?\s*(\d{1,2}):(\d{2})\s*(am|pm)?/i;
+      const m = s.match(re);
+      if (!m) return null;
+      let hh = Number(m[2]);
+      const mm = Math.min(59, Number(m[3]));
+      const mer = String(m[1] || m[4] || "").toLowerCase();
+      if (hh === 24 && mm === 0) return { mins: 24 * 60, mer: "" };
+      if ((mer === "오후" || mer === "pm") && hh < 12) hh += 12;
+      else if ((mer === "오전" || mer === "am") && hh === 12) hh = 0;
+      if (hh > 23) hh = 23;
+      return { mins: hh * 60 + mm, mer };
+    };
+    const rawTimeStr = !endIso ? String(ev.time || "").trim() : "";
+    const parts = rawTimeStr ? rawTimeStr.split(/\s*[~–-]\s*/) : [];
+    const startPart = parts[0] ? parseTimePart(parts[0]) : null;
+    const endPartRaw = parts.length >= 2 && parts[1] ? parseTimePart(parts[1]) : null;
+    const timeMatch = Boolean(startPart);
 
     const lines = ["BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${nowStamp}`];
     const ymdStart = startIso.replace(/-/g, "");
-    if (timeMatch) {
-      const sh = String(Math.min(23, Number(timeMatch[1]))).padStart(2, "0");
-      const sm = String(Math.min(59, Number(timeMatch[2]))).padStart(2, "0");
-      let eh;
-      let em;
-      if (timeMatch[3] !== undefined && timeMatch[4] !== undefined) {
-        eh = String(Math.min(23, Number(timeMatch[3]))).padStart(2, "0");
-        em = String(Math.min(59, Number(timeMatch[4]))).padStart(2, "0");
-      } else {
-        const endMin = Math.min(23 * 60 + 59, Number(sh) * 60 + Number(sm) + 60);
-        eh = String(Math.floor(endMin / 60)).padStart(2, "0");
-        em = String(endMin % 60).padStart(2, "0");
+    if (startPart) {
+      const fmtHm = (totalMins) => {
+        const clamped = ((totalMins % 1440) + 1440) % 1440;
+        return `${String(Math.floor(clamped / 60)).padStart(2, "0")}${String(clamped % 60).padStart(2, "0")}00`;
+      };
+      const startMins = startPart.mins;
+      let endMins = endPartRaw ? endPartRaw.mins : startMins + 60;
+      if (endPartRaw && !endPartRaw.mer) {
+        if (startMins >= 12 * 60 && Math.floor(endPartRaw.mins / 60) === 12) {
+          endMins = 24 * 60 + (endPartRaw.mins % 60);
+        } else if (startPart.mer && (startPart.mer === "오후" || startPart.mer === "pm") && endMins < startMins && endMins + 720 > startMins && endMins + 720 <= 1440) {
+          endMins += 720;
+        }
       }
-      lines.push(`DTSTART;TZID=Asia/Seoul:${ymdStart}T${sh}${sm}00`);
-      lines.push(`DTEND;TZID=Asia/Seoul:${ymdStart}T${eh}${em}00`);
+      const startDateOut = startMins >= 1440 ? nextIsoDate(startIso).replace(/-/g, "") : ymdStart;
+      let endDateOut = ymdStart;
+      if (endMins >= 1440) {
+        endDateOut = nextIsoDate(startIso).replace(/-/g, "");
+      } else if (endPartRaw && endMins < startMins) {
+        endDateOut = nextIsoDate(startIso).replace(/-/g, "");
+      } else if (!endPartRaw && endMins <= startMins) {
+        endDateOut = nextIsoDate(startIso).replace(/-/g, "");
+      } else if (endMins === startMins) {
+        endMins = startMins + 60;
+        if (endMins >= 1440) endDateOut = nextIsoDate(startIso).replace(/-/g, "");
+      }
+      lines.push(`DTSTART;TZID=Asia/Seoul:${startDateOut}T${fmtHm(startMins)}`);
+      lines.push(`DTEND;TZID=Asia/Seoul:${endDateOut}T${fmtHm(endMins)}`);
     } else {
       const exclEnd = nextIsoDate(endIso || startIso).replace(/-/g, "");
       lines.push(`DTSTART;VALUE=DATE:${ymdStart}`);
@@ -556,7 +583,16 @@
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       "X-WR-CALNAME:DI Lab 연구실 일정",
-      "X-WR-TIMEZONE:Asia/Seoul"
+      "X-WR-TIMEZONE:Asia/Seoul",
+      "BEGIN:VTIMEZONE",
+      "TZID:Asia/Seoul",
+      "BEGIN:STANDARD",
+      "TZOFFSETFROM:+0900",
+      "TZOFFSETTO:+0900",
+      "TZNAME:KST",
+      "DTSTART:19700101T000000",
+      "END:STANDARD",
+      "END:VTIMEZONE"
     ];
     const body = [];
     (Array.isArray(eventsList) ? eventsList : []).forEach((ev) => {
@@ -701,8 +737,14 @@
     }
   }
 
-  async function syncPushPreferences() {
+  async function syncPushPreferences(prevPrefs) {
     if (!calState.push.subscribed || !calState.push.endpoint || calState.stage !== "authorized" || !calState.token) return;
+    const revertPrefs = () => {
+      if (prevPrefs) {
+        calState.push.notifyEve = Boolean(prevPrefs.notifyEve);
+        calState.push.notifyMorning = Boolean(prevPrefs.notifyMorning);
+      }
+    };
     try {
       const reg = await ensureServiceWorkerRegistration();
       const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
@@ -723,9 +765,15 @@
       });
       if (res.ok) {
         setStatus("일정 알림 시간 설정이 저장되었습니다.", "ok");
-        renderCalendar();
+      } else {
+        revertPrefs();
+        setStatus(`알림 설정 저장 실패 (HTTP ${res.status}). 다시 시도해 주세요.`, "err");
       }
-    } catch (_) {}
+    } catch (err) {
+      revertPrefs();
+      setStatus(`알림 설정 저장 실패: ${(err && err.message) || "네트워크 오류"}`, "err");
+    }
+    renderCalendar();
   }
 
   async function disablePushNotifications() {
@@ -997,7 +1045,7 @@
     }
   }
 
-  async function syncFromRemote(allowMigrate) {
+  async function syncFromRemote(allowMigrate, isRetry) {
     if (calState.stage !== "authorized" || !calState.token) return;
     calState.syncing = true;
     renderCalendar();
@@ -1021,14 +1069,14 @@
         migratedCount > 0 ? "ok" : "info"
       );
     } catch (err) {
-      if (err && err.status === 401 && window.DILabAuth && window.DILabAuth.isSessionToken(calState.token)) {
+      if (!isRetry && err && err.status === 401 && window.DILabAuth && window.DILabAuth.isSessionToken(calState.token)) {
         const ghTok = window.DILabAuth.readToken();
         if (ghTok) {
           window.DILabAuth.clearHubSessionOnly();
           const refreshed = await window.DILabAuth.exchangeHubSession(ghTok);
           calState.token = refreshed || ghTok;
           calState.syncing = false;
-          return syncFromRemote(allowMigrate);
+          return syncFromRemote(allowMigrate, true);
         }
       }
       if (err && (err.status === 401 || err.status === 403)) {
@@ -1086,31 +1134,10 @@
   }
 
   function renderHubTabsHtml(activeTab, unreadCount, isWorkspace) {
-    const badgeHtml = unreadCount > 0 ? `<span class="members-hub-badge" title="읽지 않은 건의사항 알림 ${unreadCount}건">${unreadCount}</span>` : "";
-    return `
-      <div class="members-hub-tabs ${isWorkspace ? "in-workspace" : ""}" role="tablist" aria-label="DI Lab Members Workspace">
-        <a href="#calendar" class="members-hub-tab ${activeTab === "calendar" ? "active" : ""}" role="tab" aria-selected="${activeTab === "calendar" ? "true" : "false"}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-            <line x1="16" y1="2" x2="16" y2="6"></line>
-            <line x1="8" y1="2" x2="8" y2="6"></line>
-            <line x1="3" y1="10" x2="21" y2="10"></line>
-          </svg>
-          <span>연구실 캘린더</span>
-          <span class="members-hub-tab-en">Schedule</span>
-        </a>
-        <a href="#board" class="members-hub-tab ${activeTab === "board" ? "active" : ""}" role="tab" aria-selected="${activeTab === "board" ? "true" : "false"}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-            <line x1="8" y1="9" x2="16" y2="9"></line>
-            <line x1="8" y1="13" x2="13" y2="13"></line>
-          </svg>
-          <span>건의 게시판</span>
-          <span class="members-hub-tab-en">Suggestions</span>
-          ${badgeHtml}
-        </a>
-      </div>
-    `;
+    if (window.DILabUtil && typeof window.DILabUtil.renderHubTabsHtml === "function") {
+      return window.DILabUtil.renderHubTabsHtml(activeTab, unreadCount, isWorkspace);
+    }
+    return "";
   }
 
   function renderGateHtml() {
@@ -1252,6 +1279,9 @@
       (ev) => calState.catFilter === "all" || ev.category === calState.catFilter
     );
 
+    const monthStart = `${calState.viewYear}-${String(calState.viewMonth + 1).padStart(2, "0")}-01`;
+    const monthEndDate = new Date(calState.viewYear, calState.viewMonth + 1, 0);
+    const monthEnd = formatDateISO(monthEndDate);
     const byDate = {};
     const addDateSlot = (iso, ev) => {
       if (!iso) return;
@@ -1263,11 +1293,14 @@
       const endIso = String(ev.endDate || "").trim();
       if (!startIso) return;
       if (endIso && endIso > startIso) {
-        const cur = new Date(`${startIso}T00:00:00`);
-        const end = new Date(`${endIso}T00:00:00`);
+        if (endIso < monthStart || startIso > monthEnd) return;
+        const clampedStart = startIso > monthStart ? startIso : monthStart;
+        const clampedEnd = endIso < monthEnd ? endIso : monthEnd;
+        const cur = new Date(`${clampedStart}T00:00:00`);
+        const end = new Date(`${clampedEnd}T00:00:00`);
         if (!Number.isNaN(cur.getTime()) && !Number.isNaN(end.getTime())) {
           let guard = 0;
-          while (cur <= end && guard < 60) {
+          while (cur <= end && guard < 32) {
             addDateSlot(formatDateISO(cur), ev);
             cur.setDate(cur.getDate() + 1);
             guard += 1;
@@ -1278,10 +1311,11 @@
       addDateSlot(startIso, ev);
     });
 
-    const selectedEvents = byDate[calState.selectedDate] || [];
-    const monthStart = `${calState.viewYear}-${String(calState.viewMonth + 1).padStart(2, "0")}-01`;
-    const monthEndDate = new Date(calState.viewYear, calState.viewMonth + 1, 0);
-    const monthEnd = formatDateISO(monthEndDate);
+    const selectedEvents = visibleEvents.filter((ev) => {
+      const s = String(ev.date || "").trim();
+      const e = String(ev.endDate || ev.date || "").trim();
+      return Boolean(s) && s <= calState.selectedDate && calState.selectedDate <= (e || s);
+    });
     const upcomingMonthEvents = visibleEvents.filter((ev) => {
       const s = String(ev.date || "");
       const e = String(ev.endDate || ev.date || "");
@@ -1836,6 +1870,9 @@
         if (typeof window.__resetDILabBoardAuth === "function") {
           window.__resetDILabBoardAuth();
         }
+        if (typeof window.__resetDILabAdminAuth === "function") {
+          window.__resetDILabAdminAuth();
+        }
         if (window.DILabAuth && typeof window.DILabAuth.revokeHubSession === "function") {
           window.DILabAuth.revokeHubSession([MEMBER_PROFILE_KEY]);
         } else {
@@ -2015,15 +2052,17 @@
     const pushEveChk = document.getElementById("cal-push-eve-chk");
     if (pushEveChk) {
       pushEveChk.addEventListener("change", () => {
+        const prev = { notifyEve: calState.push.notifyEve, notifyMorning: calState.push.notifyMorning };
         calState.push.notifyEve = Boolean(pushEveChk.checked);
-        syncPushPreferences();
+        syncPushPreferences(prev);
       });
     }
     const pushMorningChk = document.getElementById("cal-push-morning-chk");
     if (pushMorningChk) {
       pushMorningChk.addEventListener("change", () => {
+        const prev = { notifyEve: calState.push.notifyEve, notifyMorning: calState.push.notifyMorning };
         calState.push.notifyMorning = Boolean(pushMorningChk.checked);
-        syncPushPreferences();
+        syncPushPreferences(prev);
       });
     }
 
@@ -2371,6 +2410,10 @@
     calState.notifications = [];
     saveCachedNotifications([]);
     calState.events = [];
+    try {
+      localStorage.removeItem(REMOTE_CACHE_KEY);
+      sessionStorage.removeItem(REMOTE_CACHE_KEY);
+    } catch (_) {}
     calState.push = {
       checked: false,
       busy: false,

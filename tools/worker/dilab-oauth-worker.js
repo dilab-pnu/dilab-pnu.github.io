@@ -13,7 +13,34 @@ const REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
 const ALLOWED_CATEGORIES = new Set(["meeting", "conference", "class", "deadline", "general"]);
 const ALLOWED_BOARD_CATEGORIES = new Set(["suggestion", "equipment", "environment", "seminar", "free"]);
 const ALLOWED_BOARD_STATUSES = new Set(["open", "reviewing", "resolved"]);
+const ALLOWED_LIKE_IDS = new Set(["superliminal", "proctor_race", "your_home_is_here"]);
 const ALLOWED_NEXT = new Set(["admin", "calendar", "board"]);
+const LIKE_BURST_WINDOW_MS = 60 * 1000;
+const LIKE_BURST_MAX = 20;
+const likeBurstMap = new Map();
+const likesSchemaPromises = new WeakMap();
+
+function sameLogin(a, b) {
+  const sa = String(a || "").trim().toLowerCase();
+  const sb = String(b || "").trim().toLowerCase();
+  return Boolean(sa) && sa === sb;
+}
+
+function ensureLikesSchema(db) {
+  if (!db) return Promise.resolve();
+  let p = likesSchemaPromises.get(db);
+  if (!p) {
+    p = db
+      .prepare("CREATE TABLE IF NOT EXISTS playground_likes (id TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0)")
+      .run()
+      .catch((err) => {
+        likesSchemaPromises.delete(db);
+        throw err;
+      });
+    likesSchemaPromises.set(db, p);
+  }
+  return p;
+}
 const SESSION_TOKEN_PREFIX = "dls_";
 const SESSION_TTL_DAYS = 180;
 const SESSION_MAX_LIFETIME_DAYS = 180;
@@ -324,7 +351,7 @@ function sanitizeEventInput(raw, fallbackAuthor) {
   const id = /^[a-zA-Z0-9_-]{3,64}$/.test(rawId)
     ? rawId
     : `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  const author = String(raw.author || fallbackAuthor || "").trim().slice(0, 60) || fallbackAuthor;
+  const author = String(fallbackAuthor || raw.author || "").trim().slice(0, 60);
   const updatedBy = String(fallbackAuthor || author || "").trim().slice(0, 60);
   const presenters = category === "meeting" ? normalizePresentersList(raw.presenters) : [];
   return { id, date, endDate: safeEndDate, category, time, title, location, author, updatedBy, presenters };
@@ -490,36 +517,41 @@ async function listUnreadBoardNotifications(db, viewerLogin) {
 }
 
 async function listBoardPosts(db, viewerLogin) {
-  const [postsRes, commentsRes] = await Promise.all([
-    db
-      .prepare(
-        "SELECT id, category, status, pinned, title, body, author_login, author_name, author_avatar, upvotes_json, created_at, updated_at FROM board_posts ORDER BY pinned DESC, created_at DESC LIMIT 200"
-      )
-      .all(),
-    db
-      .prepare(
-        "SELECT id, post_id, body, author_login, author_name, author_avatar, created_at, updated_at FROM board_comments ORDER BY created_at ASC"
-      )
-      .all()
-  ]);
-
+  const postsRes = await db
+    .prepare(
+      "SELECT id, category, status, pinned, title, body, author_login, author_name, author_avatar, upvotes_json, created_at, updated_at FROM board_posts ORDER BY pinned DESC, created_at DESC LIMIT 200"
+    )
+    .all();
+  const postRows = Array.isArray(postsRes && postsRes.results) ? postsRes.results : [];
   const commentsByPost = {};
-  const commentRows = Array.isArray(commentsRes && commentsRes.results) ? commentsRes.results : [];
-  for (const c of commentRows) {
-    if (!commentsByPost[c.post_id]) commentsByPost[c.post_id] = [];
-    commentsByPost[c.post_id].push({
-      id: c.id,
-      postId: c.post_id,
-      body: c.body,
-      authorLogin: c.author_login,
-      authorName: c.author_name,
-      authorAvatar: c.author_avatar || "",
-      createdAt: c.created_at,
-      updatedAt: c.updated_at
-    });
+  if (postRows.length > 0) {
+    const ids = postRows.map((p) => p.id).filter(Boolean);
+    for (let i = 0; i < ids.length; i += 80) {
+      const slice = ids.slice(i, i + 80);
+      const placeholders = slice.map(() => "?").join(",");
+      const commentsRes = await db
+        .prepare(
+          `SELECT id, post_id, body, author_login, author_name, author_avatar, created_at, updated_at FROM board_comments WHERE post_id IN (${placeholders}) ORDER BY created_at ASC`
+        )
+        .bind(...slice)
+        .all();
+      const commentRows = Array.isArray(commentsRes && commentsRes.results) ? commentsRes.results : [];
+      for (const c of commentRows) {
+        if (!commentsByPost[c.post_id]) commentsByPost[c.post_id] = [];
+        commentsByPost[c.post_id].push({
+          id: c.id,
+          postId: c.post_id,
+          body: c.body,
+          authorLogin: c.author_login,
+          authorName: c.author_name,
+          authorAvatar: c.author_avatar || "",
+          createdAt: c.created_at,
+          updatedAt: c.updated_at
+        });
+      }
+    }
   }
 
-  const postRows = Array.isArray(postsRes && postsRes.results) ? postsRes.results : [];
   return postRows.map((p) => {
     const upvotes = parseUpvotesJson(p.upvotes_json);
     return {
@@ -534,7 +566,7 @@ async function listBoardPosts(db, viewerLogin) {
       authorAvatar: p.author_avatar || "",
       upvotes,
       upvoteCount: upvotes.length,
-      upvotedByMe: upvotes.includes(viewerLogin),
+      upvotedByMe: upvotes.some((u) => sameLogin(u, viewerLogin)),
       comments: commentsByPost[p.id] || [],
       createdAt: p.created_at,
       updatedAt: p.updated_at
@@ -903,12 +935,27 @@ const visitBurstMap = new Map();
 
 function normalizeClientIp(rawIp) {
   const s = String(rawIp || "unknown").trim().toLowerCase();
-  // Bucket IPv6 clients by /64 prefix so host-bit rotation cannot bypass throttling
-  if (s.includes(":")) {
-    const parts = s.split(":").slice(0, 4);
-    return parts.join(":");
+  // Unwrap IPv4-mapped IPv6 addresses so unrelated clients do not collapse into 0000:0000:0000:0000.
+  const clean = s.split("%")[0];
+  const mappedShort = clean.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mappedShort) return mappedShort[1];
+  const mappedFull = clean.match(/^(?:0{1,4}:){5}ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mappedFull) return mappedFull[1];
+  // Expand compressed IPv6 (::) before taking the /64 prefix so host bits cannot leak into the bucket.
+  if (clean.includes(":")) {
+    let groups;
+    if (clean.includes("::")) {
+      const halves = clean.split("::");
+      const left = halves[0] ? halves[0].split(":").filter(Boolean) : [];
+      const right = halves[1] ? halves[1].split(":").filter(Boolean) : [];
+      const missing = Math.max(0, 8 - left.length - right.length);
+      groups = left.concat(new Array(missing).fill("0"), right);
+    } else {
+      groups = clean.split(":");
+    }
+    return groups.slice(0, 4).map((g) => (g || "0").padStart(4, "0")).join(":");
   }
-  return s;
+  return clean;
 }
 
 function hashShort(rawStr) {
@@ -1383,28 +1430,86 @@ export default {
       if (request.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: corsHeaders });
       }
-      if (!env.LIKES_KV) {
-        return Response.json({ error: "LIKES_KV not bound" }, { status: 500, headers: corsHeaders });
+      if (!env.LIKES_KV && !env.CALENDAR_DB) {
+        return Response.json({ error: "Likes storage not bound" }, { status: 500, headers: corsHeaders });
       }
-      if (request.method === "GET") {
-        const rawId = url.searchParams.get("id") || "superliminal";
-        const id = /^[a-z0-9_-]{1,40}$/i.test(rawId) ? rawId : "superliminal";
+      const readSeededCount = async (id) => {
+        if (env.CALENDAR_DB) {
+          await ensureLikesSchema(env.CALENDAR_DB);
+          const row = await env.CALENDAR_DB.prepare("SELECT count FROM playground_likes WHERE id = ?").bind(id).first();
+          if (row && typeof row.count === "number") return Math.max(0, row.count);
+          let seed = 0;
+          if (env.LIKES_KV) {
+            // Propagate transient KV errors instead of seeding D1 with 0 and overwriting historical counts.
+            const kvVal = await env.LIKES_KV.get("likes:" + id);
+            seed = Math.max(0, parseInt(kvVal || "0", 10) || 0);
+          }
+          await env.CALENDAR_DB
+            .prepare("INSERT OR IGNORE INTO playground_likes (id, count) VALUES (?, ?)")
+            .bind(id, seed)
+            .run();
+          const seededRow = await env.CALENDAR_DB.prepare("SELECT count FROM playground_likes WHERE id = ?").bind(id).first();
+          return seededRow ? Math.max(0, Number(seededRow.count) || 0) : seed;
+        }
         const val = await env.LIKES_KV.get("likes:" + id);
-        const count = Math.max(0, parseInt(val || "0", 10) || 0);
+        return Math.max(0, parseInt(val || "0", 10) || 0);
+      };
+      if (request.method === "GET") {
+        const rawId = url.searchParams.get("id");
+        const id = rawId === null || rawId === "" ? "superliminal" : String(rawId).trim();
+        if (!ALLOWED_LIKE_IDS.has(id)) {
+          return Response.json({ error: "Unknown game id" }, { status: 400, headers: corsHeaders });
+        }
+        const count = await readSeededCount(id);
         return Response.json({ id, count }, { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
       }
       if (request.method === "POST") {
+        const reqOrigin = request.headers.get("Origin") || "";
+        if (!ALLOWED_ORIGINS.includes(reqOrigin)) {
+          return Response.json({ error: "Forbidden origin" }, { status: 403, headers: corsHeaders });
+        }
+        const ipKey = normalizeClientIp(request.headers.get("CF-Connecting-IP") || "");
+        const nowMs = Date.now();
+        if (likeBurstMap.size > 2000) {
+          for (const [k, rec] of likeBurstMap) {
+            if (!rec || rec.resetAt <= nowMs) likeBurstMap.delete(k);
+          }
+          if (likeBurstMap.size > 2000) likeBurstMap.clear();
+        }
+        let bucket = likeBurstMap.get(ipKey);
+        if (!bucket || bucket.resetAt <= nowMs) {
+          bucket = { count: 0, resetAt: nowMs + LIKE_BURST_WINDOW_MS };
+          likeBurstMap.set(ipKey, bucket);
+        }
+        bucket.count += 1;
+        if (bucket.count > LIKE_BURST_MAX) {
+          return Response.json({ error: "Too many requests" }, { status: 429, headers: corsHeaders });
+        }
         let body = {};
         try {
           body = await request.json();
         } catch (_) {}
-        const rawId = String(body.id || "superliminal");
-        const id = /^[a-z0-9_-]{1,40}$/i.test(rawId) ? rawId : "superliminal";
-        const delta = Number(body.delta) >= 0 ? 1 : -1;
-        const val = await env.LIKES_KV.get("likes:" + id);
-        const cur = Math.max(0, parseInt(val || "0", 10) || 0);
-        const next = Math.max(0, cur + delta);
-        await env.LIKES_KV.put("likes:" + id, String(next));
+        const id = String((body && body.id) || "superliminal").trim();
+        if (!ALLOWED_LIKE_IDS.has(id)) {
+          return Response.json({ error: "Unknown game id" }, { status: 400, headers: corsHeaders });
+        }
+        const delta = Number(body && body.delta) >= 0 ? 1 : -1;
+        let next = 0;
+        if (env.CALENDAR_DB) {
+          await readSeededCount(id);
+          const upd = await env.CALENDAR_DB
+            .prepare(
+              "INSERT INTO playground_likes (id, count) VALUES (?, MAX(0, ?)) ON CONFLICT(id) DO UPDATE SET count = MAX(0, count + ?) RETURNING count"
+            )
+            .bind(id, delta, delta)
+            .first();
+          next = upd ? Math.max(0, Number(upd.count) || 0) : 0;
+        } else {
+          const val = await env.LIKES_KV.get("likes:" + id);
+          const cur = Math.max(0, parseInt(val || "0", 10) || 0);
+          next = Math.max(0, cur + delta);
+          await env.LIKES_KV.put("likes:" + id, String(next));
+        }
         return Response.json({ id, count: next }, { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
       }
       return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
@@ -1563,7 +1668,7 @@ export default {
           if (!existing) {
             return Response.json({ error: "게시글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
           }
-          if (existing.author_login !== member.login && !member.isMaintainer) {
+          if (!sameLogin(existing.author_login, member.login) && !member.isMaintainer) {
             return Response.json({ error: "작성자 본인 또는 관리자만 수정할 수 있습니다." }, { status: 403, headers: corsHeaders });
           }
           const rawCat = String(body.category || "suggestion").trim();
@@ -1589,11 +1694,13 @@ export default {
           if (!existing) {
             return Response.json({ error: "게시글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
           }
-          if (existing.author_login !== member.login && !member.isMaintainer) {
+          if (!sameLogin(existing.author_login, member.login) && !member.isMaintainer) {
             return Response.json({ error: "작성자 본인 또는 관리자만 삭제할 수 있습니다." }, { status: 403, headers: corsHeaders });
           }
+          await ensureNotificationsSchema(env.CALENDAR_DB);
           await env.CALENDAR_DB.batch([
             env.CALENDAR_DB.prepare("DELETE FROM board_comments WHERE post_id = ?").bind(id),
+            env.CALENDAR_DB.prepare("DELETE FROM board_notifications WHERE post_id = ?").bind(id),
             env.CALENDAR_DB.prepare("DELETE FROM board_posts WHERE id = ?").bind(id)
           ]);
         } else if (action === "set_status") {
@@ -1615,7 +1722,7 @@ export default {
           }
           let nextStatus = existing.status;
           if (hasStatusUpdate) {
-            if (existing.author_login !== member.login && !member.isMaintainer) {
+            if (!sameLogin(existing.author_login, member.login) && !member.isMaintainer) {
               return Response.json({ error: "작성자 본인 또는 관리자만 상태를 변경할 수 있습니다." }, { status: 403, headers: corsHeaders });
             }
             const reqStatus = String(body.status || "").trim();
@@ -1661,24 +1768,34 @@ export default {
           if (!/^[a-zA-Z0-9_-]{3,64}$/.test(id)) {
             return Response.json({ error: "Invalid post id" }, { status: 400, headers: corsHeaders });
           }
-          const existing = await env.CALENDAR_DB
-            .prepare("SELECT id, upvotes_json FROM board_posts WHERE id = ?")
-            .bind(id)
-            .first();
-          if (!existing) {
-            return Response.json({ error: "게시글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
+          let updated = false;
+          for (let attempt = 0; attempt < 3 && !updated; attempt++) {
+            const existing = await env.CALENDAR_DB
+              .prepare("SELECT id, upvotes_json FROM board_posts WHERE id = ?")
+              .bind(id)
+              .first();
+            if (!existing) {
+              return Response.json({ error: "게시글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
+            }
+            const prevJson = existing.upvotes_json || "[]";
+            const list = parseUpvotesJson(prevJson);
+            const idx = list.findIndex((u) => sameLogin(u, member.login));
+            if (idx >= 0) {
+              list.splice(idx, 1);
+            } else {
+              list.push(member.login);
+            }
+            const updRes = await env.CALENDAR_DB
+              .prepare("UPDATE board_posts SET upvotes_json = ? WHERE id = ? AND COALESCE(NULLIF(upvotes_json, ''), '[]') = ?")
+              .bind(JSON.stringify(list), id, prevJson)
+              .run();
+            if (updRes && updRes.meta && updRes.meta.changes > 0) {
+              updated = true;
+            }
           }
-          const list = parseUpvotesJson(existing.upvotes_json);
-          const idx = list.indexOf(member.login);
-          if (idx >= 0) {
-            list.splice(idx, 1);
-          } else {
-            list.push(member.login);
+          if (!updated) {
+            return Response.json({ error: "동시 추천 충돌이 발생했습니다. 다시 시도해 주세요." }, { status: 409, headers: corsHeaders });
           }
-          await env.CALENDAR_DB
-            .prepare("UPDATE board_posts SET upvotes_json = ? WHERE id = ?")
-            .bind(JSON.stringify(list), id)
-            .run();
         } else if (action === "add_comment") {
           const postId = String(body.postId || "").trim();
           const content = String(body.body || "").trim().slice(0, 1500);
@@ -1712,7 +1829,7 @@ export default {
           if (!existing) {
             return Response.json({ error: "댓글을 찾을 수 없습니다." }, { status: 404, headers: corsHeaders });
           }
-          if (existing.author_login !== member.login && !member.isMaintainer) {
+          if (!sameLogin(existing.author_login, member.login) && !member.isMaintainer) {
             return Response.json({ error: "댓글 작성자 본인 또는 관리자만 삭제할 수 있습니다." }, { status: 403, headers: corsHeaders });
           }
           await env.CALENDAR_DB.prepare("DELETE FROM board_comments WHERE id = ?").bind(commentId).run();
@@ -1905,7 +2022,16 @@ export default {
           code
         })
       });
-      const data = await tokenRes.json();
+      let data = {};
+      if (tokenRes.ok) {
+        try {
+          data = (await tokenRes.json()) || {};
+        } catch (_) {
+          data = { error: "GitHub OAuth token exchange returned invalid JSON" };
+        }
+      } else {
+        data = { error: `GitHub OAuth token exchange failed (${tokenRes.status})` };
+      }
       let hubSession = "";
       if (data.access_token && env.CALENDAR_DB && safeOrigin.startsWith("https://")) {
         try {
@@ -1929,7 +2055,7 @@ export default {
         `&oauth_next=${encodeURIComponent(nextRoute)}` +
         (isPopup ? "&oauth_popup=1" : "");
 
-      const html = `<!doctype html><meta charset="utf-8"><title>DI Lab Auth</title><script>
+      const html = `<!doctype html><meta charset="utf-8"><title>DI Lab Auth</title><body><script>
         const p = ${payloadJson};
         if (window.opener) {
           try { window.opener.postMessage(p, ${serializeForInlineScript(safeOrigin)}); } catch (_) {}
@@ -1940,7 +2066,7 @@ export default {
         } else {
           document.body.textContent = "Login error: " + (p.error || "unknown");
         }
-      </script>`;
+      </script></body>`;
       return new Response(html, {
         headers: {
           "Content-Type": "text/html; charset=utf-8",

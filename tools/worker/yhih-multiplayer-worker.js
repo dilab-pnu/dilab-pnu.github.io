@@ -163,14 +163,6 @@ function isPublicSpaceBuffer(bx, by, bz) {
   }
   return false;
 }
-const WORLD_UNIQUE_IDS = new Set([
-  "rgb_desk",
-  "arcade_machine",
-  "glow_aquarium",
-  "espresso_machine",
-  "nature_trophy"
-]);
-
 // Must list every id in PROP_CATALOG (your-home-is-here/js/props.js).
 const ALLOWED_PROP_TYPES = new Set([
   "samtanbyme", "wall_tv", "whiteboard", "office_chair", "lab_desk", "standing_desk",
@@ -288,16 +280,6 @@ function splitSnapshotText(text) {
   return chunks;
 }
 
-function isMineInterior(bx, by, bz) {
-  const dx = bx - MINE_CX;
-  const dy = by - MINE_CY;
-  const dz = bz - MINE_CZ;
-  const sd = Math.sqrt(dx * dx + dy * dy + dz * dz) / MINE_R;
-  if (sd < 0.89 && by >= -13 && by <= 13) return true;
-  if (Math.abs(bx - MINE_CX) <= 2 && bz >= MINE_CZ + 10 && bz <= MINE_CZ + 20 && by >= 3 && by <= 6) return true;
-  return false;
-}
-
 function parseStrictNum(val) {
   if (typeof val === "number") return val;
   if (typeof val === "string" && val.trim() !== "") return Number(val);
@@ -321,7 +303,7 @@ function isSameVerifiedIdentity(att, auth) {
   return Boolean(expected) && String(att[field] || "").toLowerCase() === expected;
 }
 
-function isHuiyeolIdentity(_name, ghLogin) {
+function isAdminIdentity(_name, ghLogin) {
   return Boolean(ghLogin) && normKey(ghLogin) === "polar2251";
 }
 
@@ -462,6 +444,17 @@ async function hashTokenKey(token) {
     .join("");
 }
 
+function isTransientGitHubRes(res) {
+  if (!res) return true;
+  if (res.status >= 500 || res.status === 429) return true;
+  if (res.status === 403) {
+    const rem = res.headers && typeof res.headers.get === "function" ? res.headers.get("x-ratelimit-remaining") : null;
+    const retryAfter = res.headers && typeof res.headers.get === "function" ? res.headers.get("retry-after") : null;
+    if (rem === "0" || retryAfter) return true;
+  }
+  return false;
+}
+
 async function verifyGithubBearer(request) {
   const auth = request.headers.get("Authorization") || "";
   const m = auth.match(/^Bearer\s+(.+)$/i);
@@ -485,20 +478,29 @@ async function verifyGithubBearer(request) {
 
   try {
     const res = await fetch("https://api.github.com/user", { headers: ghHeaders });
-    if (!res.ok) return { ok: false, status: 401, error: "GitHub 인증이 만료되었습니다." };
+    if (isTransientGitHubRes(res)) {
+      return { ok: false, status: 503, error: "GitHub 인증 서버가 일시적으로 응답하지 않습니다." };
+    }
+    if (res.status === 401) return { ok: false, status: 401, error: "GitHub 인증이 만료되었습니다." };
+    if (!res.ok) return { ok: false, status: 503, error: "GitHub 인증 서버 응답 오류" };
     const u = await res.json();
     const login = String((u && u.login) || "").trim();
     const name = String((u && u.name) || "").trim();
     if (!login) return { ok: false, status: 401, error: "GitHub 계정을 확인할 수 없습니다." };
 
     let isLabMember = false;
+    let upstreamError = false;
     try {
       const memRes = await fetch(`https://api.github.com/user/memberships/orgs/${GH_ORG_NAME}`, { headers: ghHeaders });
       if (memRes.ok) {
         const mem = await memRes.json();
         if (mem && mem.state === "active") isLabMember = true;
+      } else if (isTransientGitHubRes(memRes)) {
+        upstreamError = true;
       }
-    } catch (_) {}
+    } catch (_) {
+      upstreamError = true;
+    }
     if (!isLabMember) {
       try {
         const pubMem = await fetch(
@@ -506,7 +508,10 @@ async function verifyGithubBearer(request) {
           { headers: ghHeaders }
         );
         if (pubMem.status === 204) isLabMember = true;
-      } catch (_) {}
+        else if (isTransientGitHubRes(pubMem)) upstreamError = true;
+      } catch (_) {
+        upstreamError = true;
+      }
     }
     if (!isLabMember) {
       try {
@@ -515,11 +520,18 @@ async function verifyGithubBearer(request) {
           const repo = await repoRes.json();
           const perms = (repo && repo.permissions) || {};
           if (perms.admin || perms.maintain || perms.push) isLabMember = true;
+        } else if (isTransientGitHubRes(repoRes)) {
+          upstreamError = true;
         }
-      } catch (_) {}
+      } catch (_) {
+        upstreamError = true;
+      }
     }
 
     if (!isLabMember) {
+      if (upstreamError) {
+        return { ok: false, status: 503, error: "GitHub 인증 서버가 일시적으로 응답하지 않습니다." };
+      }
       return {
         ok: false,
         status: 403,
@@ -535,7 +547,7 @@ async function verifyGithubBearer(request) {
     ghAuthCache.set(cacheKey, { value, expiresAt: nowMs + GH_AUTH_CACHE_TTL_MS });
     return value;
   } catch (_) {
-    return { ok: false, status: 502, error: "GitHub 인증 서버 연결 실패" };
+    return { ok: false, status: 503, error: "GitHub 인증 서버 연결 실패" };
   }
 }
 
@@ -793,33 +805,6 @@ export class WorldRoom extends DurableObject {
     const access = normalizeVisitorAccess(visitorAccess, Boolean(allowVisitors));
     this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('visitor_access', ?)", access);
     this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('allow_visitors', ?)", access !== "view" ? "1" : "0");
-  }
-
-  ensureDailyMineReset() { return false; }
-  _unusedMineReset() {
-    const today = getKstDateKey();
-    const row = this.sql.exec("SELECT v FROM meta WHERE k = 'mine_reset_date'").toArray()[0];
-    if (row && row.v === today) return false;
-    const delRows = this.sql.exec("SELECT k FROM diff_del").toArray();
-    for (const r of delRows) {
-      const parts = String(r.k).split(",").map(Number);
-      if (parts.length === 3 && parts.every(Number.isFinite)) {
-        if (parts[1] <= -6 || isMineInterior(parts[0], parts[1], parts[2])) {
-          this.sql.exec("DELETE FROM diff_del WHERE k = ?", r.k);
-        }
-      }
-    }
-    const addRows = this.sql.exec("SELECT k FROM diff_add").toArray();
-    for (const r of addRows) {
-      const parts = String(r.k).split(",").map(Number);
-      if (parts.length === 3 && parts.every(Number.isFinite)) {
-        if (parts[1] <= -6 || isMineInterior(parts[0], parts[1], parts[2])) {
-          this.sql.exec("DELETE FROM diff_add WHERE k = ?", r.k);
-        }
-      }
-    }
-    this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('mine_reset_date', ?)", today);
-    return true;
   }
 
   getRoomsSnapshot() {
@@ -1269,20 +1254,25 @@ export class WorldRoom extends DurableObject {
     if (!okImg) screenImage = "";
     const rawHash = String(raw.screenImageHash || "").trim();
     let screenImageHash = /^img_\d+_[0-9a-f]{16,64}$/.test(rawHash) ? rawHash : "";
+    let resolvedHash = "";
     if (!screenImage && screenImageHash) {
       const found = this.sql.exec("SELECT data FROM prop_images WHERE hash = ?", screenImageHash).toArray()[0];
-      if (found && found.data) screenImage = found.data;
-      else screenImageHash = "";
+      if (found && found.data) {
+        screenImage = found.data;
+        resolvedHash = screenImageHash;
+      } else {
+        screenImageHash = "";
+      }
     }
     if (!screenTitle && !screenText && !screenImage) return null;
-    return { screenTitle, screenText, screenImage };
+    return { screenTitle, screenText, screenImage, screenImageHash: resolvedHash };
   }
 
-  async storePropMeta(cleanMeta) {
+  storePropMetaSync(cleanMeta, precomputedHash) {
     if (!cleanMeta) return { storageJson: "", publicMeta: undefined };
     const { screenTitle, screenText, screenImage } = cleanMeta;
-    if (screenImage && screenImage.startsWith("data:image/")) {
-      const hash = await hashPropImageData(screenImage);
+    const hash = precomputedHash || cleanMeta.screenImageHash || "";
+    if (screenImage && screenImage.startsWith("data:image/") && hash) {
       this.sql.exec(
         "INSERT OR IGNORE INTO prop_images (hash, data, created_at) VALUES (?, ?, ?)",
         hash,
@@ -1298,6 +1288,13 @@ export class WorldRoom extends DurableObject {
       storageJson: JSON.stringify({ screenTitle, screenText, screenImage }),
       publicMeta: { screenTitle, screenText, screenImage }
     };
+  }
+
+  async storePropMeta(cleanMeta) {
+    if (!cleanMeta) return { storageJson: "", publicMeta: undefined };
+    const { screenImage } = cleanMeta;
+    const hash = screenImage && screenImage.startsWith("data:image/") ? await hashPropImageData(screenImage) : "";
+    return this.storePropMetaSync(cleanMeta, hash);
   }
 
   getPropsSnapshot(options = {}) {
@@ -1487,12 +1484,21 @@ export class WorldRoom extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
-    const reqWorldId = sanitizeWorldId(url.searchParams.get("world") || "main");
-    if (reqWorldId !== "main") {
+    // Trust only the internal header stamped by default.fetch on world-scoped routes.
+    const doWorldHeader = request.headers.get("X-YHIH-DO-World");
+    if (doWorldHeader === "main") {
       const curMeta = this.getWorldMeta();
-      if (curMeta.worldId !== reqWorldId) {
-        const defOwner = reqWorldId.replace(/^home-/, "");
-        this.setWorldMeta(reqWorldId, curMeta.ownerKey || defOwner, curMeta.ownerName || defOwner);
+      if (curMeta.worldId !== "main") {
+        this.setWorldMeta("main", "", "", true, "all");
+      }
+    } else if (doWorldHeader) {
+      const reqWorldId = sanitizeWorldId(doWorldHeader);
+      if (reqWorldId !== "main") {
+        const curMeta = this.getWorldMeta();
+        if (curMeta.worldId !== reqWorldId) {
+          const defOwner = reqWorldId.replace(/^home-/, "");
+          this.setWorldMeta(reqWorldId, curMeta.ownerKey || defOwner, curMeta.ownerName || defOwner);
+        }
       }
     }
     if (url.pathname === "/api/auth-config" && request.method === "GET") {
@@ -1928,46 +1934,47 @@ export class WorldRoom extends DurableObject {
         return jsonResponse(request, 400, { error: "Missing cid" });
       }
 
-      for (const oldWs of this.ctx.getWebSockets()) {
-        let oldAtt = null;
-        try {
-          oldAtt = oldWs.deserializeAttachment();
-        } catch (_) {}
-        if (oldAtt && oldAtt.cid === cid) {
-          try {
-            oldWs.serializeAttachment({ cid, player: null });
-          } catch (_) {}
-          try {
-            oldWs.close(1000, "replaced");
-          } catch (_) {}
-        }
-      }
-
-      await this.reapExpiredGuestBlocks();
-      this.ensureDailyMineReset();
-
-      const openSockets = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN);
-      if (openSockets.length >= MAX_CONCURRENT_PLAYERS) {
-        return jsonResponse(request, 503, {
-          error: "현재 동시 접속 인원이 가득 찼습니다 (최대 40명). 잠시 후 다시 접속해 주세요."
-        });
-      }
-
       const authKind = request.headers.get("X-YHIH-Auth-Kind") || "";
       const authToken = request.headers.get("X-YHIH-Auth-Token") || "";
       const verifiedGhLogin = request.headers.get("X-YHIH-Auth-Gh") || "";
       const verifiedName = decodeURIComponent(request.headers.get("X-YHIH-Auth-Name") || "");
       const verifiedOwnerKey = request.headers.get("X-YHIH-Auth-OwnerKey") || "";
       const ipHash = request.headers.get("X-YHIH-IP-Hash") || "unknown";
+      const incomingAuth = { authKind, verifiedGhLogin, verifiedOwnerKey };
 
+      const toReplace = [];
+      for (const oldWs of this.ctx.getWebSockets()) {
+        let oldAtt = null;
+        try {
+          oldAtt = oldWs.deserializeAttachment();
+        } catch (_) {}
+        if (oldAtt && oldAtt.cid === cid) {
+          if (!isSameVerifiedIdentity(oldAtt, incomingAuth)) {
+            return jsonResponse(request, 409, { error: "이미 다른 계정이 사용 중인 접속 ID입니다." });
+          }
+          toReplace.push(oldWs);
+        }
+      }
+
+      await this.reapExpiredGuestBlocks();
+
+      const openSockets = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN);
+      let activeNonReplaced = 0;
       let sameTokenCount = 0;
       let sameIpCount = 0;
       for (const w of openSockets) {
         let a = null;
         try { a = w.deserializeAttachment(); } catch (_) {}
-        if (!a || a.cid === cid) continue;
+        if (a && a.cid === cid) continue;
+        activeNonReplaced++;
+        if (!a) continue;
         if (authToken && a.authToken === authToken) sameTokenCount++;
         if (ipHash !== "unknown" && a.ipHash === ipHash) sameIpCount++;
+      }
+      if (activeNonReplaced >= MAX_CONCURRENT_PLAYERS) {
+        return jsonResponse(request, 503, {
+          error: "현재 동시 접속 인원이 가득 찼습니다 (최대 40명). 잠시 후 다시 접속해 주세요."
+        });
       }
       if (authToken && sameTokenCount >= MAX_WS_PER_TOKEN) {
         return jsonResponse(request, 429, {
@@ -1978,6 +1985,15 @@ export class WorldRoom extends DurableObject {
         return jsonResponse(request, 429, {
           error: "현재 네트워크의 동시 접속 한도를 초과했습니다. 잠시 후 다시 시도해 주세요."
         });
+      }
+
+      for (const oldWs of toReplace) {
+        try {
+          oldWs.serializeAttachment({ cid, player: null });
+        } catch (_) {}
+        try {
+          oldWs.close(1000, "replaced");
+        } catch (_) {}
       }
 
       const imgRef = url.searchParams.get("imgRef") === "1";
@@ -2159,7 +2175,6 @@ export class WorldRoom extends DurableObject {
 
     if (url.pathname === "/api/state" && request.method === "GET") {
       await this.reapExpiredGuestBlocks();
-      this.ensureDailyMineReset();
       const countRow = this.sql
         .exec("SELECT (SELECT COUNT(*) FROM diff_add) + (SELECT COUNT(*) FROM diff_del) AS c")
         .one();
@@ -2190,7 +2205,7 @@ export class WorldRoom extends DurableObject {
         verifiedName,
         verifiedOwnerKey,
         isGuest: authKind !== "github",
-        isAdmin: authKind === "github" && isHuiyeolIdentity(verifiedName, verifiedGhLogin)
+        isAdmin: authKind === "github" && isAdminIdentity(verifiedName, verifiedGhLogin)
       };
       const { status, body } = await this.handleAction(
         data && typeof data === "object" ? data : {},
@@ -2490,7 +2505,7 @@ export class WorldRoom extends DurableObject {
       (authSource && authSource.verifiedOwnerKey) ||
       (verifiedGh ? normKey(verifiedGh) : "");
     const verifiedIsGuest = verifiedKind ? verifiedKind !== "github" : !verifiedGh;
-    const verifiedIsAdmin = !verifiedIsGuest && isHuiyeolIdentity(verifiedName, verifiedGh);
+    const verifiedIsAdmin = !verifiedIsGuest && isAdminIdentity(verifiedName, verifiedGh);
     const actorGh = verifiedIsGuest ? "" : verifiedGh;
     const actorName = (
       (currentPlayer && currentPlayer.name) ||
@@ -2926,110 +2941,128 @@ export class WorldRoom extends DurableObject {
       const actorKey = normKey(actorOwnerKey) || cid;
       const isAdmin = verifiedIsAdmin;
       const pid = String(prec.id).slice(0, 48);
-      const existing = this.sql
-        .exec("SELECT owner_key, x, y, z, type_id, meta_json FROM props WHERE id = ?", pid)
-        .toArray()[0];
-      const worldMeta = this.getWorldMeta();
-      const isPersonal = worldMeta.worldId && worldMeta.worldId.startsWith("home-");
-      const isPersonalOwner = isPersonal && matchesPersonalOwner(worldMeta);
-      const minXZ = isPersonal ? PERSONAL_MIN_XZ : WORLD_MIN_X;
-      const maxXZ = isPersonal ? PERSONAL_MAX_XZ : WORLD_MAX_X;
-      if (px < minXZ || px > maxXZ + 1 || pz < minXZ || pz > maxXZ + 1 || py < WORLD_MIN_Y || py > WORLD_MAX_Y + 2) {
-        return { status: 403, body: { error: "월드 범위를 벗어난 위치입니다." } };
-      }
-      if (existing && existing.type_id !== typeId) {
-        return { status: 400, body: { error: "이미 놓인 가구의 종류는 바꿀 수 없습니다." } };
-      }
-      if (!existing && typeId === "nature_trophy" && !isAdmin) {
-        return { status: 403, body: { error: "Nature 논문 트로피는 관리자만 수여할 수 있습니다." } };
-      }
-      if (isPersonal) {
-        const denial = isPersonalOwner ? "" : personalVisitorDenial(worldMeta, verifiedIsGuest);
-        if (denial) return { status: 403, body: { error: denial } };
-      } else if (!isAdmin) {
-        // Guests furnish their own personal world; the shared campus keeps member-owned furniture only.
-        if (verifiedIsGuest) {
-          return { status: 403, body: { error: "메인 캠퍼스 가구 배치는 GitHub 로그인 후 가능합니다. 개인 월드에서는 자유롭게 배치할 수 있습니다." } };
+      const rawMeta = prec.meta && typeof prec.meta === "object" ? prec.meta : null;
+      const rawScreenImg = rawMeta ? String(rawMeta.screenImage || "").trim() : "";
+      const validInlineImg =
+        rawScreenImg.length <= 125000 &&
+        /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(rawScreenImg);
+      // Compute SHA-256 before entering the synchronous SQL check-then-write block so no await opens a race window.
+      const precomputedHash = validInlineImg ? await hashPropImageData(rawScreenImg) : "";
+
+      const runTx = (fn) =>
+        this.ctx && this.ctx.storage && typeof this.ctx.storage.transactionSync === "function"
+          ? this.ctx.storage.transactionSync(fn)
+          : fn();
+
+      const txResult = runTx(() => {
+        const existing = this.sql
+          .exec("SELECT owner_key, x, y, z, type_id, meta_json FROM props WHERE id = ?", pid)
+          .toArray()[0];
+        const worldMeta = this.getWorldMeta();
+        const isPersonal = worldMeta.worldId && worldMeta.worldId.startsWith("home-");
+        const isPersonalOwner = isPersonal && matchesPersonalOwner(worldMeta);
+        const minXZ = isPersonal ? PERSONAL_MIN_XZ : WORLD_MIN_X;
+        const maxXZ = isPersonal ? PERSONAL_MAX_XZ : WORLD_MAX_X;
+        if (px < minXZ || px > maxXZ + 1 || pz < minXZ || pz > maxXZ + 1 || py < WORLD_MIN_Y || py > WORLD_MAX_Y + 2) {
+          return { status: 403, body: { error: "월드 범위를 벗어난 위치입니다." } };
         }
-        const existingEmptyRoom = existing && this.findUnclaimedRoomAt(existing.x, existing.y, existing.z);
-        if (existingEmptyRoom) {
-          return { status: 403, body: { error: `ROOM ${existingEmptyRoom.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
+        if (existing && existing.type_id !== typeId) {
+          return { status: 400, body: { error: "이미 놓인 가구의 종류는 바꿀 수 없습니다." } };
         }
-        const room = findRoomInteriorAt(px, py, pz);
-        if (room) {
-          const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
-          if (!info || !info.owner_key) {
-            return { status: 403, body: { error: `ROOM ${room.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
-          }
-          if (!canEditRoom(room.id, info.owner_key)) {
-            return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
-          }
+        if (!existing && typeId === "nature_trophy" && !isAdmin) {
+          return { status: 403, body: { error: "Nature 논문 트로피는 관리자만 수여할 수 있습니다." } };
         }
-      }
-      if (
-        existing && !isAdmin && !isPersonalOwner && !isVerifiedOwner(existing.owner_key) &&
-        (isPersonal || existing.owner_key)
-      ) {
-        return { status: 403, body: { error: "다른 사람의 가구는 이동할 수 없습니다." } };
-      }
-      const awardedKey = !existing && typeId === "nature_trophy"
-        ? normKey(data.awardOwnerKey ?? prec.awardOwnerKey)
-        : "";
-      const ownerKey = (existing && existing.owner_key ? existing.owner_key : awardedKey || actorKey).slice(0, 40);
-      const cleanMeta = this.sanitizeScreenMeta(prec.meta);
-      if (!isAdmin) {
-        if (!existing) {
-          const counts = this.sql
-            .exec("SELECT COUNT(*) AS total, COUNT(CASE WHEN owner_key = ? THEN 1 END) AS owned FROM props", ownerKey)
-            .one();
-          if (counts.owned >= MAX_PROPS_PER_OWNER) {
-            return { status: 403, body: { error: `가구는 1인당 최대 ${MAX_PROPS_PER_OWNER}개까지 놓을 수 있습니다.` } };
+        if (isPersonal) {
+          const denial = isPersonalOwner ? "" : personalVisitorDenial(worldMeta, verifiedIsGuest);
+          if (denial) return { status: 403, body: { error: denial } };
+        } else if (!isAdmin) {
+          // Guests furnish their own personal world; the shared campus keeps member-owned furniture only.
+          if (verifiedIsGuest) {
+            return { status: 403, body: { error: "메인 캠퍼스 가구 배치는 GitHub 로그인 후 가능합니다. 개인 월드에서는 자유롭게 배치할 수 있습니다." } };
           }
-          if (counts.total >= MAX_PROPS_PER_WORLD) {
-            return { status: 403, body: { error: `이 월드에는 가구를 최대 ${MAX_PROPS_PER_WORLD}개까지 놓을 수 있습니다.` } };
+          const existingEmptyRoom = existing && this.findUnclaimedRoomAt(existing.x, existing.y, existing.z);
+          if (existingEmptyRoom) {
+            return { status: 403, body: { error: `ROOM ${existingEmptyRoom.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
+          }
+          const room = findRoomInteriorAt(px, py, pz);
+          if (room) {
+            const info = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", room.id).toArray()[0];
+            if (!info || !info.owner_key) {
+              return { status: 403, body: { error: `ROOM ${room.id}은(는) 빈 방입니다. 방을 배정받은 뒤 편집할 수 있습니다.` } };
+            }
+            if (!canEditRoom(room.id, info.owner_key)) {
+              return { status: 403, body: { error: `ROOM ${room.id}은(는) ${info.owner}님의 개인 방입니다.` } };
+            }
           }
         }
-        const hadImage = Boolean(existing && hasStoredScreenImage(existing.meta_json));
-        if (cleanMeta && cleanMeta.screenImage && !hadImage) {
-          const images = this.sql
-            .exec(
-              "SELECT COUNT(*) AS c FROM props WHERE owner_key = ? AND id != ? AND (meta_json LIKE '%\"screenImageHash\":\"%' OR (meta_json LIKE '%\"screenImage\":\"%' AND meta_json NOT LIKE '%\"screenImage\":\"\"%'))",
-              ownerKey,
-              pid
-            )
-            .one();
-          if (images.c >= MAX_SCREEN_IMAGES_PER_OWNER) {
-            return { status: 403, body: { error: `사진을 넣은 화면은 1인당 최대 ${MAX_SCREEN_IMAGES_PER_OWNER}개까지 둘 수 있습니다.` } };
+        if (
+          existing && !isAdmin && !isPersonalOwner && !isVerifiedOwner(existing.owner_key) &&
+          (isPersonal || existing.owner_key)
+        ) {
+          return { status: 403, body: { error: "다른 사람의 가구는 이동할 수 없습니다." } };
+        }
+        const awardedKey = !existing && typeId === "nature_trophy"
+          ? normKey(data.awardOwnerKey ?? prec.awardOwnerKey)
+          : "";
+        const ownerKey = (existing && existing.owner_key ? existing.owner_key : awardedKey || actorKey).slice(0, 40);
+        const cleanMeta = this.sanitizeScreenMeta(prec.meta);
+        if (!isAdmin) {
+          if (!existing) {
+            const counts = this.sql
+              .exec("SELECT COUNT(*) AS total, COUNT(CASE WHEN owner_key = ? THEN 1 END) AS owned FROM props", ownerKey)
+              .one();
+            if (counts.owned >= MAX_PROPS_PER_OWNER) {
+              return { status: 403, body: { error: `가구는 1인당 최대 ${MAX_PROPS_PER_OWNER}개까지 놓을 수 있습니다.` } };
+            }
+            if (counts.total >= MAX_PROPS_PER_WORLD) {
+              return { status: 403, body: { error: `이 월드에는 가구를 최대 ${MAX_PROPS_PER_WORLD}개까지 놓을 수 있습니다.` } };
+            }
+          }
+          const hadImage = Boolean(existing && hasStoredScreenImage(existing.meta_json));
+          if (cleanMeta && cleanMeta.screenImage && !hadImage) {
+            const images = this.sql
+              .exec(
+                "SELECT COUNT(*) AS c FROM props WHERE owner_key = ? AND id != ? AND (meta_json LIKE '%\"screenImageHash\":\"%' OR (meta_json LIKE '%\"screenImage\":\"%' AND meta_json NOT LIKE '%\"screenImage\":\"\"%'))",
+                ownerKey,
+                pid
+              )
+              .one();
+            if (images.c >= MAX_SCREEN_IMAGES_PER_OWNER) {
+              return { status: 403, body: { error: `사진을 넣은 화면은 1인당 최대 ${MAX_SCREEN_IMAGES_PER_OWNER}개까지 둘 수 있습니다.` } };
+            }
           }
         }
-      }
-      const { storageJson, publicMeta } = await this.storePropMeta(cleanMeta);
-      const saved = {
-        id: pid,
-        typeId,
-        x: Math.round(px * 1000) / 1000,
-        y: Math.round(py * 1000) / 1000,
-        z: Math.round(pz * 1000) / 1000,
-        rotY: Math.round(prot * 10000) / 10000,
-        ownerKey,
-        meta: publicMeta
-      };
-      this.sql.exec(
-        "INSERT OR REPLACE INTO props (id, type_id, x, y, z, rot_y, owner_key, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        saved.id,
-        saved.typeId,
-        saved.x,
-        saved.y,
-        saved.z,
-        saved.rotY,
-        saved.ownerKey,
-        storageJson
-      );
-      if (existing && existing.meta_json && existing.meta_json !== storageJson) {
-        this.pruneUnusedPropImages();
-      }
-      this.broadcast({ type: "prop_upsert", cid, prop: saved }, cid);
-      return { status: 200, body: { ok: true, prop: saved } };
+        const { storageJson, publicMeta } = this.storePropMetaSync(cleanMeta, precomputedHash);
+        const saved = {
+          id: pid,
+          typeId,
+          x: Math.round(px * 1000) / 1000,
+          y: Math.round(py * 1000) / 1000,
+          z: Math.round(pz * 1000) / 1000,
+          rotY: Math.round(prot * 10000) / 10000,
+          ownerKey,
+          meta: publicMeta
+        };
+        this.sql.exec(
+          "INSERT OR REPLACE INTO props (id, type_id, x, y, z, rot_y, owner_key, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          saved.id,
+          saved.typeId,
+          saved.x,
+          saved.y,
+          saved.z,
+          saved.rotY,
+          saved.ownerKey,
+          storageJson
+        );
+        if (existing && existing.meta_json && existing.meta_json !== storageJson) {
+          this.pruneUnusedPropImages();
+        }
+        return { status: 200, saved };
+      });
+
+      if (txResult.status !== 200) return txResult;
+      this.broadcast({ type: "prop_upsert", cid, prop: txResult.saved }, cid);
+      return { status: 200, body: { ok: true, prop: txResult.saved } };
     }
 
     if (action === "prop_del") {
@@ -3072,8 +3105,11 @@ export class WorldRoom extends DurableObject {
     }
 
     if (action === "door_toggle") {
-      const rid = String(data.roomId || "").slice(0, 16);
-      if (!rid) return { status: 400, body: { error: "Missing roomId" } };
+      const worldMeta = this.getWorldMeta();
+      const isPersonal = Boolean(worldMeta.worldId && worldMeta.worldId.startsWith("home-"));
+      if (isPersonal) return { status: 400, body: { error: "개인 월드에는 방 문이 없습니다." } };
+      const rid = String(data.roomId || "").trim().slice(0, 16);
+      if (!ROOM_IDS.has(rid)) return { status: 400, body: { error: "Invalid roomId" } };
       const isOpen = Boolean(data.isOpen);
       this.sql.exec("INSERT OR REPLACE INTO doors (room_id, is_open) VALUES (?, ?)", rid, isOpen ? 1 : 0);
       this.broadcast({ type: "door_toggle", cid, roomId: rid, isOpen }, cid);
@@ -3304,12 +3340,16 @@ export default {
     if (url.pathname === "/api/race-status" && request.method === "GET") {
       const roomRaw = String(url.searchParams.get("room") || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
       const stub = env.WORLD_ROOM.getByName(`race-${roomRaw}`);
-      return stub.fetch(request);
+      const fwdHeaders = new Headers(request.headers);
+      fwdHeaders.delete("X-YHIH-DO-World");
+      return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
     if (url.pathname === "/ws-race") {
       const roomRaw = String(url.searchParams.get("room") || "lobby").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lobby";
       const stub = env.WORLD_ROOM.getByName(`race-${roomRaw}`);
-      return stub.fetch(request);
+      const fwdHeaders = new Headers(request.headers);
+      fwdHeaders.delete("X-YHIH-DO-World");
+      return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
     if (
       url.pathname === "/api/auth-config" ||
@@ -3323,13 +3363,13 @@ export default {
       url.pathname === "/api/metalab-booths"
     ) {
       const stub = env.WORLD_ROOM.getByName("main-311");
+      const fwdHeaders = new Headers(request.headers);
+      fwdHeaders.delete("X-YHIH-DO-World");
       if (url.pathname === "/api/google-login") {
         const ipHash = await hashIpAddr(request.headers.get("CF-Connecting-IP") || "");
-        const fwdHeaders = new Headers(request.headers);
         fwdHeaders.set("X-YHIH-IP-Hash", ipHash);
-        return stub.fetch(new Request(request, { headers: fwdHeaders }));
       }
-      return stub.fetch(request);
+      return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
     if (url.pathname === "/ws") {
       const wid = sanitizeWorldId(url.searchParams.get("world") || "main");
@@ -3341,7 +3381,7 @@ export default {
       }
       const mainStub = env.WORLD_ROOM.getByName("main-311");
       const verifyRes = await mainStub.fetch(
-        `https://internal/internal/verify-ws-token?gt=${encodeURIComponent(gt)}&world=${encodeURIComponent(wid)}`
+        `https://internal/internal/verify-ws-token?gt=${encodeURIComponent(gt)}`
       );
       if (!verifyRes.ok) {
         const errBody = await verifyRes.json().catch(() => ({ error: "세션이 만료되었습니다." }));
@@ -3350,6 +3390,7 @@ export default {
       const verified = await verifyRes.json();
       const ipHash = await hashIpAddr(request.headers.get("CF-Connecting-IP") || "");
       const fwdHeaders = new Headers(request.headers);
+      fwdHeaders.set("X-YHIH-DO-World", wid);
       fwdHeaders.set("X-YHIH-Auth-Kind", String(verified.kind || "guest"));
       fwdHeaders.set("X-YHIH-Auth-Token", gt);
       fwdHeaders.set("X-YHIH-Auth-Gh", String(verified.ghLogin || ""));
@@ -3368,7 +3409,7 @@ export default {
       }
       const mainStub = env.WORLD_ROOM.getByName("main-311");
       const verifyRes = await mainStub.fetch(
-        `https://internal/internal/verify-ws-token?gt=${encodeURIComponent(gt)}&world=${encodeURIComponent(wid)}`
+        `https://internal/internal/verify-ws-token?gt=${encodeURIComponent(gt)}`
       );
       if (!verifyRes.ok) {
         const errBody = await verifyRes.json().catch(() => ({ error: "세션이 만료되었습니다." }));
@@ -3376,6 +3417,7 @@ export default {
       }
       const verified = await verifyRes.json();
       const fwdHeaders = new Headers(request.headers);
+      fwdHeaders.set("X-YHIH-DO-World", wid);
       fwdHeaders.set("X-YHIH-Auth-Kind", String(verified.kind || "guest"));
       fwdHeaders.set("X-YHIH-Auth-Gh", String(verified.ghLogin || ""));
       fwdHeaders.set("X-YHIH-Auth-Name", encodeURIComponent(String(verified.name || "Guest")));
@@ -3386,7 +3428,9 @@ export default {
     if (url.pathname === "/api/state" || url.pathname === "/api/prop-image") {
       const wid = sanitizeWorldId(url.searchParams.get("world") || "main");
       const stub = env.WORLD_ROOM.getByName(wid === "main" ? "main-311" : wid);
-      return stub.fetch(request);
+      const fwdHeaders = new Headers(request.headers);
+      fwdHeaders.set("X-YHIH-DO-World", wid);
+      return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
     return jsonResponse(request, 404, { error: "Not found" });
   }

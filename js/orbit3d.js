@@ -730,7 +730,7 @@
     }
 
     function frame(now) {
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      const dt = Math.max(0, Math.min(0.05, (now - lastTs) / 1000));
       lastTs = now;
       const stNow = getState();
       const ko = stNow.lang === "ko";

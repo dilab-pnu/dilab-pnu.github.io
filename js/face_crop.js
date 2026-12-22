@@ -425,7 +425,7 @@
 
     // Cache invariant 240x240 asymmetric crown-preserving oval + parabolic jawline neck-cutout mask
     const tmpCtx2 = tmpCtx;
-    if (!bakeEquirectFaceCanvas._maskCvV3) {
+    if (!bakeEquirectFaceCanvas._ovalMaskCanvas) {
       const maskCv = document.createElement("canvas");
       maskCv.width = tmpSize;
       maskCv.height = tmpSize;
@@ -466,10 +466,10 @@
         }
       }
       maskCtx.putImageData(maskData, 0, 0);
-      bakeEquirectFaceCanvas._maskCvV3 = maskCv;
+      bakeEquirectFaceCanvas._ovalMaskCanvas = maskCv;
     }
     tmpCtx2.globalCompositeOperation = "destination-in";
-    tmpCtx2.drawImage(bakeEquirectFaceCanvas._maskCvV3, 0, 0);
+    tmpCtx2.drawImage(bakeEquirectFaceCanvas._ovalMaskCanvas, 0, 0);
     tmpCtx2.globalCompositeOperation = "source-over";
 
     // Draw feathered crown-to-jawline face at (256 - 98, 22, 196, 192)

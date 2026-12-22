@@ -11,6 +11,9 @@
   const NOTIF_CACHE_KEY = "dilab_board_notifications_v1";
 
   function readCachedNotifications() {
+    if (window.DILabUtil && typeof window.DILabUtil.readCachedNotifications === "function") {
+      return window.DILabUtil.readCachedNotifications();
+    }
     try {
       const raw = window.localStorage.getItem(NOTIF_CACHE_KEY);
       const arr = raw ? JSON.parse(raw) : [];
@@ -21,6 +24,10 @@
   }
 
   function saveCachedNotifications(list) {
+    if (window.DILabUtil && typeof window.DILabUtil.saveCachedNotifications === "function") {
+      window.DILabUtil.saveCachedNotifications(list);
+      return;
+    }
     try {
       window.localStorage.setItem(NOTIF_CACHE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
     } catch (_) {}
@@ -217,7 +224,14 @@
       return sortPosts(readStorageList(window.localStorage, REMOTE_CACHE_KEY));
     },
     saveRemoteCache(posts) {
-      writeStorageList(window.localStorage, REMOTE_CACHE_KEY, posts);
+      // Strip inline base64 images before caching in localStorage so quota (~5 MB) is not exhausted.
+      const imgRe = /\[IMG:data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+\]/g;
+      const compact = (Array.isArray(posts) ? posts : []).map((p) =>
+        p && typeof p.body === "string" && p.body.includes("[IMG:data:")
+          ? Object.assign({}, p, { body: p.body.replace(imgRe, "").trim() })
+          : p
+      );
+      writeStorageList(window.localStorage, REMOTE_CACHE_KEY, compact);
     },
     async fetchRemote(token) {
       const data = await remoteBoardRequest(token, "GET");
@@ -238,6 +252,19 @@
       return sorted;
     },
     mutateLocal(payload, user) {
+      const sanitizeLocalBody = (raw) => {
+        const imgRe = /\[IMG:(data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+)\]/g;
+        let keptImg = "";
+        const textOnly = String(raw || "")
+          .trim()
+          .replace(imgRe, (_, dataUrl) => {
+            if (!keptImg && dataUrl.length <= 65000) keptImg = dataUrl;
+            return "";
+          })
+          .trim()
+          .slice(0, 4000);
+        return keptImg ? (textOnly ? `${textOnly}\n[IMG:${keptImg}]` : `[IMG:${keptImg}]`) : textOnly;
+      };
       const list = this.loadLocal();
       const nowIso = new Date().toISOString();
       const action = payload.action;
@@ -248,7 +275,7 @@
           status: "open",
           pinned: false,
           title: String(payload.title || "").trim().slice(0, 160),
-          body: String(payload.body || "").trim().slice(0, 4000),
+          body: sanitizeLocalBody(payload.body),
           authorLogin: user.login,
           authorName: user.name,
           authorAvatar: user.avatarUrl || "",
@@ -264,7 +291,7 @@
         if (target) {
           target.category = BOARD_CATEGORIES[payload.category] ? payload.category : "suggestion";
           target.title = String(payload.title || "").trim().slice(0, 160);
-          target.body = String(payload.body || "").trim().slice(0, 4000);
+          target.body = sanitizeLocalBody(payload.body);
           target.updatedAt = nowIso;
         }
       } else if (action === "delete_post") {
@@ -462,7 +489,7 @@
     }
   }
 
-  async function syncFromRemote() {
+  async function syncFromRemote(isRetry) {
     if (boardState.stage !== "authorized" || !boardState.token) return;
     boardState.syncing = true;
     renderBoard();
@@ -479,14 +506,14 @@
       boardState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
       setStatus("", "info");
     } catch (err) {
-      if (err && err.status === 401 && window.DILabAuth && window.DILabAuth.isSessionToken(boardState.token)) {
+      if (!isRetry && err && err.status === 401 && window.DILabAuth && window.DILabAuth.isSessionToken(boardState.token)) {
         const ghTok = window.DILabAuth.readToken();
         if (ghTok) {
           window.DILabAuth.clearHubSessionOnly();
           const refreshed = await window.DILabAuth.exchangeHubSession(ghTok);
           boardState.token = refreshed || ghTok;
           boardState.syncing = false;
-          return syncFromRemote();
+          return syncFromRemote(true);
         }
       }
       if (err && (err.status === 401 || err.status === 403)) {
@@ -554,31 +581,10 @@
   }
 
   function renderHubTabsHtml(activeTab, unreadCount, isWorkspace) {
-    const badgeHtml = unreadCount > 0 ? `<span class="members-hub-badge" title="읽지 않은 건의사항 알림 ${unreadCount}건">${unreadCount}</span>` : "";
-    return `
-      <div class="members-hub-tabs ${isWorkspace ? "in-workspace" : ""}" role="tablist" aria-label="DI Lab Members Workspace">
-        <a href="#calendar" class="members-hub-tab ${activeTab === "calendar" ? "active" : ""}" role="tab" aria-selected="${activeTab === "calendar" ? "true" : "false"}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-            <line x1="16" y1="2" x2="16" y2="6"></line>
-            <line x1="8" y1="2" x2="8" y2="6"></line>
-            <line x1="3" y1="10" x2="21" y2="10"></line>
-          </svg>
-          <span>연구실 캘린더</span>
-          <span class="members-hub-tab-en">Schedule</span>
-        </a>
-        <a href="#board" class="members-hub-tab ${activeTab === "board" ? "active" : ""}" role="tab" aria-selected="${activeTab === "board" ? "true" : "false"}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-            <line x1="8" y1="9" x2="16" y2="9"></line>
-            <line x1="8" y1="13" x2="13" y2="13"></line>
-          </svg>
-          <span>건의 게시판</span>
-          <span class="members-hub-tab-en">Suggestions</span>
-          ${badgeHtml}
-        </a>
-      </div>
-    `;
+    if (window.DILabUtil && typeof window.DILabUtil.renderHubTabsHtml === "function") {
+      return window.DILabUtil.renderHubTabsHtml(activeTab, unreadCount, isWorkspace);
+    }
+    return "";
   }
 
   function renderGateHtml() {
@@ -1155,6 +1161,52 @@
       }
       setStatus(okMsg || "", okMsg ? "ok" : "info");
     } catch (err) {
+      if (err && err.status === 401 && window.DILabAuth && window.DILabAuth.isSessionToken(boardState.token)) {
+        const ghTok = window.DILabAuth.readToken();
+        if (ghTok) {
+          window.DILabAuth.clearHubSessionOnly();
+          const refreshed = await window.DILabAuth.exchangeHubSession(ghTok);
+          if (refreshed || ghTok) {
+            boardState.token = refreshed || ghTok;
+            try {
+              const retryRes = await BoardStore.postRemote(boardState.token, payload);
+              if (retryRes.member) boardState.user = retryRes.member;
+              boardState.posts = retryRes.posts;
+              boardState.notifications = Array.isArray(retryRes.notifications) ? retryRes.notifications : [];
+              saveCachedNotifications(boardState.notifications);
+              notifyBrowserIfUnread(boardState.notifications);
+              boardState.lastSyncedAt = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+              if (payload.action === "create_post" || payload.action === "update_post") {
+                boardState.composeOpen = false;
+                boardState.editingPostId = "";
+                boardState.draft = null;
+                boardState.pendingImageData = "";
+                skipDraftAfter = true;
+              }
+              if (payload.action === "add_comment" && payload.postId) {
+                boardState.expandedComments[payload.postId] = true;
+              }
+              setStatus(okMsg || "", okMsg ? "ok" : "info");
+              return;
+            } catch (retryErr) {
+              err = retryErr;
+            }
+          }
+        }
+      }
+      if (err && (err.status === 401 || err.status === 403)) {
+        clearStoredToken();
+        boardState.token = "";
+        boardState.user = null;
+        boardState.stage = "logged_out";
+        setStatus(
+          err.status === 403
+            ? `접근 제한: ${err.message} (연구실 GitHub Organization 구성원만 이용할 수 있습니다.)`
+            : "로그인이 만료되었거나 유효하지 않습니다. 다시 로그인해 주세요.",
+          "err"
+        );
+        return;
+      }
       setStatus(`요청 처리 실패: ${err.message}`, "err");
     } finally {
       boardState.busy = false;
@@ -1397,6 +1449,9 @@
         if (typeof window.__resetDILabCalendarAuth === "function") {
           window.__resetDILabCalendarAuth();
         }
+        if (typeof window.__resetDILabAdminAuth === "function") {
+          window.__resetDILabAdminAuth();
+        }
         if (window.DILabAuth && typeof window.DILabAuth.revokeHubSession === "function") {
           window.DILabAuth.revokeHubSession([MEMBER_PROFILE_KEY]);
         } else {
@@ -1418,18 +1473,29 @@
           const img = new Image();
           img.onerror = () => reject(new Error("이미지를 불러올 수 없습니다."));
           img.onload = () => {
-            const maxW = 560;
-            const scale = img.width > maxW ? maxW / img.width : 1;
-            const w = Math.max(1, Math.round(img.width * scale));
-            const h = Math.max(1, Math.round(img.height * scale));
-            const cv = document.createElement("canvas");
-            cv.width = w;
-            cv.height = h;
-            const ctx = cv.getContext("2d");
-            ctx.drawImage(img, 0, 0, w, h);
-            let dataUrl = cv.toDataURL("image/jpeg", 0.68);
-            if (dataUrl.length > 48000) dataUrl = cv.toDataURL("image/jpeg", 0.45);
-            resolve(dataUrl);
+            const maxDim = 560;
+            const maxSide = Math.max(img.width, img.height) || 1;
+            let scale = maxSide > maxDim ? maxDim / maxSide : 1;
+            const qualities = [0.68, 0.5, 0.36];
+            let dataUrl = "";
+            for (let pass = 0; pass < 4; pass++) {
+              const w = Math.max(1, Math.round(img.width * scale));
+              const h = Math.max(1, Math.round(img.height * scale));
+              const cv = document.createElement("canvas");
+              cv.width = w;
+              cv.height = h;
+              const ctx = cv.getContext("2d");
+              ctx.drawImage(img, 0, 0, w, h);
+              for (const q of qualities) {
+                dataUrl = cv.toDataURL("image/jpeg", q);
+                if (dataUrl.length <= 60000) {
+                  resolve(dataUrl);
+                  return;
+                }
+              }
+              scale *= 0.75;
+            }
+            reject(new Error("이미지 용량이 너무 큽니다(최대 60KB). 더 작은 이미지를 선택해 주세요."));
           };
           img.src = reader.result;
         };
@@ -1577,6 +1643,7 @@
     boardState.composeOpen = false;
     boardState.editingPostId = "";
     boardState.draft = null;
+    boardState.pendingImageData = "";
     boardState.lastSyncedAt = "";
     try {
       localStorage.removeItem(REMOTE_CACHE_KEY);

@@ -1521,12 +1521,24 @@
     let normalMap = set.normalMap;
     let roughnessMap = set.roughnessMap;
     if (needClone) {
-      map = set.map.clone(); map.repeat.set(repU, repV); map.needsUpdate = true; tr(map);
+      map = set.map.clone();
+      map.userData = Object.assign({}, map.userData, { sharedPbrTex: false });
+      map.repeat.set(repU, repV);
+      map.needsUpdate = true;
+      tr(map);
       if (normalMap) {
-        normalMap = set.normalMap.clone(); normalMap.repeat.set(repU, repV); normalMap.needsUpdate = true; tr(normalMap);
+        normalMap = set.normalMap.clone();
+        normalMap.userData = Object.assign({}, normalMap.userData, { sharedPbrTex: false });
+        normalMap.repeat.set(repU, repV);
+        normalMap.needsUpdate = true;
+        tr(normalMap);
       }
       if (roughnessMap) {
-        roughnessMap = set.roughnessMap.clone(); roughnessMap.repeat.set(repU, repV); roughnessMap.needsUpdate = true; tr(roughnessMap);
+        roughnessMap = set.roughnessMap.clone();
+        roughnessMap.userData = Object.assign({}, roughnessMap.userData, { sharedPbrTex: false });
+        roughnessMap.repeat.set(repU, repV);
+        roughnessMap.needsUpdate = true;
+        tr(roughnessMap);
       }
     }
 

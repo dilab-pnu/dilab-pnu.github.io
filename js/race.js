@@ -3049,6 +3049,11 @@
       const poseVal = p.pose || (!lobbySt && p.state ? p.state : "drive");
       const finMs = Number(p.finishMs) || 0;
       let entry = remoteRacers.get(p.cid);
+      const hasX = p.x != null && p.x !== "" && Number.isFinite(Number(p.x));
+      const hasZ = p.z != null && p.z !== "" && Number.isFinite(Number(p.z));
+      const hasYaw = p.yaw != null && p.yaw !== "" && Number.isFinite(Number(p.yaw));
+      const px = hasX ? Number(p.x) : 0;
+      const pz = hasZ ? Number(p.z) : 0;
       if (!entry) {
         const av = avatarApi.createAvatar({
           scene,
@@ -3062,13 +3067,14 @@
           scale: 1.0
         });
         boostArcadeNameplate(av);
-        const initX = (Number(p.x) || 0) === 0 && (Number(p.z) || 0) === 0 ? startFrame.x : Number(p.x);
-        const initZ = (Number(p.x) || 0) === 0 && (Number(p.z) || 0) === 0 ? startFrame.z : Number(p.z);
+        const useStart = (!hasX || !hasZ) || (px === 0 && pz === 0);
+        const initX = useStart ? startFrame.x : px;
+        const initZ = useStart ? startFrame.z : pz;
         entry = {
           av,
           x: initX,
           z: initZ,
-          yaw: Number(p.yaw) || startFrame.heading,
+          yaw: hasYaw ? Number(p.yaw) : startFrame.heading,
           lobbyState: lobbySt || "lobby",
           pose: poseVal,
           totalDist: Number.isFinite(Number(p.y)) ? Number(p.y) : 0,
@@ -3080,9 +3086,7 @@
         entry.av.bodyPivot.rotation.y = entry.yaw;
         remoteRacers.set(p.cid, entry);
       } else {
-        const px = Number(p.x) || 0;
-        const pz = Number(p.z) || 0;
-        if (px !== 0 || pz !== 0) {
+        if (hasX && hasZ && (px !== 0 || pz !== 0)) {
           // Receiver-side dead reckoning: estimate velocity from consecutive snapshots (worker only relays x/z/yaw)
           const rxNow = performance.now();
           if (entry.rxAt) {
@@ -3110,7 +3114,7 @@
           entry.rxAt = rxNow;
           entry.x = px;
           entry.z = pz;
-          entry.yaw = Number(p.yaw) || entry.yaw;
+          if (hasYaw) entry.yaw = Number(p.yaw);
         }
         if (p.y !== undefined && Number.isFinite(Number(p.y))) {
           entry.totalDist = Number(p.y);

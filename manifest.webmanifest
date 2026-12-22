@@ -2,7 +2,7 @@
   "name": "Data Intelligence Lab · Kang Group @ PNU",
   "short_name": "DI Lab",
   "description": "Data Intelligence Lab (Kang Research Group), Department of Nanoenergy Engineering, Pusan National University.",
-  "start_url": "./#calendar",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",

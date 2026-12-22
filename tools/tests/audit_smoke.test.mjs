@@ -1306,11 +1306,10 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
 
   assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
   assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
-  for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/engine/yhih_avatar.js", "js/props.js", "js/engine/yhih_lab_objects.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261222a"`), `${asset} must carry the release cache key`);
+  for (const asset of ["css/styles.css", "../js/three.min.js", "../js/data.js", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/engine/yhih_avatar.js", "js/props.js", "js/engine/yhih_lab_objects.js", "js/game.js"]) {
+    assert.ok(yhihHtml.includes(`"${asset}?v=ed73"`), `${asset} must carry synced cache key ed73`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed72"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed72";/);
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed73";/);
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
@@ -3661,4 +3660,192 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   assert.equal(normIp("::ffff:203.0.113.10"), "203.0.113.10");
   assert.equal(normIp("0:0:0:0:0:ffff:198.51.100.7"), "198.51.100.7");
   assert.equal(normIp("1.2.3.4"), "1.2.3.4");
+});
+
+test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &world=, booths 413, ICS noon, SW origin, authGen, YHIH & race", async () => {
+  const oauthSrc = readRepoFile("tools/worker/dilab-oauth-worker.js");
+  const yhihSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const calSrc = readRepoFile("js/calendar.js");
+  const boardSrc = readRepoFile("js/board.js");
+  const appSrc = readRepoFile("js/app.js");
+  const adminSrc = readRepoFile("js/admin.js");
+  const swSrc = readRepoFile("sw.js");
+  const manifest = JSON.parse(readRepoFile("manifest.webmanifest"));
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const propsSrc = readRepoFile("your-home-is-here/js/props.js");
+  const raceSrc = readRepoFile("js/race.js");
+
+  // #1: /ws-race redacts ipHash, excludes replaced sockets, validates Origin, rate-limits & cleans rateBuckets
+  const yhihRunnable = yhihSrc
+    .replace(/import\s+\{\s*DurableObject\s*\}\s+from\s+"cloudflare:workers";/, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
+    .replace(/\bexport\s+class\s+/g, "class ")
+    .replace(/\bexport\s+default\s+\{/, "const _defaultExport = {");
+  const yhihMod = vm.runInNewContext(`${yhihRunnable}\n({ WorldRoom, defaultExport: _defaultExport });`, {
+    console, Date, Math, JSON, Number, String, Boolean, Array, Object, Map, Set, RegExp, Error, Promise,
+    URL, Headers, Request, Response, crypto, TextEncoder, TextDecoder, Uint8Array, setTimeout, clearTimeout,
+    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isFinite, isNaN
+  });
+  const noOriginRace = await yhihMod.defaultExport.fetch(
+    new Request("https://yhih-multiplayer.core-deck.workers.dev/ws-race?room=lab1&cid=c1", { headers: { Upgrade: "websocket" } }),
+    { WORLD_ROOM: { getByName: () => { throw new Error("must reject before DO"); } } }
+  );
+  assert.equal(noOriginRace.status, 403);
+  const raceSent = [];
+  const makeRaceSock = (att) => ({
+    _att: { ...att },
+    deserializeAttachment() { return this._att; },
+    serializeAttachment(v) { this._att = { ...v }; },
+    send(msg) { raceSent.push(JSON.parse(msg)); }
+  });
+  const liveSock = makeRaceSock({ isRace: true, cid: "alice", ipHash: "secret_ip_1", name: "Alice", ready: true, state: "ready" });
+  const staleSock = makeRaceSock({ isRace: true, cid: "alice", replaced: true, ipHash: "secret_ip_1" });
+  const mockRoom = Object.create(yhihMod.WorldRoom.prototype);
+  mockRoom.ctx = { getWebSockets: () => [liveSock, staleSock] };
+  mockRoom.rateBuckets = new Map([["alice:race_state", [Date.now()]]]);
+  const snap = mockRoom.getRaceLobbySnapshot();
+  assert.equal(snap.length, 1, "replaced socket must be excluded from lobby snapshot");
+  assert.equal("ipHash" in snap[0], false, "ipHash must never leak in public race snapshot");
+  assert.equal("replaced" in snap[0], false, "internal replaced flag must be stripped");
+  assert.equal(mockRoom.launchRaceForSockets([liveSock, staleSock], "Alice"), true);
+  assert.equal(raceSent.find((m) => m.type === "race_start").grid.length, 1, "replaced socket must not get a duplicate grid slot");
+  assert.equal(staleSock._att.state, undefined, "replaced socket must stay out of racing state");
+  assert.match(yhihSrc, /if \(sameIpCount >= 6\)/);
+  assert.match(yhihSrc, /if \(!att\.ready && peers\.length > 1\) return;/);
+  assert.match(yhihSrc, /if \(!Number\.isFinite\(nx\) \|\| !Number\.isFinite\(ny\) \|\| !Number\.isFinite\(nz\)/);
+  assert.match(yhihSrc, /if \(!hasReplacement\) \{[\s\S]*?rateBuckets\.delete\(k\)/);
+
+  // #19b: renderAvatarHtml rejects safeUrl() "#" sentinel and javascript: URLs
+  const renderAvSrc = loadFunctionFromSource(boardSrc, /function renderAvatarHtml\(/);
+  const renderAv = vm.runInNewContext(`(${renderAvSrc})`, {
+    String, RegExp, Boolean,
+    esc: (s) => String(s || ""),
+    window: { DILabUtil: { safeUrl: (u) => /^https?:\/\//i.test(u) ? u : "#" } }
+  });
+  assert.match(renderAv("Kim", "kim", "javascript:alert(1)", false), /fallback/);
+  assert.doesNotMatch(renderAv("Kim", "kim", "javascript:alert(1)", false), /src="#"/);
+  assert.match(renderAv("Kim", "kim", "https://avatars.githubusercontent.com/u/1", false), /<img /);
+
+  // #5b: canMutateProp denies non-roommates inside another member's assigned room
+  const canMutSrc = loadFunctionFromSource(gameSrc, /function canMutateProp\(/);
+  const canMut = vm.runInNewContext(`(${canMutSrc})`, {
+    authState: { isHuiyeol: false },
+    isMyPersonalWorld: () => false,
+    isPersonalWorld: () => false,
+    canVisitorBuildHere: () => ({ ok: true }),
+    getUnclaimedRoomReason: () => "",
+    findRoomInteriorAt: () => ({ id: "101" }),
+    roomAssignments: { "101": { owner: "Alice", ownerKey: "alice_key" } },
+    isRoomMember: () => false,
+    isMyOwnerKey: (k) => k === "bob_key"
+  });
+  assert.equal(canMut({ x: 0, y: 0, z: 0, ownerKey: "" }, "이동").ok, false);
+  assert.equal(canMut({ x: 0, y: 0, z: 0, ownerKey: "bob_key" }, "편집").ok, false);
+
+  // #2: default.fetch forwards &world= on /internal/verify-ws-token for both /ws and /api/action
+  assert.equal((yhihSrc.match(/verify-ws-token\?gt=\$\{encodeURIComponent\(gt\)\}&world=\$\{encodeURIComponent\(wid\)\}/g) || []).length, 2);
+
+  // #3: POST /likes rejects missing/NaN/non-(1|-1) delta with 400 and bad Origin with 403
+  const oauthMod = await import(`${pathToFileURL(path.join(ROOT, "tools/worker/dilab-oauth-worker.js")).href}?audit=${Date.now()}`);
+  const mockKvStore = new Map([["likes:superliminal", "5"]]);
+  const mockEnv = {
+    LIKES_KV: {
+      get: async (k) => mockKvStore.get(k) ?? null,
+      put: async (k, v) => { mockKvStore.set(k, v); }
+    }
+  };
+  const badOriginLike = await oauthMod.default.fetch(
+    new Request("https://dilab-oauth.pages.dev/likes", { method: "POST", body: JSON.stringify({ id: "superliminal", delta: 1 }) }),
+    mockEnv
+  );
+  assert.equal(badOriginLike.status, 403);
+  for (const badBody of [{ id: "superliminal" }, { id: "superliminal", delta: "abc" }, { id: "superliminal", delta: 0 }, { id: "superliminal", delta: 2 }]) {
+    const r = await oauthMod.default.fetch(
+      new Request("https://dilab-oauth.pages.dev/likes", {
+        method: "POST",
+        headers: { Origin: "https://dilab-pnu.github.io", "CF-Connecting-IP": "198.51.100.42" },
+        body: JSON.stringify(badBody)
+      }),
+      mockEnv
+    );
+    assert.equal(r.status, 400, `Expected 400 for ${JSON.stringify(badBody)}`);
+  }
+  assert.equal(mockKvStore.get("likes:superliminal"), "5");
+  const okLike = await oauthMod.default.fetch(
+    new Request("https://dilab-oauth.pages.dev/likes", {
+      method: "POST",
+      headers: { Origin: "https://dilab-pnu.github.io", "CF-Connecting-IP": "198.51.100.43" },
+      body: JSON.stringify({ id: "superliminal", delta: 1 })
+    }),
+    mockEnv
+  );
+  assert.equal(okLike.status, 200);
+  assert.equal((await okLike.json()).count, 6);
+  assert.doesNotMatch(oauthSrc, /likeBurstMap\.clear\(\)/);
+
+  // #5/#6: roommate prop_upsert parity + metalab-booths 1.5MB cap
+  assert.match(yhihSrc, /const existingRoom = findRoomInteriorAt\(existing\.x, existing\.y, existing\.z\);/);
+  assert.match(yhihSrc, /if \(itemsJson\.length > 1500000\)/);
+  assert.match(yhihSrc, /return jsonResponse\(request, 413,/);
+
+  // #7: Board refresh button wraps syncFromRemote(false)
+  assert.match(boardSrc, /syncBtn\.addEventListener\("click", \(\) => \{\s*syncFromRemote\(false\);\s*\}\);/);
+  assert.doesNotMatch(boardSrc, /syncBtn\.addEventListener\("click", syncFromRemote\);/);
+
+  // #8: ICS noon-hour event stays same-day while late-night 22:00 ~ 12:30 rolls to next day
+  const buildIcsSrc = loadFunctionFromSource(calSrc, /function buildCalendarIcs\(/);
+  const buildVeventSrc = loadFunctionFromSource(calSrc, /function buildVeventLines\(/);
+  const noonIcs = vm.runInNewContext(
+    `${buildVeventSrc}\n${buildIcsSrc}\nbuildCalendarIcs([\n  { id: "n1", date: "2026-12-22", time: "12:00 ~ 12:30", title: "점심미팅" },\n  { id: "n2", date: "2026-12-22", time: "22:00 ~ 12:30", title: "심야실험" }\n]);`,
+    {
+      Date, Math, Number, String, Array, parseInt,
+      CALENDAR_CATEGORIES: { general: { label: "일반" } },
+      normalizePresenters: (p) => Array.isArray(p) ? p : [],
+      nextIsoDate: (iso) => {
+        const [y, m, d] = iso.split("-").map(Number);
+        return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+      },
+      escapeIcsText: (s) => String(s || "")
+    }
+  );
+  assert.match(noonIcs, /DTSTART;TZID=Asia\/Seoul:20261222T120000[\s\S]*DTEND;TZID=Asia\/Seoul:20261222T123000/);
+  assert.match(noonIcs, /DTSTART;TZID=Asia\/Seoul:20261222T220000[\s\S]*DTEND;TZID=Asia\/Seoul:20261223T003000/);
+
+  // #9/#11: authGen generation guard + fail-closed OAuth postMessage + Admin relay validation
+  assert.match(appSrc, /getAuthGen\(\)/);
+  assert.match(appSrc, /authGen \+= 1;/);
+  assert.match(appSrc, /if \(!relay\) return;/);
+  assert.match(appSrc, /if \(!popup \|\| ev\.source !== popup\) return;/);
+  assert.match(adminSrc, /function validateRelayUrl\(raw\)/);
+  assert.match(adminSrc, /adminState\.compressing/);
+  assert.match(gameSrc, /if \(!activeGhPopup \|\| ev\.source !== activeGhPopup\) return;/);
+
+  // #10: Service Worker resolveSafeUrl enforces same-origin
+  const resolveSafeSrc = loadFunctionFromSource(swSrc, /function resolveSafeUrl\(/);
+  const resolveSafe = vm.runInNewContext(`(${resolveSafeSrc})`, { URL, self: { location: { origin: "https://dilab-pnu.github.io" } } });
+  assert.equal(resolveSafe("https://evil.example/phish"), "https://dilab-pnu.github.io/#calendar");
+  assert.equal(resolveSafe("./#board"), "https://dilab-pnu.github.io/#board");
+  assert.doesNotMatch(swSrc, /client\.url\.includes\("dilab"\)/);
+
+  // #12/#13/#14/#5 client: YHIH door guard, holdDelete cancel, guest TTL in personal worlds, unified canMutateProp
+  assert.match(gameSrc, /function findNearestDoor\(\) \{\s*if \(isPersonalWorld\(\)\) return null;/);
+  assert.match(gameSrc, /function clearAllPlacedProps\(\) \{\s*cancelHoldDelete\(\);/);
+  assert.match(gameSrc, /holdDelete\.prop\.id === targetProp\.id\) \{\s*cancelHoldDelete\(\);/);
+  assert.match(gameSrc, /if \(authState\.isGuest && !isPersonalWorld\(\)\)/);
+  assert.match(gameSrc, /function canMutateProp\(target, verb\)/);
+
+  // #15: race.js upsertRemoteRacer rejects NaN/partial coords
+  assert.match(raceSrc, /const hasX = p\.x != null && p\.x !== "" && Number\.isFinite\(Number\(p\.x\)\);/);
+  assert.match(raceSrc, /const useStart = \(!hasX \|\| !hasZ\) \|\| \(px === 0 && pz === 0\);/);
+
+  // #17: root PWA manifest uses "./" so Hub opt-out works
+  assert.equal(manifest.start_url, "./");
+
+  // #19: props.js exports isAllowedScreenImageUrl and docs no longer reference js/metalab_objects.js
+  const allowImgSrc = loadFunctionFromSource(propsSrc, /function isAllowedScreenImageUrl\(/);
+  const allowImg = vm.runInNewContext(`(${allowImgSrc})`, {});
+  assert.equal(allowImg("data:image/png;base64,abc"), true);
+  assert.equal(allowImg("https://example.com/a.png"), true);
+  assert.equal(allowImg("javascript:alert(1)"), false);
+  assert.doesNotMatch(readRepoFile("README.md"), /js\/metalab_objects\.js/);
+  assert.doesNotMatch(readRepoFile("tools/README.md"), /js\/metalab_objects\.js/);
 });

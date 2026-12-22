@@ -28,8 +28,8 @@ tools/
 ## 자주 쓰는 작업 안내
 
 ### 1. MetaLab 3D 가구·연구존·아바타 수정/추가
-- 모든 MetaLab 3D 오브젝트 빌더(`addDesk`, `addChair`, `addMonitor`, `addBookshelf`, `buildCobotStation`, `buildAmbientWestHpcCluster`, `buildResearchZones`, `createAvatar3D`, `buildAlumniHallOfFame`, `buildLabWorld`)는 [`js/metalab_objects.js`](../js/metalab_objects.js) 한 파일에 정리되어 있습니다.
-- 새 가구나 장비를 추가할 때는 `js/metalab_objects.js`의 해당 빌더 함수를 수정하거나 `DILabMetaLabObjects` 네임스페이스로 노출된 공용 함수(`addDesk`, `addMonitor` 등)를 재사용하세요.
+- MetaLab 3D 오브젝트/방/연구존 빌더는 [`your-home-is-here/js/engine/yhih_lab_objects.js`](../your-home-is-here/js/engine/yhih_lab_objects.js), 공용 가구/소품은 [`your-home-is-here/js/props.js`](../your-home-is-here/js/props.js), 아바타는 [`your-home-is-here/js/engine/yhih_avatar.js`](../your-home-is-here/js/engine/yhih_avatar.js)에 분리되어 있습니다.
+- 새 가구나 장비를 추가할 때는 `your-home-is-here/js/props.js` 또는 `your-home-is-here/js/engine/yhih_lab_objects.js`의 공용 빌더 함수를 수정·재사용하세요.
 
 ### 2. 신규 구성원 사진 + MetaLab 3D 아바타 얼굴 UV 생성
 ```bash

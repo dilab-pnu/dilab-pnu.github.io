@@ -65,6 +65,19 @@
     return "";
   }
 
+  function validateRelayUrl(raw) {
+    const s = String(raw || "").trim().replace(/\/+$/, "");
+    if (!s) return { ok: true, value: "" };
+    try {
+      const u = new URL(s);
+      const isLocal = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+      if (u.protocol === "https:" || (isLocal && u.protocol === "http:")) {
+        return { ok: true, value: s };
+      }
+    } catch (_) {}
+    return { ok: false, value: "" };
+  }
+
   function makeUploadPath(prefix, origName) {
     const safeBase = String(origName || "")
       .replace(/\.[^.]+$/, "")
@@ -127,6 +140,7 @@
     editingSwKey: "atmos", // atmos | kangd3
     dirty: false,
     saving: false,
+    compressing: false,
     statusMsg: "",
     statusType: "info",
     pubFilter: "",
@@ -259,6 +273,8 @@
 
   async function authenticateWithToken(rawToken, rerender) {
     const cleanTok = String(rawToken || "").trim();
+    const startGen = window.DILabAuth && typeof window.DILabAuth.getAuthGen === "function" ? window.DILabAuth.getAuthGen() : 0;
+    const isStale = () => window.DILabAuth && typeof window.DILabAuth.getAuthGen === "function" && window.DILabAuth.getAuthGen() !== startGen;
     if (!cleanTok) {
       setBanner("로그인 인증 정보가 비어 있습니다.", "err");
       rerender();
@@ -280,6 +296,7 @@
         }
       });
       const user = await userRes.json().catch(() => null);
+      if (isStale()) return;
       if (!userRes.ok || !user || !user.login) {
         const err = new Error((user && user.message) || `GitHub API ${userRes.status}`);
         err.status = userRes.status;
@@ -320,6 +337,7 @@
 
       // 2. Check repository info & branch
       const repoInfo = await ghFetch(`/repos/${REPO_SLUG}`);
+      if (isStale()) return;
       adminState.branch = repoInfo.default_branch || "develop";
       const perms = repoInfo.permissions || {};
 
@@ -350,6 +368,7 @@
         return;
       }
 
+      if (isStale()) return;
       if (window.DILabAuth && typeof window.DILabAuth.saveToken === "function") {
         window.DILabAuth.saveToken(cleanTok);
       } else {
@@ -2473,11 +2492,16 @@
       fallbackBtn.addEventListener("click", () => {
         const relayInput = document.getElementById("adm-relay-url-input");
         if (relayInput && relayInput.value.trim()) {
-          const cleanUrl = relayInput.value.trim().replace(/\/+$/, "");
+          const check = validateRelayUrl(relayInput.value);
+          if (!check.ok) {
+            setBanner("유효한 https:// OAuth 중계 주소를 입력해 주세요.", "err");
+            rerender();
+            return;
+          }
           try {
-            localStorage.setItem("dilab_oauth_relay_url", cleanUrl);
+            localStorage.setItem("dilab_oauth_relay_url", check.value);
           } catch (_) {}
-          D.adminConfig = Object.assign({}, D.adminConfig || {}, { oauthRelayUrl: cleanUrl });
+          D.adminConfig = Object.assign({}, D.adminConfig || {}, { oauthRelayUrl: check.value });
           adminState.dirty = true;
         }
         const tok = document.getElementById("adm-token-input").value;
@@ -2698,6 +2722,7 @@
     const addCovBtn = document.getElementById("adm-cov-add");
     if (addCovBtn) {
       addCovBtn.addEventListener("click", async () => {
+        if (adminState.compressing) return;
         const j = document.getElementById("adm-cov-journal").value.trim();
         const y = document.getElementById("adm-cov-year").value.trim();
         const fInput = document.getElementById("adm-cov-file");
@@ -2707,12 +2732,15 @@
           return;
         }
         let up;
+        adminState.compressing = true;
         try {
           up = await compressImageFile(fInput.files[0], 1200, 0.9);
         } catch (err) {
           setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
           rerender();
           return;
+        } finally {
+          adminState.compressing = false;
         }
         adminState.pendingUploads[up.targetPath] = up;
         D.covers.unshift({ journal: j, year: y, image: up.targetPath });
@@ -2735,6 +2763,7 @@
     const saveNewsBtn = document.getElementById("adm-news-save");
     if (saveNewsBtn) {
       saveNewsBtn.addEventListener("click", async () => {
+        if (adminState.compressing) return;
         const targetIdx = adminState.editingNewsIdx;
         const title = document.getElementById("adm-news-title").value.trim();
         const agency = document.getElementById("adm-news-agency").value.trim();
@@ -2766,6 +2795,7 @@
         const existingImgs = prevItem ? (prevItem.images || []).slice() : [];
         if (fInput && fInput.files.length > 0) {
           const uploadedBatch = [];
+          adminState.compressing = true;
           try {
             for (let i = 0; i < fInput.files.length; i++) {
               uploadedBatch.push(await compressImageFile(fInput.files[i], 1500, 0.88));
@@ -2774,6 +2804,8 @@
             setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
             rerender();
             return;
+          } finally {
+            adminState.compressing = false;
           }
           for (const up of uploadedBatch) {
             adminState.pendingUploads[up.targetPath] = up;
@@ -2919,6 +2951,7 @@
     const saveMemBtn = document.getElementById("adm-mem-save");
     if (saveMemBtn) {
       saveMemBtn.addEventListener("click", async () => {
+        if (adminState.compressing) return;
         const targetGi = Number(document.getElementById("adm-mem-group").value) || 0;
         const nameKo = document.getElementById("adm-mem-name-ko").value.trim();
         const name = document.getElementById("adm-mem-name-en").value.trim();
@@ -2974,12 +3007,15 @@
         if (fInput && fInput.files.length > 0) {
           const selFile = fInput.files[0];
           let up;
+          adminState.compressing = true;
           try {
             up = await compressImageFile(selFile, 800, 0.9);
           } catch (err) {
             setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
             rerender();
             return;
+          } finally {
+            adminState.compressing = false;
           }
           adminState.pendingUploads[up.targetPath] = up;
           photoPath = up.targetPath;
@@ -3253,6 +3289,7 @@
     const addPhBtn = document.getElementById("adm-ph-add");
     if (addPhBtn) {
       addPhBtn.addEventListener("click", async () => {
+        if (adminState.compressing) return;
         const year = Number(document.getElementById("adm-ph-year").value) || new Date().getFullYear();
         const title = document.getElementById("adm-ph-title").value.trim();
         const date = document.getElementById("adm-ph-date").value.trim();
@@ -3263,6 +3300,7 @@
           return;
         }
         const uploadedPhotos = [];
+        adminState.compressing = true;
         try {
           for (let i = 0; i < fInput.files.length; i++) {
             uploadedPhotos.push(await compressImageFile(fInput.files[i], 1440, 0.86));
@@ -3271,6 +3309,8 @@
           setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
           rerender();
           return;
+        } finally {
+          adminState.compressing = false;
         }
         const imgPaths = [];
         for (const up of uploadedPhotos) {
@@ -3418,18 +3458,22 @@
     }
     document.querySelectorAll("[data-res-save]").forEach((b) => {
       b.addEventListener("click", async () => {
+        if (adminState.compressing) return;
         const idx = Number(b.getAttribute("data-res-save"));
         const r = D.researchAreas[idx];
         if (!r) return;
         const fileEl = document.getElementById(`adm-res-file-${idx}`);
         let uploadedResImg = null;
         if (fileEl && fileEl.files && fileEl.files.length) {
+          adminState.compressing = true;
           try {
             uploadedResImg = await compressImageFile(fileEl.files[0], 1400, 0.88);
           } catch (err) {
             setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
             rerender();
             return;
+          } finally {
+            adminState.compressing = false;
           }
         }
         r.num = (document.getElementById(`adm-res-num-${idx}`)?.value || r.num || "").trim();
@@ -3476,6 +3520,7 @@
     const savePiBtn = document.getElementById("adm-pi-save-btn");
     if (savePiBtn) {
       savePiBtn.addEventListener("click", async () => {
+        if (adminState.compressing) return;
         const pi = D.pi;
         const splitLines = (id) =>
           (document.getElementById(id)?.value || "")
@@ -3491,12 +3536,15 @@
         const piFile = document.getElementById("adm-pi-photo-file");
         let uploadedPiPhoto = null;
         if (piFile && piFile.files && piFile.files.length) {
+          adminState.compressing = true;
           try {
             uploadedPiPhoto = await compressImageFile(piFile.files[0], 1000, 0.9);
           } catch (err) {
             setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
             rerender();
             return;
+          } finally {
+            adminState.compressing = false;
           }
         }
         pi.nameKo = (document.getElementById("adm-pi-name-ko")?.value || pi.nameKo || "").trim();
@@ -3532,6 +3580,7 @@
     const addCmsCovBtn = document.getElementById("adm-cov-add-btn");
     if (addCmsCovBtn) {
       addCmsCovBtn.addEventListener("click", async () => {
+        if (adminState.compressing) return;
         const journal = (document.getElementById("adm-cov-new-journal")?.value || "").trim();
         const year = (document.getElementById("adm-cov-new-year")?.value || "").trim();
         const fInput = document.getElementById("adm-cov-new-file");
@@ -3541,12 +3590,15 @@
           return;
         }
         let up;
+        adminState.compressing = true;
         try {
           up = await compressImageFile(fInput.files[0], 1200, 0.9);
         } catch (err) {
           setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
           rerender();
           return;
+        } finally {
+          adminState.compressing = false;
         }
         adminState.pendingUploads[up.targetPath] = up;
         D.covers.unshift({ journal, year, image: up.targetPath });
@@ -3665,10 +3717,15 @@
     const saveRelayBtn = document.getElementById("adm-cfg-relay-save");
     if (saveRelayBtn) {
       saveRelayBtn.addEventListener("click", () => {
-        const val = document.getElementById("adm-cfg-relay").value.trim().replace(/\/+$/, "");
-        D.adminConfig = Object.assign({}, D.adminConfig || {}, { oauthRelayUrl: val });
+        const check = validateRelayUrl(document.getElementById("adm-cfg-relay").value);
+        if (!check.ok) {
+          setBanner("유효한 https:// OAuth 중계 주소를 입력해 주세요.", "err");
+          rerender();
+          return;
+        }
+        D.adminConfig = Object.assign({}, D.adminConfig || {}, { oauthRelayUrl: check.value });
         try {
-          localStorage.setItem("dilab_oauth_relay_url", val);
+          localStorage.setItem("dilab_oauth_relay_url", check.value);
         } catch (_) {}
         adminState.dirty = true;
         setBanner("OAuth 중계 주소가 적용되었습니다. 우측 상단 '사이트에 저장·배포'를 누르면 모든 접속자에게 영구 반영됩니다!", "ok");

@@ -5554,6 +5554,7 @@
   }
 
   function findNearestDoor() {
+    if (isPersonalWorld()) return null;
     const fx = -Math.sin(player.yaw);
     const fz = -Math.cos(player.yaw);
     let best = null;
@@ -5599,6 +5600,7 @@
   }
 
   function clearAllPlacedProps() {
+    cancelHoldDelete();
     placedProps.forEach((p) => {
       if (p.light) {
         const li = propLights.indexOf(p.light);
@@ -6724,8 +6726,33 @@
     return !authState.isGuest || isPersonalWorld();
   }
 
+  function canMutateProp(target, verb) {
+    if (!target) return { ok: false, reason: "" };
+    if (authState.isHuiyeol || isMyPersonalWorld()) return { ok: true };
+    if (isPersonalWorld()) {
+      const vp = canVisitorBuildHere();
+      if (!vp.ok) return vp;
+      if (target.ownerKey && !isMyOwnerKey(target.ownerKey)) {
+        return { ok: false, reason: `다른 사람의 가구는 ${verb || "수정"}할 수 없습니다.` };
+      }
+      return { ok: true };
+    }
+    const lockedReason = getUnclaimedRoomReason(target);
+    if (lockedReason) return { ok: false, reason: lockedReason };
+    const targetRoom = findRoomInteriorAt(target.x, target.y, target.z);
+    const assigned = targetRoom && roomAssignments[targetRoom.id];
+    const isInOwnRoom = Boolean(assigned && isRoomMember(assigned));
+    if (assigned && assigned.ownerKey && !isInOwnRoom) {
+      return { ok: false, reason: `ROOM ${targetRoom.id}은(는) ${assigned.owner}님의 개인 방입니다.` };
+    }
+    if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !isInOwnRoom) {
+      return { ok: false, reason: `다른 사람의 가구는 ${verb || "수정"}할 수 없습니다.` };
+    }
+    return { ok: true };
+  }
+
   // Sends a prop that was already changed locally; onRefused(prop) puts it back if the server says no.
-  function sendPropUpsert(entry, onRefused) {
+  function sendPropUpsert(entry, onRefused, onSaved) {
     if (!canSyncPropEdits()) return;
     const reqWorldId = currentWorldId;
     postAction({
@@ -6755,6 +6782,7 @@
             savePlacedProps();
           }
         }
+        if (typeof onSaved === "function") onSaved();
         return;
       }
       if (res.status < 400 || res.status >= 500) return;
@@ -7114,13 +7142,9 @@
     }
     const target = selectedProp || aimedProp;
     if (!target) return;
-    if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !authState.isHuiyeol && !isMyPersonalWorld()) {
-      showToast("다른 사람의 가구는 이동할 수 없습니다.");
-      return;
-    }
-    const lockedReason = getUnclaimedRoomReason(target);
-    if (lockedReason) {
-      showToast(lockedReason);
+    const perm = canMutateProp(target, "이동");
+    if (!perm.ok) {
+      if (perm.reason) showToast(perm.reason);
       return;
     }
     selectedProp = null;
@@ -7154,13 +7178,9 @@
     const target = selectedProp;
     if (target) {
       if (target.def && target.def.mount === "wall") return;
-      if (target.ownerKey && !isMyOwnerKey(target.ownerKey) && !authState.isHuiyeol && !isMyPersonalWorld()) {
-        showToast("다른 사람의 가구는 회전할 수 없습니다.");
-        return;
-      }
-      const lockedReason = getUnclaimedRoomReason(target);
-      if (lockedReason) {
-        showToast(lockedReason);
+      const perm = canMutateProp(target, "회전");
+      if (!perm.ok) {
+        if (perm.reason) showToast(perm.reason);
         return;
       }
       const prevRotY = target.rotY || 0;
@@ -7179,6 +7199,9 @@
     if (!targetProp) return;
     const idx = placedProps.findIndex((p) => p.id === targetProp.id);
     if (idx < 0) return;
+    if (holdDelete && holdDelete.kind === "prop" && holdDelete.prop && holdDelete.prop.id === targetProp.id) {
+      cancelHoldDelete();
+    }
     const savedRec = {
       id: targetProp.id,
       typeId: targetProp.typeId,
@@ -7531,15 +7554,9 @@
 
   function startHoldDeleteProp(targetProp) {
     if (!targetProp) return;
-    const targetRoom = !isPersonalWorld() ? findRoomInteriorAt(targetProp.x, targetProp.y, targetProp.z) : null;
-    const isInOwnRoom = Boolean(targetRoom && roomAssignments[targetRoom.id] && isRoomMember(roomAssignments[targetRoom.id]));
-    if (targetProp.ownerKey && !isMyOwnerKey(targetProp.ownerKey) && !authState.isHuiyeol && !isMyPersonalWorld() && !isInOwnRoom) {
-      showToast("다른 사람의 가구는 삭제할 수 없습니다.");
-      return;
-    }
-    const lockedReason = getUnclaimedRoomReason(targetProp);
-    if (lockedReason) {
-      showToast(lockedReason);
+    const perm = canMutateProp(targetProp, "삭제");
+    if (!perm.ok) {
+      if (perm.reason) showToast(perm.reason);
       return;
     }
     cancelHoldDelete();
@@ -8871,7 +8888,7 @@
     const prevGuestRec = guestPlacedBlocks.has(pk) ? guestPlacedBlocks.get(pk) : undefined;
     pushUndoEdit(px, py, pz, null, blk.id);
     setDiffEntry(pk, blk.id);
-    if (authState.isGuest && !isMyPersonalWorld()) {
+    if (authState.isGuest && !isPersonalWorld()) {
       guestPlacedBlocks.set(pk, { ownerCid: clientId, expiresAt: Date.now() + GUEST_BLOCK_TTL_MS });
     } else {
       guestPlacedBlocks.delete(pk);
@@ -10439,7 +10456,10 @@
         : "화면에 표시할 공지, 메모, 소개글을 입력하세요 (최대 500자)";
     }
     if (samtanPreviewImg) {
-      if (activeSamtanImgData) {
+      const allowImg = window.YHIHProps && typeof window.YHIHProps.isAllowedScreenImageUrl === "function"
+        ? window.YHIHProps.isAllowedScreenImageUrl(activeSamtanImgData)
+        : (typeof activeSamtanImgData === "string" && /^(data:image\/|https?:\/\/)/i.test(activeSamtanImgData.trim()));
+      if (activeSamtanImgData && allowImg) {
         samtanPreviewImg.src = activeSamtanImgData;
         samtanPreviewImg.classList.remove("hidden");
       } else {
@@ -10458,10 +10478,7 @@
     }
     // Same rule as the server: admin, the personal-world owner, or the prop's own owner
     // (guests only inside personal worlds, where their edits are stored).
-    const canEdit =
-      authState.isHuiyeol ||
-      isMyPersonalWorld() ||
-      (canSyncPropEdits() && (!propEntry.ownerKey || isMyOwnerKey(propEntry.ownerKey)));
+    const canEdit = canSyncPropEdits() && canMutateProp(propEntry, "편집").ok;
     if (samtanEditSection) samtanEditSection.classList.toggle("hidden", !canEdit);
     samtanModal.classList.remove("hidden");
   }
@@ -10519,19 +10536,25 @@
         window.YHIHProps.updateSamtanbymeScreen(activeSamtanProp.group, activeSamtanProp.meta);
       }
       savePlacedProps();
-      sendPropUpsert(activeSamtanProp, (live) => {
-        live.meta = prevMeta;
-        if (window.YHIHProps && window.YHIHProps.updateSamtanbymeScreen) {
-          window.YHIHProps.updateSamtanbymeScreen(live.group, prevMeta);
-        }
-      });
-      showToast(
-        activeSamtanProp.typeId === "whiteboard"
+      const savingProp = activeSamtanProp;
+      const savedToast =
+        savingProp.typeId === "whiteboard"
           ? "화이트보드가 저장되었습니다!"
-          : activeSamtanProp.typeId === "wall_tv"
+          : savingProp.typeId === "wall_tv"
           ? "벽걸이 TV 화면이 저장되었습니다!"
-          : "삼탠바이미 화면이 저장되었습니다!"
-      );
+          : "삼탠바이미 화면이 저장되었습니다!";
+      if (canSyncPropEdits()) {
+        sendPropUpsert(savingProp, (live) => {
+          live.meta = prevMeta;
+          if (window.YHIHProps && window.YHIHProps.updateSamtanbymeScreen) {
+            window.YHIHProps.updateSamtanbymeScreen(live.group, prevMeta);
+          }
+        }, () => {
+          showToast(savedToast);
+        });
+      } else {
+        showToast(savedToast);
+      }
       closeSamtanModal();
     });
   }
@@ -10908,7 +10931,7 @@
     } catch (_) {
       return;
     }
-    if (activeGhPopup && ev.source !== activeGhPopup) return;
+    if (!activeGhPopup || ev.source !== activeGhPopup) return;
     activeGhPopup = null;
     if (ev.data.token) {
       authenticateGitHubToken(ev.data.token);

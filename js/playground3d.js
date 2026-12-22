@@ -960,7 +960,10 @@
       unlockPointer();
       if (svTitle) svTitle.textContent = m.screenTitle || L("삼탠바이미 디스플레이", "Samtanbyme Display");
       if (svImg) {
-        if (m.screenImage) {
+        const allowImg = window.YHIHProps && typeof window.YHIHProps.isAllowedScreenImageUrl === "function"
+          ? window.YHIHProps.isAllowedScreenImageUrl(m.screenImage)
+          : (typeof m.screenImage === "string" && /^(data:image\/|https?:\/\/)/i.test(m.screenImage.trim()));
+        if (m.screenImage && allowImg) {
           svImg.src = m.screenImage;
           svImg.style.display = "block";
         } else {

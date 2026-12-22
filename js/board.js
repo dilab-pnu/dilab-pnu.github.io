@@ -399,6 +399,8 @@
     const cleanTok = String(rawToken || "").trim();
     const silent = Boolean(opts && opts.silent);
     const isFallbackRetry = Boolean(opts && opts.isFallbackRetry);
+    const startGen = window.DILabAuth && typeof window.DILabAuth.getAuthGen === "function" ? window.DILabAuth.getAuthGen() : 0;
+    const isStale = () => window.DILabAuth && typeof window.DILabAuth.getAuthGen === "function" && window.DILabAuth.getAuthGen() !== startGen;
     if (!cleanTok) {
       setStatus("인증 토큰이 비어 있습니다.", "err");
       renderBoard();
@@ -416,6 +418,7 @@
 
     try {
       const res = await BoardStore.fetchRemote(cleanTok);
+      if (isStale()) return;
       if (!res.member || !res.member.login) {
         throw new Error("사용자 인증 정보를 확인할 수 없습니다.");
       }
@@ -435,12 +438,13 @@
 
       if (window.DILabAuth && !window.DILabAuth.isSessionToken(cleanTok)) {
         window.DILabAuth.exchangeHubSession(cleanTok).then((sessionTok) => {
-          if (sessionTok && boardState.stage === "authorized" && boardState.token === cleanTok) {
+          if (!isStale() && sessionTok && boardState.stage === "authorized" && boardState.token === cleanTok) {
             boardState.token = sessionTok;
           }
         });
       }
     } catch (err) {
+      if (isStale()) return;
       boardState.syncing = false;
       if (
         err &&
@@ -572,8 +576,19 @@
 
   function renderAvatarHtml(name, login, avatarUrl, small) {
     const cls = small ? "board-avatar sm" : "board-avatar";
-    if (avatarUrl) {
-      return `<img class="${cls}" src="${esc(avatarUrl)}" alt="${esc(name || login)}" loading="lazy" referrerpolicy="no-referrer">`;
+    const rawUrl = String(avatarUrl || "").trim();
+    const safeCandidate =
+      window.DILabUtil && typeof window.DILabUtil.safeUrl === "function"
+        ? window.DILabUtil.safeUrl(rawUrl)
+        : rawUrl;
+    const isValidImg =
+      Boolean(safeCandidate) &&
+      safeCandidate !== "#" &&
+      (/^https?:\/\//i.test(safeCandidate) ||
+        /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(safeCandidate) ||
+        /^(assets\/|\.?\/)/i.test(safeCandidate));
+    if (isValidImg) {
+      return `<img class="${cls}" src="${esc(safeCandidate)}" alt="${esc(name || login)}" loading="lazy" referrerpolicy="no-referrer">`;
     }
     const base = String(name || login || "DL").trim();
     const initials = base.slice(0, 2).toUpperCase();
@@ -1338,7 +1353,9 @@
 
     const syncBtn = document.getElementById("board-sync-btn");
     if (syncBtn) {
-      syncBtn.addEventListener("click", syncFromRemote);
+      syncBtn.addEventListener("click", () => {
+        syncFromRemote(false);
+      });
     }
 
     const desktopNotifBtn = document.getElementById("board-enable-desktop-notif-btn");

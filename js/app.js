@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed71";
+  const ASSET_VER = "ed72";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -818,6 +818,50 @@
         if (local) return local;
       } catch (_) {}
       return "";
+    },
+    readCachedNotifications() {
+      try {
+        const raw = window.localStorage.getItem("dilab_board_notifications_v1");
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) {
+        return [];
+      }
+    },
+    saveCachedNotifications(list) {
+      try {
+        window.localStorage.setItem("dilab_board_notifications_v1", JSON.stringify(Array.isArray(list) ? list : []));
+      } catch (_) {}
+    },
+    renderHubTabsHtml(activeTab, unreadCount, isWorkspace) {
+      const badgeHtml =
+        unreadCount > 0
+          ? `<span class="members-hub-badge" title="읽지 않은 건의사항 알림 ${unreadCount}건">${unreadCount}</span>`
+          : "";
+      return `
+        <div class="members-hub-tabs ${isWorkspace ? "in-workspace" : ""}" role="tablist" aria-label="DI Lab Members Workspace">
+          <a href="#calendar" class="members-hub-tab ${activeTab === "calendar" ? "active" : ""}" role="tab" aria-selected="${activeTab === "calendar" ? "true" : "false"}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span>연구실 캘린더</span>
+            <span class="members-hub-tab-en">Schedule</span>
+          </a>
+          <a href="#board" class="members-hub-tab ${activeTab === "board" ? "active" : ""}" role="tab" aria-selected="${activeTab === "board" ? "true" : "false"}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              <line x1="8" y1="9" x2="16" y2="9"></line>
+              <line x1="8" y1="13" x2="13" y2="13"></line>
+            </svg>
+            <span>건의 게시판</span>
+            <span class="members-hub-tab-en">Suggestions</span>
+            ${badgeHtml}
+          </a>
+        </div>
+      `;
     }
   };
 
@@ -1047,6 +1091,10 @@
 
     if (state.route === "playground" && state.pgActiveGame && document.getElementById("metaverse-canvas")) {
       syncPlaygroundHudTranslations();
+      return;
+    }
+    if (state.route === "playground" && state.pgActiveGame === "proctor_race") {
+      // Do not abort an active Quick Draw or Kart Racing session when toggling header language.
       return;
     }
     if (state.route === "admin" || state.route === "calendar" || state.route === "board") {
@@ -1575,13 +1623,6 @@
     const panel = document.getElementById("orbital-detail-panel");
     if (!panel) return;
     panel.innerHTML = renderOrbitalDetailCard();
-    panel.querySelectorAll("[data-orb-node]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.orbSelected = btn.getAttribute("data-orb-node");
-        if (window.__triggerOrbPulse) window.__triggerOrbPulse();
-        refreshOrbitalDetailOnly();
-      });
-    });
     panel.querySelectorAll("[data-cover-img]").forEach((el) => {
       el.addEventListener("click", () => {
         openLightbox(el.getAttribute("data-cover-img"), el.getAttribute("data-cover-title"), "");
@@ -3570,7 +3611,7 @@
       tagsKo: ["311동 복셀 재현", "개인 월드", "Google 출입증"],
       titleEn: "Your Home Is Here",
       titleKo: "Your Home Is Here",
-      descEn: "Explore the 128×128 voxel replica of PNU Building 311 with elevators, vehicles, and your own 32×32 lab world.",
+      descEn: "Explore the 128×128 voxel replica of PNU Building 311 with elevators, vehicles, and your own 64×64 lab world.",
       descKo: "부산대 311동을 128×128 복셀로 재현한 디지털 트윈에서 엘리베이터·탈것·개인 월드를 체험해 보세요.",
       playable: true
     }
@@ -3926,8 +3967,6 @@
 
     return cloned;
   }
-
-  let activeHeroSpecIdx = 0;
 
   function renderPlaygroundPanel() {
     const ko = state.lang === "ko";
@@ -4911,21 +4950,6 @@
       heroCleanupFn = null;
     }
     const heroCanvas = document.getElementById("hero-lattice-canvas");
-    const launchBtn = document.getElementById("hero-launch-vlab");
-    if (launchBtn) {
-      launchBtn.addEventListener("click", () => {
-        state.pgActiveGame = "superliminal";
-        state.pgStation = "kg";
-        if (state.route === "playground") {
-          render();
-          window.scrollTo({ top: 0, behavior: "instant" });
-        } else {
-          // Tag the new entry with the game so entering #playground does not reset it to the hub.
-          window.history.pushState({ pgGame: "superliminal" }, "", "#playground");
-          syncRouteFromHash();
-        }
-      });
-    }
 
     const tabBtns = Array.from(document.querySelectorAll("[data-hero-tab]"));
     const stageEl = document.getElementById("hero-specimen-stage");
@@ -5214,15 +5238,6 @@
     }));
     coverEls.forEach((el, idx) => {
       const openItem = () => {
-        const deck = el.closest(".cover-carousel");
-        if (deck) {
-          if (deck.dataset.justDragged === "1") return;
-          const slide = el.closest(".cover-slide");
-          if (slide && !slide.classList.contains("is-active") && typeof deck._focusSlide === "function") {
-            deck._focusSlide(Number(slide.getAttribute("data-slide-idx")) || 0);
-            return;
-          }
-        }
         const curSrc = el.getAttribute("data-cover-img");
         const curVideo = el.getAttribute("data-cover-video") || "";
         const curTitle = el.getAttribute("data-cover-title") || "";
@@ -5825,6 +5840,8 @@
     const backToHubBtn = document.getElementById("pg-back-to-hub");
     if (backToHubBtn) {
       backToHubBtn.addEventListener("click", () => {
+        // Defer to Proctor Race's cleanup handler once mounted so history.back() runs only once.
+        if (state.pgActiveGame === "proctor_race" && backToHubBtn.dataset.raceBound === "1") return;
         const leaveNow = () => leavePlaygroundGame();
         if (state.pgActiveGame === "superliminal" && typeof window.__pgRunExitTerminal === "function") {
           window.__pgRunExitTerminal(leaveNow);
@@ -5838,6 +5855,10 @@
   // Returns from a game to the hub. A game opened from the hub has its own history entry, so
   // step back onto the hub entry (popstate re-renders); otherwise just clear the game state.
   function leavePlaygroundGame() {
+    if (leavePlaygroundGame._busy) return;
+    leavePlaygroundGame._busy = true;
+    if (typeof setTimeout === "function") setTimeout(() => { leavePlaygroundGame._busy = false; }, 120);
+    else leavePlaygroundGame._busy = false;
     if (window.history.state && window.history.state.pgPushed) {
       window.history.back();
       return;

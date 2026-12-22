@@ -382,7 +382,7 @@ test("Calendar & Board logged-in bugfixes and mobile UX guardrails", () => {
   assert.match(calSrc, /id="cal-in-end-date"/);
   assert.match(calSrc, /if \(endDateVal && endDateVal < dateVal\)/);
   assert.match(calSrc, /if \(calState\.busy\) return;/);
-  assert.match(calSrc, /while \(cur <= end && guard < 60\)/);
+  assert.match(calSrc, /while \(cur <= end && guard < 32\)/);
   assert.match(calSrc, /role="status" aria-live="polite"/);
 
   // Board: do not wipe pendingImageData before runBoardMutation, renderBoard on image error, case-insensitive author check
@@ -1306,11 +1306,11 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
 
   assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
   assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
-  for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/props.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=20261220j"`), `${asset} must carry the release cache key`);
+  for (const asset of ["css/styles.css", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/engine/yhih_avatar.js", "js/props.js", "js/engine/yhih_lab_objects.js", "js/game.js"]) {
+    assert.ok(yhihHtml.includes(`"${asset}?v=20261222a"`), `${asset} must carry the release cache key`);
   }
-  assert.ok(yhihHtml.includes('"../js/data.js?v=ed71"'), "YHIH must link lab publications directly from ../js/data.js");
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed71";/);
+  assert.ok(yhihHtml.includes('"../js/data.js?v=ed72"'), "YHIH must link lab publications directly from ../js/data.js");
+  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed72";/);
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
@@ -3496,4 +3496,169 @@ test("MetaLab & site backlog: arm speed toggles, partition clamp, i18n, stamp to
   assert.match(unChunk, /"educationEn":\["Integrated M\.S\.\/Ph\.D\. Student, Dept\. of Nano Fusion Technology, PNU"\]/);
   assert.match(appSrc, /\(ko \? "전체" : "All"\) : y === "earlier" \? \(ko \? "2021년 이전" : "2021 & Earlier"\)/);
   assert.match(appSrc, /state\.lang === "ko" \? "조건에 맞는 논문이 없습니다\." : "No publications matched your filter\."/);
+});
+
+test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async () => {
+  const yhihWorker = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const oauthWorker = readRepoFile("tools/worker/dilab-oauth-worker.js");
+  const adminSrc = readRepoFile("js/admin.js");
+  const calSrc = readRepoFile("js/calendar.js");
+  const boardSrc = readRepoFile("js/board.js");
+  const appSrc = readRepoFile("js/app.js");
+  const propsSrc = readRepoFile("your-home-is-here/js/props.js");
+  const pg3dSrc = readRepoFile("js/playground3d.js");
+  const coreSrc = readRepoFile("your-home-is-here/js/engine/yhih_core.js");
+  const labObjSrc = readRepoFile("your-home-is-here/js/engine/yhih_lab_objects.js");
+  const avatarSrc = readRepoFile("your-home-is-here/js/engine/yhih_avatar.js");
+  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const raceSrc = readRepoFile("js/race.js");
+  const orbitSrc = readRepoFile("js/orbit3d.js");
+  const faceCropSrc = readRepoFile("js/face_crop.js");
+  const manifest = JSON.parse(readRepoFile("your-home-is-here/manifest.webmanifest"));
+
+  // #1: DO trusts only internal X-YHIH-DO-World header; default.fetch strips client copy
+  assert.match(yhihWorker, /request\.headers\.get\("X-YHIH-DO-World"\)/);
+  assert.match(yhihWorker, /fwdHeaders\.delete\("X-YHIH-DO-World"\)/);
+  assert.match(yhihWorker, /curMeta\.worldId !== "main"/);
+
+  // #2: /ws verifies identity before replacing socket & rejects cross-account takeover with 409
+  assert.match(yhihWorker, /status:\s*409/);
+  assert.match(yhihWorker, /isSameVerifiedIdentity\(oldAtt, incomingAuth\)/);
+
+  // #3: outdoor prop factories wrapped correctly & playground3d filters furniture tag + guards sharedPropGeo
+  assert.match(propsSrc, /factory:\s*\(\) => createStreetLamp\(getSharedMats\(\)\)/);
+  assert.match(propsSrc, /const built = createSmokingPavilion\(0, 0, 0\);/);
+  assert.match(pg3dSrc, /reg\.listProps\(\{ tag: "furniture" \}\)/);
+  assert.match(pg3dSrc, /obj\.userData\.sharedPropGeo/);
+
+  // #4: door_toggle rejects personal worlds & non-ROOM_IDS
+  assert.match(yhihWorker, /if \(action === "door_toggle"\) \{[\s\S]{0,350}status:\s*400/);
+
+  // #5: OAuth /callback has <body> before <script> and safe JSON parse
+  assert.match(oauthWorker, /<body>[\s\S]*?<script>/);
+  assert.match(oauthWorker, /tokenRes\.ok/);
+
+  // #6/#7a/#8/#14a: admin reset hook, logout revoke, syncFailed on 409/422, try/catch image compress
+  assert.match(adminSrc, /window\.__resetDILabAdminAuth\s*=\s*resetAdminAuthState/);
+  assert.match(adminSrc, /\/session\/logout/);
+  assert.match(adminSrc, /adminState\.syncFailed\s*=\s*true/);
+  assert.match(adminSrc, /function inviteOrgMember\(/);
+  assert.doesNotMatch(adminSrc, /inviteNewMemberToOrg/);
+
+  // #9/#10b/#14c/#16b/#17a/#17b/#17c/#20d: game.js invariants
+  const initIdx = gameSrc.indexOf('if (msg.type === "init")');
+  assert.ok(initIdx >= 0, "Expected server init handler in game.js");
+  assert.doesNotMatch(gameSrc.slice(initIdx, initIdx + 1800), /healSavedBuildingDiff/, "Server init handler must not wipe admin-destroyed 311 blocks");
+  // Behavioral Worker checks for #1 and #4
+  const mainRoom = await openWorldRoom();
+  await mainRoom.room.fetch(new Request("https://worker/api/state?world=home-attacker"));
+  assert.equal(mainRoom.room.getWorldMeta().worldId, "main", "Query param ?world= must not mutate DO meta");
+  mainRoom.room.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('world_id', ?)", "home-stale");
+  await mainRoom.room.fetch(new Request("https://worker/api/state", { headers: { "X-YHIH-DO-World": "main" } }));
+  assert.equal(mainRoom.room.getWorldMeta().worldId, "main", "Internal X-YHIH-DO-World: main must self-heal stale worldId");
+  const badDoor = await mainRoom.act(ALICE, { action: "door_toggle", roomId: "999", isOpen: true });
+  assert.equal(badDoor.status, 400, "door_toggle must reject unknown roomId");
+  const personalRoom = await openWorldRoom({ worldId: "home-alice", ownerKey: "alice", ownerName: "Alice" });
+  const personalDoor = await personalRoom.act(ALICE, { action: "door_toggle", roomId: "311-1", isOpen: true });
+  assert.equal(personalDoor.status, 400, "door_toggle must reject personal worlds");
+  assert.match(gameSrc, /_clearMpPending\("월드 전환"\);/);
+  assert.match(gameSrc, /const reqWorldId = currentWorldId;/);
+  assert.match(gameSrc, /localStorage\.removeItem\(`\$\{STORAGE_KEY\}_\$\{currentWorldId\}`\)/);
+  assert.match(gameSrc, /localStorage\.removeItem\(`\$\{PROPS_STORAGE_KEY\}_\$\{currentWorldId\}`\)/);
+  assert.match(gameSrc, /player\.z = isPersonalWorld\(\) \? 7\.0 : 16\.5;/);
+  assert.match(gameSrc, /function disposeAvatarGroup\(entry\)/);
+  assert.match(gameSrc, /else if \(rVeh === "kart"\)/);
+  assert.match(gameSrc, /else if \(fwd > 0 && actVeh === "kart"\) targetFov = 80;/);
+  assert.match(gameSrc, /function findRoomInteriorAt\(px, py, pz\)/);
+  assert.match(gameSrc, /if \(!mpWs && !mpEventSource\) connectMultiplayer\(\);/);
+  assert.match(gameSrc, /function isAdminIdentity\(name, ghLogin\)/);
+  assert.doesNotMatch(gameSrc, /ALLOWED_HUIYEOL_KEYS/);
+  assert.doesNotMatch(gameSrc, /_preferDesktopAA/);
+  assert.doesNotMatch(gameSrc, /findRoomXZFloor/);
+  assert.doesNotMatch(gameSrc, /getNaturalTreeBlockAt/);
+  assert.doesNotMatch(gameSrc, /공식 명단 14명/);
+
+  // #10a: prop_upsert sync transaction
+  assert.match(yhihWorker, /this\.ctx\.storage\.transactionSync\(fn\)/);
+
+  // #11b: race.js local retry sends bearer token & stops on 401/403
+  assert.match(raceSrc, /const retryToken = readStoredToken\(\);/);
+  assert.match(raceSrc, /if \(upRes\.status === 401 \|\| upRes\.status === 403\) break;/);
+  assert.doesNotMatch(raceSrc, /const vehiclesList =/);
+
+  // #12: ICS buildCalendarIcs + buildVeventLines behavioral check (VTIMEZONE, AM/PM, 24:00, overnight)
+  const buildIcsSrc = loadFunctionFromSource(calSrc, /function buildCalendarIcs\(/);
+  const buildVeventSrc = loadFunctionFromSource(calSrc, /function buildVeventLines\(/);
+  const icsOut = vm.runInNewContext(
+    `${buildVeventSrc}\n${buildIcsSrc}\nbuildCalendarIcs([\n  { id: "e1", date: "2026-12-22", time: "오후 2:30", title: "세미나" },\n  { id: "e2", date: "2026-12-22", time: "23:00-01:00", title: "야간실험" },\n  { id: "e3", date: "2026-12-22", time: "24:00", title: "자정체크" },\n  { id: "e4", date: "2026-12-22", time: "오후 11:30 - 12:30", title: "심야점검" },\n  { id: "e5", date: "2026-12-22", time: "14:00 - 14:00", title: "동일시각" }\n]);`,
+    {
+      Date,
+      Math,
+      Number,
+      String,
+      Array,
+      parseInt,
+      CALENDAR_CATEGORIES: { general: { label: "일반" }, meeting: { label: "랩미팅" } },
+      normalizePresenters: (p) => Array.isArray(p) ? p : [],
+      nextIsoDate: (iso) => {
+        const [y, m, d] = iso.split("-").map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d + 1));
+        return dt.toISOString().slice(0, 10);
+      },
+      escapeIcsText: (s) => String(s || "")
+    }
+  );
+  assert.match(icsOut, /BEGIN:VTIMEZONE[\s\S]*TZID:Asia\/Seoul[\s\S]*END:VTIMEZONE/);
+  assert.match(icsOut, /DTSTART;TZID=Asia\/Seoul:20261222T143000/);
+  assert.match(icsOut, /DTSTART;TZID=Asia\/Seoul:20261222T230000[\s\S]*DTEND;TZID=Asia\/Seoul:20261223T010000/);
+  assert.match(icsOut, /DTSTART;TZID=Asia\/Seoul:20261223T000000/);
+  assert.match(icsOut, /DTSTART;TZID=Asia\/Seoul:20261222T233000[\s\S]*DTEND;TZID=Asia\/Seoul:20261223T003000/);
+  assert.match(icsOut, /DTSTART;TZID=Asia\/Seoul:20261222T140000[\s\S]*DTEND;TZID=Asia\/Seoul:20261222T150000/);
+
+  // #13a: /likes hardened with allowlist, Origin check & atomic D1 table
+  assert.match(oauthWorker, /ALLOWED_LIKE_IDS = new Set/);
+  assert.match(oauthWorker, /CREATE TABLE IF NOT EXISTS playground_likes/);
+  // #13b: verifyGithubBearer returns 503 on transient upstream failure
+  assert.match(yhihWorker, /function isTransientGitHubRes\(res\)/);
+  assert.match(yhihWorker, /status:\s*503/);
+
+  // #15a: case-insensitive login + CAS toggle_upvote
+  assert.match(oauthWorker, /function sameLogin\(a, b\)/);
+  assert.match(oauthWorker, /AND COALESCE\(NULLIF\(upvotes_json, ''\), '\[\]'\) = \?/);
+  // #15b/#15c: board & calendar cleanup
+  assert.match(boardSrc, /boardState\.pendingImageData = "";/);
+  assert.match(calSrc, /LOCAL_PREVIEW_KEY/);
+  assert.doesNotMatch(calSrc, /LEGACY_LOCAL_KEY/);
+
+  // #16a: PBR clones marked non-shared & __pbrBackup disposed
+  assert.match(coreSrc, /sharedPbrTex:\s*false/);
+  assert.match(labObjSrc, /disposeNonSharedTex\(bk\.normalMap\)/);
+  assert.match(avatarSrc, /get bubbleSprite\(\)/);
+  assert.doesNotMatch(avatarSrc, /geos\.hair|const hairMat =/);
+
+  // #18b: opaque 192x192 PNG icon registered in manifest
+  const icon192 = manifest.icons.find((ic) => ic.sizes === "192x192");
+  assert.ok(icon192 && icon192.src === "./icon-192.png");
+  const iconBytes = fs.readFileSync(path.join(ROOT, "your-home-is-here/icon-192.png"));
+  assert.equal(iconBytes.readUInt32BE(16), 192);
+  assert.equal(iconBytes.readUInt32BE(20), 192);
+  assert.equal(iconBytes[25], 2, "icon-192.png must be opaque RGB (colorType=2)");
+
+  // #19a/b/c + Naming #1/#2/#5 + #20a/d
+  assert.doesNotMatch(yhihWorker, /WORLD_UNIQUE_IDS|ensureDailyMineReset|isMineInterior|_unusedMineReset|isHuiyeolIdentity/);
+  assert.match(appSrc, /readCachedNotifications/);
+  assert.match(appSrc, /renderHubTabsHtml/);
+  assert.match(appSrc, /64×64/);
+  assert.match(orbitSrc, /Math\.max\(0, Math\.min\(0\.05,/);
+  assert.match(faceCropSrc, /_ovalMaskCanvas/);
+  assert.doesNotMatch(faceCropSrc, /_maskCvV3/);
+
+  const normIpSrc = loadFunctionFromSource(oauthWorker, /function normalizeClientIp\(/);
+  const normIp = vm.runInNewContext(`(${normIpSrc})`, { String, Array });
+  assert.equal(normIp("2001:db8::1"), "2001:0db8:0000:0000");
+  assert.equal(normIp("2001:db8:0:1::abcd"), "2001:0db8:0000:0001");
+  assert.equal(normIp("2001:db8::"), "2001:0db8:0000:0000");
+  assert.equal(normIp("::ffff:203.0.113.10"), "203.0.113.10");
+  assert.equal(normIp("0:0:0:0:0:ffff:198.51.100.7"), "198.51.100.7");
+  assert.equal(normIp("1.2.3.4"), "1.2.3.4");
 });

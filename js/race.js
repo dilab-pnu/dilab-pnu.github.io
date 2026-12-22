@@ -474,18 +474,23 @@
           renderStatsSection();
         }
         // Retry uploading any offline-saved local_ records in the background
-        if (pendingLocals.length > 0) {
+        const retryToken = readStoredToken();
+        if (pendingLocals.length > 0 && retryToken) {
           for (const entry of pendingLocals) {
             try {
               const upRes = await fetch(getRaceEndpoint(), {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${retryToken}`
+                },
                 body: JSON.stringify({
                   title: entry.title,
                   durationSec: entry.durationSec,
                   rankings: entry.rankings
                 })
               });
+              if (upRes.status === 401 || upRes.status === 403) break;
               const upJson = await upRes.json().catch(() => null);
               if (upRes.ok && upJson && Array.isArray(upJson.results)) {
                 const remaining = readLocalHistory().filter(
@@ -4613,7 +4618,6 @@
     const selCount = raceState.selectedIds.size;
 
     const isArcade = raceState.gameMode === "arcade";
-    const vehiclesList = window.YHIHRegistry ? window.YHIHRegistry.listVehicles() : [];
     const fsLabel = document.fullscreenElement ? "창모드" : "전체화면";
     const gfxLabel =
       window.YHIHCore && window.YHIHCore.getGraphicsQuality && window.YHIHCore.getGraphicsQuality() === "low"
@@ -5016,6 +5020,7 @@
 
     const backBtn = document.getElementById("pg-back-to-hub");
     if (backBtn) {
+      backBtn.dataset.raceBound = "1";
       backBtn.addEventListener("click", () => {
         stopTimers();
         disposeRace3D();

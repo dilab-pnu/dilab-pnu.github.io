@@ -305,7 +305,15 @@
             if (typeof m.dispose === "function") m.dispose();
           };
           en.group.traverse((obj) => {
-            if (obj.isMesh && obj.geometry && typeof obj.geometry.dispose === "function") obj.geometry.dispose();
+            if (
+              obj.isMesh &&
+              obj.geometry &&
+              !(obj.userData && obj.userData.sharedPropGeo) &&
+              !(obj.geometry.userData && obj.geometry.userData.sharedPropGeo) &&
+              typeof obj.geometry.dispose === "function"
+            ) {
+              obj.geometry.dispose();
+            }
             if (obj.material) {
               if (Array.isArray(obj.material)) obj.material.forEach(disposeMat);
               else disposeMat(obj.material);
@@ -1035,7 +1043,7 @@
     // Populate palette dynamically from shared YHIHRegistry (clean furniture only, Samtanbyme first!)
     function populateEditorPalette() {
       if (!beSelect) return;
-      const props = reg.listProps({ tag: "prop" });
+      const props = reg.listProps({ tag: "furniture" });
       beSelect.innerHTML =
         `<optgroup label="${L("연구실 가구 · 삼탠바이미", "Lab Furniture · Samtanbyme")} (${props.length})">` +
         props.map((p) => `<option value="prop:${p.id}">${p.name}</option>`).join("") +

@@ -184,16 +184,50 @@
     return json;
   }
 
+  function resetAdminAuthState() {
+    adminState.stage = "logged_out";
+    adminState.token = "";
+    adminState.baseDataSha = "";
+    adminState.syncFailed = false;
+    adminState.user = null;
+    adminState.role = "none";
+    adminState.requestSubmitted = false;
+    adminState.tab = "publications";
+    adminState.dirty = false;
+    adminState.saving = false;
+    adminState.editingPubIdx = -1;
+    adminState.editingNewsIdx = -1;
+    adminState.editingMem = null;
+    adminState.memberPhotoRemoved = false;
+    adminState.editingAlumIdx = -1;
+    adminState.lastAutoCheckedToken = "";
+    adminState.orgMembers = [];
+    adminState.pendingIssues = [];
+    adminState.teamLoaded = false;
+    adminState.visitsLoaded = false;
+    adminState.visitsLoading = false;
+    adminState.visitsError = "";
+    adminState.visitsData = null;
+    adminState.pendingUploads = {};
+  }
+  window.__resetDILabAdminAuth = resetAdminAuthState;
+
+  function isAdminRouteActive() {
+    const h = String(window.location.hash || "").split("?")[0].toLowerCase();
+    return h === "#admin";
+  }
+
   // Listen for 1-click OAuth Popup / BroadcastChannel callback message
   if (window.DILabAuth) {
     window.DILabAuth.bindOAuthListener({
       getPopup: () => activeOAuthPopup,
       clearPopup: () => { activeOAuthPopup = null; },
+      isActive: isAdminRouteActive,
       isLoggedOut: () => adminState.stage === "logged_out",
-      onToken: (tok) => authenticateWithToken(tok, activeRerender || (() => {})),
+      onToken: (tok) => authenticateWithToken(tok, () => { if (isAdminRouteActive() && activeRerender) activeRerender(); }),
       onError: (errMsg) => {
         setBanner(`GitHub 로그인 실패: ${errMsg}`, "err");
-        if (activeRerender) activeRerender();
+        if (isAdminRouteActive() && activeRerender) activeRerender();
       }
     });
   }
@@ -586,6 +620,20 @@
       await ghFetch(`/orgs/${ORG_NAME}/teams/${EDITORS_TEAM}/memberships/${encodeURIComponent(clean)}`, {
         method: "DELETE"
       });
+      // Immediately revoke any 180-day lab sessions issued for the removed editor.
+      const relay = getOAuthRelayUrl();
+      if (relay && adminState.token) {
+        try {
+          await fetch(`${relay.replace(/\/+$/, "")}/session/logout`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${adminState.token}`
+            },
+            body: JSON.stringify({ login: clean })
+          });
+        } catch (_) {}
+      }
       setBanner(`✓ @${clean} 님의 웹사이트 편집 권한이 해제되었습니다.`, "ok");
       await loadOrgAndTeamApprovals(rerender);
     } catch (e) {
@@ -594,7 +642,7 @@
     }
   }
 
-  async function inviteNewMemberToOrg(usernameInput, autoApproveEditor, rerender) {
+  async function inviteOrgMember(usernameInput, autoApproveEditor, rerender) {
     const clean = String(usernameInput || "").trim().replace(/^@/, "");
     if (!clean) return;
     try {
@@ -702,6 +750,7 @@
     } catch (e) {
       adminState.saving = false;
       if (e && (e.status === 409 || e.status === 422)) {
+        adminState.syncFailed = true;
         setBanner(
           "저장 충돌(409): 다른 편집자가 먼저 js/data.js를 수정했습니다. 'data.js 백업' 후 상단 '다시 동기화'를 눌러 최신본을 불러오세요.",
           "err"
@@ -2460,18 +2509,7 @@
     const outBtn = document.getElementById("adm-logout-btn");
     if (outBtn) {
       outBtn.addEventListener("click", () => {
-        adminState.stage = "logged_out";
-        adminState.token = "";
-        adminState.lastAutoCheckedToken = "";
-        adminState.role = "none";
-        adminState.tab = "publications";
-        adminState.teamLoaded = false;
-        adminState.orgMembers = [];
-        adminState.pendingIssues = [];
-        adminState.visitsLoaded = false;
-        adminState.visitsLoading = false;
-        adminState.visitsError = "";
-        adminState.visitsData = null;
+        resetAdminAuthState();
         if (window.DILabAuth && typeof window.DILabAuth.revokeHubSession === "function") {
           window.DILabAuth.revokeHubSession();
         } else {
@@ -2668,7 +2706,14 @@
           rerender();
           return;
         }
-        const up = await compressImageFile(fInput.files[0], 1200, 0.9);
+        let up;
+        try {
+          up = await compressImageFile(fInput.files[0], 1200, 0.9);
+        } catch (err) {
+          setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
+          rerender();
+          return;
+        }
         adminState.pendingUploads[up.targetPath] = up;
         D.covers.unshift({ journal: j, year: y, image: up.targetPath });
         adminState.dirty = true;
@@ -2720,8 +2765,17 @@
         const prevItem = targetIdx >= 0 && D.news[targetIdx] ? D.news[targetIdx] : null;
         const existingImgs = prevItem ? (prevItem.images || []).slice() : [];
         if (fInput && fInput.files.length > 0) {
-          for (let i = 0; i < fInput.files.length; i++) {
-            const up = await compressImageFile(fInput.files[i], 1500, 0.88);
+          const uploadedBatch = [];
+          try {
+            for (let i = 0; i < fInput.files.length; i++) {
+              uploadedBatch.push(await compressImageFile(fInput.files[i], 1500, 0.88));
+            }
+          } catch (err) {
+            setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
+            rerender();
+            return;
+          }
+          for (const up of uploadedBatch) {
             adminState.pendingUploads[up.targetPath] = up;
             existingImgs.push(up.targetPath);
           }
@@ -2919,7 +2973,14 @@
         let faceUvPath = existing && !adminState.memberPhotoRemoved ? existing.faceUv || "" : "";
         if (fInput && fInput.files.length > 0) {
           const selFile = fInput.files[0];
-          const up = await compressImageFile(selFile, 800, 0.9);
+          let up;
+          try {
+            up = await compressImageFile(selFile, 800, 0.9);
+          } catch (err) {
+            setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
+            rerender();
+            return;
+          }
           adminState.pendingUploads[up.targetPath] = up;
           photoPath = up.targetPath;
 
@@ -3201,9 +3262,18 @@
           rerender();
           return;
         }
+        const uploadedPhotos = [];
+        try {
+          for (let i = 0; i < fInput.files.length; i++) {
+            uploadedPhotos.push(await compressImageFile(fInput.files[i], 1440, 0.86));
+          }
+        } catch (err) {
+          setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
+          rerender();
+          return;
+        }
         const imgPaths = [];
-        for (let i = 0; i < fInput.files.length; i++) {
-          const up = await compressImageFile(fInput.files[i], 1440, 0.86);
+        for (const up of uploadedPhotos) {
           adminState.pendingUploads[up.targetPath] = up;
           imgPaths.push(up.targetPath);
         }
@@ -3351,6 +3421,17 @@
         const idx = Number(b.getAttribute("data-res-save"));
         const r = D.researchAreas[idx];
         if (!r) return;
+        const fileEl = document.getElementById(`adm-res-file-${idx}`);
+        let uploadedResImg = null;
+        if (fileEl && fileEl.files && fileEl.files.length) {
+          try {
+            uploadedResImg = await compressImageFile(fileEl.files[0], 1400, 0.88);
+          } catch (err) {
+            setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
+            rerender();
+            return;
+          }
+        }
         r.num = (document.getElementById(`adm-res-num-${idx}`)?.value || r.num || "").trim();
         r.title = (document.getElementById(`adm-res-en-${idx}`)?.value || "").trim();
         r.titleKo = (document.getElementById(`adm-res-ko-${idx}`)?.value || "").trim();
@@ -3359,11 +3440,9 @@
         r.description = (document.getElementById(`adm-res-den-${idx}`)?.value || "").trim();
         r.descriptionKo = (document.getElementById(`adm-res-dko-${idx}`)?.value || "").trim();
         r.image = (document.getElementById(`adm-res-img-${idx}`)?.value || r.image || "").trim();
-        const fileEl = document.getElementById(`adm-res-file-${idx}`);
-        if (fileEl && fileEl.files && fileEl.files.length) {
-          const up = await compressImageFile(fileEl.files[0], 1400, 0.88);
-          adminState.pendingUploads[up.targetPath] = up;
-          r.image = up.targetPath;
+        if (uploadedResImg) {
+          adminState.pendingUploads[uploadedResImg.targetPath] = uploadedResImg;
+          r.image = uploadedResImg.targetPath;
         }
         adminState.dirty = true;
         setBanner(`연구 분야 '${r.titleKo || r.title}'가 수정되었습니다.`, "ok");
@@ -3409,6 +3488,17 @@
             .map((s) => s.trim())
             .filter(Boolean);
 
+        const piFile = document.getElementById("adm-pi-photo-file");
+        let uploadedPiPhoto = null;
+        if (piFile && piFile.files && piFile.files.length) {
+          try {
+            uploadedPiPhoto = await compressImageFile(piFile.files[0], 1000, 0.9);
+          } catch (err) {
+            setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
+            rerender();
+            return;
+          }
+        }
         pi.nameKo = (document.getElementById("adm-pi-name-ko")?.value || pi.nameKo || "").trim();
         pi.nameEn = (document.getElementById("adm-pi-name-en")?.value || pi.nameEn || "").trim();
         pi.email = (document.getElementById("adm-pi-email")?.value || pi.email || "").trim();
@@ -3428,11 +3518,9 @@
         pi.educationKo = splitLines("adm-pi-edu-ko");
         pi.educationEn = splitLines("adm-pi-edu-en");
 
-        const piFile = document.getElementById("adm-pi-photo-file");
-        if (piFile && piFile.files && piFile.files.length) {
-          const up = await compressImageFile(piFile.files[0], 1000, 0.9);
-          adminState.pendingUploads[up.targetPath] = up;
-          pi.photo = up.targetPath;
+        if (uploadedPiPhoto) {
+          adminState.pendingUploads[uploadedPiPhoto.targetPath] = uploadedPiPhoto;
+          pi.photo = uploadedPiPhoto.targetPath;
         }
         adminState.dirty = true;
         setBanner("교수님(PI) 프로필이 수정되었습니다. 상단 '사이트에 저장·배포'를 눌러 반영하세요.", "ok");
@@ -3452,7 +3540,14 @@
           rerender();
           return;
         }
-        const up = await compressImageFile(fInput.files[0], 1200, 0.9);
+        let up;
+        try {
+          up = await compressImageFile(fInput.files[0], 1200, 0.9);
+        } catch (err) {
+          setBanner(`이미지 처리 실패: ${(err && err.message) || err}`, "err");
+          rerender();
+          return;
+        }
         adminState.pendingUploads[up.targetPath] = up;
         D.covers.unshift({ journal, year, image: up.targetPath });
         adminState.dirty = true;
@@ -3563,7 +3658,7 @@
     if (orgInvBtn) {
       orgInvBtn.addEventListener("click", () => {
         const u = document.getElementById("adm-org-invite-user").value;
-        inviteNewMemberToOrg(u, true, rerender);
+        inviteOrgMember(u, true, rerender);
       });
     }
 

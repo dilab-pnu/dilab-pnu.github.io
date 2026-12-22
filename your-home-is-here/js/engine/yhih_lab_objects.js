@@ -38,14 +38,23 @@
           } catch (_) {}
         });
         const mats = new Set();
+        const disposedTex = new Set();
+        const disposeNonSharedTex = (t) => {
+          if (t && !t.userData?.sharedPbrTex && !disposedTex.has(t) && typeof t.dispose === "function") {
+            disposedTex.add(t);
+            t.dispose();
+          }
+        };
         group.traverse((obj) => {
           if (!obj.userData.sharedGeo && obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
           if (obj.material && !obj.userData.sharedMat && !obj.material.userData?.sharedMat && !mats.has(obj.material)) {
             mats.add(obj.material);
-            ["map", "normalMap", "roughnessMap"].forEach((k) => {
-              const t = obj.material[k];
-              if (t && !t.userData?.sharedPbrTex && typeof t.dispose === "function") t.dispose();
-            });
+            ["map", "normalMap", "roughnessMap"].forEach((k) => disposeNonSharedTex(obj.material[k]));
+            const bk = obj.material.userData && obj.material.userData.__pbrBackup;
+            if (bk) {
+              disposeNonSharedTex(bk.normalMap);
+              disposeNonSharedTex(bk.roughnessMap);
+            }
             if (obj.material.dispose) obj.material.dispose();
           }
         });

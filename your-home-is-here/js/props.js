@@ -1181,7 +1181,7 @@
       tex.needsUpdate = true;
     }
 
-    if (imgSrc && (imgSrc.startsWith("data:image/") || imgSrc.startsWith("https://") || imgSrc.startsWith("http://"))) {
+    if (imgSrc && isAllowedScreenImageUrl(imgSrc)) {
       const gen = (cv.__renderGen = (cv.__renderGen || 0) + 1);
       drawTextOverlay(false);
       const im = new Image();
@@ -1349,7 +1349,7 @@
       tex.needsUpdate = true;
     }
 
-    if (imgSrc && (imgSrc.startsWith("data:image/") || imgSrc.startsWith("https://") || imgSrc.startsWith("http://"))) {
+    if (imgSrc && isAllowedScreenImageUrl(imgSrc)) {
       const gen = (cv.__renderGen = (cv.__renderGen || 0) + 1);
       drawBoard(false);
       const im = new Image();
@@ -2056,6 +2056,12 @@
     return { group, def, light, dispose };
   }
 
+  function isAllowedScreenImageUrl(src) {
+    if (typeof src !== "string") return false;
+    const s = src.trim();
+    return s.startsWith("data:image/") || s.startsWith("https://") || s.startsWith("http://");
+  }
+
   window.YHIHProps = {
     PROP_CATALOG,
     PROP_CATEGORIES,
@@ -2064,6 +2070,7 @@
     mergeGroupByMaterial,
     updatePropScreen: updateSamtanbymeScreen,
     updateSamtanbymeScreen,
+    isAllowedScreenImageUrl,
     compressScreenImageFile,
     createParkBench,
     createVendingMachine,

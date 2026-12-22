@@ -20,5 +20,5 @@ Official website of **Data Intelligence Lab**, Department of Nanoenergy Engineer
 
 ## Asset Generators & MetaLab 3D Object Modules
 
-- **3D MetaLab Object Library:** [`js/metalab_objects.js`](js/metalab_objects.js) consolidates all 3D room architecture, Hangar sliding doors, beveled PBR furniture, Cobot robotic arm, HPC cluster racks, Research Zone rigs, SD avatars, and Alumni Hall of Fame builders for easy editing and reuse.
+- **3D MetaLab Object Library:** [`your-home-is-here/js/engine/yhih_lab_objects.js`](your-home-is-here/js/engine/yhih_lab_objects.js) consolidates the 3D lab room architecture, sliding atrium doors, HPC cluster racks, Research Zone rigs, and Alumni Hall of Fame builders (shared with `js/playground3d.js` and `your-home-is-here/js/props.js`).
 - **Figure, Portrait & Icon Scripts:** [`tools/README.md`](tools/README.md) indexes all Blender Cycles renders, Matplotlib composite scripts, portrait/3D face UV bakers, photo gallery sync scripts, and PWA icon generators.

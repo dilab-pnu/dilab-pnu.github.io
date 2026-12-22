@@ -1465,7 +1465,7 @@ export default {
       }
       if (request.method === "POST") {
         const reqOrigin = request.headers.get("Origin") || "";
-        if (!ALLOWED_ORIGINS.includes(reqOrigin)) {
+        if (!reqOrigin || !ALLOWED_ORIGINS.includes(reqOrigin)) {
           return Response.json({ error: "Forbidden origin" }, { status: 403, headers: corsHeaders });
         }
         const ipKey = normalizeClientIp(request.headers.get("CF-Connecting-IP") || "");
@@ -1474,7 +1474,14 @@ export default {
           for (const [k, rec] of likeBurstMap) {
             if (!rec || rec.resetAt <= nowMs) likeBurstMap.delete(k);
           }
-          if (likeBurstMap.size > 2000) likeBurstMap.clear();
+          // Evict oldest entries instead of flushing every active bucket
+          if (likeBurstMap.size > 2000) {
+            let dropCount = likeBurstMap.size - 1500;
+            for (const k of likeBurstMap.keys()) {
+              likeBurstMap.delete(k);
+              if (--dropCount <= 0) break;
+            }
+          }
         }
         let bucket = likeBurstMap.get(ipKey);
         if (!bucket || bucket.resetAt <= nowMs) {
@@ -1485,7 +1492,7 @@ export default {
         if (bucket.count > LIKE_BURST_MAX) {
           return Response.json({ error: "Too many requests" }, { status: 429, headers: corsHeaders });
         }
-        let body = {};
+        let body = null;
         try {
           body = await request.json();
         } catch (_) {}
@@ -1493,7 +1500,21 @@ export default {
         if (!ALLOWED_LIKE_IDS.has(id)) {
           return Response.json({ error: "Unknown game id" }, { status: 400, headers: corsHeaders });
         }
-        const delta = Number(body && body.delta) >= 0 ? 1 : -1;
+        const rawDelta = body && body.delta;
+        if (rawDelta !== 1 && rawDelta !== -1) {
+          return Response.json({ error: "Invalid delta (must be 1 or -1)" }, { status: 400, headers: corsHeaders });
+        }
+        const delta = rawDelta;
+        const cfCache = typeof caches !== "undefined" && caches && caches.default ? caches.default : null;
+        const dedupKey = `https://dilab-likes-dedup.internal/${encodeURIComponent(hashShort(ipKey))}/${encodeURIComponent(id)}/${delta}`;
+        if (cfCache) {
+          try {
+            const hit = await cfCache.match(dedupKey);
+            if (hit) {
+              return Response.json({ error: "Too many requests" }, { status: 429, headers: corsHeaders });
+            }
+          } catch (_) {}
+        }
         let next = 0;
         if (env.CALENDAR_DB) {
           await readSeededCount(id);
@@ -1509,6 +1530,14 @@ export default {
           const cur = Math.max(0, parseInt(val || "0", 10) || 0);
           next = Math.max(0, cur + delta);
           await env.LIKES_KV.put("likes:" + id, String(next));
+        }
+        if (cfCache) {
+          try {
+            await cfCache.put(
+              dedupKey,
+              new Response("1", { headers: { "Cache-Control": "public, max-age=2" } })
+            );
+          } catch (_) {}
         }
         return Response.json({ id, count: next }, { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
       }

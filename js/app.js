@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed72";
+  const ASSET_VER = "ed73";
   const LIKES_API = "https://dilab-oauth.pages.dev/likes";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
@@ -6544,7 +6544,12 @@
     writeCookieValue(AUTH_GH_KEY, "", 0);
   })();
 
+  let authGen = 0;
+
   window.DILabAuth = {
+    getAuthGen() {
+      return authGen;
+    },
     getRelayUrl() {
       return window.DILabUtil ? window.DILabUtil.getOAuthRelayUrl() : "";
     },
@@ -6586,12 +6591,14 @@
       }
     },
     async restoreSessionAsync() {
+      const startGen = authGen;
       let hubSession = this.readHubSession();
       let ghToken = this.readToken();
       let member = this.readCachedMember();
 
       if (!hubSession) {
         const fromIdb = String((await idbGet(AUTH_HUB_KEY)) || "").trim();
+        if (authGen !== startGen) return { hubSession: "", ghToken: "", hubToken: "", member: null };
         if (this.isSessionToken(fromIdb)) {
           hubSession = fromIdb;
           this.saveHubSession(hubSession);
@@ -6599,6 +6606,7 @@
       }
       if (!ghToken) {
         const fromIdb = String((await idbGet(AUTH_GH_KEY)) || "").trim();
+        if (authGen !== startGen) return { hubSession: "", ghToken: "", hubToken: "", member: null };
         if (fromIdb) {
           ghToken = fromIdb;
           this.saveToken(ghToken);
@@ -6606,6 +6614,7 @@
       }
       if (!member) {
         const rawMember = await idbGet(AUTH_MEMBER_KEY);
+        if (authGen !== startGen) return { hubSession: "", ghToken: "", hubToken: "", member: null };
         if (rawMember) {
           try {
             const parsed = typeof rawMember === "string" ? JSON.parse(rawMember) : rawMember;
@@ -6631,7 +6640,8 @@
       const relay = this.getRelayUrl();
       if (!relay) return "";
       if (authExchangeInFlight) return authExchangeInFlight;
-      authExchangeInFlight = (async () => {
+      const startGen = authGen;
+      const p = (async () => {
         try {
           const res = await fetch(`${relay.replace(/\/+$/, "")}/session/exchange`, {
             method: "POST",
@@ -6639,8 +6649,9 @@
               Authorization: `Bearer ${cleanTok}`
             }
           });
-          if (!res.ok) return "";
+          if (authGen !== startGen || !res.ok) return "";
           const data = await res.json().catch(() => null);
+          if (authGen !== startGen) return "";
           if (data && data.sessionToken && this.isSessionToken(data.sessionToken)) {
             this.saveHubSession(data.sessionToken);
             if (data.member && data.member.login) {
@@ -6652,10 +6663,11 @@
         } catch (_) {
           return "";
         } finally {
-          authExchangeInFlight = null;
+          if (authExchangeInFlight === p) authExchangeInFlight = null;
         }
       })();
-      return authExchangeInFlight;
+      authExchangeInFlight = p;
+      return p;
     },
     clearHubSessionOnly() {
       removeSyncedSecret(AUTH_HUB_KEY);
@@ -6664,6 +6676,8 @@
       removeSyncedSecret(AUTH_GH_KEY);
     },
     clearToken(extraKeys) {
+      authGen += 1;
+      authExchangeInFlight = null;
       removeSyncedSecret(AUTH_GH_KEY);
       removeSyncedSecret(AUTH_HUB_KEY);
       try {
@@ -6736,15 +6750,16 @@
         if (typeof isActive === "function" && !isActive()) return;
         if (!ev.data || ev.data.type !== "dilab_github_oauth") return;
         const relay = this.getRelayUrl();
-        if (relay) {
-          try {
-            if (ev.origin !== new URL(relay).origin) return;
-          } catch (_) {
-            return;
-          }
+        if (!relay) return;
+        try {
+          if (ev.origin !== new URL(relay).origin) return;
+        } catch (_) {
+          return;
         }
-        const popup = typeof getPopup === "function" ? getPopup() : null;
-        if (popup && ev.source !== popup) return;
+        if (typeof getPopup === "function") {
+          const popup = getPopup();
+          if (!popup || ev.source !== popup) return;
+        }
         if (typeof clearPopup === "function") clearPopup();
         if (ev.data.token || ev.data.hubSession) {
           dispatchAuth(ev.data.token || "", ev.data.hubSession || "");

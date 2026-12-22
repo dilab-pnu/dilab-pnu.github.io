@@ -538,7 +538,7 @@
       const startMins = startPart.mins;
       let endMins = endPartRaw ? endPartRaw.mins : startMins + 60;
       if (endPartRaw && !endPartRaw.mer) {
-        if (startMins >= 12 * 60 && Math.floor(endPartRaw.mins / 60) === 12) {
+        if (startMins >= 12 * 60 && Math.floor(endPartRaw.mins / 60) === 12 && endPartRaw.mins < startMins) {
           endMins = 24 * 60 + (endPartRaw.mins % 60);
         } else if (startPart.mer && (startPart.mer === "오후" || startPart.mer === "pm") && endMins < startMins && endMins + 720 > startMins && endMins + 720 <= 1440) {
           endMins += 720;
@@ -935,6 +935,8 @@
     const cleanTok = String(rawToken || "").trim();
     const silent = Boolean(opts && opts.silent);
     const isFallbackRetry = Boolean(opts && opts.isFallbackRetry);
+    const startGen = window.DILabAuth && typeof window.DILabAuth.getAuthGen === "function" ? window.DILabAuth.getAuthGen() : 0;
+    const isStale = () => window.DILabAuth && typeof window.DILabAuth.getAuthGen === "function" && window.DILabAuth.getAuthGen() !== startGen;
     if (!cleanTok) {
       setStatus("인증 토큰이 비어 있습니다.", "err");
       renderCalendar();
@@ -953,9 +955,11 @@
     try {
       const legacyItems = CalendarStore.loadLocal();
       let res = await CalendarStore.fetchRemoteFull(cleanTok);
+      if (isStale()) return;
       let member = res.member;
       if ((!member || !member.login) && !(window.DILabAuth && window.DILabAuth.isSessionToken(cleanTok))) {
         const user = await ghFetch("/user");
+        if (isStale()) return;
         member = { login: user.login, name: user.name || user.login, avatarUrl: user.avatar_url || "" };
       }
       saveStoredToken(cleanTok);
@@ -965,6 +969,7 @@
       let migratedCount = 0;
       if (legacyItems.length > 0) {
         events = await CalendarStore.migrateRemoteBatch(cleanTok, legacyItems);
+        if (isStale()) return;
         migratedCount = legacyItems.length;
       }
 
@@ -991,12 +996,13 @@
       // Silently upgrade legacy GitHub OAuth token to a 180-day rolling DI Lab session
       if (window.DILabAuth && !window.DILabAuth.isSessionToken(cleanTok)) {
         window.DILabAuth.exchangeHubSession(cleanTok).then((sessionTok) => {
-          if (sessionTok && calState.stage === "authorized" && calState.token === cleanTok) {
+          if (!isStale() && sessionTok && calState.stage === "authorized" && calState.token === cleanTok) {
             calState.token = sessionTok;
           }
         });
       }
     } catch (err) {
+      if (isStale()) return;
       calState.syncing = false;
       if (
         err &&

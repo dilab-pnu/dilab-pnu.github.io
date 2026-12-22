@@ -2044,11 +2044,43 @@ export class WorldRoom extends DurableObject {
       if ((request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") {
         return jsonResponse(request, 426, { error: "Expected WebSocket upgrade" });
       }
+      const reqOrigin = request.headers.get("Origin") || "";
+      if (!reqOrigin || !ALLOWED_ORIGINS.includes(reqOrigin)) {
+        return jsonResponse(request, 403, { error: "Origin not allowed" });
+      }
       const cid = String(url.searchParams.get("cid") || "").slice(0, 64);
       if (!cid) return jsonResponse(request, 400, { error: "Missing cid" });
+      const ipHash = request.headers.get("X-YHIH-IP-Hash") || "unknown";
       const activeRaceSockets = this.ctx.getWebSockets("race");
-      if (activeRaceSockets.length >= 16) {
+      let sameIpCount = 0;
+      let activeNonReplaced = 0;
+      const toReplace = [];
+      for (const w of activeRaceSockets) {
+        let a = null;
+        try { a = w.deserializeAttachment(); } catch (_) {}
+        if (a && a.cid === cid) {
+          if (a.ipHash && ipHash !== "unknown" && a.ipHash !== ipHash) {
+            return jsonResponse(request, 409, { error: "이미 사용 중인 연결 ID입니다." });
+          }
+          toReplace.push(w);
+          continue;
+        }
+        activeNonReplaced++;
+        if (a && ipHash !== "unknown" && a.ipHash === ipHash) sameIpCount++;
+      }
+      if (activeNonReplaced >= 16) {
         return jsonResponse(request, 503, { error: "레이스 방 정원이 가득 찼습니다 (최대 16명)." });
+      }
+      if (sameIpCount >= 6) {
+        return jsonResponse(request, 429, { error: "현재 네트워크의 레이스 동시 접속 한도를 초과했습니다." });
+      }
+      for (const oldWs of toReplace) {
+        try {
+          oldWs.serializeAttachment({ isRace: true, cid, replaced: true });
+        } catch (_) {}
+        try {
+          oldWs.close(1000, "replaced");
+        } catch (_) {}
       }
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
@@ -2056,6 +2088,7 @@ export class WorldRoom extends DurableObject {
       server.serializeAttachment({
         isRace: true,
         cid,
+        ipHash,
         name: "Racer",
         color: PLAYER_COLORS[hashColorIndex(cid)],
         faceUv: "",
@@ -2146,10 +2179,14 @@ export class WorldRoom extends DurableObject {
         nextOwners = data.owners.map((s) => String(s || "").trim().slice(0, 40)).filter(Boolean).slice(0, 12);
       }
       const nowMs = Date.now();
+      const itemsJson = JSON.stringify(cleanItems);
+      if (itemsJson.length > 1500000) {
+        return jsonResponse(request, 413, { error: "부스 총 데이터 용량이 너무 큽니다(최대 1.5MB). 일부 이미지 크기를 줄여 주세요." });
+      }
       this.sql.exec(
         "INSERT OR REPLACE INTO metalab_booths (booth_id, items_json, note, owners_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
         boothId,
-        JSON.stringify(cleanItems),
+        itemsJson,
         cleanNote,
         JSON.stringify(nextOwners),
         ghUser.login,
@@ -2218,13 +2255,34 @@ export class WorldRoom extends DurableObject {
     return jsonResponse(request, 404, { error: "Not found" });
   }
 
+  publicRacePlayer(att) {
+    if (!att || !att.isRace || att.replaced || !att.cid) return null;
+    return {
+      cid: att.cid,
+      name: att.name,
+      color: att.color,
+      faceUv: att.faceUv,
+      vehicle: att.vehicle,
+      ready: Boolean(att.ready),
+      x: att.x,
+      y: att.y,
+      z: att.z,
+      yaw: att.yaw,
+      speed: att.speed,
+      state: att.state,
+      pose: att.pose,
+      finishMs: att.finishMs
+    };
+  }
+
   getRaceLobbySnapshot(excludeWs = null) {
     const out = [];
     for (const s of this.ctx.getWebSockets("race")) {
       if (s === excludeWs) continue;
       let a = null;
       try { a = s.deserializeAttachment(); } catch (_) {}
-      if (a && a.isRace && a.cid) out.push(a);
+      const pub = this.publicRacePlayer(a);
+      if (pub) out.push(pub);
     }
     return out;
   }
@@ -2248,7 +2306,7 @@ export class WorldRoom extends DurableObject {
     for (const s of sockets) {
       let a = null;
       try { a = s.deserializeAttachment(); } catch (_) {}
-      if (a && a.isRace) {
+      if (a && a.isRace && !a.replaced && a.cid) {
         a.ready = false;
         a.state = "racing";
         a.pose = "drive";
@@ -2274,7 +2332,13 @@ export class WorldRoom extends DurableObject {
     if (peers.length < 1) return false;
     if (peers.some((p) => p.state === "racing")) return false;
     if (!peers.every((p) => Boolean(p.ready))) return false;
-    const activeSockets = this.ctx.getWebSockets("race").filter((s) => s !== excludeWs);
+    const activeSockets = this.ctx.getWebSockets("race").filter((s) => {
+      if (s === excludeWs) return false;
+      try {
+        const a = s.deserializeAttachment();
+        return Boolean(a && a.isRace && !a.replaced && a.cid);
+      } catch (_) { return false; }
+    });
     return this.launchRaceForSockets(activeSockets);
   }
 
@@ -2297,17 +2361,18 @@ export class WorldRoom extends DurableObject {
 
     const att = ws.deserializeAttachment();
     if (att && att.isRace) {
+      if (att.replaced) return;
       const act = String(data.action || "");
       if (act === "race_join") {
         att.name = String(data.name || "Racer").trim().slice(0, 24) || "Racer";
         att.faceUv = String(data.faceUv || "").slice(0, 160);
         att.vehicle = ALLOWED_VEHICLES.has(data.vehicle) ? data.vehicle : "kart";
-        att.color = typeof data.color === "string" && data.color.length <= 16 ? data.color : att.color;
+        att.color = typeof data.color === "string" && /^#[0-9a-fA-F]{6}$/.test(data.color) ? data.color : att.color;
         att.ready = false;
         att.state = "lobby";
         att.finishMs = 0;
         ws.serializeAttachment(att);
-        this.broadcastRace({ type: "race_join", player: att }, ws);
+        this.broadcastRace({ type: "race_join", player: this.publicRacePlayer(att) }, ws);
         this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
       } else if (act === "race_chat") {
         if (!this.checkRateLimit(att.cid, "race_chat", 12, 10000)) return;
@@ -2326,25 +2391,30 @@ export class WorldRoom extends DurableObject {
         if (this.raceChatHistory.length > 30) this.raceChatHistory.shift();
         this.broadcastRace({ type: "race_chat", msg });
       } else if (act === "race_ping") {
+        if (!this.checkRateLimit(att.cid, "race_ping", 15, 10000)) return;
         try {
-          ws.send(JSON.stringify({ type: "race_pong", t0: Number(data.t0) || 0, serverMs: Date.now() }));
+          const t0 = Number(data.t0);
+          ws.send(JSON.stringify({ type: "race_pong", t0: Number.isFinite(t0) ? t0 : 0, serverMs: Date.now() }));
         } catch (_) {}
       } else if (act === "race_profile") {
+        if (!this.checkRateLimit(att.cid, "race_profile", 10, 10000)) return;
         const nextName = String(data.name || "").trim().slice(0, 24);
         if (nextName) att.name = nextName;
         if (typeof data.faceUv === "string") att.faceUv = data.faceUv.slice(0, 160);
         if (ALLOWED_VEHICLES.has(data.vehicle)) att.vehicle = data.vehicle;
         ws.serializeAttachment(att);
         this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
-        this.broadcastRace({ type: "race_state", player: att }, ws);
+        this.broadcastRace({ type: "race_state", player: this.publicRacePlayer(att) }, ws);
       } else if (act === "race_vehicle") {
+        if (!this.checkRateLimit(att.cid, "race_vehicle", 15, 10000)) return;
         if (ALLOWED_VEHICLES.has(data.vehicle)) {
           att.vehicle = data.vehicle;
           ws.serializeAttachment(att);
           this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
-          this.broadcastRace({ type: "race_state", player: att }, ws);
+          this.broadcastRace({ type: "race_state", player: this.publicRacePlayer(att) }, ws);
         }
       } else if (act === "race_ready") {
+        if (!this.checkRateLimit(att.cid, "race_ready", 12, 10000)) return;
         if (att.state === "racing") return;
         att.ready = Boolean(data.ready);
         att.state = att.ready ? "ready" : "lobby";
@@ -2353,30 +2423,47 @@ export class WorldRoom extends DurableObject {
         this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot() });
         this.tryAutoStartRace();
       } else if (act === "race_start") {
+        if (!this.checkRateLimit(att.cid, "race_start", 4, 10000)) return;
         const peers = this.getRaceLobbySnapshot();
         if (peers.some((p) => p.state === "racing")) return;
-        const allSockets = this.ctx.getWebSockets("race");
+        // Prevent unready outsiders from force-starting other players' races
+        if (!att.ready && peers.length > 1) return;
+        const allSockets = this.ctx.getWebSockets("race").filter((s) => {
+          try {
+            const a = s.deserializeAttachment();
+            return Boolean(a && a.isRace && !a.replaced && a.cid);
+          } catch (_) { return false; }
+        });
         let selected = allSockets;
         if (data.onlyReady) {
           selected = allSockets.filter((s) => {
             try {
               const a = s.deserializeAttachment();
-              return Boolean(a && a.isRace && (a.ready || s === ws));
+              return Boolean(a && (a.ready || s === ws));
             } catch (_) { return false; }
           });
         }
         this.launchRaceForSockets(selected, att.name);
       } else if (act === "race_state") {
         if (att.state === "finished") return;
-        att.x = Number(data.x) || 0;
-        att.y = Number(data.y) || 0;
-        att.z = Number(data.z) || 0;
-        att.yaw = Number(data.yaw) || 0;
-        att.speed = Number(data.speed) || 0;
+        if (!this.checkRateLimit(att.cid, "race_state", 30, 1000)) return;
+        const nx = Number(data.x);
+        const ny = Number(data.y);
+        const nz = Number(data.z);
+        const nyaw = Number(data.yaw);
+        const nspd = Number(data.speed);
+        if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nz) || !Number.isFinite(nyaw) || !Number.isFinite(nspd)) {
+          return;
+        }
+        att.x = Math.max(-2000, Math.min(2000, nx));
+        att.y = Math.max(-100, Math.min(20000, ny));
+        att.z = Math.max(-2000, Math.min(2000, nz));
+        att.yaw = nyaw;
+        att.speed = Math.max(-20, Math.min(120, nspd));
         att.pose = String(data.pose || data.state || "drive").slice(0, 16);
         att.vehicle = ALLOWED_VEHICLES.has(data.vehicle) ? data.vehicle : att.vehicle;
         ws.serializeAttachment(att);
-        this.broadcastRace({ type: "race_state", player: att }, ws);
+        this.broadcastRace({ type: "race_state", player: this.publicRacePlayer(att) }, ws);
       } else if (act === "race_item") {
         if (!this.checkRateLimit(att.cid, "race_item", 12, 10000)) return;
         const itemPayload = {
@@ -2389,8 +2476,11 @@ export class WorldRoom extends DurableObject {
         if (Number.isFinite(Number(data.d))) itemPayload.d = Number(data.d);
         this.broadcastRace(itemPayload, ws);
       } else if (act === "race_finish") {
+        if (att.state !== "racing") return;
+        const finMs = Number(data.finishMs);
+        if (!Number.isFinite(finMs) || finMs < 3000 || finMs > 600000) return;
         if (!att.finishMs) {
-          att.finishMs = Math.max(1000, Number(data.finishMs) || 0);
+          att.finishMs = Math.round(finMs);
           att.state = "finished";
           att.pose = "drive";
           att.ready = false;
@@ -2442,6 +2532,19 @@ export class WorldRoom extends DurableObject {
       att = ws.deserializeAttachment();
     } catch (_) {}
     if (att && att.isRace && att.cid) {
+      if (att.replaced) return;
+      const hasReplacement = this.ctx.getWebSockets("race").some((other) => {
+        if (other === ws) return false;
+        try {
+          const oa = other.deserializeAttachment();
+          return Boolean(oa && oa.isRace && !oa.replaced && oa.cid === att.cid);
+        } catch (_) { return false; }
+      });
+      if (!hasReplacement) {
+        for (const k of this.rateBuckets.keys()) {
+          if (k.startsWith(`${att.cid}:`)) this.rateBuckets.delete(k);
+        }
+      }
       this.broadcastRace({ type: "race_leave", cid: att.cid }, ws);
       this.broadcastRace({ type: "race_lobby", players: this.getRaceLobbySnapshot(ws) }, ws);
       this.tryAutoStartRace(ws);
@@ -2995,8 +3098,21 @@ export class WorldRoom extends DurableObject {
             }
           }
         }
+        let canMutateExisting =
+          isAdmin ||
+          isPersonalOwner ||
+          isVerifiedOwner(existing && existing.owner_key);
+        if (existing && !canMutateExisting && !isPersonal) {
+          const existingRoom = findRoomInteriorAt(existing.x, existing.y, existing.z);
+          if (existingRoom) {
+            const existingInfo = this.sql.exec("SELECT owner, owner_key FROM rooms WHERE id = ?", existingRoom.id).toArray()[0];
+            if (existingInfo && canEditRoom(existingRoom.id, existingInfo.owner_key)) {
+              canMutateExisting = true;
+            }
+          }
+        }
         if (
-          existing && !isAdmin && !isPersonalOwner && !isVerifiedOwner(existing.owner_key) &&
+          existing && !canMutateExisting &&
           (isPersonal || existing.owner_key)
         ) {
           return { status: 403, body: { error: "다른 사람의 가구는 이동할 수 없습니다." } };
@@ -3345,10 +3461,16 @@ export default {
       return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
     if (url.pathname === "/ws-race") {
+      const reqOrigin = request.headers.get("Origin") || "";
+      if (!reqOrigin || !ALLOWED_ORIGINS.includes(reqOrigin)) {
+        return jsonResponse(request, 403, { error: "Origin not allowed" });
+      }
       const roomRaw = String(url.searchParams.get("room") || "lobby").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lobby";
       const stub = env.WORLD_ROOM.getByName(`race-${roomRaw}`);
       const fwdHeaders = new Headers(request.headers);
       fwdHeaders.delete("X-YHIH-DO-World");
+      const ipHash = await hashIpAddr(request.headers.get("CF-Connecting-IP") || "");
+      fwdHeaders.set("X-YHIH-IP-Hash", ipHash);
       return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
     if (
@@ -3381,7 +3503,7 @@ export default {
       }
       const mainStub = env.WORLD_ROOM.getByName("main-311");
       const verifyRes = await mainStub.fetch(
-        `https://internal/internal/verify-ws-token?gt=${encodeURIComponent(gt)}`
+        `https://internal/internal/verify-ws-token?gt=${encodeURIComponent(gt)}&world=${encodeURIComponent(wid)}`
       );
       if (!verifyRes.ok) {
         const errBody = await verifyRes.json().catch(() => ({ error: "세션이 만료되었습니다." }));
@@ -3409,7 +3531,7 @@ export default {
       }
       const mainStub = env.WORLD_ROOM.getByName("main-311");
       const verifyRes = await mainStub.fetch(
-        `https://internal/internal/verify-ws-token?gt=${encodeURIComponent(gt)}`
+        `https://internal/internal/verify-ws-token?gt=${encodeURIComponent(gt)}&world=${encodeURIComponent(wid)}`
       );
       if (!verifyRes.ok) {
         const errBody = await verifyRes.json().catch(() => ({ error: "세션이 만료되었습니다." }));

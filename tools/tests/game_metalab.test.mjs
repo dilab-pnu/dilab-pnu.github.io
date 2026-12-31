@@ -28,6 +28,11 @@ import {
   placeBoothItem,
   stepMetalab
 } from "../../src/games/metalab/core.js";
+import { initDILabPlayground3D } from "../../src/games/metalab/index.js";
+import { createMetalabInput } from "../../src/games/metalab/input.js";
+import { createMetalabNet } from "../../src/games/metalab/net.js";
+import { createFrameLimiter } from "../../src/games/metalab/render.js";
+import { createGpuResourceLedger } from "../../src/games/metalab/scene.js";
 import {
   METALAB_BOOTH_IDS,
   SEED_LAB_ROSTER,
@@ -428,4 +433,280 @@ test("12. state is JSON-safe and booth data is normalized", () => {
   for (const id of BOOTH_IDS) assert.equal(nearestBoothId(BOOTH_COORDS[id].x, BOOTH_COORDS[id].z), id);
   assert.deepEqual(Object.keys(TERMINAL_SCRIPTS), ["enter", "wake", "reenter", "exit"]);
   assert.throws(() => dispatch(state, { type: "nope" }), /Unknown MetaLab action/);
+});
+
+const readModule = (name) => fs.readFileSync(new URL(`../../src/games/metalab/${name}.js`, import.meta.url), "utf8");
+
+test("13. module boundaries and the source contracts pinned by the site and Worker suites", () => {
+  const allowedImports = {
+    data: [],
+    core: ["data"],
+    scene: ["data"],
+    render: ["data", "scene"],
+    ui: ["data"],
+    input: [],
+    net: [],
+    index: ["data", "core", "scene", "render", "input", "ui", "net"]
+  };
+  for (const [name, allowed] of Object.entries(allowedImports)) {
+    const src = readModule(name);
+    for (const [, dep] of src.matchAll(/from "\.\/(\w+)\.js"/g)) {
+      assert.ok(allowed.includes(dep), `${name}.js must not import ${dep}.js`);
+    }
+    assert.doesNotMatch(src, /\?v=|polar2251|workers\.dev|pages\.dev|isHuiyeol|promptToast/, name);
+  }
+
+  const scene = readModule("scene");
+  assert.match(scene, /bc\.objId && bc\.objId !== "hpc_rack"[\s\S]{0,200}reg\.createObject\(bc\.objId/);
+  assert.match(scene, /staticDisposables\.push\(zoneObj\)/);
+  assert.match(scene, /zoneObj\.group\.rotation\.y = bc\.side > 0/);
+  assert.match(
+    scene,
+    /const mult = \(s\.pgRobotTurbo \? 2 : 1\) \* \(s\.pgCoffeeBoost \? 1\.5 : 1\);\s*armPhase \+= dt \* mult;\s*rawArmUpdate\.call\(zoneObj, dt \* mult, armPhase\);/
+  );
+
+  const render = readModule("render");
+  assert.match(render, /function triggerOverviewPick[\s\S]{0,600}intersectObjects\(stationHitMeshes\.concat\(staticBoothHitMeshes\)/);
+  assert.match(render, /obj\.userData\.sharedPropGeo/);
+  assert.match(readModule("input"), /wasOverviewTap[\s\S]{0,200}triggerOverviewPick\(e\.clientX, e\.clientY\)/);
+
+  const ui = readModule("ui");
+  assert.match(ui, /const L = \(koText, enText\) => \(getState\(\)\.lang === "ko" \? koText : enText\);/);
+  assert.ok(ui.indexOf("const L = (koText") < ui.indexOf("editorEl.innerHTML = `"));
+  assert.match(ui, /\$\{L\("서버에 영구 저장", "Save to Server"\)\}/);
+  assert.match(ui, /L\("삼탠바이미 디스플레이", "Samtanbyme Display"\)/);
+  assert.match(ui, /reg\.listProps\(\{ tag: "furniture" \}\)/);
+  assert.doesNotMatch(ui, />부스 꾸미기<\/strong>/);
+
+  const auth = readModule("net").match(/async function resolveCurrentGithubIdentity[\s\S]{0,1600}/);
+  assert.ok(auth && auth[0].includes("Bearer ${tok}") && !auth[0].includes("Bearer ${token}"));
+
+  const index = readModule("index");
+  assert.match(index, /export function initDILabPlayground3D\(opts\)/);
+  assert.match(index, /if \(typeof window !== "undefined"\) window\.initDILabPlayground3D = initDILabPlayground3D;/);
+  for (const hook of ["__pgSyncLang", "__pgTeleport3D", "__pgNotifyJobSubmit", "__pgRunExitTerminal"]) {
+    assert.ok(index.includes(hook), `host hook ${hook} is installed`);
+  }
+});
+
+test("14. a failure during setup releases everything in reverse order and reaches the host", () => {
+  const order = [];
+  globalThis.window = {
+    THREE: {},
+    YHIHAvatar: {},
+    YHIHRegistry: {},
+    YHIHCore: {
+      createSceneKit: () => ({ scene: { traverse() {} }, dispose: () => order.push("kit") }),
+      createSfxEngine: () => ({ dispose: () => order.push("sfx") })
+    }
+  };
+  try {
+    // The canvas has no viewport, so building the HUD throws after the kit and sound engine exist.
+    assert.throws(() => initDILabPlayground3D({ canvas: {}, getState: () => ({ lang: "ko" }) }));
+    assert.deepEqual(order, ["sfx", "kit"]);
+
+    delete window.THREE;
+    assert.equal(typeof initDILabPlayground3D({ canvas: {} }), "function", "a missing engine stays a no-op");
+  } finally {
+    delete globalThis.window;
+  }
+});
+
+test("15. GPU ledger releases shared resources, including maps detached by the light preset", () => {
+  const released = [];
+  const resource = (name, extra = {}) => ({ name, userData: {}, dispose: () => released.push(name), ...extra });
+  const texture = (name) => resource(name, { isTexture: true });
+  const rootOf = (...objs) => ({ traverse: (fn) => objs.forEach(fn) });
+
+  const ledger = createGpuResourceLedger();
+  const sharedMat = resource("sharedMat", { map: texture("map") });
+  sharedMat.userData = { sharedPropMat: true, __pbrBackup: { normalMap: texture("normal"), roughnessMap: null } };
+  const prop = { userData: { sharedPropGeo: true }, geometry: resource("sharedGeo"), material: sharedMat };
+  const own = { userData: {}, geometry: resource("ownGeo"), material: resource("ownMat") };
+  ledger.collect(rootOf(prop, own, { userData: {} }), { sharedOnly: true });
+  ledger.collect(rootOf(prop), { sharedOnly: true });
+  ledger.release();
+  assert.deepEqual(released.sort(), ["map", "normal", "sharedGeo", "sharedMat"], "each shared resource once, owned ones never");
+
+  released.length = 0;
+  ledger.release();
+  assert.deepEqual(released, []);
+  ledger.collect(rootOf({ ...own, isInstancedMesh: true, dispose: () => released.push("instances") }));
+  ledger.release();
+  assert.deepEqual(released.sort(), ["instances", "ownGeo", "ownMat"]);
+});
+
+test("16. frame limiter averages 60 fps on fast panels and never drops frames on 60 Hz ones", () => {
+  const countFrames = (hz) => {
+    const shouldRender = createFrameLimiter(60);
+    let rendered = 0;
+    for (let i = 0; i < hz * 2; i += 1) if (shouldRender((i * 1000) / hz)) rendered += 1;
+    return rendered;
+  };
+  for (const hz of [90, 120]) near(countFrames(hz), 120, 2, `${hz} Hz`);
+  assert.equal(countFrames(60), 120);
+  assert.equal(countFrames(60.05), 121, "every frame of a slightly fast panel");
+  assert.equal(countFrames(30), 60);
+});
+
+function fakeInput(overrides = {}) {
+  const element = (tagName, attrs = {}) => {
+    const classes = new Set();
+    return Object.assign(new EventTarget(), {
+      tagName,
+      attrs,
+      style: {},
+      blur() {},
+      setPointerCapture() {},
+      getAttribute: (name) => attrs[name],
+      setAttribute: (name, value) => { attrs[name] = value; },
+      classList: {
+        add: (c) => classes.add(c),
+        remove: (c) => classes.delete(c),
+        contains: (c) => classes.has(c),
+        toggle: (c, force) => (force ? classes.add(c) : classes.delete(c))
+      }
+    });
+  };
+  const pads = { up: "0,-1", left: "-1,0", right: "1,0" };
+  for (const [name, dir] of Object.entries(pads)) pads[name] = element("BUTTON", { "data-dpad": dir });
+  const win = Object.assign(new EventTarget(), { getSelection: () => null });
+  const doc = Object.assign(new EventTarget(), {
+    defaultView: win,
+    activeElement: null,
+    pointerLockElement: null,
+    getElementById: () => null,
+    querySelectorAll: () => Object.values(pads)
+  });
+  const canvas = Object.assign(element("CANVAS"), { ownerDocument: doc });
+  const jumpBtn = element("BUTTON");
+  const sprintBtn = element("BUTTON");
+  const calls = [];
+  const record = (name) => (...args) => { calls.push([name, ...args]); };
+  const disposers = [];
+  const handlers = {
+    isOverview: () => false,
+    isEditorOpen: () => false,
+    isBlocked: () => false,
+    handleTerminalKey: () => false,
+    handleEscape: () => false,
+    ...Object.fromEntries(
+      ["look", "orbit", "zoom", "interact", "whistle", "throwCompanion", "dropAll", "toggleEditor", "triggerOverviewPick"]
+        .map((name) => [name, record(name)])
+    ),
+    ...overrides
+  };
+  const input = createMetalabInput({ canvas, viewportEl: null, jumpBtn, sprintBtn, handlers, defer: (fn) => disposers.push(fn) });
+  const fire = (target, type, init = {}) =>
+    target.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), init));
+  return { input, fire, win, canvas, pads, jumpBtn, sprintBtn, calls, dispose: () => disposers.forEach((fn) => fn()) };
+}
+
+test("17. D-pad adds up per finger, short jump taps survive until a tick, teardown removes listeners", () => {
+  const { input, fire, win, pads, jumpBtn, sprintBtn, calls, dispose } = fakeInput();
+  const direction = () => {
+    const { forward, right } = input.sample();
+    return [forward + 0, right + 0];
+  };
+
+  fire(pads.up, "pointerdown", { pointerId: 1 });
+  fire(pads.right, "pointerdown", { pointerId: 2 });
+  assert.deepEqual(direction(), [1, 1], "two fingers move diagonally");
+  fire(pads.up, "pointerup", { pointerId: 1 });
+  assert.deepEqual(direction(), [0, 1], "lifting one finger keeps the other direction");
+  fire(pads.left, "pointerup", { pointerId: 2 });
+  assert.deepEqual(direction(), [0, 1], "another button cannot release this finger");
+  assert.equal(pads.right.classList.contains("pressed"), true);
+  fire(win, "blur");
+  assert.deepEqual(direction(), [0, 0]);
+  assert.equal(pads.right.classList.contains("pressed"), false);
+
+  // Pressed and released between two ticks.
+  fire(win, "keydown", { code: "Space" });
+  fire(win, "keyup", { code: "Space" });
+  assert.equal(input.sample().jump, true);
+  assert.equal(input.sample().jump, false, "one tap is one jump");
+  fire(jumpBtn, "pointerdown", { pointerId: 3 });
+  fire(jumpBtn, "pointerup", { pointerId: 3 });
+  assert.deepEqual([input.sample().jump, input.sample().jump], [true, false]);
+
+  fire(sprintBtn, "click");
+  assert.equal(input.sample().sprint, true);
+  assert.equal(sprintBtn.attrs["aria-pressed"], "true");
+  input.clear();
+  assert.equal(input.sample().sprint, false);
+
+  fire(win, "keydown", { code: "KeyR", repeat: false });
+  fire(win, "keydown", { code: "KeyR", repeat: true });
+  assert.deepEqual(calls, [["whistle"]], "key repeat does not whistle again");
+
+  dispose();
+  fire(win, "keydown", { code: "KeyW" });
+  assert.deepEqual(direction(), [0, 0]);
+});
+
+test("18. taps interact or pick a booth; drags and cancelled touches do not", () => {
+  const gesture = (ctx, endType, moveBy) => {
+    const at = { pointerId: 7, pointerType: "touch", clientX: 50, clientY: 40 };
+    ctx.fire(ctx.canvas, "pointerdown", at);
+    ctx.fire(ctx.win, "pointermove", { ...at, clientX: 50 + moveBy });
+    ctx.fire(ctx.win, endType, { ...at, clientX: 50 + moveBy });
+    return ctx.calls.splice(0).map(([name]) => name).filter((name) => name !== "look" && name !== "orbit");
+  };
+  const firstPerson = fakeInput();
+  assert.deepEqual(gesture(firstPerson, "pointerup", 2), ["interact"]);
+  assert.deepEqual(gesture(firstPerson, "pointerup", 40), []);
+  assert.deepEqual(gesture(firstPerson, "pointercancel", 0), []);
+  const overview = fakeInput({ isOverview: () => true });
+  assert.deepEqual(gesture(overview, "pointerup", 2), ["triggerOverviewPick"]);
+  assert.deepEqual(gesture(overview, "pointerup", 40), []);
+});
+
+test("19. network: failures stay failures, teardown aborts requests, admin comes only from isAdmin", async () => {
+  const engine = {
+    getStoredAuthToken: () => "secret",
+    fetchMemberLinks: async () => {},
+    getLinkedMemberName: () => "가"
+  };
+  const reply = (json, status = 200) => ({ ok: status < 400, status, json: async () => json });
+  const connect = (fetchImpl, apiOrigin = "https://api.example/") => {
+    const disposers = [];
+    const net = createMetalabNet({ apiOrigin, engine, fetchImpl, defer: (fn) => disposers.push(fn) });
+    return { net, dispose: () => disposers.forEach((fn) => fn()) };
+  };
+
+  for (const res of [reply({ booths: {} }, 500), reply(null), reply({ ok: true }), reply({ booths: [] })]) {
+    assert.deepEqual(await connect(async () => res).net.loadBooths(), { ok: false });
+  }
+  const loaded = await connect(async () => reply({ booths: { kg: { updatedAt: 3 } } })).net.loadBooths();
+  assert.deepEqual(loaded, { ok: true, booths: { kg: { updatedAt: 3 } }, defaultOwners: {} });
+  assert.deepEqual(await connect(() => assert.fail("no origin, no request"), "").net.loadBooths(), { ok: false });
+
+  const signals = [];
+  const hanging = connect((url, { signal }) => {
+    signals.push(signal);
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
+  });
+  const pending = [hanging.net.loadBooths(), hanging.net.saveBooth({ boothId: "kg", items: [] })];
+  hanging.dispose();
+  assert.deepEqual((await Promise.all(pending)).map((r) => r.ok), [false, false]);
+  assert.deepEqual(signals.map((s) => s.aborted), [true, true]);
+
+  const saved = await connect(async () => reply({ error: "권한 없음" }, 403)).net.saveBooth({ boothId: "kg", items: [] });
+  assert.deepEqual(saved, { ok: false, status: 403, error: "권한 없음" });
+
+  const identityWith = async (ticket) => {
+    const { net } = connect(async (url, { headers }) => {
+      assert.equal(headers.Authorization, "Bearer secret");
+      return url.endsWith("/api/ws-ticket") ? ticket : reply({ login: "Member-1", name: "Display" });
+    });
+    return (await net.resolveCurrentGithubIdentity()).identity;
+  };
+  assert.deepEqual(await identityWith(reply({ isAdmin: true })), {
+    ok: true, login: "Member-1", name: "Display", linkedMemberName: "가", isAdmin: true
+  });
+  assert.equal((await identityWith(reply({ ["is" + "Huiyeol"]: true }))).isAdmin, false, "the retired flag grants nothing");
+  assert.equal((await identityWith(reply({ isAdmin: true }, 503))).isAdmin, false);
+  const rejected = await connect(async () => reply({}, 401)).net.resolveCurrentGithubIdentity();
+  assert.deepEqual(rejected, { status: "error", identity: null });
 });

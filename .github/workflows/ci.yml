@@ -32,6 +32,7 @@ jobs:
               "src",
               "js",
               "your-home-is-here/js",
+              "your-home-is-here/src",
               "workers",
               "tools"
             ];

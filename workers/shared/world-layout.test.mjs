@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   WORLD_MIN_X,
   WORLD_MAX_X,
@@ -78,12 +78,9 @@ test("world-layout: Building 311 rooms, bounds, public-space buffers, zones, and
   assert.equal(sanitizeWorldId("../evil"), "main");
 });
 
-test("world-layout parity: your-home-is-here/js/world-layout.js matches workers/shared/world-layout.js exactly", () => {
-  const src = fs.readFileSync(path.join(REPO_ROOT, "your-home-is-here", "js", "world-layout.js"), "utf8");
-  const sandbox = { window: {} };
-  vm.runInNewContext(src, sandbox, { filename: "your-home-is-here/js/world-layout.js" });
-  const wl = sandbox.window.YHIHWorldLayout;
-  assert.ok(wl, "window.YHIHWorldLayout must be exposed");
+test("world-layout parity: your-home-is-here/src/data/world-layout.js matches workers/shared/world-layout.js exactly", async () => {
+  const wl = await import(pathToFileURL(path.join(REPO_ROOT, "your-home-is-here", "src", "data", "world-layout.js")).href);
+  assert.ok(wl, "YHIH world-layout ESM module must export layout bindings");
 
   // Exact scalar & array parity
   assert.equal(wl.WORLD_MIN_X, WORLD_MIN_X);
@@ -112,9 +109,9 @@ test("world-layout parity: your-home-is-here/js/world-layout.js matches workers/
     assert.ok(typeof clientRoom.doorZ === "number", `Client room ${clientRoom.id} must include doorZ`);
   }
 
-  // Verify game.js binds FLOOR_YS with { floor, y0 } objects for elevator & collision loops
-  const gameSrc = fs.readFileSync(path.join(REPO_ROOT, "your-home-is-here", "js", "game.js"), "utf8");
-  assert.match(gameSrc, /const FLOOR_YS = WL\.FLOOR_YS\.map\(\(\[floor, y0\]\) => \(\{ floor, y0 \}\)\);/);
+  // Verify YHIH ESM modules bind FLOOR_YS with { floor, y0 } objects for elevator & collision loops
+  const worldDataSrc = fs.readFileSync(path.join(REPO_ROOT, "your-home-is-here", "src", "core", "world-data.js"), "utf8");
+  assert.match(worldDataSrc, /FLOOR_YS\.map\(\(\[floor, y0\]\) =>/);
   const mappedFloors = JSON.parse(JSON.stringify(wl.FLOOR_YS)).map(([floor, y0]) => ({ floor, y0 }));
   assert.deepEqual(mappedFloors, [{ floor: 1, y0: 3 }, { floor: 2, y0: 9 }]);
 
@@ -143,30 +140,28 @@ test("world-layout parity: your-home-is-here/js/world-layout.js matches workers/
   assert.equal(wl.mergeWorldMeta({ allowVisitors: false, visitorAccess: "view" }, { visitorAccess: "members" }).allowVisitors, true);
 });
 
-test("YHIHNet & YHIHAuthUI classic modules: WS ack multiplexing, HTTP fallback, origin resolution, and menu UI rendering", async () => {
-  const netSrc = fs.readFileSync(path.join(REPO_ROOT, "your-home-is-here", "js", "net.js"), "utf8");
-  const authUiSrc = fs.readFileSync(path.join(REPO_ROOT, "your-home-is-here", "js", "auth-ui.js"), "utf8");
+test("YHIHNet & YHIHAuthUI ESM modules: WS ack multiplexing, HTTP fallback, origin resolution, and menu UI rendering", async () => {
+  const net = await import(pathToFileURL(path.join(REPO_ROOT, "your-home-is-here", "src", "net", "client.js")).href);
+  const authUi = await import(pathToFileURL(path.join(REPO_ROOT, "your-home-is-here", "src", "ui", "auth-ui.js")).href);
   const sentFrames = [];
   const fetchCalls = [];
   let storedGhToken = null;
-  const sandbox = {
-    window: {},
-    URLSearchParams,
-    WebSocket: { OPEN: 1 },
-    setTimeout,
-    clearTimeout,
-    localStorage: { getItem: (k) => (k === "dilab_gh_token" ? storedGhToken : null) },
-    sessionStorage: { getItem: () => null },
-    fetch: async (url, init) => {
-      fetchCalls.push({ url: String(url), init });
-      return { ok: true, status: 200, json: async () => ({ ok: true }) };
-    }
+  const savedGlobals = new Map();
+  const patchGlobal = (k, v) => {
+    savedGlobals.set(k, Object.getOwnPropertyDescriptor(globalThis, k));
+    Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
   };
-  vm.runInNewContext(netSrc, sandbox, { filename: "your-home-is-here/js/net.js" });
-  vm.runInNewContext(authUiSrc, sandbox, { filename: "your-home-is-here/js/auth-ui.js" });
-  const net = sandbox.window.YHIHNet;
-  const authUi = sandbox.window.YHIHAuthUI;
-  assert.ok(net && authUi, "window.YHIHNet and window.YHIHAuthUI must be exposed");
+  const mockWin = {};
+  patchGlobal("window", mockWin);
+  patchGlobal("WebSocket", { OPEN: 1 });
+  patchGlobal("localStorage", { getItem: (k) => (k === "dilab_gh_token" ? storedGhToken : null) });
+  patchGlobal("sessionStorage", { getItem: () => null });
+  patchGlobal("fetch", async (url, init) => {
+    fetchCalls.push({ url: String(url), init });
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  });
+  try {
+  assert.ok(net && authUi, "YHIH net/client.js and ui/auth-ui.js ESM modules must load");
 
   // Origin resolution & WS URL builder (prod, localhost, ?mp=ws, ?mp=local, empty ticket)
   const orig = net.resolveOrigins(
@@ -306,7 +301,7 @@ test("YHIHNet & YHIHAuthUI classic modules: WS ack multiplexing, HTTP fallback, 
   const linkBox = { classList: makeClassList() };
   const linkStatus = { textContent: "", style: {} };
   const linkForm = { classList: makeClassList() };
-  sandbox.window.YHIHCore = { OFFICIAL_LAB_ROSTER: [{ nameKo: "김보경", nameEn: "Bokyung Kim" }], memberLinkCache: { byLogin: { "bbo-k": "김보경" }, byMember: { "김보경": "bbo-k" } }, getLinkedMemberName: (l) => (l === "bbo-k" ? "김보경" : "") };
+  mockWin.YHIHCore = { OFFICIAL_LAB_ROSTER: [{ nameKo: "김보경", nameEn: "Bokyung Kim" }], memberLinkCache: { byLogin: { "bbo-k": "김보경" }, byMember: { "김보경": "bbo-k" } }, getLinkedMemberName: (l) => (l === "bbo-k" ? "김보경" : "") };
   authUi.renderMemberLinkBox({ authState: { isGuest: true, ghLogin: "" }, memberLinkBox: linkBox, normKey: (s) => s });
   assert.equal(linkBox.classList.contains("hidden"), true);
   authUi.renderMemberLinkBox({ authState: { isGuest: false, ghLogin: "bbo-k", isHuiyeol: false }, memberLinkBox: linkBox, memberLinkStatus: linkStatus, memberLinkForm: linkForm, normKey: (s) => s });
@@ -322,5 +317,11 @@ test("YHIHNet & YHIHAuthUI classic modules: WS ack multiplexing, HTTP fallback, 
     assert.equal(fetchCalls.length, callsBeforeGuard, "Non-admin loadAdminVisitorLogs must make 0 fetch calls");
   } finally {
     storedGhToken = null;
+  }
+  } finally {
+    for (const [k, desc] of savedGlobals.entries()) {
+      if (desc) Object.defineProperty(globalThis, k, desc);
+      else delete globalThis[k];
+    }
   }
 });

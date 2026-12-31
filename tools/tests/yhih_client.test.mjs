@@ -1,9 +1,12 @@
 // Domain test suite: Your Home Is Here 3D client (FX pool, PBR textures, geometry merging, chunks, lighting, campus mechanics, offline preview).
 import test from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
 import vm from "node:vm";
+import { pathToFileURL } from "node:url";
 import { openWorldRoom } from "./helpers/cf_workers_runtime.mjs";
 import {
+  ROOT,
   readRepoFile,
   readWorkerSources,
   readSiteSources,
@@ -20,9 +23,10 @@ import {
   loadThreeWithCoreAndProps
 } from "./helpers/yhih_fixtures.mjs";
 
-test("YHIH client: roommate rights, typed reset confirmation and release version", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+test("YHIH client: roommate rights, typed reset confirmation and release version", async () => {
+  const gameSrc = readYhihClientSources();
   const yhihHtml = readRepoFile("your-home-is-here/index.html");
+  const perms = await import(pathToFileURL(path.join(ROOT, "your-home-is-here/src/core/permissions.js")).href);
 
   const isRoomMember = vm.runInNewContext(
     `(${loadFunctionFromSource(gameSrc, /function isRoomMember\(info\) \{/)})`,
@@ -40,7 +44,8 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   const confirmSrc = loadFunctionFromSource(gameSrc, /function confirmWorldReset\(\) \{/);
   const confirmWith = (typed) => vm.runInNewContext(`(${confirmSrc})()`, {
     window: { prompt: () => typed },
-    currentWorldId: "home-alice",
+    getState: () => ({ currentWorldId: "home-alice" }),
+    isResetConfirmed: perms.isResetConfirmed,
     showToast: () => {}
   });
   assert.equal(confirmWith("home-alice"), true);
@@ -55,7 +60,7 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   const appVerMatch = readSiteSources().match(/const ASSET_VER = "([^"]+)";/);
   assert.ok(appVerMatch, "ASSET_VER must be declared in src/site/state.js");
   const ver = appVerMatch[1];
-  for (const asset of ["css/styles.css", "../js/config.js", "../js/three.min.js", "../js/content-loader.js", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/engine/yhih_avatar.js", "js/props.js", "js/engine/yhih_lab_objects.js", "js/world-layout.js", "js/net.js", "js/auth-ui.js", "js/game.js"]) {
+  for (const asset of ["css/styles.css", "../js/config.js", "../js/three.min.js", "../js/content-loader.js", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/engine/yhih_avatar.js", "js/props.js", "js/engine/yhih_lab_objects.js", "src/index.js"]) {
     assert.ok(yhihHtml.includes(`"${asset}?v=${ver}"`), `${asset} must carry synced cache key ${ver}`);
   }
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
@@ -132,11 +137,11 @@ test("YHIH client: smoking is free, stays outside building 311 and shares the po
   assert.equal(item.name, "담배");
   assert.equal("price" in item, false);
 
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   for (const stale of [/smokeParticles/, /smokeTex\b/, /econState\.cigarettes/, /smokeBoost/, /"야외 쉼터"/]) {
     assert.doesNotMatch(gameSrc, stale);
   }
-  assert.match(gameSrc, /window\.YHIHCore\.createFxSystem\(scene, null, \{ maxParticles: isTouchDevice \? 48 : 96 \}\)/);
+  assert.match(gameSrc, /(?:window\.YHIHCore|core)\.createFxSystem\(scene, null, \{ maxParticles: isTouchDevice \? 48 : 96 \}\)/);
   assert.equal((gameSrc.match(/fxSystem\.update\(dt\)/g) || []).length, 1, "Particles advance once per frame");
   assert.match(gameSrc, /const inSmokingPavilion = player\.x >= -29 && player\.x <= -19 && player\.z >= 7 && player\.z <= 16;/);
   assert.match(loadFunctionFromSource(gameSrc, /function sendMove\(/), /const isSmoking = smokeSession\.lit;/);
@@ -148,7 +153,8 @@ test("YHIH client: smoking is free, stays outside building 311 and shares the po
     /function triggerSmokePuff\(/, /function isRemoteSmokeNear\(/, /function tryStartSmokeRing\(/,
     /function findShareLightPartner\(/, /function shareLightWith\(/
   ];
-  const constants = gameSrc
+  const effectsSrc = readRepoFile("your-home-is-here/src/render/effects.js");
+  const constants = effectsSrc
     .match(/const (?:SMOKE_BURN_PER_PUFF|REMOTE_SMOKE_CULL_SQ|SMOKE_RING_[A-Z_]+|SHARE_LIGHT_RANGE) = .*;|const smokeSession = .*;/g)
     .join("\n");
   const toasts = [];
@@ -160,6 +166,7 @@ test("YHIH client: smoking is free, stays outside building 311 and shares the po
     smokeAnim: { idleClock: 0, puffPhase: -1, exhaledCount: 0, wispAccum: 0 },
     performance: { now: () => 1234 },
     personal: false,
+    activeSmokeStyle: "classic",
     multiplayerConnected: true,
     remotePlayers: new Map(),
     setCigaretteLength() {},
@@ -173,7 +180,7 @@ test("YHIH client: smoking is free, stays outside building 311 and shares the po
   state.resetSmokingPose = () => { state.smokeAnim.puffPhase = -1; };
   state.isPersonalWorld = () => state.personal;
   vm.runInNewContext(
-    `${constants}\n${signatures.map((s) => loadFunctionFromSource(gameSrc, s)).join("\n")}\n` +
+    `${constants}\n${signatures.map((s) => loadFunctionFromSource(effectsSrc, s)).join("\n")}\n` +
       "this.api = { smokeSession, isInside311Building, extinguishCigarette, triggerSmokePuff, isRemoteSmokeNear, tryStartSmokeRing, findShareLightPartner };",
     state
   );
@@ -253,14 +260,14 @@ test("YHIH client: smoking is free, stays outside building 311 and shares the po
   assert.equal(findShareLightPartner(), null, "Height counts toward the 2 m range");
 
   // Receiving: rings only near the smoker; the light toast only for the targeted player.
-  const fxBranch = gameSrc.slice(gameSrc.indexOf('msg.type === "smoke_fx"'), gameSrc.indexOf('msg.type === "chat"'));
+  const fxBranch = loadFunctionFromSource(effectsSrc, /function handleRemoteEffect\(/);
   assert.match(fxBranch, /smoker\.smokeExhaledCount = 8;\s+if \(isRemoteSmokeNear\(smoker\.grp\.position\)\) spawnRemoteSmokeRing\(smoker\);/);
   assert.match(fxBranch, /msg\.kind === "share_light" && msg\.targetCid === clientId/);
   assert.match(fxBranch, /님이 불을 빌려갔습니다\./);
 });
 
 test("YHIH client: free smoking styles cycle at the vending machine and travel with the player", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const consts = gameSrc.match(/const SMOKE_STYLES = .*;|const SMOKE_STYLE_LABELS = .*;|const SMOKE_STYLE_STORAGE_KEY = .*;/g).join("\n");
   const store = new Map();
   const toasts = [];
@@ -298,7 +305,7 @@ test("YHIH client: free smoking styles cycle at the vending machine and travel w
   assert.match(vending, /pr\.typeId !== "vending_machine"/);
   assert.match(gameSrc, /const VENDING_LABEL = "자판기: 흡연 스타일 변경 \(E\)";/);
   assert.match(gameSrc, /else if \(vendingAct\) vendingAct\.run\(\);/);
-  assert.match(loadFunctionFromSource(gameSrc, /function renderPropActionBar\(\) \{/), /getNearbyVendingInteract\(\)/);
+  assert.match(loadFunctionFromSource(gameSrc, /function listPropActions\(\) \{/), /getNearbyVendingInteract\(\)/);
   assert.match(gameSrc, /applyRemoteSmokeStyle\(entry, p\.smokeStyle\);/);
   assert.match(gameSrc, /applyRemoteSmokeStyle\(createdEntry, p\.smokeStyle\);/);
 });
@@ -311,7 +318,7 @@ test("YHIH client: pavilion has 18 seats and seats held by remote players are sk
   assert.match(pavilion, /\[-0\.4, 0\.4\]\.forEach\(\(off\) => \{\s+seats\.push\(/, "Two seats per bench");
   assert.match(pavilion, /return \{ group: grp, colliders, seats, lights, vendingSpot, ashtrayButts \};/);
 
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const remotePlayers = new Map();
   const occupied = vm.runInNewContext(
     `${gameSrc.match(/const SEAT_TAKEN_(?:RADIUS|HEIGHT) = .*;/g).join("\n")}\n` +
@@ -337,7 +344,7 @@ test("YHIH client: pavilion has 18 seats and seats held by remote players are sk
 });
 
 test("YHIH client: 311 directory board, door nameplates, closing-door collision and prop culling", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
 
   // Lobby directory board
   const board = loadFunctionFromSource(gameSrc, /function drawLobbyDirectoryBoard\(cv\) \{/);
@@ -369,7 +376,7 @@ test("YHIH client: 311 directory board, door nameplates, closing-door collision 
   assert.equal(blocking({ isOpen: false, openAmt: 0.7 }), false, "Still swinging shut");
   assert.equal(blocking({ isOpen: false, openAmt: 0.39 }), true);
   assert.equal(blocking({ isOpen: true, openAmt: 0 }), false);
-  assert.match(loadFunctionFromSource(gameSrc, /function collidesAt\(px, py, pz\) \{/), /if \(!isDoorBlocking\(d\)\) continue;/);
+  assert.match(loadFunctionFromSource(gameSrc, /function collectSolidBoxes\(/), /if \(!isDoorBlocking\(d\)\) continue;/);
 
   // Prop culling every 250 ms at 56 m, never for carried, selected, sat-on or lit props
   assert.match(gameSrc, /const PROP_CULL_DIST_SQ = 56 \* 56;/);
@@ -445,11 +452,11 @@ test("YHIH client: visitor access tiers and the public-space buffer match the wo
 });
 
 test("YHIH client: the frame statistics overlay exists only with ?perf=1", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   assert.match(gameSrc, /new URLSearchParams\(window\.location\.search\)\.get\("perf"\) === "1" \? createPerfHud\(\) : null;/);
   assert.equal((gameSrc.match(/createPerfHud\(\)/g) || []).length, 2, "Defined once and called once");
   assert.match(gameSrc, /if \(perfHud\) perfHud\.sample\(ts - lastTs\);/);
-  assert.match(gameSrc, /renderer\.render\(scene, camera\);\s+if \(perfHud\) perfHud\.refresh\(ts\);/);
+  assert.match(gameSrc, /(?:renderer\.render\(scene, camera\)|sceneKit\.render\(frameMs\));\s+if \(perfHud\) perfHud\.refresh\(ts\);/);
   assert.match(readRepoFile("your-home-is-here/css/styles.css"), /#perf-hud \{[^}]*pointer-events: none;/);
 
   const el = { setAttribute() {}, textContent: "" };
@@ -459,6 +466,7 @@ test("YHIH client: the frame statistics overlay exists only with ?perf=1", () =>
     {
       document: { createElement: () => el },
       gameShell: { appendChild() {} },
+      addedElements: [],
       renderer: { info: { render: { calls: 321, triangles: 45678 } } },
       loadedChunks: { size: 49 },
       fxSystem: { getActiveCount: () => 7 }
@@ -476,7 +484,7 @@ test("YHIH client: the frame statistics overlay exists only with ?perf=1", () =>
 });
 
 test("YHIH client palette: hidden legacy blocks, architectural blocks and the 11-slot hotbar", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const coreSrc = readRepoFile("your-home-is-here/js/engine/yhih_core.js");
   const start = gameSrc.indexOf("const BLOCKS = [");
   const transparentSig = gameSrc.indexOf("function isTransparentBlock(id) {");
@@ -515,13 +523,13 @@ test("YHIH client palette: hidden legacy blocks, architectural blocks and the 11
 });
 
 test("YHIH client: PvP is opt-in, patch notes open once per release and furniture taps select", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const yhihHtml = readRepoFile("your-home-is-here/index.html");
 
   // PvP: off by default, and every hit path is gated.
   assert.match(gameSrc, /let pvpEnabled = false;/);
   assert.match(yhihHtml, /id="btn-hud-pvp"[^>]*>PvP: OFF</);
-  assert.match(loadFunctionFromSource(gameSrc, /function damagePlayer\(/), /^function damagePlayer\([^)]*\) \{\s+if \(!isPlaying \|\| !pvpEnabled\) return;/);
+  assert.match(gameSrc, /function damagePlayer\(state, \{ amount, fromX, fromZ \}, fx\) \{\s+if \(!state\.pvpEnabled\) return;/);
   for (const sig of [/function fireCreativeGun\(/, /function updateCombatProjectiles\(/]) {
     const body = loadFunctionFromSource(gameSrc, sig);
     assert.match(body, /if \(pvpEnabled\) \{\s+postAction\(\{\s+action: "player_attack"/);
@@ -574,8 +582,17 @@ test("YHIH client: PvP is opt-in, patch notes open once per release and furnitur
     const grid = makeEl();
     vm.runInNewContext(`${renderPropMenuSrc}\nrenderPropMenu();`, {
       propMenuGrid: grid,
+      getState: () => ({ authState: { isHuiyeol } }),
       authState: { isHuiyeol },
       document: { createElement: makeEl },
+      appendSpan: (parent, className, text) => {
+        const el = makeEl();
+        el.className = className;
+        el.textContent = text;
+        parent.appendChild(el);
+        return el;
+      },
+      onDrawnClick() {},
       spawnPropPreview() {},
       window: {
         YHIHProps: {
@@ -594,13 +611,13 @@ test("YHIH client: PvP is opt-in, patch notes open once per release and furnitur
 
   // Mobile tap-to-select uses the camera ray and never deletes on a long press.
   assert.match(gameSrc, /const TAP_SELECT_MAX_MS = 260;/);
-  assert.match(gameSrc, /const TAP_SELECT_MAX_MOVE_PX = 12;/);
-  assert.match(gameSrc, /const TAP_SELECT_REACH = 7\.5;/);
+  assert.match(gameSrc, /const TAP_SELECT_MAX_MOVE = 12;/);
+  assert.match(gameSrc, /const TAP_SELECT_MAX_DIST = 7\.5;/);
   assert.match(loadFunctionFromSource(gameSrc, /function selectPropAtScreenPoint\(/), /raycaster\.setFromCamera\(tapNdc, camera\);/);
 
   // Guests sync props in personal worlds; no blanket guest return remains.
-  const sendSrc = loadFunctionFromSource(gameSrc, /function sendPropUpsert\(/);
-  assert.match(sendSrc, /^function sendPropUpsert\([^)]*\) \{\s+if \(!canSyncPropEdits\(\)\) return;/);
+  const sendSrc = loadFunctionFromSource(gameSrc, /function queuePropUpsert\(/);
+  assert.match(sendSrc, /^function queuePropUpsert\([^)]*\) \{\s+if \(!canSyncPropEdits\(state\)\) return;/);
   assert.doesNotMatch(sendSrc, /authState\.isGuest/);
   const canSync = (isGuest, personal) => vm.runInNewContext(
     `(${loadFunctionFromSource(gameSrc, /function canSyncPropEdits\(\) \{/)})()`,
@@ -612,7 +629,7 @@ test("YHIH client: PvP is opt-in, patch notes open once per release and furnitur
 });
 
 test("YHIH client: schedule boards stay locked for non-members and link lab publications from content/publications.json", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const fetchSrc = loadFunctionFromSource(gameSrc, /async function fetchLabScheduleIfMember\(/);
   assert.match(fetchSrc, /const ghLogin = !authState\.isGuest \? String\(authState\.ghLogin \|\| ""\)\.trim\(\) : "";/);
   assert.match(fetchSrc, /if \(!ghLogin( \|\| OFFLINE_DEV_PREVIEW)?\) \{/);
@@ -803,15 +820,17 @@ test("YHIH props: geometry merging (<=3 draw calls, triangle budget), shared GPU
   c1.dispose();
   assert.equal(sharedDisposed, false, "Disposing one prop instance must preserve shared BufferGeometry");
 
-  // game.js disposePropGroup must also respect sharedPropGeo.
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
-  assert.match(loadFunctionFromSource(gameSrc, /function disposePropGroup\(/), /sharedPropGeo/);
+  // YHIH render disposeObject3D (called by disposePropGroup) checks isSharedResource -> sharedPropGeo.
+  const gameSrc = readYhihClientSources();
+  assert.match(loadFunctionFromSource(gameSrc, /function disposePropGroup\(/), /disposeObject3D/);
+  assert.match(loadFunctionFromSource(gameSrc, /function disposeObject3D\(/), /isSharedResource/);
+  assert.match(loadFunctionFromSource(gameSrc, /function isSharedResource\(/), /sharedPropGeo/);
   assert.match(loadFunctionFromSource(gameSrc, /function makeMat\(/), /const highRoughness = \(pbr && pbr\.roughnessMap\) \? 1\.0 : fallbackRoughness;/);
   assert.match(loadFunctionFromSource(gameSrc, /function updateAdaptiveQuality\(/), /const baseCap = gfxQuality === "low" \? 1\.5 : 1\.75;/);
 });
 
 test("YHIH chunks: face culling, greedy uniform-AO merging, smooth corner AO, and diff spatial index", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const { THREE } = loadThreeWithCoreAndProps({ withProps: false });
 
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x888888, vertexColors: true });
@@ -853,6 +872,11 @@ test("YHIH chunks: face culling, greedy uniform-AO merging, smooth corner AO, an
     WORLD_MAX_Z: 63,
     WORLD_MIN_Y: 0,
     WORLD_MAX_Y: 29,
+    world: { minX: -32, maxX: 63, minZ: -32, maxZ: 63, minY: 0, maxY: 29 },
+    getChunkScanRange: (_w, cx, cz) => ({
+      x0: cx * 16, x1: cx * 16 + 15, z0: cz * 16, z1: cz * 16 + 15,
+      baseMaxY: 29, minY: 0, maxY: 29
+    }),
     diffMap: new Map(),
     diffChunkIndex: new Map(),
     loadedChunks: new Map(),
@@ -962,7 +986,7 @@ test("YHIH chunks: face culling, greedy uniform-AO merging, smooth corner AO, an
 });
 
 test("YHIH lighting & smoke: desktop-only shadows and dynamic day/night/pavilion smoke tint", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
 
   // 1) Desktop-only shadows: enabled only on desktop Shader ("high"), disabled on Clean ("low") and touch devices.
   // Also verifies early boot syncShadowSettings(true) does not trigger TDZ ReferenceError before scene globals exist.
@@ -1082,7 +1106,7 @@ test("YHIH props mechanics: walkable rug, multi-seat sofa/bench, wall/ceiling mo
   assert.match(propsSrc, /brand:\s*"DI LAB · WALL TV"/);
 
   // Multi-seat sofa rotates seat offsets, faces outward (rotY + PI), and skips an occupied cushion using real SEAT_TAKEN constants.
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const radMatch = gameSrc.match(/const SEAT_TAKEN_RADIUS\s*=\s*([0-9.]+);/);
   const hMatch = gameSrc.match(/const SEAT_TAKEN_HEIGHT\s*=\s*([0-9.]+);/);
   assert.ok(radMatch && hMatch, "SEAT_TAKEN constants must exist in game.js");
@@ -1121,39 +1145,33 @@ test("YHIH props mechanics: walkable rug, multi-seat sofa/bench, wall/ceiling mo
   assertNear(chosen.z, 9.64);
 
   // Walkable rug bypasses horizontal collision and landing surface checks; collidesAt also handles closed doors without throwing.
-  const collidesSrc = loadFunctionFromSource(gameSrc, /function collidesAt\(/);
-  assert.match(collidesSrc, /if \(p\.def && p\.def\.walkable\) continue;/);
-  const colCtx = {
-    Math,
-    player: { x: -12.0, y: 3.0, z: 16.0, radius: 0.3, height: 1.72 },
-    getBlockAt: () => null,
-    isPersonalWorld: () => false,
-    staticPropColliders: [],
+  const physics = await import(pathToFileURL(path.join(ROOT, "your-home-is-here/src/core/physics.js")).href);
+  assert.match(loadFunctionFromSource(gameSrc, /function collectSolidBoxes\(/), /if \(p\.def && p\.def\.walkable\) continue;/);
+  const colPlayer = { x: -12.0, y: 3.0, z: 16.0, radius: 0.3, height: 1.72 };
+  const colState = {
+    player: colPlayer,
+    staticColliders: [],
     placedProps: [{ id: "p_rug", x: -12.0, y: 3.0, z: 16.0, rotY: 0, def: props.PROP_DEF_BY_ID.rug }],
-    grabbedProp: null,
-    getPropAabb: () => ({ minX: -14, maxX: -10, minY: 3, maxY: 3.03, minZ: 15, maxZ: 17 }),
-    roomDoors: [{ minX: -12.5, maxX: -11.5, minY: 7.0, maxY: 9.0, minZ: -3.1, maxZ: -2.9 }],
-    isDoorBlocking: () => true,
-    FLOOR_YS: []
+    grabbedPropId: null,
+    roomDoors: [{ minX: -12.5, maxX: -11.5, minY: 7.0, maxY: 9.0, minZ: -3.1, maxZ: -2.9, isOpen: false, openAmt: 0 }],
+    elevator: { busy: false, openAmt: { 1: 1, 2: 1 } }
   };
-  vm.runInNewContext(`${collidesSrc}\nthis.collidesAt = collidesAt;`, colCtx);
+  const colQuery = { getBlockAt: () => null, isPersonal: false, bounds: { minX: -64, maxX: 63, minZ: -64, maxZ: 63 } };
   // Walking outdoors across a 2F closed door's X interval must not throw ReferenceError or collide.
-  assert.equal(colCtx.collidesAt(-12.0, 3.0, 16.0), false);
+  assert.equal(physics.collidesAt(colState, -12.0, 3.0, 16.0, colQuery), false);
   // Standing inside a closing doorway lets the player step out cleanly without trapping.
-  colCtx.player.y = 7.0;
-  colCtx.player.z = -3.0;
-  assert.equal(colCtx.collidesAt(-12.0, 7.0, -3.0), false);
+  colPlayer.y = 7.0;
+  colPlayer.z = -3.0;
+  assert.equal(physics.collidesAt(colState, -12.0, 7.0, -3.0, colQuery), false);
   // Approaching a closed door from outside must block.
-  colCtx.player.z = -4.0;
-  assert.equal(colCtx.collidesAt(-12.0, 7.0, -3.0), true);
-  assert.match(loadFunctionFromSource(gameSrc, /function getLandingSurfaceY\(/), /if \(p\.def && p\.def\.walkable\) return;/);
-  assert.match(loadFunctionFromSource(gameSrc, /function toggleSit\(/), /if \(seat\.propId && Number\.isFinite\(seat\.yaw\)\) player\.yaw = seat\.yaw;/);
+  colPlayer.z = -4.0;
+  assert.equal(physics.collidesAt(colState, -12.0, 7.0, -3.0, colQuery), true);
+  assert.match(loadFunctionFromSource(gameSrc, /function propOverlapsPlayer\(/), /if \(entry\.def\.walkable\) return false;/);
+  assert.match(gameSrc, /\.\.\.\(seat\.propId && Number\.isFinite\(seat\.yaw\) \? \{ yaw: seat\.yaw \} : \{\}\)/);
 
   // Behavioural VM test for wall/ceiling mount preview, corner-clip rejection, floating rejection, and wall rotate guard.
-  const mountFns = [
-    loadFunctionFromSource(gameSrc, /function updateGrabbedPropPreview\(/),
-    loadFunctionFromSource(gameSrc, /function rotateActiveProp\(/)
-  ].join("\n");
+  const stateMod = await import(pathToFileURL(path.join(ROOT, "your-home-is-here/src/core/state.js")).href);
+  const mountFns = loadFunctionFromSource(readRepoFile("your-home-is-here/src/render/entities.js"), /function updateGrabbedPropPreview\(/);
   const blocks = new Map();
   let lastOutlineColor = null;
   const makeStubGroup = () => ({ position: { set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, rotation: { y: 0 } });
@@ -1179,7 +1197,7 @@ test("YHIH props mechanics: walkable rug, multi-seat sofa/bench, wall/ceiling mo
     getUnclaimedRoomReason: () => "",
     authState: { isHuiyeol: true }
   };
-  vm.runInNewContext(`${mountFns}\nthis.api = { updateGrabbedPropPreview, rotateActiveProp };`, mountCtx);
+  vm.runInNewContext(`${mountFns}\nthis.api = { updateGrabbedPropPreview };`, mountCtx);
 
   // 1) Wall TV flush on -X face at bx=5 -> x=4.92, rotY=-PI/2, mountOk=true, green outline.
   mountCtx.grabbedProp = { def: props.PROP_DEF_BY_ID.wall_tv, rotY: 0, group: makeStubGroup() };
@@ -1190,15 +1208,19 @@ test("YHIH props mechanics: walkable rug, multi-seat sofa/bench, wall/ceiling mo
   assert.equal(mountCtx.grabbedProp.mountOk, true);
   assert.equal(lastOutlineColor, 0x2dd4bf);
 
-  // 2) Rotating a wall_tv (grabbed or selected) must be blocked so it cannot clip 45 deg into the wall.
-  mountCtx.api.rotateActiveProp();
-  assertNear(mountCtx.grabbedProp.rotY, -Math.PI * 0.5);
-  mountCtx.selectedProp = mountCtx.grabbedProp;
-  mountCtx.grabbedProp = null;
-  mountCtx.api.rotateActiveProp();
-  assertNear(mountCtx.selectedProp.rotY, -Math.PI * 0.5);
-  mountCtx.grabbedProp = mountCtx.selectedProp;
-  mountCtx.selectedProp = null;
+  // 2) Rotating a wall_tv (grabbed or selected) must be blocked by core/state.js so it cannot clip 45 deg into the wall.
+  const rotState = stateMod.createYhihState({
+    authState: { ghLogin: "admin", isHuiyeol: true, name: "Admin" },
+    propDefById: props.PROP_DEF_BY_ID
+  });
+  rotState.grabDraft = { id: null, typeId: "wall_tv", x: 4.92, y: 3, z: 2.5, rotY: -Math.PI * 0.5, def: props.PROP_DEF_BY_ID.wall_tv };
+  stateMod.dispatch(rotState, { type: "prop/rotate" });
+  assertNear(rotState.grabDraft.rotY, -Math.PI * 0.5);
+  rotState.grabDraft = null;
+  rotState.placedProps.push({ id: "tv1", typeId: "wall_tv", x: 4.92, y: 3, z: 2.5, rotY: -Math.PI * 0.5, def: props.PROP_DEF_BY_ID.wall_tv });
+  rotState.selectedPropId = "tv1";
+  stateMod.dispatch(rotState, { type: "prop/rotate" });
+  assertNear(rotState.placedProps[0].rotY, -Math.PI * 0.5);
 
   // 3) Inside-corner side wall at (4, 3, 1) must reject wall_tv at bz=2 (tz=2.5, span=0.67 -> z=1.83 in cell 1).
   blocks.set("4,3,1", { type: "stone" });
@@ -1225,7 +1247,7 @@ test("YHIH props mechanics: walkable rug, multi-seat sofa/bench, wall/ceiling mo
 });
 
 test("YHIH offline dev preview is localhost-only, skips the Worker and never grants admin", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const m = gameSrc.match(/const OFFLINE_DEV_PREVIEW = (\(\(\) => \{[\s\S]*?\n  \}\)\(\));/);
   assert.ok(m, "OFFLINE_DEV_PREVIEW flag must exist");
   const evalFlag = (hostname, search) =>
@@ -1242,7 +1264,7 @@ test("YHIH offline dev preview is localhost-only, skips the Worker and never gra
   assert.ok(gameSrc.indexOf("const OFFLINE_DEV_PREVIEW") < gameSrc.indexOf("function hasVerifiedAccess("));
   assert.match(loadFunctionFromSource(gameSrc, /function hasVerifiedAccess\(/), /if \(OFFLINE_DEV_PREVIEW\) return true;/);
   assert.match(gameSrc, /isDisabled:\s*\(\)\s*=>\s*idleKicked \|\| OFFLINE_DEV_PREVIEW/);
-  assert.match(loadFunctionFromSource(readRepoFile("your-home-is-here/js/net.js"), /async function postAction\(/), /if \(deps\.isDisabled && deps\.isDisabled\(\)\) return null;/);
+  assert.match(loadFunctionFromSource(readRepoFile("your-home-is-here/src/net/client.js"), /async function postAction\(/), /if \(deps\.isDisabled && deps\.isDisabled\(\)\) return null;/);
   assert.match(loadFunctionFromSource(gameSrc, /function connectMultiplayer\(/), /if \(OFFLINE_DEV_PREVIEW\) return;/);
   assert.match(loadFunctionFromSource(gameSrc, /async function initGoogleSignIn\(/), /OFFLINE_DEV_PREVIEW\) return;/);
   assert.match(loadFunctionFromSource(gameSrc, /async function fetchLabScheduleIfMember\(/), /if \(!ghLogin \|\| OFFLINE_DEV_PREVIEW\)/);
@@ -1251,10 +1273,11 @@ test("YHIH offline dev preview is localhost-only, skips the Worker and never gra
   assert.doesNotMatch(detectSrc, /polar2251|isHuiyeol\s*=/, "Offline preview must never impersonate the admin");
 });
 
-test("YHIH campus fixes: ashtray butts in the bowl, poster facing, elevator doorway escape and RF door buttons", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+test("YHIH campus fixes: ashtray butts in the bowl, poster facing, elevator doorway escape and RF door buttons", async () => {
+  const gameSrc = readYhihClientSources();
   const propsSrc = readRepoFile("your-home-is-here/js/props.js");
   const yhihCss = readRepoFile("your-home-is-here/css/styles.css");
+  const physics = await import(pathToFileURL(path.join(ROOT, "your-home-is-here/src/core/physics.js")).href);
 
   // Butts are centred on the ashtray bowl (local x=-0.26) and stay inside its 0.15 radius.
   assert.match(propsSrc, /ashBowl\.position\.set\(-0\.26, 0\.87, 0\);/);
@@ -1263,35 +1286,24 @@ test("YHIH campus fixes: ashtray butts in the bowl, poster facing, elevator door
 
   // Posters: stand near the spot but face the poster wall itself.
   assert.match(gameSrc, /posterSpots\.push\(\{ x: slot\.spotX, y: 3\.0, z: slot\.spotZ, faceX: slot\.x, faceZ: slot\.z,/);
-  assert.match(loadFunctionFromSource(gameSrc, /function getNearbySpecialInteract\(/), /isFacingPoint\(ps\.faceX, ps\.faceZ, 3\.0\)/);
-  const isFacingSrc = loadFunctionFromSource(gameSrc, /function isFacingPoint\(/);
+  assert.match(loadFunctionFromSource(gameSrc, /function getNearbySpecialInteract\(/), /isFacingPoint\(player, spot\.faceX, spot\.faceZ, 3\.0\)/);
   // 0.5m from the latest poster (x=1.96, z=5.6), looking +X (yaw=-PI/2): must still count as facing.
-  const facing = vm.runInNewContext(`${isFacingSrc}; isFacingPoint(1.96, 5.6, 3.0)`, {
-    Math, player: { x: 1.0, z: 5.6, yaw: -Math.PI / 2 }
-  });
-  assert.equal(facing, true);
+  assert.equal(physics.isFacingPoint({ x: 1.0, z: 5.6, yaw: -Math.PI / 2 }, 1.96, 5.6, 3.0), true);
 
   // Elevator: a player already standing in the doorway is not trapped by the closing door.
-  const collidesSrc = loadFunctionFromSource(gameSrc, /function collidesAt\(/);
-  const ctx = {
-    Math,
-    player: { x: -21.0, y: 3.0, z: 2.0, radius: 0.3, height: 1.72 },
-    getBlockAt: () => null,
-    isPersonalWorld: () => false,
-    staticPropColliders: [],
+  const elevPlayer = { x: -21.0, y: 3.0, z: 2.0, radius: 0.3, height: 1.72 };
+  const elevState = {
+    player: elevPlayer,
+    staticColliders: [],
     placedProps: [],
-    grabbedProp: null,
-    getPropAabb: () => null,
+    grabbedPropId: null,
     roomDoors: [],
-    isDoorBlocking: () => false,
-    FLOOR_YS: [{ floor: 1, y0: 3.0 }],
-    elevatorBusy: false,
-    elevatorOpenState: { 1: 0 }
+    elevator: { busy: false, openAmt: { 1: 0, 2: 1 } }
   };
-  vm.runInNewContext(`${collidesSrc}\nthis.collidesAt = collidesAt;`, ctx);
-  assert.equal(ctx.collidesAt(-21.0, 3.0, 1.7), false, "Stepping out of the doorway is allowed");
-  ctx.player.z = 1.0;
-  assert.equal(ctx.collidesAt(-21.0, 3.0, 2.0), true, "A closed door still blocks a player walking into it");
+  const elevQuery = { getBlockAt: () => null, isPersonal: false, bounds: { minX: -64, maxX: 63, minZ: -64, maxZ: 63 } };
+  assert.equal(physics.collidesAt(elevState, -21.0, 3.0, 1.7, elevQuery), false, "Stepping out of the doorway is allowed");
+  elevPlayer.z = 1.0;
+  assert.equal(physics.collidesAt(elevState, -21.0, 3.0, 2.0, elevQuery), true, "A closed door still blocks a player walking into it");
 
   // RF has no elevator door: no open/close buttons and no fake toast.
   assert.match(loadFunctionFromSource(gameSrc, /function setElevatorDoorState\(/), /if \(!elevatorDoorsByFloor\[fl\]\) return;/);
@@ -1304,7 +1316,7 @@ test("YHIH campus fixes: ashtray butts in the bowl, poster facing, elevator door
 });
 
 test("YHIH input & geometry: Tab/Esc inside modals, samtan relock, quick Space stand-up, lamp and elevator door placement", () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   assert.match(gameSrc, /if \(e\.code === "Tab" && isPlaying && !isAnyModalOpen\(\) && !propMenuOpen && !invMenuOpen\) \{/);
   assert.match(gameSrc, /\} else if \(isSamtanModalOpen\(\)\) \{\s*e\.preventDefault\(\);\s*ae\.blur\(\);\s*closeSamtanModal\(\);/);
   assert.match(loadFunctionFromSource(gameSrc, /function closeSamtanModal\(/), /relockPointerIfPlaying\(\);/);
@@ -1317,5 +1329,5 @@ test("YHIH input & geometry: Tab/Esc inside modals, samtan relock, quick Space s
   assert.match(gameSrc, /\[-31, 14\]\]\.forEach\(\(\[lx, lz\]\) => addStreetLamp\(lx, lz\)\);/);
   // Elevator doors sit behind the shaft wall face, and the collider follows them.
   assert.match(gameSrc, /const doorZ = 2\.12;/);
-  assert.match(loadFunctionFromSource(gameSrc, /function collidesAt\(/), /pMaxZ > 2\.05 && pMinZ < 2\.19/);
+  assert.match(gameSrc, /minZ: 2\.05,\s*maxZ: 2\.19/);
 });

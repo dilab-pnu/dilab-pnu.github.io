@@ -11,6 +11,9 @@ import {
   readWorkerSources,
   readAdminSources,
   readSiteSources,
+  readMetalabSources,
+  readRaceSources,
+  readYhihClientSources,
   loadFunctionFromSource
 } from "./helpers/repo_sources.mjs";
 
@@ -642,7 +645,7 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
   const calSrc = readRepoFile("js/calendar.js");
   const boardSrc = readRepoFile("js/board.js");
   const adminSrc = readAdminSources();
-  const raceSrc = readRepoFile("js/race.js");
+  const raceSrc = readRaceSources();
 
   assert.match(appSrc, /const AUTH_HUB_KEY = "dilab_hub_session"/);
   assert.match(appSrc, /const AUTH_IDB_NAME = "dilab_auth_store_v1"/);
@@ -831,9 +834,9 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   const adminSrc = readAdminSources();
   const swSrc = readRepoFile("sw.js");
   const manifest = JSON.parse(readRepoFile("manifest.webmanifest"));
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const propsSrc = readRepoFile("your-home-is-here/js/props.js");
-  const raceSrc = readRepoFile("js/race.js");
+  const raceSrc = readRaceSources();
 
   // #1: /ws-race redacts ipHash, excludes replaced sockets, validates Origin, rate-limits & cleans rateBuckets
   const yhihLoaded = await loadYhihWorkerModule();
@@ -976,7 +979,7 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   vm.runInNewContext(readRepoFile("js/config.js"), cfgSandbox);
   assert.equal(Object.isFrozen(cfgSandbox.window.DILAB_CONFIG), true);
   assert.equal(cfgSandbox.window.DILAB_CONFIG.publishBranch, "develop");
-  const pg3dAuthChunk = readRepoFile("js/playground3d.js").match(/async function resolveCurrentGithubIdentity[\s\S]{0,1600}/);
+  const pg3dAuthChunk = readMetalabSources().match(/async function resolveCurrentGithubIdentity[\s\S]{0,1600}/);
   assert.ok(pg3dAuthChunk && pg3dAuthChunk[0].includes("Bearer ${tok}") && !pg3dAuthChunk[0].includes("Bearer ${token}"));
   assert.match(gameSrc, /const MP_WS_ORIGIN =/);
   assert.match(gameSrc, /if \(!wsAuthTicket \|\| !MP_WS_ORIGIN\) return;/);
@@ -994,7 +997,7 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   assert.match(gameSrc, /function findNearestDoor\(\) \{\s*if \(isPersonalWorld\(\)\) return null;/);
   assert.match(gameSrc, /function clearAllPlacedProps\(\) \{\s*cancelHoldDelete\(\);/);
   assert.match(gameSrc, /holdDelete\.prop\.id === targetProp\.id\) \{\s*cancelHoldDelete\(\);/);
-  assert.match(gameSrc, /if \(authState\.isGuest && !isPersonalWorld\(\)\)/);
+  assert.match(gameSrc, /state\.authState\.isGuest && !isPersonalWorld\(state\)/);
   assert.match(gameSrc, /function canMutateProp\(target, verb\)/);
 
   // #15: race.js upsertRemoteRacer rejects NaN/partial coords

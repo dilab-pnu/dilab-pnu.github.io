@@ -15,6 +15,8 @@ import {
   readAllSiteCss,
   readAdminSources,
   readSiteSources,
+  readMetalabSources,
+  readRaceSources,
   readYhihClientSources,
   loadFunctionFromSource
 } from "./helpers/repo_sources.mjs";
@@ -26,12 +28,8 @@ test("All modified JS & Worker files pass Node syntax check", () => {
     "js/content-loader.js",
     "js/calendar.js",
     "js/board.js",
-    "js/race.js",
     ...listJsFilesRecursive("src"),
-    "your-home-is-here/js/world-layout.js",
-    "your-home-is-here/js/net.js",
-    "your-home-is-here/js/auth-ui.js",
-    "your-home-is-here/js/game.js",
+    ...listJsFilesRecursive("your-home-is-here/src"),
     "your-home-is-here/js/engine/yhih_core.js",
     "your-home-is-here/js/engine/yhih_registry.js",
     "workers/shared/auth.js",
@@ -262,7 +260,7 @@ test("Playground history, like label, viewport-fit, mobile CTA and calendar PWA 
 
 test("Site batch 2: board photo opens as Blob URL, race viewport-fit, admin keep-all, mobile layout fixes", () => {
   const boardSrc = readRepoFile("js/board.js");
-  const raceSrc = readRepoFile("js/race.js");
+  const raceSrc = readRaceSources();
   const cssSrc = readAllSiteCss();
 
   assert.doesNotMatch(boardSrc, /window\.open\(this\.src/);
@@ -289,10 +287,10 @@ test("Site batch 2: board photo opens as Blob URL, race viewport-fit, admin keep
 
 test("Skip link focuses main, Open ATMOS resets the tool, and the mobile hotbar keeps the active slot visible", () => {
   const appSrc = readSiteSources();
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   assert.match(appSrc, /skipLink\.addEventListener\("click", \(e\) => \{\s*e\.preventDefault\(\);\s*const mainEl = dom\.getMain\(\);\s*if \(mainEl\) \{\s*mainEl\.setAttribute\("tabindex", "-1"\);\s*mainEl\.focus\(\);/);
   assert.match(appSrc, /closest\("a\.hero-software-link"\)\) state\.swTool = "atmos";/);
-  const selSrc = loadFunctionFromSource(gameSrc, /function selectHotbarSlot\(/);
+  const selSrc = loadFunctionFromSource(gameSrc, /function highlightActiveSlot\(/);
   assert.match(selSrc, /hotbarEl\.scrollLeft = right - hotbarEl\.clientWidth \+ 4;/);
   assert.doesNotMatch(selSrc, /scrollIntoView/);
 });
@@ -313,7 +311,7 @@ test("MetaLab: open HUD drawer stacks above top-left pills and zone 05/06 readou
 });
 
 test("MetaLab: zone 3D centerpieces, diorama booth picking, Escape closes settings, mobile drawer clears d-pad", () => {
-  const pg = readRepoFile("js/playground3d.js");
+  const pg = readMetalabSources();
   const app = readSiteSources();
   const css = readRepoFile("css/playground.css");
   assert.match(pg, /bc\.objId && bc\.objId !== "hpc_rack"[\s\S]{0,200}reg\.createObject\(bc\.objId/, "zone objId objects must be instantiated in booths");
@@ -328,7 +326,7 @@ test("MetaLab: zone 3D centerpieces, diorama booth picking, Escape closes settin
 
 test("MetaLab & site backlog: arm speed toggles, partition clamp, i18n, stamp toast, cover dots and photo-card keys", () => {
   const appSrc = readSiteSources();
-  const pg3dSrc = readRepoFile("js/playground3d.js");
+  const pg3dSrc = readMetalabSources();
   const cssSrc = readAllSiteCss();
   const peopleSrc = readRepoFile("content/people.json");
 
@@ -394,12 +392,12 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   const boardSrc = readRepoFile("js/board.js");
   const appSrc = readSiteSources();
   const propsSrc = readRepoFile("your-home-is-here/js/props.js");
-  const pg3dSrc = readRepoFile("js/playground3d.js");
+  const pg3dSrc = readMetalabSources();
   const coreSrc = readRepoFile("your-home-is-here/js/engine/yhih_core.js");
   const labObjSrc = readRepoFile("your-home-is-here/js/engine/yhih_lab_objects.js");
   const avatarSrc = readRepoFile("your-home-is-here/js/engine/yhih_avatar.js");
   const gameSrc = readYhihClientSources();
-  const raceSrc = readRepoFile("js/race.js");
+  const raceSrc = readRaceSources();
   const orbitSrc = readRepoFile("js/orbit3d.js");
   const faceCropSrc = readRepoFile("js/face_crop.js");
   const manifest = JSON.parse(readRepoFile("your-home-is-here/manifest.webmanifest"));

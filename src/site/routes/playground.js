@@ -1397,23 +1397,19 @@ export async function initPlaygroundCanvas() {
   try {
     await ensureYHIHEngineLoaded();
     if (typeof window.initDILabPlayground3D !== "function") {
-      await loadScriptOnce(`js/playground3d.js?v=${ASSET_VER}`);
+      await import("../../games/metalab/index.js");
     }
   } catch (err) {
     if (loadingEl) {
       loadingEl.innerHTML = `<div class="pg-loading-text">${escapeHtml(err.message)}</div>`;
     }
-    if (runtime.pgCleanupFn) {
-      runtime.pgCleanupFn();
-      runtime.pgCleanupFn = null;
-    }
+    cleanupEarlyHandlers();
+    if (runtime.pgCleanupFn === cleanupEarlyHandlers) runtime.pgCleanupFn = null;
     return;
   }
   if (tokenAtStart !== runtime.asyncMountToken || !document.getElementById("metaverse-canvas")) {
-    if (runtime.pgCleanupFn) {
-      runtime.pgCleanupFn();
-      runtime.pgCleanupFn = null;
-    }
+    cleanupEarlyHandlers();
+    if (runtime.pgCleanupFn === cleanupEarlyHandlers) runtime.pgCleanupFn = null;
     return;
   }
 

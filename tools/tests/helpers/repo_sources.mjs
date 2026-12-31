@@ -46,15 +46,16 @@ export function readSiteSources() {
   return readWorkerSources("src/site");
 }
 
+export function readMetalabSources() {
+  return readWorkerSources("src/games/metalab");
+}
+
+export function readRaceSources() {
+  return readWorkerSources("src/games/race");
+}
+
 export function readYhihClientSources() {
-  return [
-    "your-home-is-here/js/world-layout.js",
-    "your-home-is-here/js/net.js",
-    "your-home-is-here/js/auth-ui.js",
-    "your-home-is-here/js/game.js"
-  ]
-    .map((rel) => readRepoFile(rel))
-    .join("\n");
+  return readWorkerSources("your-home-is-here/src");
 }
 
 export function loadFunctionFromSource(source, fnSignatureRegex) {

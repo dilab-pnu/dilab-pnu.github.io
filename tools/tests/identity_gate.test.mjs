@@ -188,6 +188,56 @@ test("Asset stamp, Wrangler IaC, and GitHub Actions workflow invariants", () => 
       assert.ok(mappedUrlSet.has(resolved), `${rel} imports "${m[2]}" -> ${resolved}, which is missing from index.html importmap`);
     }
   }
+  // Verify dual importmap in your-home-is-here/index.html for your-home-is-here/src/**/*.js
+  const yhihHtml = readRepoFile("your-home-is-here/index.html");
+  const yhihImMatch = yhihHtml.match(/<script\s+type="importmap">([\s\S]*?)<\/script>/i);
+  assert.ok(yhihImMatch, "your-home-is-here/index.html must contain an inline <script type=\"importmap\">");
+  assert.doesNotMatch(
+    yhihHtml.slice(0, yhihImMatch.index),
+    /<script\b/i,
+    "your-home-is-here/index.html <script type=\"importmap\"> must precede all other <script> tags"
+  );
+  const yhihImJson = JSON.parse(yhihImMatch[1]);
+  assert.ok(yhihImJson && yhihImJson.imports && typeof yhihImJson.imports === "object");
+  const yhihMappedSet = new Set(
+    Object.keys(yhihImJson.imports).map((k) => new URL(k, "https://example.invalid/your-home-is-here/").pathname)
+  );
+  const yhihSrcFiles = walkExecutableFiles(["your-home-is-here/src"]).filter((rel) => rel.endsWith(".js"));
+  assert.ok(yhihSrcFiles.length >= 22, `Expected >=22 ESM modules under your-home-is-here/src/, found ${yhihSrcFiles.length}`);
+  for (const rel of yhihSrcFiles) {
+    const localRel = rel.slice("your-home-is-here/".length);
+    const key = `./${localRel}`;
+    const mapped = yhihImJson.imports[key];
+    assert.ok(mapped, `importmap in your-home-is-here/index.html must map ${key}`);
+    assert.match(mapped, new RegExp(`^\\.\\/${localRel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\?v=[a-f0-9]{8}$`));
+    const src = readRepoFile(rel);
+    assert.doesNotMatch(
+      src,
+      esmQueryRe,
+      `${rel} must not hardcode ?v= inside ESM imports/re-exports (rely on your-home-is-here/index.html importmap)`
+    );
+    for (const m of src.matchAll(relImportRe)) {
+      const resolved = new URL(m[2], `https://example.invalid/${rel}`).pathname;
+      assert.ok(
+        yhihMappedSet.has(resolved),
+        `${rel} imports "${m[2]}" -> ${resolved}, which is missing from your-home-is-here/index.html importmap`
+      );
+    }
+  }
+
+  // Verify every local script path passed to loadScriptOnce(...) exists on disk (prevents accidental deletion like js/orbit3d.js)
+  for (const rel of srcFiles) {
+    const src = readRepoFile(rel);
+    for (const m of src.matchAll(/\bloadScriptOnce\s*\(\s*["'`](?!https?:\/\/|\/\/)([^"'`?$]+?)(?:\?[^"'`]*)?["'`]\s*\)/g)) {
+      const targetRel = m[1].replace(/^\/+/, "");
+      assert.equal(
+        fs.existsSync(path.join(ROOT, targetRel)),
+        true,
+        `${rel} calls loadScriptOnce("${m[1]}"), but ${targetRel} does not exist on disk`
+      );
+    }
+  }
+
   // Verify relative dynamic import() calls in js/*.js resolve against their own script URL to an index.html importmap entry
   for (const rel of walkExecutableFiles(["js"]).filter((r) => r.endsWith(".js"))) {
     const src = readRepoFile(rel);

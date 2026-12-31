@@ -30,13 +30,13 @@ Follow the invariants below strictly before editing code, config, or workflows.
 | `css/{tokens,site,hub,admin,playground}.css` | 5 cascade-exact route-scoped stylesheets (`tokens` + `site` eager in `index.html`; `hub`/`admin`/`playground` lazy-loaded on demand in `src/site/index.js`; zero `@import`) |
 | `src/site/` | Pure Native ESM public SPA router (`index.js`), shared state/util/auth/i18n/dossier/visitor-logs (`state.js` holds `ASSET_VER`), and 9 route modules under `src/site/routes/` (cache-busted via inline `<script type="importmap">` in `index.html`) |
 | `src/admin/`, `js/calendar.js`, `js/board.js` | Lab Members Hub & modular Native ESM Web Admin Studio (`src/admin/{index,store,auth,github,media}.js` + 8 pluggable `src/admin/tabs/*.js` contracts loaded lazily via `import("../admin/index.js")`) |
-| `js/playground3d.js`, `js/race.js`, `your-home-is-here/` | 3D MetaLab, 311 Grand Prix, and Your Home Is Here (128x128 Building 311 digital twin; classic-script `world-layout.js`, `net.js`, `auth-ui.js` extracted cleanly ahead of `game.js`) |
+| `src/games/{metalab,race}/`, `your-home-is-here/src/` | Native ESM 3D games (`metalab` 8 modules, `race` 13 modules via `index.html` importmap; `your-home-is-here/src/` 22 modules via `your-home-is-here/index.html` dual importmap) with 60Hz fixed-tick cores, render interpolation, and `dispose()` cleanup |
 | `workers/shared/{auth,roster,world-layout}.js` | Pure-ESM GitHub Org role resolver, `content/people.json` roster projection/booth-auth helpers, and Building 311/campus layout SSOT — zero `cloudflare:*` imports so Workers and Node tests share them directly |
 | `workers/dilab-oauth/` | Modular ESM Worker (`src/index.js`, `src/lib/{http,auth}.js`, `src/push/webpush.js`, 8 `src/routes/*.js`), complete 10-table `schema.sql`, `wrangler.toml` |
 | `workers/yhih-multiplayer/` | Modular ESM `WorldRoom` Durable Object (`src/{index,world-room,migration}.js`, `src/lib/{constants,auth}.js`, `src/routes/http.js`, 5 `src/actions/*.js`), dynamic `people.json` roster cache, `MIGRATION_TOKEN` endpoints, `wrangler.toml` |
-| `tools/stamp.mjs` | Zero-dependency deterministic LF-normalized cache stamp + `index.html` `<script type="importmap">` auto-discovery tool (`--write` / `--check` / `--print`; enforces zero `?v=` in `src/**/*.js` ESM imports) |
+| `tools/stamp.mjs` | Zero-dependency deterministic LF-normalized cache stamp + dual `<script type="importmap">` auto-discovery tool (`index.html` for `src/**/*.js`, `your-home-is-here/index.html` for `your-home-is-here/src/**/*.js`; `--write` / `--check` / `--print`; enforces zero `?v=` in ESM imports) |
 | `tools/migrate/migrate_cloudflare.mjs` | Zero-dependency D1/DO account migration orchestrator (`--dry-run` / `--execute`) |
-| `tools/tests/` | Domain-scoped suites (`admin_commit`, `content_schema`, `identity_gate`, `workers_oauth`, `workers_yhih`, `site_routes`, `yhih_client`) + `helpers/` (Node 22 native `cloudflare:workers` stub) |
+| `tools/tests/` | Domain-scoped suites (`admin_commit`, `content_schema`, `identity_gate`, `workers_oauth`, `workers_yhih`, `site_routes`, `yhih_client`, `game_metalab`, `game_race`, `game_yhih_core`) + `helpers/` (Node 22 native `cloudflare:workers` stub) |
 
 ---
 

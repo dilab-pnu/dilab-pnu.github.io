@@ -26,8 +26,6 @@ const STATIC_HASH_INPUT_FILES = [
   "js/content-loader.js",
   "js/calendar.js",
   "js/board.js",
-  "js/race.js",
-  "js/playground3d.js",
   "js/orbit3d.js",
   "js/face_crop.js",
   "your-home-is-here/index.html",
@@ -36,15 +34,14 @@ const STATIC_HASH_INPUT_FILES = [
   "your-home-is-here/js/engine/yhih_core.js",
   "your-home-is-here/js/engine/yhih_avatar.js",
   "your-home-is-here/js/engine/yhih_lab_objects.js",
-  "your-home-is-here/js/props.js",
-  "your-home-is-here/js/world-layout.js",
-  "your-home-is-here/js/net.js",
-  "your-home-is-here/js/auth-ui.js",
-  "your-home-is-here/js/game.js"
+  "your-home-is-here/js/props.js"
 ];
 
 const HTML_TARGETS = ["index.html", "your-home-is-here/index.html"];
-const IMPORTMAP_HTML_REL = "index.html";
+const IMPORTMAP_TARGETS = new Map([
+  ["index.html", { dir: "src", prefix: "./" }],
+  ["your-home-is-here/index.html", { dir: "your-home-is-here/src", prefix: "./", stripDir: "your-home-is-here/" }]
+]);
 const APP_JS_REL = "src/site/state.js";
 
 // Match local relative asset paths with ?v=<token> inside quotes (never https:// external CDN URLs).
@@ -63,10 +60,10 @@ function normalizeLf(str) {
   return str.replace(/\r\n/g, "\n");
 }
 
-export function discoverSrcModules() {
+export function discoverModulesIn(relDir) {
   const out = [];
-  const srcRoot = path.join(ROOT, "src");
-  if (!fs.existsSync(srcRoot)) return out;
+  const absRoot = path.join(ROOT, relDir);
+  if (!fs.existsSync(absRoot)) return out;
   function visit(rel) {
     const abs = path.join(ROOT, rel);
     for (const ent of fs.readdirSync(abs, { withFileTypes: true })) {
@@ -78,18 +75,27 @@ export function discoverSrcModules() {
       }
     }
   }
-  visit("src");
+  visit(relDir);
   return out.sort();
 }
 
-export function getHashInputFiles() {
-  return [...STATIC_HASH_INPUT_FILES, ...discoverSrcModules()];
+export function discoverSrcModules() {
+  return discoverModulesIn("src");
 }
 
-export function buildImportMapJson(srcModules, version, eol = "\n") {
+export function discoverYhihSrcModules() {
+  return discoverModulesIn("your-home-is-here/src");
+}
+
+export function getHashInputFiles() {
+  return [...STATIC_HASH_INPUT_FILES, ...discoverSrcModules(), ...discoverYhihSrcModules()];
+}
+
+export function buildImportMapJson(srcModules, version, eol = "\n", stripDir = "") {
   const imports = {};
   for (const rel of srcModules) {
-    const spec = `./${rel}`;
+    const localRel = stripDir && rel.startsWith(stripDir) ? rel.slice(stripDir.length) : rel;
+    const spec = `./${localRel}`;
     imports[spec] = `${spec}?v=${version}`;
   }
   const formatted = JSON.stringify({ imports }, null, 2)
@@ -121,14 +127,17 @@ export function computeCodeStamp() {
   return hash.digest("hex").slice(0, 8);
 }
 
-function stampHtmlContent(html, version, isImportMapTarget, srcModules) {
+function stampHtmlContent(relPath, html, version, mapConfig, targetModules) {
   let working = html;
   const eol = working.includes("\r\n") ? "\r\n" : "\n";
-  if (isImportMapTarget && srcModules.length > 0) {
+  if (mapConfig && targetModules.length > 0) {
     if (!IMPORTMAP_BLOCK_RE.test(working)) {
-      throw new Error(`${IMPORTMAP_HTML_REL}: missing <script type="importmap"> block`);
+      throw new Error(`${relPath}: missing <script type="importmap"> block`);
     }
-    working = working.replace(IMPORTMAP_BLOCK_RE, `$1${buildImportMapJson(srcModules, version, eol)}$3`);
+    working = working.replace(
+      IMPORTMAP_BLOCK_RE,
+      `$1${buildImportMapJson(targetModules, version, eol, mapConfig.stripDir || "")}$3`
+    );
   }
   // Stamp non-importmap asset refs cleanly (mask importmap during LOCAL_ASSET_VER_RE replacement to avoid double-counting)
   let savedMap = "";
@@ -147,14 +156,14 @@ function stampHtmlContent(html, version, isImportMapTarget, srcModules) {
   return { updated, count };
 }
 
-function checkHtmlContent(relPath, html, expectedVersion, srcModules) {
+function checkHtmlContent(relPath, html, expectedVersion, mapConfig, targetModules) {
   const mismatches = [];
   let working = html;
 
-  if (relPath === IMPORTMAP_HTML_REL && srcModules.length > 0) {
+  if (mapConfig && targetModules.length > 0) {
     const mapMatch = working.match(IMPORTMAP_BLOCK_RE);
     if (!mapMatch) {
-      mismatches.push(`${relPath}: missing <script type="importmap"> block for src/**/*.js modules`);
+      mismatches.push(`${relPath}: missing <script type="importmap"> block for ${mapConfig.dir}/**/*.js modules`);
     } else {
       const beforeMap = working.slice(0, mapMatch.index);
       if (/<script\b/i.test(beforeMap)) {
@@ -167,7 +176,13 @@ function checkHtmlContent(relPath, html, expectedVersion, srcModules) {
         mismatches.push(`${relPath}: invalid importmap JSON (${err.message})`);
       }
       if (parsed && parsed.imports && typeof parsed.imports === "object") {
-        const expectedEntries = new Map(srcModules.map((rel) => [`./${rel}`, `./${rel}?v=${expectedVersion}`]));
+        const stripDir = mapConfig.stripDir || "";
+        const expectedEntries = new Map(
+          targetModules.map((rel) => {
+            const localRel = stripDir && rel.startsWith(stripDir) ? rel.slice(stripDir.length) : rel;
+            return [`./${localRel}`, `./${localRel}?v=${expectedVersion}`];
+          })
+        );
         for (const [k, expVal] of expectedEntries) {
           if (parsed.imports[k] !== expVal) {
             mismatches.push(`${relPath} importmap: "${k}" is "${parsed.imports[k]}" (expected "${expVal}")`);
@@ -175,7 +190,7 @@ function checkHtmlContent(relPath, html, expectedVersion, srcModules) {
         }
         for (const k of Object.keys(parsed.imports)) {
           if (!expectedEntries.has(k)) {
-            mismatches.push(`${relPath} importmap: stale entry "${k}" not found in src/**/*.js`);
+            mismatches.push(`${relPath} importmap: stale entry "${k}" not found in ${mapConfig.dir}/**/*.js`);
           }
         }
       } else if (parsed) {
@@ -202,6 +217,8 @@ function checkHtmlContent(relPath, html, expectedVersion, srcModules) {
 
 export function runCheck() {
   const srcModules = discoverSrcModules();
+  const yhihModules = discoverYhihSrcModules();
+  const allEsmModules = [...srcModules, ...yhihModules];
   const expected = computeCodeStamp();
   const mismatches = [];
 
@@ -213,9 +230,9 @@ export function runCheck() {
     mismatches.push(`${APP_JS_REL}: ASSET_VER is "${appMatch[2]}" (expected "${expected}")`);
   }
 
-  // Enforce zero ?v= query strings in ESM imports under src/**/*.js (importmap injects ?v= cleanly)
+  // Enforce zero ?v= query strings in ESM imports under src/**/*.js and your-home-is-here/src/**/*.js
   // and zero hardcoded static ?v=<token> asset strings inside src/site/**/*.js (must use ?v=${ASSET_VER})
-  for (const rel of srcModules) {
+  for (const rel of allEsmModules) {
     const text = readText(rel);
     for (const m of text.matchAll(ESM_QUERY_IMPORT_RE)) {
       mismatches.push(`${rel}: ESM import must not hardcode ?v= query string (${m[2]})`);
@@ -229,7 +246,9 @@ export function runCheck() {
 
   for (const rel of HTML_TARGETS) {
     const html = readText(rel);
-    const res = checkHtmlContent(rel, html, expected, srcModules);
+    const mapConfig = IMPORTMAP_TARGETS.get(rel) || null;
+    const targetModules = mapConfig ? discoverModulesIn(mapConfig.dir) : [];
+    const res = checkHtmlContent(rel, html, expected, mapConfig, targetModules);
     mismatches.push(...res.mismatches);
   }
 
@@ -237,7 +256,6 @@ export function runCheck() {
 }
 
 export function runWrite() {
-  const srcModules = discoverSrcModules();
   const version = computeCodeStamp();
   const summary = [];
 
@@ -255,8 +273,9 @@ export function runWrite() {
   for (const rel of HTML_TARGETS) {
     const abs = path.join(ROOT, rel);
     const html = fs.readFileSync(abs, "utf8");
-    const isMapTarget = rel === IMPORTMAP_HTML_REL;
-    const { updated, count } = stampHtmlContent(html, version, isMapTarget, srcModules);
+    const mapConfig = IMPORTMAP_TARGETS.get(rel) || null;
+    const targetModules = mapConfig ? discoverModulesIn(mapConfig.dir) : [];
+    const { updated, count } = stampHtmlContent(rel, html, version, mapConfig, targetModules);
     if (count === 0) {
       throw new Error(`No local ?v= tags found in ${rel}`);
     }
@@ -264,7 +283,7 @@ export function runWrite() {
       fs.writeFileSync(abs, updated, "utf8");
     }
     summary.push(
-      `${rel}: ${count} asset refs${isMapTarget && srcModules.length ? ` + ${srcModules.length} importmap entries` : ""} -> ?v=${version}`
+      `${rel}: ${count} asset refs${mapConfig && targetModules.length ? ` + ${targetModules.length} importmap entries` : ""} -> ?v=${version}`
     );
   }
   return { version, summary };

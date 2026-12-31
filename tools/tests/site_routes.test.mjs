@@ -398,6 +398,7 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   const avatarSrc = readRepoFile("your-home-is-here/js/engine/yhih_avatar.js");
   const gameSrc = readYhihClientSources();
   const raceSrc = readRaceSources();
+  const orbitSrc = readRepoFile("js/orbit3d.js");
   const faceCropSrc = readRepoFile("js/face_crop.js");
   const manifest = JSON.parse(readRepoFile("your-home-is-here/manifest.webmanifest"));
 
@@ -537,6 +538,7 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   assert.match(appSrc, /readCachedNotifications/);
   assert.match(appSrc, /renderHubTabsHtml/);
   assert.match(readRepoFile("content/games.json"), /64×64/);
+  assert.match(orbitSrc, /Math\.max\(0, Math\.min\(0\.05,/);
   assert.match(faceCropSrc, /_ovalMaskCanvas/);
   assert.doesNotMatch(faceCropSrc, /_maskCvV3/);
 

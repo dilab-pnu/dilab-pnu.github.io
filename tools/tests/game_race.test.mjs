@@ -1259,6 +1259,44 @@ test("race ui: deleting a record asks first", (t) => {
   assert.deepEqual(deleted, ["s1"]);
 });
 
+test("race net: guest session lookup sends Bearer header (never ?token= query) and reads data.guest.name", async () => {
+  const calls = [];
+  const savedWin = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const savedLs = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const savedSs = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  const savedFetch = globalThis.fetch;
+  try {
+    const ls = { getItem: (k) => (k === "yhih_guest_session_v1" ? "gst_secret_123" : null) };
+    const ss = { getItem: () => null };
+    Object.defineProperty(globalThis, "window", {
+      value: { DILAB_CONFIG: { yhihApiOrigin: "https://yhih.example.workers.dev" }, localStorage: ls, sessionStorage: ss },
+      configurable: true,
+      writable: true
+    });
+    Object.defineProperty(globalThis, "localStorage", { value: ls, configurable: true, writable: true });
+    Object.defineProperty(globalThis, "sessionStorage", { value: ss, configurable: true, writable: true });
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url: String(url), headers: init && init.headers });
+      return { ok: true, status: 200, json: async () => ({ ok: true, guest: { name: "Prof. Visitor" } }) };
+    };
+    const { resolveAccountName } = await import("../../src/games/race/net.js");
+    const name = await resolveAccountName(new AbortController().signal);
+    assert.equal(name, "Prof. Visitor");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://yhih.example.workers.dev/api/guest-session");
+    assert.doesNotMatch(calls[0].url, /token=/);
+    assert.equal(calls[0].headers.Authorization, "Bearer gst_secret_123");
+  } finally {
+    if (savedWin) Object.defineProperty(globalThis, "window", savedWin);
+    else delete globalThis.window;
+    if (savedLs) Object.defineProperty(globalThis, "localStorage", savedLs);
+    else delete globalThis.localStorage;
+    if (savedSs) Object.defineProperty(globalThis, "sessionStorage", savedSs);
+    else delete globalThis.sessionStorage;
+    globalThis.fetch = savedFetch;
+  }
+});
+
 // --- Structure gate ---
 
 test("race structure: rule modules stay pure ESM with no host, renderer or nondeterministic access", () => {

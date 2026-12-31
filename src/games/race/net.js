@@ -292,12 +292,13 @@ export async function resolveAccountName(signal) {
     const guestToken = readKey("localStorage", "yhih_guest_session_v1");
     const origin = getRelayOrigins().http;
     if (!guestToken || !origin) return "";
-    const res = await fetch(`${origin}/api/guest-session?token=${encodeURIComponent(guestToken)}`, {
+    const res = await fetch(`${origin}/api/guest-session`, {
+      headers: { Authorization: `Bearer ${guestToken}` },
       cache: "no-store",
       signal
     });
     const data = res.ok ? await res.json() : null;
-    const name = (data && data.session && data.session.name) || "";
+    const name = (data && data.guest && (data.guest.name || data.guest.displayName)) || "";
     return isPlaceholderName(name) ? "" : name;
   } catch (_) {
     return "";

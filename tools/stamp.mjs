@@ -26,6 +26,7 @@ const STATIC_HASH_INPUT_FILES = [
   "js/content-loader.js",
   "js/calendar.js",
   "js/board.js",
+  "js/orbit3d.js",
   "js/face_crop.js",
   "your-home-is-here/index.html",
   "your-home-is-here/css/styles.css",

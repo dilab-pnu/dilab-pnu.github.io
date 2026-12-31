@@ -820,7 +820,7 @@ function createNetClient(deps) {
     disposed = true;
     if (USE_WS_MULTIPLAYER) {
       if (mpWs && mpWs.readyState === WebSocket.OPEN) mpWs.send(JSON.stringify({ cid: clientId, action: "leave" }));
-    } else if (!OFFLINE_DEV_PREVIEW && navigator.sendBeacon) {
+    } else if (!OFFLINE_DEV_PREVIEW && mpEventSource && navigator.sendBeacon) {
       navigator.sendBeacon(
         "/api/action",
         new Blob([JSON.stringify({ cid: clientId, action: "leave" })], { type: "application/json" })

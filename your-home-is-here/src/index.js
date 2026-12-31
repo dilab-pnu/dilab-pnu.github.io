@@ -703,7 +703,7 @@ function startGame() {
     audio.dispose();
   }
   window.addEventListener("pagehide", dispose, { signal });
-  window.addEventListener("beforeunload", dispose, { signal });
+  window.addEventListener("beforeunload", () => sync.flushSaves(), { signal });
 
   // -- Boot ---------------------------------------------------------------------------------------
 

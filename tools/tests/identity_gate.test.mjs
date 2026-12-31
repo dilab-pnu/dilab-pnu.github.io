@@ -225,6 +225,19 @@ test("Asset stamp, Wrangler IaC, and GitHub Actions workflow invariants", () => 
     }
   }
 
+  // Verify every local script path passed to loadScriptOnce(...) exists on disk (prevents accidental deletion like js/orbit3d.js)
+  for (const rel of srcFiles) {
+    const src = readRepoFile(rel);
+    for (const m of src.matchAll(/\bloadScriptOnce\s*\(\s*["'`](?!https?:\/\/|\/\/)([^"'`?$]+?)(?:\?[^"'`]*)?["'`]\s*\)/g)) {
+      const targetRel = m[1].replace(/^\/+/, "");
+      assert.equal(
+        fs.existsSync(path.join(ROOT, targetRel)),
+        true,
+        `${rel} calls loadScriptOnce("${m[1]}"), but ${targetRel} does not exist on disk`
+      );
+    }
+  }
+
   // Verify relative dynamic import() calls in js/*.js resolve against their own script URL to an index.html importmap entry
   for (const rel of walkExecutableFiles(["js"]).filter((r) => r.endsWith(".js"))) {
     const src = readRepoFile(rel);

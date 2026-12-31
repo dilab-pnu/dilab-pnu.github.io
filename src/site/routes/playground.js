@@ -1403,17 +1403,13 @@ export async function initPlaygroundCanvas() {
     if (loadingEl) {
       loadingEl.innerHTML = `<div class="pg-loading-text">${escapeHtml(err.message)}</div>`;
     }
-    if (runtime.pgCleanupFn) {
-      runtime.pgCleanupFn();
-      runtime.pgCleanupFn = null;
-    }
+    cleanupEarlyHandlers();
+    if (runtime.pgCleanupFn === cleanupEarlyHandlers) runtime.pgCleanupFn = null;
     return;
   }
   if (tokenAtStart !== runtime.asyncMountToken || !document.getElementById("metaverse-canvas")) {
-    if (runtime.pgCleanupFn) {
-      runtime.pgCleanupFn();
-      runtime.pgCleanupFn = null;
-    }
+    cleanupEarlyHandlers();
+    if (runtime.pgCleanupFn === cleanupEarlyHandlers) runtime.pgCleanupFn = null;
     return;
   }
 

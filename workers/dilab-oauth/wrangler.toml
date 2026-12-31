@@ -1,0 +1,31 @@
+# DI Lab @ PNU — OAuth Relay, Shared Calendar, Suggestion Board, Push & Likes Worker
+# Deploy: npx wrangler deploy -c workers/dilab-oauth/wrangler.toml
+# Secrets (set via `npx wrangler secret put <NAME> -c workers/dilab-oauth/wrangler.toml`):
+#   GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_JWK
+
+name = "dilab-oauth"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+# Currently fronted by dilab-oauth.pages.dev via Service Binding OAUTH_WORKER.
+# When migrating to the Lab-shared Cloudflare account, set workers_dev = true
+# to drop the redundant Pages proxy (see HANDOVER.md).
+workers_dev = false
+
+[vars]
+GITHUB_ORG = "dilab-pnu"
+GITHUB_REPO = "dilab-pnu/dilab-pnu.github.io"
+EDITORS_TEAM = "website-editors"
+ADMIN_LOGINS = ""
+
+[[d1_databases]]
+binding = "CALENDAR_DB"
+database_name = "dilab-calendar-db"
+database_id = "e5852cf0-5e98-49a4-b47e-452dbbb88a9d"
+
+[[kv_namespaces]]
+binding = "LIKES_KV"
+id = "6dce789c8c1746f397bafdb2e49b6524"
+
+[triggers]
+crons = ["0 12 * * *", "30 23 * * *"]

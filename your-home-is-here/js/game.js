@@ -104,7 +104,7 @@
   const CREATIVE_REACH = 7.5;
   const STORAGE_KEY = "yhih_world_diff_v2";
   const PLAYER_NAME_KEY = "yhih_player_name_v1";
-  const GITHUB_OAUTH_RELAY = "https://dilab-oauth.pages.dev";
+  const GITHUB_OAUTH_RELAY = String((window.DILAB_CONFIG && window.DILAB_CONFIG.oauthApiOrigin) || "").replace(/\/+$/, "");
   const GUEST_BLOCK_TTL_MS = 10 * 60 * 1000;
   const LAB_FACE_UV_BY_KEY = {
     "강준희": "../assets/face_uv_01.jpg",
@@ -4024,9 +4024,8 @@
     return String(s || "").replace(/[\s_-]+/g, "").toLowerCase();
   }
 
-  function isAdminIdentity(name, ghLogin) {
-    if (ghLogin) return normKey(ghLogin) === "polar2251";
-    return false;
+  function isAdminIdentity(_name, _ghLogin, serverVerifiedAdmin) {
+    return Boolean(serverVerifiedAdmin);
   }
 
   function resolveMemberFaceUv(name, ghLogin) {
@@ -4103,7 +4102,8 @@
 
     if (memberAdminUnlinkRow && memberUnlinkSelect) {
       if (authState.isHuiyeol) {
-        const linkedEntries = Object.keys(byMember).filter((name) => normKey(byMember[name]) !== "polar2251");
+        const selfKey = normKey(authState.ghLogin);
+        const linkedEntries = Object.keys(byMember).filter((name) => !selfKey || normKey(byMember[name]) !== selfKey);
         if (linkedEntries.length > 0) {
           memberUnlinkSelect.innerHTML = "";
           const ph = document.createElement("option");
@@ -4347,7 +4347,8 @@
     );
   }
 
-  function setIdentity(nextName, nextGhLogin, nextAvatarUrl) {
+  function setIdentity(nextName, nextGhLogin, nextAvatarUrl, serverIsAdmin) {
+    const prevGh = authState.ghLogin;
     const cleanGh = nextGhLogin !== undefined ? String(nextGhLogin || "").trim() : authState.ghLogin;
     const cleanName = cleanGh ? String(nextName || cleanGh).trim().slice(0, 24) : "Guest";
     authState.ghLogin = cleanGh;
@@ -4362,7 +4363,8 @@
     if (nextAvatarUrl !== undefined) authState.avatarUrl = cleanGh ? String(nextAvatarUrl || "").trim() : "";
     else if (!cleanGh) authState.avatarUrl = "";
     authState.faceUv = cleanGh ? resolveMemberFaceUv(authState.name, cleanGh) : "";
-    authState.isHuiyeol = isAdminIdentity(authState.name, cleanGh);
+    const keepPriorAdmin = serverIsAdmin === undefined && Boolean(prevGh && cleanGh && normKey(prevGh) === normKey(cleanGh));
+    authState.isHuiyeol = cleanGh ? (keepPriorAdmin ? authState.isHuiyeol : isAdminIdentity(authState.name, cleanGh, serverIsAdmin)) : false;
     try {
       if (cleanGh) localStorage.setItem(PLAYER_NAME_KEY, authState.name);
       else localStorage.removeItem(PLAYER_NAME_KEY);
@@ -5339,7 +5341,7 @@
       }
       return;
     }
-    if (propImageInflight.has(hash)) return;
+    if (!MP_WORKER_ORIGIN || propImageInflight.has(hash)) return;
     const url = `${MP_WORKER_ORIGIN}/api/prop-image?world=${encodeURIComponent(currentWorldId)}&hash=${encodeURIComponent(hash)}`;
     const req = fetch(url)
       .then((res) => (res.ok ? res.json() : null))
@@ -6182,6 +6184,12 @@
       labScheduleState.status = "locked";
       labScheduleState.events = [];
       labScheduleState.fetchedFor = "";
+      refreshScheduleBoards();
+      return;
+    }
+    if (!GITHUB_OAUTH_RELAY) {
+      labScheduleState.status = "locked";
+      labScheduleState.events = [];
       refreshScheduleBoards();
       return;
     }
@@ -7773,7 +7781,10 @@
     });
   }
 
-  const MP_WORKER_ORIGIN = "https://yhih-multiplayer.core-deck.workers.dev";
+  const MP_WORKER_ORIGIN = String((window.DILAB_CONFIG && window.DILAB_CONFIG.yhihApiOrigin) || "").replace(/\/+$/, "");
+  const MP_WS_ORIGIN = String(
+    (window.DILAB_CONFIG && window.DILAB_CONFIG.yhihWsOrigin) || MP_WORKER_ORIGIN.replace(/^http/i, "ws")
+  ).replace(/\/+$/, "");
   const _mpOverride = (() => {
     try {
       return new URLSearchParams(location.search).get("mp") || "";
@@ -7840,7 +7851,7 @@
           });
         }
       }
-      if (bodyObj.action === "move" || !wsAuthTicket) {
+      if (bodyObj.action === "move" || !wsAuthTicket || !MP_WORKER_ORIGIN) {
         // Never fall back to HTTP POST for high-frequency move packets or unauthenticated sessions
         return null;
       }
@@ -7941,6 +7952,10 @@
     if (!msg || !msg.type) return;
 
     if (msg.type === "init") {
+      if (typeof msg.yourIsAdmin === "boolean" && !authState.isGuest) {
+        authState.isHuiyeol = msg.yourIsAdmin;
+        refreshGameModeUI();
+      }
       extinguishCigarette();
       multiplayerConnected = true;
       guestPlacedBlocks.clear();
@@ -8219,7 +8234,7 @@
         try {
           ghToken = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
         } catch (_) {}
-        if (ghToken) {
+        if (ghToken && MP_WORKER_ORIGIN) {
           const tRes = await fetch(`${MP_WORKER_ORIGIN}/api/ws-ticket`, {
             method: "POST",
             headers: { Authorization: `Bearer ${ghToken}` }
@@ -8228,6 +8243,10 @@
             const tj = await tRes.json().catch(() => null);
             if (tj && tj.ok && tj.ticket) {
               wsAuthTicket = tj.ticket;
+              if (typeof tj.isAdmin === "boolean" || typeof tj.isHuiyeol === "boolean") {
+                authState.isHuiyeol = Boolean(tj.isAdmin || tj.isHuiyeol);
+                refreshGameModeUI();
+              }
               mpConsecutiveHandshakeFails = 0;
               return true;
             }
@@ -8239,7 +8258,7 @@
             return false;
           }
         }
-      } else if (authState.isGoogleVisitor && wsAuthTicket) {
+      } else if (authState.isGoogleVisitor && wsAuthTicket && MP_WORKER_ORIGIN) {
         const gRes = await fetch(`${MP_WORKER_ORIGIN}/api/guest-session`, {
           headers: { Authorization: `Bearer ${wsAuthTicket}` },
           cache: "no-store"
@@ -8266,12 +8285,12 @@
 
   function connectWebSocketMultiplayer() {
     if (idleKicked || typeof WebSocket === "undefined") return;
-    if (!wsAuthTicket) return;
+    if (!wsAuthTicket || !MP_WS_ORIGIN) return;
     if (mpReconnectTimer) {
       clearTimeout(mpReconnectTimer);
       mpReconnectTimer = null;
     }
-    const wsUrl = `${MP_WORKER_ORIGIN.replace(/^http/, "ws")}/ws?cid=${encodeURIComponent(clientId)}&world=${encodeURIComponent(currentWorldId)}&gt=${encodeURIComponent(wsAuthTicket)}&imgRef=1`;
+    const wsUrl = `${MP_WS_ORIGIN}/ws?cid=${encodeURIComponent(clientId)}&world=${encodeURIComponent(currentWorldId)}&gt=${encodeURIComponent(wsAuthTicket)}&imgRef=1`;
     const ws = new WebSocket(wsUrl);
     mpWs = ws;
     let openedOnce = false;
@@ -10096,23 +10115,27 @@
       if (window.YHIHCore && typeof window.YHIHCore.fetchMemberLinks === "function") {
         await window.YHIHCore.fetchMemberLinks(true);
       }
-      try {
-        const tRes = await fetch(`${MP_WORKER_ORIGIN}/api/ws-ticket`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (tRes.ok) {
-          const tj = await tRes.json();
-          if (tj && tj.ok && tj.ticket) wsAuthTicket = tj.ticket;
-        }
-      } catch (_) {}
+      let serverIsAdmin = false;
+      if (MP_WORKER_ORIGIN) {
+        try {
+          const tRes = await fetch(`${MP_WORKER_ORIGIN}/api/ws-ticket`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (tRes.ok) {
+            const tj = await tRes.json();
+            if (tj && tj.ok && tj.ticket) wsAuthTicket = tj.ticket;
+            if (tj && (tj.isAdmin || tj.isHuiyeol)) serverIsAdmin = true;
+          }
+        } catch (_) {}
+      }
       const linkedKo =
         window.YHIHCore &&
         window.YHIHCore.memberLinkCache &&
         window.YHIHCore.memberLinkCache.byLogin &&
         window.YHIHCore.memberLinkCache.byLogin[normKey(u.login)];
-      const displayName = linkedKo || (normKey(u.login) === "polar2251" ? "이희열" : (u.name || u.login));
-      setIdentity(displayName, u.login, u.avatar_url || "");
+      const displayName = linkedKo || u.name || u.login;
+      setIdentity(displayName, u.login, u.avatar_url || "", serverIsAdmin);
       refreshRoomSigns();
       updateRoomHud();
       if (wsAuthTicket) {
@@ -10150,6 +10173,10 @@
   async function handleGoogleCredentialResponse(resp) {
     const cred = resp && resp.credential;
     if (!cred) return;
+    if (!MP_WORKER_ORIGIN) {
+      if (googleLoginStatus) googleLoginStatus.textContent = "서버 API 주소가 설정되지 않았습니다.";
+      return;
+    }
     if (googleLoginStatus) googleLoginStatus.textContent = "Google 본인 확인 중...";
     try {
       const r = await fetch(`${MP_WORKER_ORIGIN}/api/google-login`, {
@@ -10181,7 +10208,7 @@
     try {
       tok = localStorage.getItem(GUEST_SESSION_KEY) || "";
     } catch (_) {}
-    if (!tok || !tok.startsWith("gst_")) return false;
+    if (!tok || !tok.startsWith("gst_") || !MP_WORKER_ORIGIN) return false;
     try {
       const r = await fetch(`${MP_WORKER_ORIGIN}/api/guest-session`, {
         headers: { Authorization: `Bearer ${tok}` },
@@ -10203,6 +10230,7 @@
 
   async function initGoogleSignIn() {
     if (googleSignInReady || !googleSigninBtn || OFFLINE_DEV_PREVIEW) return;
+    if (!MP_WORKER_ORIGIN) return;
     let clientIdVal = "";
     try {
       const r = await fetch(`${MP_WORKER_ORIGIN}/api/auth-config`, { cache: "no-store" });
@@ -10259,7 +10287,7 @@
   }
 
   async function loadAdminVisitorLogs() {
-    if (!authState.isHuiyeol || !visitorLogsBody) return;
+    if (!authState.isHuiyeol || !visitorLogsBody || !MP_WORKER_ORIGIN) return;
     let tok = "";
     try {
       tok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
@@ -10849,6 +10877,10 @@
 
   function startGitHubOAuthLogin() {
     const relay = GITHUB_OAUTH_RELAY.replace(/\/+$/, "");
+    if (!relay) {
+      showToast("OAuth 서버 주소가 설정되지 않았습니다 (js/config.js 확인).");
+      return;
+    }
     const baseAuthUrl = `${relay}/auth?origin=${encodeURIComponent(window.location.origin)}&next=yhih`;
     let inIframe = false;
     try {
@@ -12014,7 +12046,7 @@
     if (!portalWorldListEl) return;
     portalWorldListEl.innerHTML = `<div class="work-desc" style="padding:10px;">개인 월드 목록을 불러오는 중...</div>`;
     let worlds = [];
-    if (!OFFLINE_DEV_PREVIEW) try {
+    if (!OFFLINE_DEV_PREVIEW && MP_WORKER_ORIGIN) try {
       const res = await fetch(`${MP_WORKER_ORIGIN}/api/worlds`, { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();

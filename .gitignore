@@ -23,3 +23,16 @@ assets/li2mno3_cm4c01879.png
 tools/_build/
 __pycache__/
 *.pyc
+
+# Cloudflare Workers local dev & migration dumps
+.dev.vars
+.wrangler/
+workers/node_modules/
+tools/migrate/out/
+tools/migrate/*.ndjson
+tools/migrate/**/*.ndjson
+tools/migrate/*.sql
+tools/migrate/**/*.sql
+
+# Ephemeral agent progress boards
+docs/GOAL_PROGRESS.md

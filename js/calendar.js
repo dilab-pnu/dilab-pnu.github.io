@@ -3,7 +3,7 @@
 // Storage: Shared remote Cloudflare D1 database via Worker '/calendar' endpoint (+ localhost preview localStorage fallback).
 
 (function () {
-  const ORG_NAME = "dilab-pnu";
+  const ORG_NAME = (window.DILAB_CONFIG && window.DILAB_CONFIG.org) || "dilab-pnu";
   const LOCAL_PREVIEW_KEY = "dilab_cal_skeleton_v1";
   const REMOTE_CACHE_KEY = "dilab_cal_remote_cache_v1";
   const MEMBER_PROFILE_KEY = "dilab_member_profile_v1";
@@ -315,7 +315,10 @@
     if (window.DILabUtil && typeof window.DILabUtil.getOAuthRelayUrl === "function") {
       return window.DILabUtil.getOAuthRelayUrl();
     }
-    return (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) || "";
+    if (window.DILAB_CONFIG && window.DILAB_CONFIG.oauthApiOrigin) {
+      return String(window.DILAB_CONFIG.oauthApiOrigin).replace(/\/+$/, "");
+    }
+    return "";
   }
 
   function normalizePresenters(rawVal) {
@@ -1000,6 +1003,26 @@
             calState.token = sessionTok;
           }
         });
+      } else if (
+        window.DILabAuth &&
+        window.DILabAuth.isSessionToken(cleanTok) &&
+        !calState._roleRefreshAttempted &&
+        res.member &&
+        res.member.roleStale === true
+      ) {
+        const ghTok = window.DILabAuth.readToken();
+        if (ghTok && !window.DILabAuth.isSessionToken(ghTok)) {
+          calState._roleRefreshAttempted = true;
+          window.DILabAuth.exchangeHubSession(ghTok, { force: true }).then((freshTok) => {
+            if (isStale() || !freshTok || calState.stage !== "authorized") return;
+            const freshMember = window.DILabAuth.readCachedMember();
+            calState.token = freshTok;
+            if (freshMember && freshMember.login && calState.user && (freshMember.isMaintainer !== calState.user.isMaintainer || freshMember.isOwner !== calState.user.isOwner)) {
+              calState.user = freshMember;
+              renderCalendar(false);
+            }
+          });
+        }
       }
     } catch (err) {
       if (isStale()) return;
@@ -1457,7 +1480,7 @@
             <span class="cal-sync-indicator ${calState.stage === "authorized" ? "live" : ""}" aria-hidden="true"></span>
             ${
               calState.stage === "local_preview"
-                ? "로컬 미리보기 · Huiyeol Lee (@polar2251)"
+                ? "로컬 미리보기 · Lab Member (@local-preview)"
                 : `${esc((calState.user && calState.user.name) || (calState.user && calState.user.login))} (@${esc(
                     calState.user && calState.user.login
                   )}) · 자동 로그인 유지${
@@ -1477,7 +1500,7 @@
           }
           <button type="button" class="filter-btn" id="cal-open-pwa-guide-btn">웹앱 추가</button>
           ${
-            calState.user && String(calState.user.login || "").toLowerCase() === "polar2251"
+            calState.user && calState.user.isOwner
               ? `<button type="button" class="filter-btn cal-visitor-btn" id="cal-visitor-logs-btn">방문자 기록</button>`
               : ""
           }

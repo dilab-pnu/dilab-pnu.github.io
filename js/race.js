@@ -40,10 +40,10 @@
 
   function getRaceEndpoint() {
     const relay =
-      window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl
-        ? window.LAB_DATA.adminConfig.oauthRelayUrl
-        : "https://dilab-oauth.pages.dev";
-    return `${relay.replace(/\/+$/, "")}/race`;
+      (window.DILabUtil && typeof window.DILabUtil.getOAuthRelayUrl === "function" && window.DILabUtil.getOAuthRelayUrl()) ||
+      (window.DILAB_CONFIG && window.DILAB_CONFIG.oauthApiOrigin) ||
+      "";
+    return relay ? `${String(relay).replace(/\/+$/, "")}/race` : "";
   }
 
   function readStoredToken() {
@@ -311,8 +311,10 @@
     }
   }
 
-  const RACE_WS_ORIGIN = "wss://yhih-multiplayer.core-deck.workers.dev";
-  const MP_API_ORIGIN = "https://yhih-multiplayer.core-deck.workers.dev";
+  const MP_API_ORIGIN = String((window.DILAB_CONFIG && window.DILAB_CONFIG.yhihApiOrigin) || "").replace(/\/+$/, "");
+  const RACE_WS_ORIGIN = String(
+    (window.DILAB_CONFIG && window.DILAB_CONFIG.yhihWsOrigin) || MP_API_ORIGIN.replace(/^http/i, "ws")
+  ).replace(/\/+$/, "");
   const ARCADE_VEH_KEY = "dilab_gp311_vehicle_v1";
   const ARCADE_NICK_KEY = "dilab_gp311_nick_v1";
   const ARCADE_GUEST_NICK_KEY = "dilab_gp311_guest_nick_v1";
@@ -458,9 +460,11 @@
   async function loadHistoryFromRemote() {
     const localBefore = readLocalHistory();
     raceState.history = localBefore;
+    const endpoint = getRaceEndpoint();
+    if (!endpoint) return;
     const pendingLocals = localBefore.filter((x) => x && String(x.id || "").startsWith("local_"));
     try {
-      const res = await fetch(getRaceEndpoint(), { cache: "no-store" });
+      const res = await fetch(endpoint, { cache: "no-store" });
       if (!res.ok) return;
       const json = await res.json();
       if (json && Array.isArray(json.results)) {
@@ -478,7 +482,7 @@
         if (pendingLocals.length > 0 && retryToken) {
           for (const entry of pendingLocals) {
             try {
-              const upRes = await fetch(getRaceEndpoint(), {
+              const upRes = await fetch(endpoint, {
                 method: "POST",
                 headers: {
                   "Content-Type": "application/json",
@@ -527,10 +531,12 @@
     };
 
     try {
+      const endpoint = getRaceEndpoint();
+      if (!endpoint) throw new Error("No race endpoint");
       const token = readStoredToken();
       const headers = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch(getRaceEndpoint(), {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -582,8 +588,14 @@
       renderHistorySection();
       return;
     }
+    const endpoint = getRaceEndpoint();
+    if (!endpoint) {
+      raceState.historyNotice = "기록 서버 주소가 설정되지 않았습니다.";
+      renderHistorySection();
+      return;
+    }
     try {
-      const res = await fetch(getRaceEndpoint(), {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -3027,7 +3039,7 @@
       } catch (_) {}
       try {
         const gTok = window.localStorage.getItem("yhih_guest_session_v1") || "";
-        if (gTok && !disposed && !userEditedName) {
+        if (gTok && MP_API_ORIGIN && !disposed && !userEditedName) {
           const res = await fetch(`${MP_API_ORIGIN}/api/guest-session?token=${encodeURIComponent(gTok)}`, { cache: "no-store" });
           if (!disposed && !userEditedName && res && res.ok) {
             const data = await res.json().catch(() => null);
@@ -3190,6 +3202,10 @@
       const wsStatusEl = document.getElementById("arcade-ws-status");
       if (wsStatusEl) wsStatusEl.textContent = `방 '${cleanRoom}' 연결 중...`;
       renderLobbyUI();
+      if (!RACE_WS_ORIGIN) {
+        if (wsStatusEl) wsStatusEl.textContent = "멀티플레이 서버 주소가 설정되지 않았습니다.";
+        return;
+      }
       try {
         const ws = new WebSocket(`${RACE_WS_ORIGIN}/ws-race?room=${encodeURIComponent(cleanRoom)}&cid=${encodeURIComponent(localCid)}`);
         raceWs = ws;

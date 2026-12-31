@@ -1,0 +1,24 @@
+# DI Lab @ PNU — Your Home Is Here / MetaLab / Proctor Race Multiplayer Worker
+# Deploy: npx wrangler deploy -c workers/yhih-multiplayer/wrangler.toml
+# Optional one-time migration secret (delete immediately after account cutover):
+#   MIGRATION_TOKEN
+
+name = "yhih-multiplayer"
+main = "src/index.js"
+compatibility_date = "2026-04-07"
+workers_dev = true
+
+[vars]
+GITHUB_ORG = "dilab-pnu"
+GITHUB_REPO = "dilab-pnu/dilab-pnu.github.io"
+EDITORS_TEAM = "website-editors"
+GOOGLE_CLIENT_ID = "716572557778-cmtqb2o2krrsru78lcfvfeg07ldii14m.apps.googleusercontent.com"
+ADMIN_LOGINS = ""
+
+[[durable_objects.bindings]]
+name = "WORLD_ROOM"
+class_name = "WorldRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WorldRoom"]

@@ -1,0 +1,16 @@
+{
+  "name": "dilab-workers",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "test": "node --test shared/*.test.mjs",
+    "deploy:oauth": "wrangler deploy -c dilab-oauth/wrangler.toml",
+    "deploy:yhih": "wrangler deploy -c yhih-multiplayer/wrangler.toml"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

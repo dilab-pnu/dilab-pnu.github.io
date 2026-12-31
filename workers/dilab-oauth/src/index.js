@@ -1,5 +1,5 @@
 // DI Lab @ PNU — Cloudflare Worker: GitHub OAuth Relay + Playground Likes + Shared D1 Calendar & Board
-// Deployed to: https://dilab-oauth.pages.dev
+// Configured via workers/dilab-oauth/wrangler.toml
 // Bindings required:
 //   - Secret Text: GITHUB_CLIENT_ID
 //   - Secret Text: GITHUB_CLIENT_SECRET
@@ -8,8 +8,11 @@
 //   - KV Namespace: LIKES_KV
 //   - D1 Database: CALENDAR_DB (dilab-calendar-db)
 
+import { resolveRole, constantTimeEqual } from "../../shared/auth.js";
+
 const ORG_NAME = "dilab-pnu";
 const REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
+const EDITORS_TEAM = "website-editors";
 const ALLOWED_CATEGORIES = new Set(["meeting", "conference", "class", "deadline", "general"]);
 const ALLOWED_BOARD_CATEGORIES = new Set(["suggestion", "equipment", "environment", "seminar", "free"]);
 const ALLOWED_BOARD_STATUSES = new Set(["open", "reviewing", "resolved"]);
@@ -45,6 +48,7 @@ const SESSION_TOKEN_PREFIX = "dls_";
 const SESSION_TTL_DAYS = 180;
 const SESSION_MAX_LIFETIME_DAYS = 180;
 const SESSION_ROLLING_REFRESH_MS = 24 * 60 * 60 * 1000;
+const SESSION_ROLE_RECHECK_MS = 7 * 24 * 60 * 60 * 1000;
 const SESSION_MAX_PER_USER = 20;
 const ALLOWED_ORIGINS = [
   "https://dilab-pnu.github.io",
@@ -72,35 +76,92 @@ async function sha256Hex(input) {
     .join("");
 }
 
-async function ghApi(path, token) {
-  let res;
-  try {
-    res = await fetch(`https://api.github.com${path}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "dilab-oauth-worker"
-      }
+const coreTablesSchemaPromises = new WeakMap();
+async function ensureCoreTablesSchema(db) {
+  if (!db) return;
+  let p = coreTablesSchemaPromises.get(db);
+  if (!p) {
+    p = (async () => {
+      await db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS calendar_events (
+            id TEXT PRIMARY KEY,
+            date TEXT NOT NULL,
+            end_date TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT 'general',
+            time TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL,
+            location TEXT NOT NULL DEFAULT '',
+            author TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            presenters TEXT NOT NULL DEFAULT '',
+            updated_by TEXT NOT NULL DEFAULT ''
+          )`
+        )
+        .run();
+      await db
+        .prepare("CREATE INDEX IF NOT EXISTS idx_cal_date ON calendar_events(date)")
+        .run();
+      await db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS board_posts (
+            id TEXT PRIMARY KEY,
+            category TEXT NOT NULL DEFAULT 'suggestion',
+            status TEXT NOT NULL DEFAULT 'open',
+            pinned INTEGER NOT NULL DEFAULT 0,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            author_login TEXT NOT NULL,
+            author_name TEXT NOT NULL,
+            author_avatar TEXT NOT NULL DEFAULT '',
+            upvotes_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+          )`
+        )
+        .run();
+      await db
+        .prepare("CREATE INDEX IF NOT EXISTS idx_board_posts_created ON board_posts(pinned DESC, created_at DESC)")
+        .run();
+      await db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS board_comments (
+            id TEXT PRIMARY KEY,
+            post_id TEXT NOT NULL,
+            body TEXT NOT NULL,
+            author_login TEXT NOT NULL,
+            author_name TEXT NOT NULL,
+            author_avatar TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+          )`
+        )
+        .run();
+      await db
+        .prepare("CREATE INDEX IF NOT EXISTS idx_board_comments_post ON board_comments(post_id, created_at ASC)")
+        .run();
+      await db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS race_results (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            duration_sec REAL NOT NULL DEFAULT 30.0,
+            rankings_json TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+          )`
+        )
+        .run();
+      await db
+        .prepare("CREATE INDEX IF NOT EXISTS idx_race_results_created ON race_results(created_at DESC)")
+        .run();
+    })().catch((err) => {
+      coreTablesSchemaPromises.delete(db);
+      throw err;
     });
-  } catch (_) {
-    return { ok: false, status: 0, data: null, networkError: true };
+    coreTablesSchemaPromises.set(db, p);
   }
-  let data = null;
-  try {
-    data = await res.json();
-  } catch (_) {}
-  return { ok: res.ok, status: res.status, data, networkError: false };
-}
-
-function isTransientGitHubStatus(res) {
-  if (!res) return true;
-  if (res.networkError || res.status === 0) return true;
-  if (res.status === 429 || res.status >= 500) return true;
-  if (res.status === 403 && res.data && /rate limit/i.test(String(res.data.message || ""))) {
-    return true;
-  }
-  return false;
+  return p;
 }
 
 const sessionSchemaPromises = new WeakMap();
@@ -117,12 +178,25 @@ async function ensureSessionsSchema(db) {
             user_name TEXT NOT NULL DEFAULT '',
             avatar_url TEXT NOT NULL DEFAULT '',
             is_maintainer INTEGER NOT NULL DEFAULT 0,
+            is_owner INTEGER NOT NULL DEFAULT 0,
+            role_checked_at TEXT NOT NULL DEFAULT (datetime('now')),
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             last_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
             expires_at TEXT NOT NULL
           )`
         )
         .run();
+      for (const alterSql of [
+        "ALTER TABLE lab_sessions ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE lab_sessions ADD COLUMN role_checked_at TEXT NOT NULL DEFAULT ''"
+      ]) {
+        try {
+          await db.prepare(alterSql).run();
+        } catch (err) {
+          const msg = String(err && err.message ? err.message : err);
+          if (!/duplicate column/i.test(msg)) throw err;
+        }
+      }
       await db
         .prepare("CREATE INDEX IF NOT EXISTS idx_lab_sessions_login ON lab_sessions (user_login)")
         .run();
@@ -146,7 +220,7 @@ async function issueLabSession(db, member) {
   const ttlModifier = `+${SESSION_TTL_DAYS} days`;
   await db
     .prepare(
-      "INSERT INTO lab_sessions (token_hash, user_login, user_name, avatar_url, is_maintainer, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'), datetime('now', ?))"
+      "INSERT INTO lab_sessions (token_hash, user_login, user_name, avatar_url, is_maintainer, is_owner, role_checked_at, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'), datetime('now'), datetime('now', ?))"
     )
     .bind(
       tokenHash,
@@ -154,6 +228,7 @@ async function issueLabSession(db, member) {
       String(member.name || member.login),
       String(member.avatarUrl || ""),
       member.isMaintainer ? 1 : 0,
+      member.isOwner ? 1 : 0,
       ttlModifier
     )
     .run();
@@ -173,78 +248,53 @@ async function issueLabSession(db, member) {
 
 async function verifyGitHubToken(token, env, opts) {
   const bypassCache = Boolean(opts && opts.bypassCache);
-  const tokenHash = await sha256Hex(token);
-  const cacheKey = `lab_auth_v2:${tokenHash}`;
+  const org = String((env && env.GITHUB_ORG) || ORG_NAME).trim() || ORG_NAME;
+  const repo = String((env && env.GITHUB_REPO) || REPO_SLUG).trim() || REPO_SLUG;
+  const editorsTeam = String((env && env.EDITORS_TEAM) || EDITORS_TEAM).trim() || EDITORS_TEAM;
+  const adminLogins = String((env && env.ADMIN_LOGINS) || "");
+  const tokenHash = await sha256Hex(`${token}|${org}|${repo}|${editorsTeam}|${adminLogins}`);
+  const cacheKey = `lab_auth_v3:${tokenHash}`;
   if (!bypassCache && env.LIKES_KV) {
     try {
       const cached = await env.LIKES_KV.get(cacheKey, "json");
       if (cached && cached.login) {
-        return { ok: true, member: cached, authType: "github" };
+        return {
+          ok: true,
+          member: {
+            login: cached.login,
+            name: cached.name || cached.login,
+            avatarUrl: cached.avatarUrl || "",
+            isMaintainer: Boolean(cached.isMaintainer),
+            isOwner: Boolean(cached.isOwner)
+          },
+          authType: "github"
+        };
       }
     } catch (_) {}
   }
 
-  const userRes = await ghApi("/user", token);
-  if (isTransientGitHubStatus(userRes)) {
-    return { ok: false, status: 503, error: "GitHub API temporarily unavailable", transient: true };
-  }
-  if (userRes.status === 401) {
-    return { ok: false, status: 401, error: "Invalid GitHub session token" };
-  }
-  if (!userRes.ok || !userRes.data || !userRes.data.login) {
-    return { ok: false, status: 503, error: "GitHub API unexpected response", transient: true };
-  }
-  const user = userRes.data;
-
-  let authorized = false;
-  let isMaintainer = user.login.toLowerCase() === "polar2251";
-  let upstreamError = false;
-
-  const memRes = await ghApi(`/user/memberships/orgs/${ORG_NAME}`, token);
-  if (memRes.ok && memRes.data && memRes.data.state === "active") {
-    authorized = true;
-    if (memRes.data.role === "admin") isMaintainer = true;
-  } else if (isTransientGitHubStatus(memRes)) {
-    upstreamError = true;
-  }
-
-  if (!authorized) {
-    const pubMem = await ghApi(`/orgs/${ORG_NAME}/members/${encodeURIComponent(user.login)}`, token);
-    if (pubMem.status === 204) {
-      authorized = true;
-    } else if (isTransientGitHubStatus(pubMem)) {
-      upstreamError = true;
-    }
-  }
-  if (!authorized || !isMaintainer) {
-    const repoRes = await ghApi(`/repos/${REPO_SLUG}`, token);
-    if (repoRes.ok && repoRes.data && repoRes.data.permissions) {
-      const perms = repoRes.data.permissions;
-      if (perms.admin || perms.maintain || perms.push) authorized = true;
-      if (perms.admin || perms.maintain) isMaintainer = true;
-    } else if (isTransientGitHubStatus(repoRes)) {
-      upstreamError = true;
-    }
-  }
-  if (authorized && !isMaintainer) {
-    const teamRes = await ghApi(`/orgs/${ORG_NAME}/teams/website-editors/memberships/${encodeURIComponent(user.login)}`, token);
-    if (teamRes.ok && teamRes.data && teamRes.data.state === "active" && teamRes.data.role === "maintainer") {
-      isMaintainer = true;
-    }
-  }
-
-  if (!authorized) {
-    if (upstreamError) {
-      return { ok: false, status: 503, error: "GitHub membership verification temporarily unavailable", transient: true };
-    }
-    return { ok: false, status: 403, error: `User @${user.login} is not an active ${ORG_NAME} member` };
+  const role = await resolveRole(token, {
+    org,
+    repo,
+    editorsTeam,
+    adminLogins,
+    userAgent: "dilab-oauth-worker"
+  });
+  if (!role.ok) {
+    return {
+      ok: false,
+      status: role.status,
+      error: role.error,
+      transient: Boolean(role.transient)
+    };
   }
 
   const member = {
-    login: user.login,
-    name: user.name || user.login,
-    avatarUrl: user.avatar_url || "",
-    isMaintainer
+    login: role.login,
+    name: role.name,
+    avatarUrl: role.avatarUrl,
+    isMaintainer: Boolean(role.isMaintainer),
+    isOwner: Boolean(role.isOwner)
   };
   if (env.LIKES_KV) {
     try {
@@ -271,7 +321,7 @@ async function verifyLabMember(request, env, opts) {
       const tokenHash = await sha256Hex(token);
       const row = await env.CALENDAR_DB
         .prepare(
-          "SELECT user_login, user_name, avatar_url, is_maintainer, created_at, last_seen_at, expires_at FROM lab_sessions WHERE token_hash = ? AND expires_at > datetime('now')"
+          "SELECT user_login, user_name, avatar_url, is_maintainer, is_owner, role_checked_at, created_at, last_seen_at, expires_at FROM lab_sessions WHERE token_hash = ? AND expires_at > datetime('now')"
         )
         .bind(tokenHash)
         .first();
@@ -289,6 +339,13 @@ async function verifyLabMember(request, env, opts) {
             .run();
         } catch (_) {}
       }
+      const hasRoleCheckedAt = Boolean(String(row.role_checked_at || "").trim());
+      const checkedRaw = String(row.role_checked_at || row.created_at || "").trim();
+      const checkedMs = Date.parse(checkedRaw.replace(" ", "T") + "Z");
+      const roleFresh = Number.isFinite(checkedMs) && Date.now() - checkedMs <= SESSION_ROLE_RECHECK_MS;
+      const roleStale = !roleFresh || !hasRoleCheckedAt;
+      const isOwner = Boolean(row.is_owner) && roleFresh;
+      const isMaintainer = (Boolean(row.is_maintainer) || isOwner) && roleFresh;
       return {
         ok: true,
         authType: "session",
@@ -296,7 +353,9 @@ async function verifyLabMember(request, env, opts) {
           login: row.user_login,
           name: row.user_name || row.user_login,
           avatarUrl: row.avatar_url || "",
-          isMaintainer: Boolean(row.is_maintainer)
+          isMaintainer,
+          isOwner,
+          roleStale
         }
       };
     } catch (_) {
@@ -427,17 +486,6 @@ function parseCookieValue(cookieHeader, name) {
     if (k === name) return part.slice(eq + 1).trim();
   }
   return "";
-}
-
-function safeEqualStrings(a, b) {
-  const sa = String(a || "");
-  const sb = String(b || "");
-  if (!sa || sa.length !== sb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < sa.length; i++) {
-    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
-  }
-  return diff === 0;
 }
 
 function serializeForInlineScript(val) {
@@ -818,6 +866,7 @@ async function dispatchScheduledCalendarDigest(env, cronExpr) {
     return { skipped: true, reason: "missing_bindings" };
   }
   await ensurePushSchema(env.CALENDAR_DB);
+  await ensureCoreTablesSchema(env.CALENDAR_DB);
 
   const nowMs = Date.now();
   const kstHour = new Date(nowMs + 9 * 60 * 60 * 1000).getUTCHours();
@@ -922,7 +971,6 @@ async function ensureSiteVisitsSchema(db) {
 const SELF_REFERRER_HOSTS = new Set([
   "dilab-pnu.github.io",
   "dilab.pusan.ac.kr",
-  "dilab-oauth.pages.dev",
   "localhost",
   "127.0.0.1"
 ]);
@@ -1000,14 +1048,15 @@ function checkVisitThrottle(ipHash, uaHash, route, refTag, nowMs) {
   return { blocked: false, dedupKey };
 }
 
-function sanitizeReferrerHost(rawRef) {
+function sanitizeReferrerHost(rawRef, selfHost) {
   const s = String(rawRef || "").trim();
   if (!s) return "";
   try {
     const u = new URL(s);
     if (u.protocol !== "https:" && u.protocol !== "http:") return "";
     const host = String(u.hostname || "").toLowerCase().slice(0, 120);
-    if (!host || SELF_REFERRER_HOSTS.has(host)) return "";
+    const selfLower = String(selfHost || "").toLowerCase();
+    if (!host || SELF_REFERRER_HOSTS.has(host) || (selfLower && host === selfLower)) return "";
     return host;
   } catch (_) {
     return "";
@@ -1076,9 +1125,9 @@ export default {
               { status: authCheck.status, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
             );
           }
-          if (targetLogin && targetLogin.toLowerCase() !== authCheck.member.login.toLowerCase() && !authCheck.member.isMaintainer) {
+          if (targetLogin && targetLogin.toLowerCase() !== authCheck.member.login.toLowerCase() && !authCheck.member.isOwner) {
             return Response.json(
-              { error: "Maintainer permission required to revoke another member's sessions" },
+              { error: "Owner permission required to revoke another member's sessions" },
               { status: 403, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
             );
           }
@@ -1137,6 +1186,7 @@ export default {
       }
       const member = authCheck.member;
       await ensurePushSchema(env.CALENDAR_DB);
+      await ensureCoreTablesSchema(env.CALENDAR_DB);
 
       if (url.pathname === "/push/status" && request.method === "GET") {
         const res = await env.CALENDAR_DB.prepare(
@@ -1313,7 +1363,7 @@ export default {
         const route = /^#[a-z0-9_-]{1,32}$/i.test(rawRoute) ? rawRoute.toLowerCase() : "#home";
         const rawRef = String(body.ref || "").trim();
         const refTag = /^[a-zA-Z0-9._-]{1,48}$/.test(rawRef) ? rawRef : "";
-        const referrer = sanitizeReferrerHost(body.referrer);
+        const referrer = sanitizeReferrerHost(body.referrer, url.hostname);
 
         const clientIp =
           request.headers.get("CF-Connecting-IP") ||
@@ -1559,6 +1609,7 @@ export default {
           { status: authCheck.status, headers: { ...corsHeaders, "Cache-Control": "no-store" } }
         );
       }
+      await ensureCoreTablesSchema(env.CALENDAR_DB);
 
       if (request.method === "GET") {
         const [events, notifications] = await Promise.all([
@@ -1647,6 +1698,7 @@ export default {
         );
       }
       const member = authCheck.member;
+      await ensureCoreTablesSchema(env.CALENDAR_DB);
 
       if (request.method === "GET") {
         const [posts, notifications] = await Promise.all([
@@ -1905,6 +1957,7 @@ export default {
       }
 
       const listRaceResults = async () => {
+        await ensureCoreTablesSchema(env.CALENDAR_DB);
         const res = await env.CALENDAR_DB
           .prepare(
             "SELECT id, title, duration_sec AS durationSec, rankings_json, created_at AS createdAt FROM race_results ORDER BY created_at DESC LIMIT 30"
@@ -1952,6 +2005,7 @@ export default {
           if (!/^[a-zA-Z0-9_-]{3,64}$/.test(delId)) {
             return Response.json({ error: "Invalid race id" }, { status: 400, headers: corsHeaders });
           }
+          await ensureCoreTablesSchema(env.CALENDAR_DB);
           await env.CALENDAR_DB.prepare("DELETE FROM race_results WHERE id = ?").bind(delId).run();
           const results = await listRaceResults();
           return Response.json({ ok: true, results }, { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
@@ -1983,6 +2037,7 @@ export default {
           isPicked: Boolean(item && item.isPicked)
         }));
         const id = `race_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        await ensureCoreTablesSchema(env.CALENDAR_DB);
         await env.CALENDAR_DB
           .prepare(
             "INSERT INTO race_results (id, title, duration_sec, rankings_json, created_at) VALUES (?, ?, ?, ?, datetime('now'))"
@@ -2035,7 +2090,7 @@ export default {
           headers: { "Set-Cookie": clearNonceCookie, "Cache-Control": "no-store" }
         });
       }
-      if (!stateNonce || !cookieNonce || !safeEqualStrings(stateNonce, cookieNonce)) {
+      if (!stateNonce || !cookieNonce || !constantTimeEqual(stateNonce, cookieNonce)) {
         return new Response("Invalid OAuth state (please retry login).", {
           status: 403,
           headers: { "Set-Cookie": clearNonceCookie, "Cache-Control": "no-store" }

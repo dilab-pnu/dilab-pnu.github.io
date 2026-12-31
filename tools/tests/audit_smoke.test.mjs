@@ -5,6 +5,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { resolveRole, parseAdminLogins, constantTimeEqual } from "../../workers/shared/auth.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -39,6 +40,7 @@ function loadFunctionFromSource(source, fnSignatureRegex) {
 
 test("All modified JS & Worker files pass Node syntax check", () => {
   const files = [
+    "js/config.js",
     "js/app.js",
     "js/calendar.js",
     "js/board.js",
@@ -47,8 +49,9 @@ test("All modified JS & Worker files pass Node syntax check", () => {
     "your-home-is-here/js/game.js",
     "your-home-is-here/js/engine/yhih_core.js",
     "your-home-is-here/js/engine/yhih_registry.js",
-    "tools/worker/dilab-oauth-worker.js",
-    "tools/worker/yhih-multiplayer-worker.js"
+    "workers/shared/auth.js",
+    "workers/dilab-oauth/src/index.js",
+    "workers/yhih-multiplayer/src/index.js"
   ];
   for (const rel of files) {
     execFileSync(process.execPath, ["--check", path.join(ROOT, rel)], { stdio: "pipe" });
@@ -56,7 +59,7 @@ test("All modified JS & Worker files pass Node syntax check", () => {
 });
 
 test("dilab-oauth-worker: /auth least-privilege scopes + CSRF nonce cookie & /callback CSRF rejection", async () => {
-  const workerMod = await import(`file:///${path.join(ROOT, "tools/worker/dilab-oauth-worker.js").replace(/\\/g, "/")}`);
+  const workerMod = await import(`file:///${path.join(ROOT, "workers/dilab-oauth/src/index.js").replace(/\\/g, "/")}`);
   const worker = workerMod.default;
   const mockEnv = { GITHUB_CLIENT_ID: "cid_test", GITHUB_CLIENT_SECRET: "csec_test" };
 
@@ -95,7 +98,7 @@ test("dilab-oauth-worker: /auth least-privilege scopes + CSRF nonce cookie & /ca
 });
 
 test("dilab-oauth-worker: POST /race rejects unauthenticated requests with 401", async () => {
-  const workerMod = await import(`file:///${path.join(ROOT, "tools/worker/dilab-oauth-worker.js").replace(/\\/g, "/")}`);
+  const workerMod = await import(`file:///${path.join(ROOT, "workers/dilab-oauth/src/index.js").replace(/\\/g, "/")}`);
   const worker = workerMod.default;
   const mockEnv = { CALENDAR_DB: {} };
 
@@ -118,7 +121,7 @@ test("dilab-oauth-worker: POST /race rejects unauthenticated requests with 401",
 });
 
 test("dilab-oauth-worker: sanitizeBoardBody preserves 25 KB JPEG attachment and trims text at 4000 chars", () => {
-  const src = readRepoFile("tools/worker/dilab-oauth-worker.js");
+  const src = readRepoFile("workers/dilab-oauth/src/index.js");
   const fnCode = loadFunctionFromSource(src, /function sanitizeBoardBody\(/);
   const ctx = {};
   vm.runInNewContext(`${fnCode}; this.fn = sanitizeBoardBody;`, ctx);
@@ -137,7 +140,7 @@ test("dilab-oauth-worker: sanitizeBoardBody preserves 25 KB JPEG attachment and 
 });
 
 test("yhih-multiplayer-worker: canEditBooth blocks GitHub display-name spoofing", () => {
-  const src = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const src = readRepoFile("workers/yhih-multiplayer/src/index.js");
   const normCode = loadFunctionFromSource(src, /function normKey\(/);
   const ownersMatch = src.match(/const METALAB_BOOTH_OWNERS = \{[\s\S]*?\};/);
   assert.ok(ownersMatch, "METALAB_BOOTH_OWNERS must exist");
@@ -214,7 +217,7 @@ test("Admin Studio: full member & alumni profile editor and org-wide batch permi
 });
 
 test("dilab-oauth-worker: /visits origin/bot/auth gates & Admin non-maintainer visitors isolation", async () => {
-  const workerMod = await import(pathToFileURL(path.join(ROOT, "tools/worker/dilab-oauth-worker.js")).href);
+  const workerMod = await import(pathToFileURL(path.join(ROOT, "workers/dilab-oauth/src/index.js")).href);
   const fakeDb = {
     prepare() {
       return {
@@ -276,7 +279,7 @@ test("dilab-oauth-worker: /visits origin/bot/auth gates & Admin non-maintainer v
 });
 
 test("dilab-oauth-worker: POST /visits deduplicates identical IP+route+ref and enforces burst cap", async () => {
-  const workerMod = await import(pathToFileURL(path.join(ROOT, "tools/worker/dilab-oauth-worker.js")).href);
+  const workerMod = await import(pathToFileURL(path.join(ROOT, "workers/dilab-oauth/src/index.js")).href);
   let insertCount = 0;
   const fakeDb = {
     prepare(sql) {
@@ -407,7 +410,7 @@ test("Calendar & Board logged-in bugfixes and mobile UX guardrails", () => {
 });
 
 test("Web Push RFC 8291 round-trip crypto, SSRF guard, digest builder, sw.js, and .ics export", async () => {
-  const workerMod = await import(pathToFileURL(path.join(ROOT, "tools/worker/dilab-oauth-worker.js")).href);
+  const workerMod = await import(pathToFileURL(path.join(ROOT, "workers/dilab-oauth/src/index.js")).href);
 
   // 1) SSRF guard: allow only known Web Push hosts over HTTPS
   assert.equal(workerMod.isAllowedPushEndpoint("https://web.push.apple.com/QAbc123"), true);
@@ -484,7 +487,7 @@ test("Web Push RFC 8291 round-trip crypto, SSRF guard, digest builder, sw.js, an
 });
 
 test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilience, and multi-layer client", async () => {
-  const workerMod = await import(pathToFileURL(path.join(ROOT, "tools/worker/dilab-oauth-worker.js")).href);
+  const workerMod = await import(pathToFileURL(path.join(ROOT, "workers/dilab-oauth/src/index.js")).href);
 
   // In-memory D1 mock for lab_sessions + calendar_events
   const sessions = new Map();
@@ -499,7 +502,7 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
         },
         async run() {
           if (/INSERT INTO lab_sessions/i.test(sql)) {
-            const [tokenHash, login, name, avatarUrl, isMaintainer] = args;
+            const [tokenHash, login, name, avatarUrl, isMaintainer, isOwner] = args;
             const nowIso = new Date().toISOString().replace("T", " ").slice(0, 19);
             const expIso = new Date(Date.now() + 180 * 86400000).toISOString().replace("T", " ").slice(0, 19);
             sessions.set(tokenHash, {
@@ -508,6 +511,8 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
               user_name: name,
               avatar_url: avatarUrl,
               is_maintainer: isMaintainer,
+              is_owner: isOwner ? 1 : 0,
+              role_checked_at: nowIso,
               created_at: nowIso,
               last_seen_at: nowIso,
               expires_at: expIso
@@ -888,7 +893,7 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
   assert.equal(cookieJar.has("dilab_gh_token"), false);
 
   // Worker: 6-month absolute session cap and HTTPS-only production origins
-  const workerSrc = readRepoFile("tools/worker/dilab-oauth-worker.js");
+  const workerSrc = readRepoFile("workers/dilab-oauth/src/index.js");
   assert.match(workerSrc, /const SESSION_MAX_LIFETIME_DAYS = 180;/);
   assert.doesNotMatch(workerSrc, /"http:\/\/dilab\.pusan\.ac\.kr"/);
 
@@ -900,16 +905,21 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
   assert.match(calSrc, /calState\.token = refreshed \|\| ghTok;/);
   assert.match(boardSrc, /boardState\.token = refreshed \|\| ghTok;/);
 
-  // Legacy gho_ token silently upgrades via /session/exchange
+  // Legacy gho_ token silently upgrades via /session/exchange; force:true refreshes stale elevated roles
   const exchanged = await auth.exchangeHubSession("gho_legacy_token");
   assert.equal(exchanged, "dls_exchanged_999");
   assert.equal(auth.readHubSession(), "dls_exchanged_999");
+  const prevExCalls = fetchCalls.filter((c) => c.url.endsWith("/session/exchange")).length;
+  const forced = await auth.exchangeHubSession("gho_legacy_token", { force: true });
+  assert.equal(forced, "dls_exchanged_999");
+  assert.equal(fetchCalls.filter((c) => c.url.endsWith("/session/exchange")).length, prevExCalls + 1, "force:true must bypass existing dls_ early return");
 });
 
 function loadWorldRoomClass() {
-  const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const workerSrc = readRepoFile("workers/yhih-multiplayer/src/index.js");
   const runnable = workerSrc
     .replace(/import\s+\{\s*DurableObject\s*\}\s+from\s+"cloudflare:workers";/, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
+    .replace(/import\s+\{[^}]+\}\s+from\s+"\.\.\/\.\.\/shared\/auth\.js";/, "")
     .replace(/\bexport\s+class\s+/g, "class ")
     .replace(/\bexport\s+default\s+\{/, "const _defaultExport = {");
   const sandbox = {
@@ -932,11 +942,47 @@ function loadWorldRoomClass() {
     TextDecoder,
     URL,
     URLSearchParams,
-    Response,
+    Response: class MockWorkerResponse {
+      constructor(body, init) {
+        if (init && init.status === 101) {
+          this.status = 101;
+          this.ok = false;
+          this.webSocket = init.webSocket || null;
+          this.headers = new Headers(init.headers || {});
+          return;
+        }
+        return new Response(body, init);
+      }
+      static json(...args) { return Response.json(...args); }
+    },
     Request,
     Headers,
     crypto: globalThis.crypto,
+    fetch: (...a) => globalThis.fetch(...a),
+    encodeURIComponent,
+    decodeURIComponent,
+    parseInt,
+    parseFloat,
+    isFinite,
+    isNaN,
+    resolveRole,
+    parseAdminLogins,
+    constantTimeEqual,
     WebSocket: { OPEN: 1 },
+    WebSocketPair: class {
+      constructor() {
+        this[0] = { sent: [] };
+        this[1] = {
+          readyState: 1,
+          sent: [],
+          _att: null,
+          serializeAttachment(v) { this._att = v; },
+          deserializeAttachment() { return this._att; },
+          send(m) { this.sent.push(m); },
+          close() { this.readyState = 3; }
+        };
+      }
+    },
     WebSocketRequestResponsePair: class { constructor(a, b) { this.a = a; this.b = b; } },
     setTimeout,
     clearTimeout
@@ -946,7 +992,7 @@ function loadWorldRoomClass() {
 }
 
 // Runs WorldRoom against a real in-memory SQLite database. node:sqlite needs Node 22.13 or newer.
-async function openWorldRoom(worldMeta) {
+async function openWorldRoom(worldMeta, env = {}) {
   const { DatabaseSync } = await import("node:sqlite");
   const WorldRoom = loadWorldRoomClass();
   const db = new DatabaseSync(":memory:");
@@ -982,14 +1028,22 @@ async function openWorldRoom(worldMeta) {
     deserializeAttachment: () => ({ cid: "observer", player: null }),
     send: (raw) => events.push(JSON.parse(raw))
   };
+  const acceptedSockets = [];
+  const alarmCalls = [];
   let ready = null;
   const ctx = {
-    storage: { sql, transactionSync, setAlarm: async () => {}, deleteAlarm: async () => {} },
-    getWebSockets: () => [observer],
+    storage: {
+      sql,
+      transactionSync,
+      setAlarm: async (ts) => { alarmCalls.push(ts); },
+      deleteAlarm: async () => { alarmCalls.push(null); }
+    },
+    getWebSockets: () => [observer, ...acceptedSockets],
+    acceptWebSocket: (ws) => { acceptedSockets.push(ws); },
     blockConcurrencyWhile: (fn) => { ready = fn(); },
     setWebSocketAutoResponse: () => {}
   };
-  const room = new WorldRoom(ctx, {});
+  const room = new WorldRoom(ctx, env);
   await ready;
   if (worldMeta) room.setWorldMeta(worldMeta.worldId, worldMeta.ownerKey, worldMeta.ownerName, worldMeta.allowVisitors);
 
@@ -1002,12 +1056,12 @@ async function openWorldRoom(worldMeta) {
   };
   const count = (table) => query(`SELECT COUNT(*) AS c FROM ${table}`)[0].c;
   const cell = (k) => query("SELECT block_id, author_key, guest_cid, expires_at, placed_at FROM diff_add WHERE k = ?", k)[0];
-  return { room, act, query, count, cell, events };
+  return { room, act, query, count, cell, events, acceptedSockets, alarmCalls };
 }
 
 const memberAuth = (login) => ({ authKind: "github", verifiedGhLogin: login, verifiedName: login, verifiedOwnerKey: login });
 const visitorAuth = (key) => ({ authKind: "guest", verifiedGhLogin: "", verifiedName: "Visitor", verifiedOwnerKey: key });
-const ADMIN = memberAuth("polar2251");
+const ADMIN = { ...memberAuth("polar2251"), isAdmin: true, verifiedIsAdmin: true };
 const ALICE = memberAuth("alice");
 const BOB = memberAuth("bob");
 const CAROL = memberAuth("carol");
@@ -1146,7 +1200,7 @@ test("YHIH props: type allowlist, bounds, admin-only trophy and caps", async () 
   const propsSrc = readRepoFile("your-home-is-here/js/props.js");
   const catalog = propsSrc.slice(propsSrc.indexOf("const PROP_CATALOG = ["));
   const catalogIds = [...catalog.slice(0, catalog.indexOf("];")).matchAll(/\{ id: "([a-z_]+)"/g)].map((m) => m[1]);
-  const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const workerSrc = readRepoFile("workers/yhih-multiplayer/src/index.js");
   const allowed = workerSrc.match(/const ALLOWED_PROP_TYPES = new Set\(\[([\s\S]*?)\]\)/)[1];
   assert.ok(catalogIds.length > 0);
   assert.deepEqual([...allowed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort(), catalogIds.sort());
@@ -1306,10 +1360,12 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
 
   assert.match(yhihHtml, /id="menu-version-badge"[^>]*>v0\.5\.9</);
   assert.match(yhihHtml, /id="patch-notes-title">UPDATE v0\.5\.9 /);
-  for (const asset of ["css/styles.css", "../js/three.min.js", "../js/data.js", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/engine/yhih_avatar.js", "js/props.js", "js/engine/yhih_lab_objects.js", "js/game.js"]) {
-    assert.ok(yhihHtml.includes(`"${asset}?v=ed73"`), `${asset} must carry synced cache key ed73`);
+  const appVerMatch = readRepoFile("js/app.js").match(/const ASSET_VER = "([^"]+)";/);
+  assert.ok(appVerMatch, "ASSET_VER must be declared in js/app.js");
+  const ver = appVerMatch[1];
+  for (const asset of ["css/styles.css", "../js/config.js", "../js/three.min.js", "../js/data.js", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/engine/yhih_avatar.js", "js/props.js", "js/engine/yhih_lab_objects.js", "js/game.js"]) {
+    assert.ok(yhihHtml.includes(`"${asset}?v=${ver}"`), `${asset} must carry synced cache key ${ver}`);
   }
-  assert.match(readRepoFile("js/app.js"), /const ASSET_VER = "ed73";/);
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
   assert.doesNotMatch(yhihHtml, /32×32|32x32/, "Personal worlds are 64x64 now");
 });
@@ -1426,6 +1482,7 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
       verifiedGhLogin: "polar2251",
       verifiedName: "Huiyeol Lee",
       verifiedOwnerKey: "polar2251",
+      verifiedIsAdmin: true,
       player: { cid: "admin_ws_cid", name: "Huiyeol Lee" }
     })
   };
@@ -1471,7 +1528,7 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
   );
   assert.equal(unclaimedProp.status, 403, "Unclaimed 311 room must reject non-admin prop placement");
 
-  const adminAuth = { authKind: "github", verifiedGhLogin: "polar2251", verifiedName: "Huiyeol Lee", verifiedOwnerKey: "polar2251" };
+  const adminAuth = { authKind: "github", verifiedGhLogin: "polar2251", verifiedName: "Huiyeol Lee", verifiedOwnerKey: "polar2251", isAdmin: true };
   const adminUnclaimed = await mainRoom.handleAction(
     { action: "block", op: "set", cid: "admin_ws_cid", x: 8, y: 4, z: -8, blockId: "stone" },
     null,
@@ -1653,7 +1710,7 @@ test("YHIH worker: personal worlds are 64x64 with view, members and all visitor 
     { worldId: "home-alice", ownerKey: "alice", ownerName: "Alice", allowVisitors: true, visitorAccess: "members" }
   );
 
-  const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const workerSrc = readRepoFile("workers/yhih-multiplayer/src/index.js");
   assert.match(workerSrc, /ALTER TABLE personal_worlds ADD COLUMN visitor_access TEXT NOT NULL DEFAULT ''/);
 });
 
@@ -2056,7 +2113,7 @@ test("YHIH client: 311 directory board, door nameplates, closing-door collision 
 
 test("YHIH client: visitor access tiers and the public-space buffer match the worker", () => {
   const gameSrc = readRepoFile("your-home-is-here/js/game.js");
-  const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const workerSrc = readRepoFile("workers/yhih-multiplayer/src/index.js");
   assert.match(gameSrc, /const PERSONAL_MIN_XZ = -32;/);
   assert.match(gameSrc, /const PERSONAL_MAX_XZ = 31;/);
 
@@ -2153,7 +2210,7 @@ test("YHIH worker: every palette block is accepted and members build on the roof
   const gameSrc = readRepoFile("your-home-is-here/js/game.js");
   const blocksSrc = gameSrc.slice(gameSrc.indexOf("const BLOCKS = ["));
   const clientIds = [...blocksSrc.slice(0, blocksSrc.indexOf("];")).matchAll(/\{ id: "([a-z_]+)"/g)].map((m) => m[1]);
-  const workerSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const workerSrc = readRepoFile("workers/yhih-multiplayer/src/index.js");
   const allowedSrc = workerSrc.match(/const ALLOWED_BLOCKS = new Set\(\[([\s\S]*?)\]\)/)[1];
   const allowed = new Set([...allowedSrc.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
   for (const id of [...clientIds, ...ARCHITECTURAL_BLOCK_IDS, ...HIDDEN_LEGACY_BLOCK_IDS]) {
@@ -3498,8 +3555,8 @@ test("MetaLab & site backlog: arm speed toggles, partition clamp, i18n, stamp to
 });
 
 test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async () => {
-  const yhihWorker = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
-  const oauthWorker = readRepoFile("tools/worker/dilab-oauth-worker.js");
+  const yhihWorker = readRepoFile("workers/yhih-multiplayer/src/index.js");
+  const oauthWorker = readRepoFile("workers/dilab-oauth/src/index.js");
   const adminSrc = readRepoFile("js/admin.js");
   const calSrc = readRepoFile("js/calendar.js");
   const boardSrc = readRepoFile("js/board.js");
@@ -3517,7 +3574,8 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
 
   // #1: DO trusts only internal X-YHIH-DO-World header; default.fetch strips client copy
   assert.match(yhihWorker, /request\.headers\.get\("X-YHIH-DO-World"\)/);
-  assert.match(yhihWorker, /fwdHeaders\.delete\("X-YHIH-DO-World"\)/);
+  assert.match(yhihWorker, /function stripInternalHeaders\(headers\)/);
+  assert.match(yhihWorker, /"X-YHIH-DO-World"/);
   assert.match(yhihWorker, /curMeta\.worldId !== "main"/);
 
   // #2: /ws verifies identity before replacing socket & rejects cross-account takeover with 409
@@ -3570,7 +3628,7 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   assert.match(gameSrc, /else if \(fwd > 0 && actVeh === "kart"\) targetFov = 80;/);
   assert.match(gameSrc, /function findRoomInteriorAt\(px, py, pz\)/);
   assert.match(gameSrc, /if \(!mpWs && !mpEventSource\) connectMultiplayer\(\);/);
-  assert.match(gameSrc, /function isAdminIdentity\(name, ghLogin\)/);
+  assert.match(gameSrc, /function isAdminIdentity\(/);
   assert.doesNotMatch(gameSrc, /ALLOWED_HUIYEOL_KEYS/);
   assert.doesNotMatch(gameSrc, /_preferDesktopAA/);
   assert.doesNotMatch(gameSrc, /findRoomXZFloor/);
@@ -3617,9 +3675,11 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   // #13a: /likes hardened with allowlist, Origin check & atomic D1 table
   assert.match(oauthWorker, /ALLOWED_LIKE_IDS = new Set/);
   assert.match(oauthWorker, /CREATE TABLE IF NOT EXISTS playground_likes/);
-  // #13b: verifyGithubBearer returns 503 on transient upstream failure
-  assert.match(yhihWorker, /function isTransientGitHubRes\(res\)/);
-  assert.match(yhihWorker, /status:\s*503/);
+  // #13b: shared resolveRole returns 503 on transient upstream failure
+  const sharedAuthSrc = readRepoFile("workers/shared/auth.js");
+  assert.match(sharedAuthSrc, /export function isTransientGitHubRes\(res\)/);
+  assert.match(sharedAuthSrc, /status:\s*503/);
+  assert.match(yhihWorker, /from "\.\.\/\.\.\/shared\/auth\.js"/);
 
   // #15a: case-insensitive login + CAS toggle_upvote
   assert.match(oauthWorker, /function sameLogin\(a, b\)/);
@@ -3663,8 +3723,8 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
 });
 
 test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &world=, booths 413, ICS noon, SW origin, authGen, YHIH & race", async () => {
-  const oauthSrc = readRepoFile("tools/worker/dilab-oauth-worker.js");
-  const yhihSrc = readRepoFile("tools/worker/yhih-multiplayer-worker.js");
+  const oauthSrc = readRepoFile("workers/dilab-oauth/src/index.js");
+  const yhihSrc = readRepoFile("workers/yhih-multiplayer/src/index.js");
   const calSrc = readRepoFile("js/calendar.js");
   const boardSrc = readRepoFile("js/board.js");
   const appSrc = readRepoFile("js/app.js");
@@ -3678,12 +3738,14 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   // #1: /ws-race redacts ipHash, excludes replaced sockets, validates Origin, rate-limits & cleans rateBuckets
   const yhihRunnable = yhihSrc
     .replace(/import\s+\{\s*DurableObject\s*\}\s+from\s+"cloudflare:workers";/, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
+    .replace(/import\s+\{[^}]+\}\s+from\s+"\.\.\/\.\.\/shared\/auth\.js";/, "")
     .replace(/\bexport\s+class\s+/g, "class ")
     .replace(/\bexport\s+default\s+\{/, "const _defaultExport = {");
   const yhihMod = vm.runInNewContext(`${yhihRunnable}\n({ WorldRoom, defaultExport: _defaultExport });`, {
     console, Date, Math, JSON, Number, String, Boolean, Array, Object, Map, Set, RegExp, Error, Promise,
     URL, Headers, Request, Response, crypto, TextEncoder, TextDecoder, Uint8Array, setTimeout, clearTimeout,
-    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isFinite, isNaN
+    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isFinite, isNaN,
+    resolveRole, parseAdminLogins, constantTimeEqual
   });
   const noOriginRace = await yhihMod.defaultExport.fetch(
     new Request("https://yhih-multiplayer.core-deck.workers.dev/ws-race?room=lab1&cid=c1", { headers: { Upgrade: "websocket" } }),
@@ -3745,7 +3807,7 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   assert.equal((yhihSrc.match(/verify-ws-token\?gt=\$\{encodeURIComponent\(gt\)\}&world=\$\{encodeURIComponent\(wid\)\}/g) || []).length, 2);
 
   // #3: POST /likes rejects missing/NaN/non-(1|-1) delta with 400 and bad Origin with 403
-  const oauthMod = await import(`${pathToFileURL(path.join(ROOT, "tools/worker/dilab-oauth-worker.js")).href}?audit=${Date.now()}`);
+  const oauthMod = await import(`${pathToFileURL(path.join(ROOT, "workers/dilab-oauth/src/index.js")).href}?audit=${Date.now()}`);
   const mockKvStore = new Map([["likes:superliminal", "5"]]);
   const mockEnv = {
     LIKES_KV: {
@@ -3815,7 +3877,18 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   assert.match(appSrc, /authGen \+= 1;/);
   assert.match(appSrc, /if \(!relay\) return;/);
   assert.match(appSrc, /if \(!popup \|\| ev\.source !== popup\) return;/);
-  assert.match(adminSrc, /function validateRelayUrl\(raw\)/);
+  assert.doesNotMatch(adminSrc, /adminConfig\.oauthRelayUrl|adm-relay-url-input|adm-cfg-relay/);
+  assert.doesNotMatch(appSrc, /adminConfig\.oauthRelayUrl/);
+  assert.doesNotMatch(readRepoFile("js/board.js"), /adminConfig\.oauthRelayUrl/);
+  assert.doesNotMatch(readRepoFile("js/calendar.js"), /adminConfig\.oauthRelayUrl/);
+  const cfgSandbox = { window: {} };
+  vm.runInNewContext(readRepoFile("js/config.js"), cfgSandbox);
+  assert.equal(Object.isFrozen(cfgSandbox.window.DILAB_CONFIG), true);
+  assert.equal(cfgSandbox.window.DILAB_CONFIG.publishBranch, "develop");
+  const pg3dAuthChunk = readRepoFile("js/playground3d.js").match(/async function resolveCurrentGithubIdentity[\s\S]{0,1600}/);
+  assert.ok(pg3dAuthChunk && pg3dAuthChunk[0].includes("Bearer ${tok}") && !pg3dAuthChunk[0].includes("Bearer ${token}"));
+  assert.match(gameSrc, /const MP_WS_ORIGIN =/);
+  assert.match(gameSrc, /if \(!wsAuthTicket \|\| !MP_WS_ORIGIN\) return;/);
   assert.match(adminSrc, /adminState\.compressing/);
   assert.match(gameSrc, /if \(!activeGhPopup \|\| ev\.source !== activeGhPopup\) return;/);
 
@@ -3848,4 +3921,563 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   assert.equal(allowImg("javascript:alert(1)"), false);
   assert.doesNotMatch(readRepoFile("README.md"), /js\/metalab_objects\.js/);
   assert.doesNotMatch(readRepoFile("tools/README.md"), /js\/metalab_objects\.js/);
+});
+
+test("Phase 1 S3: D1 schema.sql completeness, legacy lab_sessions migration, isOwner separation & 7d role expiry", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const schemaSql = readRepoFile("workers/dilab-oauth/schema.sql");
+  const db = new DatabaseSync(":memory:");
+  db.exec(schemaSql);
+  const tables = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all()
+    .map((r) => r.name);
+  assert.deepEqual(tables, [
+    "board_comments",
+    "board_notifications",
+    "board_posts",
+    "calendar_events",
+    "lab_sessions",
+    "playground_likes",
+    "push_dispatch_log",
+    "push_subscriptions",
+    "race_results",
+    "site_visits"
+  ]);
+  const indexes = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all()
+    .map((r) => r.name);
+  assert.equal(indexes.length, 9, `Expected 9 D1 indexes, got ${indexes.length}`);
+
+  // Test dilab-oauth worker against a real node:sqlite D1 adapter starting from a LEGACY lab_sessions table
+  const legacyDb = new DatabaseSync(":memory:");
+  legacyDb.exec(`
+    CREATE TABLE lab_sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_login TEXT NOT NULL,
+      user_name TEXT NOT NULL DEFAULT '',
+      avatar_url TEXT NOT NULL DEFAULT '',
+      is_maintainer INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+      expires_at TEXT NOT NULL
+    );
+  `);
+  const makeD1Adapter = (sqliteDb) => ({
+    prepare(sqlText) {
+      let bound = [];
+      return {
+        bind(...args) { bound = args; return this; },
+        async run() {
+          const stmt = sqliteDb.prepare(sqlText);
+          const info = stmt.run(...bound);
+          return { success: true, meta: { changes: Number(info.changes || 0) } };
+        },
+        async first() {
+          const row = sqliteDb.prepare(sqlText).get(...bound);
+          return row === undefined ? null : row;
+        },
+        async all() {
+          const rows = sqliteDb.prepare(sqlText).all(...bound);
+          return { results: rows };
+        }
+      };
+    },
+    async batch(stmts) {
+      const out = [];
+      for (const s of stmts) out.push(await s.run());
+      return out;
+    }
+  });
+  const d1 = makeD1Adapter(legacyDb);
+  const workerMod = await import(`${pathToFileURL(path.join(ROOT, "workers/dilab-oauth/src/index.js")).href}?s3=${Date.now()}`);
+  const origFetch = globalThis.fetch;
+  let ghProfile = "owner";
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (ghProfile === "owner") {
+      if (u.endsWith("/user")) return new Response(JSON.stringify({ login: "calmbird", name: "Prof. Kang", avatar_url: "" }), { status: 200 });
+      if (u.includes("/user/memberships/orgs/dilab-pnu")) return new Response(JSON.stringify({ state: "active", role: "admin" }), { status: 200 });
+    } else if (ghProfile === "maintainer") {
+      if (u.endsWith("/user")) return new Response(JSON.stringify({ login: "editor_lead", name: "Lead", avatar_url: "" }), { status: 200 });
+      if (u.includes("/user/memberships/orgs/dilab-pnu")) return new Response(JSON.stringify({ state: "active", role: "member" }), { status: 200 });
+      if (u.includes("/repos/dilab-pnu/dilab-pnu.github.io")) return new Response(JSON.stringify({ permissions: { push: true, maintain: false, admin: false } }), { status: 200 });
+      if (u.includes("/teams/website-editors/memberships/")) return new Response(JSON.stringify({ state: "active", role: "maintainer" }), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 404 });
+  };
+
+  try {
+    // 1. Org Owner exchanges token -> alters legacy lab_sessions cleanly and gets isOwner=true, isMaintainer=true
+    const ownerEx = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.example/session/exchange", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_owner_s3" }
+      }),
+      { CALENDAR_DB: d1 }
+    );
+    assert.equal(ownerEx.status, 200);
+    const ownerData = await ownerEx.json();
+    assert.equal(ownerData.member.isOwner, true);
+    assert.equal(ownerData.member.isMaintainer, true);
+
+    // 2. GET /calendar on fresh DB auto-creates missing core tables via ensureCoreTablesSchema
+    const calFresh = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.example/calendar", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${ownerData.sessionToken}` }
+      }),
+      { CALENDAR_DB: d1 }
+    );
+    assert.equal(calFresh.status, 200);
+    const calBody = await calFresh.json();
+    assert.equal(calBody.member.isOwner, true);
+    assert.equal(calBody.member.isMaintainer, true);
+    assert.equal(calBody.member.roleStale, false, "Fresh session must have roleStale=false");
+
+    // 3. After role_checked_at ages past 7 days, elevated roles downgrade to false and roleStale=true while session stays 200
+    legacyDb.prepare("UPDATE lab_sessions SET role_checked_at = datetime('now', '-8 days')").run();
+    const calStale = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.example/calendar", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${ownerData.sessionToken}` }
+      }),
+      { CALENDAR_DB: d1 }
+    );
+    assert.equal(calStale.status, 200);
+    const staleBody = await calStale.json();
+    assert.equal(staleBody.member.isOwner, false, "Stale >7d session must downgrade isOwner");
+    assert.equal(staleBody.member.isMaintainer, false, "Stale >7d session must downgrade isMaintainer");
+    assert.equal(staleBody.member.roleStale, true, "Stale >7d session must signal roleStale=true for client refresh");
+
+    // 4. Team maintainer (non-owner) gets isMaintainer=true, isOwner=false
+    ghProfile = "maintainer";
+    const maintEx = await workerMod.default.fetch(
+      new Request("https://dilab-oauth.example/session/exchange", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_maint_s3" }
+      }),
+      { CALENDAR_DB: d1 }
+    );
+    assert.equal(maintEx.status, 200);
+    const maintData = await maintEx.json();
+    assert.equal(maintData.member.isMaintainer, true);
+    assert.equal(maintData.member.isOwner, false);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Phase 1 S3: YHIH strict isOwner admin mapping, WS yourIsAdmin, freeze & NDJSON export/import round-trip", async () => {
+  const { room: srcRoom, act: srcAct, query: srcQuery, acceptedSockets } = await openWorldRoom(null, {
+    MIGRATION_TOKEN: "secret_mig_tok_987",
+    ADMIN_LOGINS: ""
+  });
+
+  // 1. /api/ws-ticket maps isAdmin strictly to isOwner (NOT website-editors maintainer, NOT hardcoded polar2251)
+  const origFetch = globalThis.fetch;
+  let ticketMode = "maintainer";
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (ticketMode === "maintainer") {
+      if (u.endsWith("/user")) return new Response(JSON.stringify({ login: "polar2251", name: "Former Student" }), { status: 200 });
+      if (u.includes("/user/memberships/orgs/dilab-pnu")) return new Response(JSON.stringify({ state: "active", role: "member" }), { status: 200 });
+      if (u.includes("/repos/dilab-pnu/dilab-pnu.github.io")) return new Response(JSON.stringify({ permissions: { push: true, maintain: true, admin: false } }), { status: 200 });
+    } else if (ticketMode === "owner") {
+      if (u.endsWith("/user")) return new Response(JSON.stringify({ login: "calmbird", name: "Prof. Kang" }), { status: 200 });
+      if (u.includes("/user/memberships/orgs/dilab-pnu")) return new Response(JSON.stringify({ state: "active", role: "admin" }), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 404 });
+  };
+  try {
+    const nonOwnerRes = await srcRoom.fetch(
+      new Request("https://yhih.example/api/ws-ticket", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_non_owner_polar" }
+      })
+    );
+    assert.equal(nonOwnerRes.status, 200);
+    const nonOwnerJson = await nonOwnerRes.json();
+    assert.equal(nonOwnerJson.isAdmin, false, "Maintainer / former polar2251 without Org Owner must NOT be YHIH admin");
+    assert.equal(nonOwnerJson.isHuiyeol, false);
+
+    ticketMode = "owner";
+    const ownerRes = await srcRoom.fetch(
+      new Request("https://yhih.example/api/ws-ticket", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_org_owner_kang" }
+      })
+    );
+    assert.equal(ownerRes.status, 200);
+    const ownerJson = await ownerRes.json();
+    assert.equal(ownerJson.isAdmin, true, "Org Owner must receive YHIH admin");
+    assert.equal(ownerJson.isHuiyeol, true);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 2. /ws init emits per-socket yourIsAdmin matching X-YHIH-Auth-Admin
+  const wsReq = new Request("https://yhih.example/ws?cid=ws_owner_1", {
+    headers: {
+      Upgrade: "websocket",
+      "X-YHIH-DO-World": "main",
+      "X-YHIH-Auth-Kind": "github",
+      "X-YHIH-Auth-Token": "ghs_test",
+      "X-YHIH-Auth-Gh": "calmbird",
+      "X-YHIH-Auth-Name": "Prof",
+      "X-YHIH-Auth-OwnerKey": "calmbird",
+      "X-YHIH-Auth-Admin": "1"
+    }
+  });
+  const wsRes = await srcRoom.fetch(wsReq);
+  assert.equal(wsRes.status, 101);
+  const initMsg = JSON.parse(acceptedSockets.at(-1).sent[0]);
+  assert.equal(initMsg.type, "init");
+  assert.equal(initMsg.yourIsAdmin, true);
+
+  // 3. Populate source world state (blocks, props, rooms, personal_worlds, member_links)
+  assert.equal((await srcAct(ALICE, setBlock(40, 4, 40, "marble"))).status, 200);
+  assert.equal((await srcAct(ALICE, putProp("p_mig_1", "lab_desk", 40, 2, 40))).status, 200);
+  assert.equal((await srcAct(ALICE, { action: "claim_room", roomId: "101" })).status, 200);
+  srcQuery(
+    "INSERT OR REPLACE INTO personal_worlds (world_id, owner_key, owner_name, title, allow_visitors, visitor_access, updated_at) VALUES ('home-alice', 'alice', 'Alice', 'Alice World', 1, 'members', 12345)"
+  );
+
+  // 4. Unconfigured MIGRATION_TOKEN returns 503; wrong token returns 403
+  const { room: noTokRoom } = await openWorldRoom(null, {});
+  const noTokRes = await noTokRoom.fetch(new Request("https://yhih.example/api/admin/export", { method: "GET" }));
+  assert.equal(noTokRes.status, 503);
+  const badTokRes = await srcRoom.fetch(
+    new Request("https://yhih.example/api/admin/export", {
+      method: "GET",
+      headers: { "X-YHIH-Migration-Token": "wrong_token" }
+    })
+  );
+  assert.equal(badTokRes.status, 403);
+
+  // 5. Freeze blocks world mutations (503) while allowing export & unfreeze
+  const freezeRes = await srcRoom.fetch(
+    new Request("https://yhih.example/api/admin/freeze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-YHIH-Migration-Token": "secret_mig_tok_987" },
+      body: JSON.stringify({ readOnly: true })
+    })
+  );
+  assert.equal(freezeRes.status, 200);
+  assert.equal((await srcAct(ALICE, setBlock(41, 4, 40, "stone"))).status, 503, "Frozen world must block block edits");
+  const frozenWorldPost = await srcRoom.fetch(
+    new Request("https://yhih.example/api/worlds", { method: "POST", body: "{}" })
+  );
+  assert.equal(frozenWorldPost.status, 503, "Frozen world must block POST /api/worlds");
+
+  // 6. Export NDJSON from frozen source & import into brand-new destination WorldRoom
+  const expRes = await srcRoom.fetch(
+    new Request("https://yhih.example/api/admin/export", {
+      method: "GET",
+      headers: { "X-YHIH-Migration-Token": "secret_mig_tok_987" }
+    })
+  );
+  assert.equal(expRes.status, 200);
+  const ndjson = await expRes.text();
+  assert.doesNotMatch(ndjson, /"read_only"/, "Export must exclude transient read_only flag");
+
+  const { room: dstRoom, act: dstAct, query: dstQuery, alarmCalls: dstAlarms } = await openWorldRoom(null, {
+    MIGRATION_TOKEN: "dst_mig_tok_123"
+  });
+  const impRes = await dstRoom.fetch(
+    new Request("https://yhih.example/api/admin/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-ndjson", "X-YHIH-Migration-Token": "dst_mig_tok_123" },
+      body: ndjson
+    })
+  );
+  assert.equal(impRes.status, 200);
+  const impJson = await impRes.json();
+  assert.equal(impJson.ok, true);
+  assert.equal(dstRoom.isWorldReadOnly(), false, "Imported destination world must NOT start frozen");
+  assert.equal(dstQuery("SELECT block_id FROM diff_add WHERE k = '40,4,40'")[0].block_id, "marble");
+  assert.equal(dstQuery("SELECT type_id FROM props WHERE id = 'p_mig_1'")[0].type_id, "lab_desk");
+  assert.equal(dstQuery("SELECT owner_key FROM rooms WHERE id = '101'")[0].owner_key, "alice");
+  assert.equal(dstQuery("SELECT title FROM personal_worlds WHERE world_id = 'home-alice'")[0].title, "Alice World");
+  assert.equal((await dstAct(ALICE, setBlock(42, 4, 40, "glass"))).status, 200, "Destination world must accept writes immediately");
+
+  // 7. Frozen world skips reapExpiredGuestBlocks, blocks google-login (503), and permits leave (200)
+  srcQuery(
+    "INSERT OR REPLACE INTO diff_add (k, block_id, guest_cid, expires_at, author_key, placed_at) VALUES ('45,4,45', 'stone', 'g1', 1, 'g1', 1)"
+  );
+  assert.equal(await srcRoom.reapExpiredGuestBlocks(), 0, "Frozen world must not reap expired guest blocks");
+  assert.equal(srcQuery("SELECT COUNT(*) AS c FROM diff_add WHERE k = '45,4,45'")[0].c, 1);
+  const frozenGoogle = await srcRoom.fetch(
+    new Request("https://yhih.example/api/google-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential: "x".repeat(50) })
+    })
+  );
+  assert.equal(frozenGoogle.status, 503);
+  assert.equal((await srcAct(ALICE, { action: "leave" })).status, 200, "leave must stay allowed while frozen");
+
+  // 8. Export omits visitor_logs by default, includes when includeVisitorLogs=1, and has no 60-world cap
+  srcQuery(
+    "INSERT OR REPLACE INTO visitor_logs (email, name, affiliation, ip_hash, device, world_id, first_seen_at, last_seen_at, visit_count) VALUES ('v@example.com', 'Vis', 'PNU', 'h1', 'PC', 'main', 100, 200, 1)"
+  );
+  for (let i = 0; i < 65; i++) {
+    srcQuery(
+      "INSERT OR REPLACE INTO personal_worlds (world_id, owner_key, owner_name, title, allow_visitors, visitor_access, updated_at) VALUES (?, ?, ?, ?, 0, 'view', ?)",
+      `home-u${i}`, `u${i}`, `User ${i}`, `World ${i}`, 1000 + i
+    );
+  }
+  const expNoVis = await (
+    await srcRoom.fetch(
+      new Request("https://yhih.example/api/admin/export", {
+        method: "GET",
+        headers: { "X-YHIH-Migration-Token": "secret_mig_tok_987" }
+      })
+    )
+  ).text();
+  assert.doesNotMatch(expNoVis, /"table":"visitor_logs"/);
+  const expWorldLines = expNoVis.split("\n").filter((l) => l.includes('"table":"personal_worlds"'));
+  assert.ok(expWorldLines.length >= 66, `Export must bypass 60-world cap (got ${expWorldLines.length})`);
+
+  const expWithVis = await (
+    await srcRoom.fetch(
+      new Request("https://yhih.example/api/admin/export?includeVisitorLogs=1", {
+        method: "GET",
+        headers: { "X-YHIH-Migration-Token": "secret_mig_tok_987" }
+      })
+    )
+  ).text();
+  assert.match(expWithVis, /"table":"visitor_logs"/);
+
+  // 9. Unfreeze re-enables mutations on source world
+  const unfreezeRes = await srcRoom.fetch(
+    new Request("https://yhih.example/api/admin/freeze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-YHIH-Migration-Token": "secret_mig_tok_987" },
+      body: JSON.stringify({ readOnly: false })
+    })
+  );
+  assert.equal(unfreezeRes.status, 200);
+  assert.equal((await srcAct(ALICE, setBlock(41, 4, 40, "stone"))).status, 200);
+
+  // 10. Strict freeze boolean validation, worldId/header/rowCounts import guards, untracked world 503, and atomic rollback
+  for (const badFreeze of [{}, { readonly: true }, { readOnly: "true" }]) {
+    const bfRes = await srcRoom.fetch(
+      new Request("https://yhih.example/api/admin/freeze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-YHIH-Migration-Token": "secret_mig_tok_987" },
+        body: JSON.stringify(badFreeze)
+      })
+    );
+    assert.equal(bfRes.status, 400, `Malformed freeze payload must return 400: ${JSON.stringify(badFreeze)}`);
+  }
+
+  // Frozen main rejects WS verification for unregistered new personal worlds with 503 while allowing registered ones
+  await srcRoom.fetch(
+    new Request("https://yhih.example/api/admin/freeze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-YHIH-Migration-Token": "secret_mig_tok_987" },
+      body: JSON.stringify({ readOnly: true })
+    })
+  );
+  srcQuery(
+    "INSERT OR REPLACE INTO gh_ws_tickets (token, gh_login, gh_name, is_admin, created_at, expires_at) VALUES ('ghs_mig_check', 'alice', 'Alice', 0, ?, ?)",
+    Date.now(), Date.now() + 60000
+  );
+  const newPersonalRes = await srcRoom.fetch(new Request("https://internal/internal/verify-ws-token?gt=ghs_mig_check&world=home-unregistered"));
+  assert.equal(newPersonalRes.status, 503, "Frozen main must block creating untracked personal worlds");
+  const knownPersonalRes = await srcRoom.fetch(new Request("https://internal/internal/verify-ws-token?gt=ghs_mig_check&world=home-alice"));
+  assert.equal(knownPersonalRes.status, 200, "Frozen main must still verify registered personal worlds");
+  await srcRoom.fetch(
+    new Request("https://yhih.example/api/admin/freeze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-YHIH-Migration-Token": "secret_mig_tok_987" },
+      body: JSON.stringify({ readOnly: false })
+    })
+  );
+
+  // Import rejects typo ?world= param, missing header on replace=1, wrong header.worldId, truncated rowCounts, prototype key, array row, and SQL NOT NULL error
+  const typoImp = await dstRoom.fetch(
+    new Request("https://yhih.example/api/admin/import?world=hme-alice", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-ndjson", "X-YHIH-Migration-Token": "dst_mig_tok_123" },
+      body: ndjson
+    })
+  );
+  assert.equal(typoImp.status, 400, "Typo ?world= parameter must be rejected with 400");
+
+  for (const badBody of [
+    "{not-json",
+    JSON.stringify({ table: "meta", row: { k: "x", v: "y" } }),
+    JSON.stringify({ header: true, version: 1, worldId: "main", tables: ["meta"] }),
+    JSON.stringify({ header: true, version: 1, worldId: "home-alice", tables: ["meta"], rowCounts: { meta: 0 } }),
+    JSON.stringify({ header: true, version: 1, worldId: "main", tables: ["meta"], rowCounts: { meta: 2 } }),
+    JSON.stringify({ table: "toString", row: { a: 1 } }),
+    JSON.stringify({ table: "meta", row: ["array_not_object"] }),
+    [
+      JSON.stringify({ header: true, version: 1, worldId: "main", tables: ["diff_add", "rooms"], rowCounts: { diff_add: 1, rooms: 0 } }),
+      JSON.stringify({ table: "diff_add", row: { k: "99,4,99", block_id: null } })
+    ].join("\n")
+  ]) {
+    const badImp = await dstRoom.fetch(
+      new Request("https://yhih.example/api/admin/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-ndjson", "X-YHIH-Migration-Token": "dst_mig_tok_123" },
+        body: badBody
+      })
+    );
+    assert.equal(badImp.status, 400, `Expected 400 for malformed import: ${badBody}`);
+  }
+  assert.equal(dstQuery("SELECT block_id FROM diff_add WHERE k = '40,4,40'")[0].block_id, "marble", "Failed import must leave pre-existing rows intact");
+
+  // 11. join / publicPlayer emits both isAdmin and isHuiyeol
+  const joinRes = await dstAct(ADMIN, { action: "join", name: "Prof. Kang" });
+  assert.equal(joinRes.status, 200);
+  assert.equal(joinRes.body.player.isAdmin, true);
+  assert.equal(joinRes.body.player.isHuiyeol, true);
+
+  // 12. default.fetch strips client-spoofed X-YHIH-Auth-Admin: 1 and forwards verified flag on /ws and /api/action
+  const yhihSrc = readRepoFile("workers/yhih-multiplayer/src/index.js");
+  const yhihRunnable = yhihSrc
+    .replace(/import\s+\{\s*DurableObject\s*\}\s+from\s+"cloudflare:workers";/, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
+    .replace(/import\s+\{[^}]+\}\s+from\s+"\.\.\/\.\.\/shared\/auth\.js";/, "")
+    .replace(/\bexport\s+class\s+/g, "class ")
+    .replace(/\bexport\s+default\s+\{/, "const _defaultExport = {");
+  const yhihEntry = vm.runInNewContext(`${yhihRunnable}\n_defaultExport;`, {
+    console, Date, Math, JSON, Number, String, Boolean, Array, Object, Map, Set, RegExp, Error, Promise,
+    URL, Headers, Request, Response, crypto, TextEncoder, TextDecoder, Uint8Array, setTimeout, clearTimeout,
+    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isFinite, isNaN,
+    resolveRole, parseAdminLogins, constantTimeEqual
+  });
+  const capturedHeaders = [];
+  const fakeEnv = {
+    WORLD_ROOM: {
+      getByName() {
+        return {
+          async fetch(reqOrUrl) {
+            const urlStr = typeof reqOrUrl === "string" ? reqOrUrl : reqOrUrl.url;
+            if (urlStr.includes("/internal/verify-ws-token")) {
+              return Response.json({ ok: true, kind: "github", name: "Alice", ghLogin: "alice", ownerKey: "alice", isAdmin: false });
+            }
+            capturedHeaders.push({
+              path: new URL(reqOrUrl.url).pathname,
+              admin: reqOrUrl.headers.get("X-YHIH-Auth-Admin"),
+              gh: reqOrUrl.headers.get("X-YHIH-Auth-Gh")
+            });
+            return Response.json({ ok: true });
+          }
+        };
+      }
+    }
+  };
+  await yhihEntry.fetch(
+    new Request("https://yhih.example/ws?world=main&gt=ghs_member_tok&cid=c1", {
+      headers: { Upgrade: "websocket", "X-YHIH-Auth-Admin": "1" }
+    }),
+    fakeEnv
+  );
+  await yhihEntry.fetch(
+    new Request("https://yhih.example/api/action?world=main", {
+      method: "POST",
+      headers: { "X-YHIH-Ticket": "ghs_member_tok", "X-YHIH-Auth-Admin": "1" },
+      body: "{}"
+    }),
+    fakeEnv
+  );
+  assert.deepEqual(capturedHeaders, [
+    { path: "/ws", admin: "0", gh: "alice" },
+    { path: "/api/action", admin: "0", gh: "alice" }
+  ]);
+
+  // 13. default.fetch preserves 503 status from /internal/verify-ws-token on /ws
+  const frozenWsRes = await yhihEntry.fetch(
+    new Request("https://yhih.example/ws?world=home-new&gt=ghs_member_tok&cid=c2", { headers: { Upgrade: "websocket" } }),
+    {
+      WORLD_ROOM: {
+        getByName() {
+          return {
+            async fetch() { return Response.json({ ok: false, error: "frozen" }, { status: 503 }); }
+          };
+        }
+      }
+    }
+  );
+  assert.equal(frozenWsRes.status, 503, "default.fetch must preserve 503 from verify-ws-token");
+
+  // 14. Post-await freeze TOCTOU re-check returns 503 if world freezes mid-flight during GitHub verify
+  const origFetchToctou = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith("/user")) {
+      srcQuery("INSERT OR REPLACE INTO meta (k, v) VALUES ('read_only', '1')");
+      return new Response(JSON.stringify({ login: "calmbird", name: "Prof. Kang" }), { status: 200 });
+    }
+    if (u.includes("/user/memberships/orgs/dilab-pnu")) {
+      return new Response(JSON.stringify({ state: "active", role: "admin" }), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 404 });
+  };
+  try {
+    const midFreezeRes = await srcRoom.fetch(
+      new Request("https://yhih.example/api/member-links", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_toctou_freeze_tok", "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "link", memberName: "강준희" })
+      })
+    );
+    assert.equal(midFreezeRes.status, 503, "Post-await isWorldReadOnly re-check must reject mid-flight freeze with 503");
+  } finally {
+    globalThis.fetch = origFetchToctou;
+    srcQuery("INSERT OR REPLACE INTO meta (k, v) VALUES ('read_only', '0')");
+  }
+
+  // 15. One-time tickets_owner_only_v1 clears legacy is_admin=1 tickets on DO boot
+  const { DatabaseSync } = await import("node:sqlite");
+  const WorldRoomCls = loadWorldRoomClass();
+  const migDb = new DatabaseSync(":memory:");
+  migDb.exec(`
+    CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+    CREATE TABLE gh_ws_tickets (token TEXT PRIMARY KEY, gh_login TEXT NOT NULL, gh_name TEXT NOT NULL DEFAULT '', is_admin INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO gh_ws_tickets (token, gh_login, gh_name, is_admin, created_at, expires_at) VALUES ('ghs_old', 'legacy', 'Legacy', 1, 1, 9999999999999);
+  `);
+  let migReady = null;
+  new WorldRoomCls(
+    {
+      storage: {
+        sql: {
+          exec(text, ...binds) {
+            const rows = binds.length === 0 && /;\s*\S/.test(text) ? (migDb.exec(text), []) : migDb.prepare(text).all(...binds);
+            return { toArray: () => rows, one: () => rows[0] };
+          }
+        },
+        setAlarm: async () => {},
+        deleteAlarm: async () => {}
+      },
+      getWebSockets: () => [],
+      blockConcurrencyWhile: (fn) => { migReady = fn(); },
+      setWebSocketAutoResponse: () => {}
+    },
+    {}
+  );
+  await migReady;
+  assert.equal(migDb.prepare("SELECT is_admin FROM gh_ws_tickets WHERE token = 'ghs_old'").get().is_admin, 0);
+  assert.equal(migDb.prepare("SELECT v FROM meta WHERE k = 'tickets_owner_only_v1'").get().v, "1");
+
+  // 16. Import schedules guest block expiry alarm when timed guest blocks are imported
+  const futureExp = Date.now() / 1000 + 300;
+  const timedNdjson = [
+    JSON.stringify({ header: true, version: 1, worldId: "main", tables: ["diff_add"], rowCounts: { diff_add: 1 } }),
+    JSON.stringify({ table: "diff_add", row: { k: "46,4,46", block_id: "stone", guest_cid: "g9", expires_at: futureExp, author_key: "g9", placed_at: 100 } })
+  ].join("\n") + "\n";
+  const prevAlarmLen = dstAlarms.length;
+  const timedImp = await dstRoom.fetch(
+    new Request("https://yhih.example/api/admin/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-ndjson", "X-YHIH-Migration-Token": "dst_mig_tok_123" },
+      body: timedNdjson
+    })
+  );
+  assert.equal(timedImp.status, 200);
+  assert.ok(dstAlarms.length > prevAlarmLen && typeof dstAlarms.at(-1) === "number", "Import with timed guest block must schedule expiry alarm");
 });

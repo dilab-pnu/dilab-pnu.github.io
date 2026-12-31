@@ -1,0 +1,73 @@
+name: Deploy Cloudflare Workers
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "workers/**"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Worker target to deploy"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - dilab-oauth
+          - yhih-multiplayer
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-workers
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Cloudflare credentials
+        id: creds
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CLOUDFLARE_API_TOKEN secret is not set yet; skipping automatic Worker deployment."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js 22
+        if: steps.creds.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Wrangler
+        if: steps.creds.outputs.configured == 'true'
+        working-directory: workers
+        run: npm install --no-audit --no-fund
+
+      - name: Run shared auth unit tests
+        if: steps.creds.outputs.configured == 'true'
+        run: node --test workers/shared/auth.test.mjs
+
+      - name: Deploy dilab-oauth Worker
+        if: steps.creds.outputs.configured == 'true' && (github.event_name != 'workflow_dispatch' || inputs.target == 'both' || inputs.target == 'dilab-oauth')
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ./workers/node_modules/.bin/wrangler deploy -c workers/dilab-oauth/wrangler.toml
+
+      - name: Deploy yhih-multiplayer Worker
+        if: steps.creds.outputs.configured == 'true' && (github.event_name != 'workflow_dispatch' || inputs.target == 'both' || inputs.target == 'yhih-multiplayer')
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ./workers/node_modules/.bin/wrangler deploy -c workers/yhih-multiplayer/wrangler.toml

@@ -13,7 +13,8 @@
   const PLAYER_NAME_KEY = "yhih_player_name_v1";
   const GH_TOKEN_KEY = "dilab_gh_token";
   const GFX_QUALITY_KEY = "yhih_gfx_quality_v1";
-  const MEMBER_LINKS_API = "https://yhih-multiplayer.core-deck.workers.dev/api/member-links";
+  const YHIH_API_ORIGIN = String((window.DILAB_CONFIG && window.DILAB_CONFIG.yhihApiOrigin) || "").replace(/\/+$/, "");
+  const MEMBER_LINKS_API = YHIH_API_ORIGIN ? `${YHIH_API_ORIGIN}/api/member-links` : "";
 
   const OFFICIAL_LAB_ROSTER = [
     { nameKo: "강준희", nameEn: "Joonhee Kang", faceFile: "face_uv_01.jpg", boothId: "pi" },
@@ -37,7 +38,7 @@
   };
 
   async function fetchMemberLinks(force) {
-    if (memberLinkCache.loaded && !force) return memberLinkCache;
+    if (!MEMBER_LINKS_API || (memberLinkCache.loaded && !force)) return memberLinkCache;
     try {
       const res = await fetch(MEMBER_LINKS_API, { cache: "no-store" });
       if (res.ok) {
@@ -53,6 +54,7 @@
   }
 
   async function submitMemberLink(memberName, tokenOpt, actionOpt) {
+    if (!MEMBER_LINKS_API) return { ok: false, error: "멤버 연동 API 주소가 설정되지 않았습니다." };
     const tok = tokenOpt || getStoredAuthToken();
     if (!tok) return { ok: false, error: "GitHub 로그인이 필요합니다." };
     try {

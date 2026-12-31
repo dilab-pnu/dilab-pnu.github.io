@@ -4,7 +4,7 @@
 // Storage: Shared remote Cloudflare D1 database via Worker '/board' endpoint (+ localhost preview localStorage fallback).
 
 (function () {
-  const ORG_NAME = "dilab-pnu";
+  const ORG_NAME = (window.DILAB_CONFIG && window.DILAB_CONFIG.org) || "dilab-pnu";
   const LOCAL_PREVIEW_KEY = "dilab_board_local_preview_v1";
   const REMOTE_CACHE_KEY = "dilab_board_remote_cache_v1";
   const MEMBER_PROFILE_KEY = "dilab_member_profile_v1";
@@ -118,17 +118,21 @@
   };
 
   const LOCAL_MOCK_USER = {
-    login: "polar2251",
-    name: "Huiyeol Lee",
+    login: "local-preview",
+    name: "Lab Member",
     avatarUrl: "",
-    isMaintainer: true
+    isMaintainer: true,
+    isOwner: true
   };
 
   function getOAuthRelayUrl() {
     if (window.DILabUtil && typeof window.DILabUtil.getOAuthRelayUrl === "function") {
       return window.DILabUtil.getOAuthRelayUrl();
     }
-    return (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) || "";
+    if (window.DILAB_CONFIG && window.DILAB_CONFIG.oauthApiOrigin) {
+      return String(window.DILAB_CONFIG.oauthApiOrigin).replace(/\/+$/, "");
+    }
+    return "";
   }
 
   function getBoardEndpoint() {
@@ -442,6 +446,25 @@
             boardState.token = sessionTok;
           }
         });
+      } else if (
+        window.DILabAuth &&
+        window.DILabAuth.isSessionToken(cleanTok) &&
+        !boardState._roleRefreshAttempted &&
+        res.member.roleStale === true
+      ) {
+        const ghTok = window.DILabAuth.readToken();
+        if (ghTok && !window.DILabAuth.isSessionToken(ghTok)) {
+          boardState._roleRefreshAttempted = true;
+          window.DILabAuth.exchangeHubSession(ghTok, { force: true }).then((freshTok) => {
+            if (isStale() || !freshTok || boardState.stage !== "authorized") return;
+            const freshMember = window.DILabAuth.readCachedMember();
+            boardState.token = freshTok;
+            if (freshMember && freshMember.login && (freshMember.isMaintainer !== boardState.user.isMaintainer || freshMember.isOwner !== boardState.user.isOwner)) {
+              boardState.user = freshMember;
+              renderBoard();
+            }
+          });
+        }
       }
     } catch (err) {
       if (isStale()) return;
@@ -996,7 +1019,7 @@
               : ""
           }
           ${
-            boardState.user && String(boardState.user.login || "").toLowerCase() === "polar2251"
+            boardState.user && boardState.user.isOwner
               ? `<button type="button" class="filter-btn cal-visitor-btn" id="board-visitor-logs-btn">방문자 기록</button>`
               : ""
           }

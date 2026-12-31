@@ -54,9 +54,9 @@ jobs:
         working-directory: workers
         run: npm install --no-audit --no-fund
 
-      - name: Run shared auth unit tests
+      - name: Run shared auth and roster unit tests
         if: steps.creds.outputs.configured == 'true'
-        run: node --test workers/shared/auth.test.mjs
+        run: node --test workers/shared/*.test.mjs
 
       - name: Deploy dilab-oauth Worker
         if: steps.creds.outputs.configured == 'true' && (github.event_name != 'workflow_dispatch' || inputs.target == 'both' || inputs.target == 'dilab-oauth')

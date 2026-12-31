@@ -1,0 +1,204 @@
+/* DI Lab @ PNU — Design Tokens, Resets & Shared UI Primitives (Always Loaded) */
+
+:root {
+  --bg: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #f6f8fb;
+  --bg-muted: #eef2f6;
+  --obsidian: #0b111a;
+  --obsidian-card: #121a26;
+  --obsidian-hover: #182232;
+  --obsidian-border: rgba(148, 163, 184, 0.16);
+  --ink: #0b1320;
+  --ink-secondary: #3e4c63;
+  --ink-muted: #4f5f76;
+  --ink-muted-dark: #94a3b8;
+  --navy: #0a192f;
+  --navy-light: #162e52;
+  --accent: #005bac;
+  --accent-hover: #004687;
+  --accent-soft: rgba(0, 91, 172, 0.08);
+  --accent-dark: #6ba4d9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --display: "Inter", "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --serif: var(--display);
+  --sans: "Inter", "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --max-w: 1200px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--sans);
+  color: var(--ink);
+  background: var(--bg);
+  line-height: 1.65;
+  font-size: 15.5px;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: fixed;
+  left: 12px;
+  top: -100px;
+  z-index: 2000;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--navy);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(10, 25, 47, 0.25);
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus {
+  top: 12px;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+html[lang="ko"] body {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+html[lang="ko"] .quote-text {
+  font-style: normal;
+}
+
+h1,
+h2,
+.page-title,
+.band-title {
+  text-wrap: balance;
+}
+
+@keyframes routeFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.main-content > * {
+  animation: routeFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+.container {
+  max-width: var(--max-w);
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+
+.sim-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--navy);
+  border-radius: 5px;
+  background: var(--navy);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sim-btn.secondary {
+  background: #ffffff;
+  color: var(--navy);
+  border-color: var(--border-strong);
+}
+
+.sim-btn.secondary.active,
+.sim-btn.secondary:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+
+.admin-shell {
+  padding: 36px 24px 64px;
+}
+
+.admin-gate-card {
+  max-width: 680px;
+  margin: 24px auto 40px;
+  padding: 34px 36px;
+  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(15, 41, 66, 0.06);
+}
+
+.admin-gate-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+
+.admin-gate-title {
+  font-family: var(--serif);
+  font-size: 28px;
+  color: var(--navy);
+  margin-bottom: 8px;
+  word-break: keep-all;
+}
+
+.admin-gate-desc {
+  font-size: 14.5px;
+  color: var(--ink-secondary);
+  margin-bottom: 22px;
+  word-break: keep-all;
+}
+
+.admin-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}

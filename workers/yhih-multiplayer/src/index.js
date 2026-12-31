@@ -3,6 +3,14 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { resolveRole, parseAdminLogins, constantTimeEqual } from "../../shared/auth.js";
+import {
+  METALAB_BOOTH_ID_SET,
+  SEED_LAB_ROSTER,
+  validateRosterUpdate,
+  sanitizeCachedRoster,
+  deriveBoothOwnersByBooth,
+  canEditBoothWithRoster
+} from "../../shared/roster.js";
 
 const WORLD_MIN_X = -64;
 const WORLD_MAX_X = 63;
@@ -329,33 +337,19 @@ function buildCorsHeaders(request) {
   };
 }
 
-const OFFICIAL_LAB_MEMBERS = [
-  { nameKo: "강준희", nameEn: "Joonhee Kang", faceFile: "face_uv_01.jpg", boothId: "pi" },
-  { nameKo: "신가흔", nameEn: "Gaheun Shin", faceFile: "face_uv_06.jpg", boothId: "kg" },
-  { nameKo: "손무근", nameEn: "Mugeun Son", faceFile: "face_uv_04.jpg", boothId: "lmo" },
-  { nameKo: "신현지", nameEn: "Hyeonji Shin", faceFile: "face_uv_05.jpg", boothId: "kg" },
-  { nameKo: "이운환", nameEn: "Unhwan Lee", faceFile: "face_uv_07.jpg", boothId: "lime" },
-  { nameKo: "이소윤", nameEn: "Soyun Lee", faceFile: "face_uv_08.jpg", boothId: "sac" },
-  { nameKo: "이성호", nameEn: "Seongho Lee", faceFile: "face_uv_09.jpg", boothId: "aibat" },
-  { nameKo: "김보경", nameEn: "Bokyeong Kim", faceFile: "face_uv_10.jpg", boothId: "kg" },
-  { nameKo: "이희열", nameEn: "Huiyeol Lee", faceFile: "face_uv_11.jpg", boothId: "sac" },
-  { nameKo: "석소현", nameEn: "Sohyun Seok", faceFile: "face_uv_12.jpg", boothId: "kg" },
-  { nameKo: "서혁진", nameEn: "Hyeokjin Seo", faceFile: "face_uv_13.jpg", boothId: "kg" },
-  { nameKo: "진채윤", nameEn: "Chaeyun Jin", faceFile: "face_uv_14.jpg", boothId: "robot" }
-];
-const OFFICIAL_MEMBER_SET = new Set(OFFICIAL_LAB_MEMBERS.map((m) => m.nameKo));
+const ROSTER_CACHE_META_KEY = "roster_cache_v1";
+const ROSTER_TTL_MS = 10 * 60 * 1000;
+const ROSTER_FAILURE_BACKOFF_MS = 60 * 1000;
+const DEFAULT_PUBLISH_BRANCH = "develop";
+const DEFAULT_SITE_CONTENT_ORIGIN = "https://dilab-pnu.github.io";
 
-const METALAB_BOOTH_IDS = new Set(["kg", "robot", "aibat", "lime", "lmo", "sac", "hpc", "pi"]);
-const METALAB_BOOTH_OWNERS = {
-  kg: ["신가흔", "gaheun", "shingaheun", "김보경", "bokyeong", "bbok", "신현지", "hyeonji", "서혁진", "hyeokjin", "석소현", "sohyun"],
-  robot: ["진채윤", "chaeyun", "jinchaeyun"],
-  aibat: ["이성호", "seongho", "leeseongho"],
-  lime: ["이운환", "unhwan", "leeunhwan"],
-  lmo: ["손무근", "mugeun", "mugy", "sonmugeun"],
-  sac: ["이희열", "huiyeol", "polar2251", "이소윤", "soyun"],
-  hpc: ["이희열", "huiyeol", "polar2251"],
-  pi: ["강준희", "profkang", "kangjunhee", "joonheekang"]
-};
+function decodeBase64Utf8(b64) {
+  const clean = String(b64 || "").replace(/\s+/g, "");
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder("utf-8").decode(bytes);
+}
 
 const DEFAULT_GOOGLE_CLIENT_ID = "716572557778-cmtqb2o2krrsru78lcfvfeg07ldii14m.apps.googleusercontent.com";
 function getGoogleClientId(env) {
@@ -502,18 +496,14 @@ async function verifyGithubBearer(request, env) {
   return value;
 }
 
-function canEditBooth(boothId, ghUser, customOwners, linkedMemberName) {
-  if (!ghUser || !ghUser.ok) return false;
-  if (ghUser.isAdmin) return true;
-  const loginK = normKey(ghUser.login);
-  const linkedK = normKey(linkedMemberName || "");
-  const allowed = []
-    .concat(METALAB_BOOTH_OWNERS[boothId] || [])
-    .concat(Array.isArray(customOwners) ? customOwners : []);
-  return allowed.some((k) => {
-    const nk = normKey(k);
-    return nk && (nk === loginK || (linkedK && nk === linkedK));
-  });
+function canEditBooth(boothId, ghUser, customOwners, linkedMemberName, rosterOpt) {
+  return canEditBoothWithRoster(
+    boothId,
+    ghUser,
+    Array.isArray(rosterOpt) ? rosterOpt : SEED_LAB_ROSTER,
+    customOwners,
+    linkedMemberName
+  );
 }
 
 function jsonResponse(request, status, data) {
@@ -608,6 +598,14 @@ export class WorldRoom extends DurableObject {
     this.authorZoneCounts = new Map();
     this.crossAuthorEdits = new Map();
     this.nextEditLogPruneAt = 0;
+    // Lazy roster cache (never fetches externally inside blockConcurrencyWhile)
+    this._rosterMem = null;
+    this._rosterFetchedAt = 0;
+    this._rosterGen = 0;
+    this._refreshSeq = 0;
+    this._lastPersistedRefreshSeq = 0;
+    this._rosterInflight = null;
+    this._rosterRefreshByTok = new Map();
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec(`
         CREATE TABLE IF NOT EXISTS diff_add (
@@ -785,6 +783,187 @@ export class WorldRoom extends DurableObject {
       }
     });
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  getCachedRosterSync() {
+    if (Array.isArray(this._rosterMem) && this._rosterMem.length > 0) {
+      return this._rosterMem;
+    }
+    try {
+      const row = this.sql
+        .exec("SELECT v FROM meta WHERE k = ?", ROSTER_CACHE_META_KEY)
+        .toArray()[0];
+      if (row && row.v) {
+        const parsed = JSON.parse(row.v);
+        const sanitized = sanitizeCachedRoster(parsed && parsed.roster);
+        if (sanitized) {
+          this._rosterMem = sanitized;
+          this._rosterFetchedAt = Number(parsed.fetchedAt) || 0;
+          return sanitized;
+        }
+      }
+    } catch (_) {}
+    return SEED_LAB_ROSTER;
+  }
+
+  persistRosterCache(roster, source) {
+    const nowMs = Date.now();
+    this._rosterGen += 1;
+    this._rosterMem = roster;
+    this._rosterFetchedAt = nowMs;
+    if (!this.isWorldReadOnly()) {
+      this.sql.exec(
+        "INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)",
+        ROSTER_CACHE_META_KEY,
+        JSON.stringify({ roster, fetchedAt: nowMs, source: source || "remote" })
+      );
+    }
+    return nowMs;
+  }
+
+  async getRoster() {
+    const baseline = this.getCachedRosterSync();
+    const nowMs = Date.now();
+    if (this._rosterMem && nowMs - this._rosterFetchedAt < ROSTER_TTL_MS) {
+      return this._rosterMem;
+    }
+    const rawOrigin =
+      this.env && this.env.SITE_CONTENT_ORIGIN !== undefined
+        ? String(this.env.SITE_CONTENT_ORIGIN).trim()
+        : DEFAULT_SITE_CONTENT_ORIGIN;
+    if (!rawOrigin || rawOrigin.toLowerCase() === "none") {
+      return baseline;
+    }
+    if (this._rosterInflight) {
+      try {
+        await this._rosterInflight;
+      } catch (_) {}
+      return this.getCachedRosterSync();
+    }
+
+    const origin = rawOrigin.replace(/\/+$/, "");
+    const fetchUrl = `${origin}/content/people.json`;
+    const startGen = this._rosterGen;
+    const run = (async () => {
+      try {
+        const fetchOpts = { headers: { Accept: "application/json" } };
+        if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+          fetchOpts.signal = AbortSignal.timeout(4000);
+        }
+        const res = await fetch(fetchUrl, fetchOpts);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const peopleJson = await res.json();
+        if (this._rosterGen !== startGen) return;
+        const checked = validateRosterUpdate(peopleJson, this.getCachedRosterSync());
+        if (!checked.ok) throw new Error(checked.error);
+        if (this._rosterGen !== startGen) return;
+        this.persistRosterCache(checked.roster, "site");
+      } catch (_) {
+        // Never overwrite or roll back if a fresher write (e.g. POST /api/roster-refresh) landed while awaiting.
+        if (this._rosterGen !== startGen) return;
+        this._rosterMem = baseline;
+        this._rosterFetchedAt = Date.now() - ROSTER_TTL_MS + ROSTER_FAILURE_BACKOFF_MS;
+      }
+    })();
+
+    this._rosterInflight = run;
+    try {
+      await run;
+    } finally {
+      if (this._rosterInflight === run) this._rosterInflight = null;
+    }
+    return this.getCachedRosterSync();
+  }
+
+  async refreshRosterFromGitHub(ghToken) {
+    const tokKey = await hashTokenKey(ghToken);
+    if (this._rosterRefreshByTok.has(tokKey)) {
+      return this._rosterRefreshByTok.get(tokKey);
+    }
+    const repo = String((this.env && this.env.GITHUB_REPO) || GH_REPO_SLUG).trim() || GH_REPO_SLUG;
+    const branch = String((this.env && this.env.PUBLISH_BRANCH) || DEFAULT_PUBLISH_BRANCH).trim() || DEFAULT_PUBLISH_BRANCH;
+
+    const run = (async () => {
+      const mySeq = ++this._refreshSeq;
+      try {
+        const ghHeaders = {
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "yhih-multiplayer-worker",
+          Authorization: `Bearer ${ghToken}`
+        };
+        const makeFetchOpts = () => {
+          const o = { headers: ghHeaders };
+          if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+            o.signal = AbortSignal.timeout(4000);
+          }
+          return o;
+        };
+        const contentsUrl = `https://api.github.com/repos/${repo}/contents/content/people.json?ref=${encodeURIComponent(branch)}`;
+        const res = await fetch(contentsUrl, makeFetchOpts());
+        if (res.status === 429 || res.status >= 500) {
+          return { ok: false, status: 503, error: `GitHub API 일시 오류 (HTTP ${res.status})` };
+        }
+        if (!res.ok) {
+          return { ok: false, status: 502, error: `GitHub content/people.json 조회 실패 (HTTP ${res.status})` };
+        }
+        const meta = await res.json().catch(() => null);
+        let contentB64 = meta && typeof meta.content === "string" ? meta.content : "";
+        if (!contentB64 && meta && meta.sha) {
+          const blobRes = await fetch(
+            `https://api.github.com/repos/${repo}/git/blobs/${encodeURIComponent(meta.sha)}`,
+            makeFetchOpts()
+          );
+          if (blobRes.status === 429 || blobRes.status >= 500) {
+            return { ok: false, status: 503, error: `GitHub Blob API 일시 오류 (HTTP ${blobRes.status})` };
+          }
+          if (!blobRes.ok) {
+            return { ok: false, status: 502, error: `GitHub Blob 조회 실패 (HTTP ${blobRes.status})` };
+          }
+          const blobJson = await blobRes.json().catch(() => null);
+          contentB64 = blobJson && typeof blobJson.content === "string" ? blobJson.content : "";
+        }
+        if (!contentB64) {
+          return { ok: false, status: 502, error: "content/people.json 본문이 비어 있습니다." };
+        }
+
+        let peopleJson = null;
+        try {
+          peopleJson = JSON.parse(decodeBase64Utf8(contentB64));
+        } catch (_) {
+          return { ok: false, status: 422, error: "content/people.json JSON 파싱 실패" };
+        }
+
+        const checked = validateRosterUpdate(peopleJson, this.getCachedRosterSync());
+        if (!checked.ok) {
+          return { ok: false, status: 422, error: checked.error };
+        }
+        if (this.isWorldReadOnly()) {
+          return { ok: false, status: 503, error: "월드 이관 작업 중 읽기 전용 상태입니다." };
+        }
+        if (mySeq < this._lastPersistedRefreshSeq) {
+          return {
+            ok: true,
+            roster: this.getCachedRosterSync(),
+            refreshedAt: this._rosterFetchedAt,
+            superseded: true
+          };
+        }
+        this._lastPersistedRefreshSeq = mySeq;
+        // Persist projected whitelist roster ONLY; NEVER delete rows from member_links.
+        const refreshedAt = this.persistRosterCache(checked.roster, "github");
+        return { ok: true, roster: checked.roster, refreshedAt };
+      } catch (err) {
+        return { ok: false, status: 503, error: `GitHub 로스터 갱신 중 네트워크 오류: ${(err && err.message) || err}` };
+      }
+    })();
+
+    this._rosterRefreshByTok.set(tokKey, run);
+    try {
+      return await run;
+    } finally {
+      if (this._rosterRefreshByTok.get(tokKey) === run) this._rosterRefreshByTok.delete(tokKey);
+    }
   }
 
   getWorldMeta() {
@@ -2034,18 +2213,20 @@ export class WorldRoom extends DurableObject {
     }
 
     if (url.pathname === "/api/member-links" && request.method === "GET") {
+      const roster = await this.getRoster();
+      const rosterSet = new Set(roster.map((m) => m.nameKo));
       const rows = this.sql.exec("SELECT member_name, gh_login, linked_at FROM member_links").toArray();
       const byLogin = {};
       const byMember = {};
       for (const r of rows) {
-        if (!OFFICIAL_MEMBER_SET.has(r.member_name)) continue;
-        const lk = normKey(r.gh_login);
+        if (!rosterSet.has(r.member_name)) continue;
+        const lk = String(r.gh_login || "").trim().toLowerCase();
         byLogin[lk] = r.member_name;
         byMember[r.member_name] = r.gh_login;
       }
       return jsonResponse(request, 200, {
         ok: true,
-        roster: OFFICIAL_LAB_MEMBERS,
+        roster,
         byLogin,
         byMember
       });
@@ -2063,6 +2244,8 @@ export class WorldRoom extends DurableObject {
       } catch (_) {
         return jsonResponse(request, 400, { error: "Invalid JSON" });
       }
+      const roster = await this.getRoster();
+      const rosterSet = new Set(roster.map((m) => m.nameKo));
       if (this.isWorldReadOnly()) {
         return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
       }
@@ -2073,19 +2256,22 @@ export class WorldRoom extends DurableObject {
         if (!ghUser.isAdmin) {
           return jsonResponse(request, 403, { error: "연동 해제는 관리자만 가능합니다." });
         }
-        if (!OFFICIAL_MEMBER_SET.has(memberName)) {
+        const existingLinked = this.sql
+          .exec("SELECT member_name FROM member_links WHERE member_name = ?", memberName)
+          .toArray()[0];
+        if (!rosterSet.has(memberName) && !existingLinked) {
           return jsonResponse(request, 400, { error: "등록된 연구실 멤버 이름이 아닙니다." });
         }
         this.sql.exec("DELETE FROM member_links WHERE member_name = ?", memberName);
       } else {
-        if (!OFFICIAL_MEMBER_SET.has(memberName)) {
+        if (!rosterSet.has(memberName)) {
           return jsonResponse(request, 400, { error: "연구실 공식 명단에 있는 이름만 연동할 수 있습니다." });
         }
-        const loginKey = normKey(ghUser.login);
+        const loginKey = String(ghUser.login || "").trim().toLowerCase();
         const existingByMember = this.sql
           .exec("SELECT gh_login FROM member_links WHERE member_name = ?", memberName)
           .toArray()[0];
-        if (existingByMember && normKey(existingByMember.gh_login) !== loginKey) {
+        if (existingByMember && String(existingByMember.gh_login || "").trim().toLowerCase() !== loginKey) {
           return jsonResponse(request, 409, {
             error: `${memberName}님은 이미 @${existingByMember.gh_login} 계정에 연동되어 있습니다. 잘못 등록된 경우 관리자에게 문의하세요.`
           });
@@ -2093,11 +2279,16 @@ export class WorldRoom extends DurableObject {
         const allLinkRows = this.sql
           .exec("SELECT member_name, gh_login FROM member_links")
           .toArray();
-        const existingByLogin = allLinkRows.find((r) => normKey(r.gh_login) === loginKey);
+        const existingByLogin = allLinkRows.find((r) => String(r.gh_login || "").trim().toLowerCase() === loginKey);
         if (existingByLogin && existingByLogin.member_name !== memberName) {
-          return jsonResponse(request, 409, {
-            error: `현재 계정은 이미 '${existingByLogin.member_name}'님으로 연동되어 있습니다. 변경은 관리자에게 문의하세요.`
-          });
+          if (!rosterSet.has(existingByLogin.member_name)) {
+            // Release stale orphan link whose previous Korean name is no longer in the active roster (e.g. typo fix / rename).
+            this.sql.exec("DELETE FROM member_links WHERE member_name = ?", existingByLogin.member_name);
+          } else {
+            return jsonResponse(request, 409, {
+              error: `현재 계정은 이미 '${existingByLogin.member_name}'님으로 연동되어 있습니다. 변경은 관리자에게 문의하세요.`
+            });
+          }
         }
         this.sql.exec(
           "INSERT OR REPLACE INTO member_links (member_name, gh_login, linked_at) VALUES (?, ?, ?)",
@@ -2111,11 +2302,37 @@ export class WorldRoom extends DurableObject {
       const byLogin = {};
       const byMember = {};
       for (const r of rows) {
-        if (!OFFICIAL_MEMBER_SET.has(r.member_name)) continue;
-        byLogin[normKey(r.gh_login)] = r.member_name;
+        if (!rosterSet.has(r.member_name)) continue;
+        byLogin[String(r.gh_login || "").trim().toLowerCase()] = r.member_name;
         byMember[r.member_name] = r.gh_login;
       }
-      return jsonResponse(request, 200, { ok: true, memberName, ghLogin: ghUser.login, byLogin, byMember });
+      return jsonResponse(request, 200, { ok: true, memberName, ghLogin: ghUser.login, roster, byLogin, byMember });
+    }
+
+    if (url.pathname === "/api/roster-refresh" && request.method === "POST") {
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
+      }
+      const auth = request.headers.get("Authorization") || "";
+      const m = auth.match(/^Bearer\s+(.+)$/i);
+      const token = m ? m[1].trim() : "";
+      const ghUser = await verifyGithubBearer(request, this.env);
+      if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
+      if (!this.checkRateLimit(`roster_refresh:${String(ghUser.login || "").toLowerCase()}`, "roster_refresh", 10, 60000)) {
+        return jsonResponse(request, 429, { ok: false, error: "로스터 갱신 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." });
+      }
+
+      // Never trust any client-supplied payload or SHA; fetch content/people.json directly from GitHub PUBLISH_BRANCH.
+      const res = await this.refreshRosterFromGitHub(token);
+      if (!res.ok) {
+        return jsonResponse(request, res.status || 502, { ok: false, error: res.error });
+      }
+      return jsonResponse(request, 200, {
+        ok: true,
+        count: res.roster.length,
+        roster: res.roster,
+        refreshedAt: res.refreshedAt
+      });
     }
 
     if (url.pathname === "/api/worlds" && request.method === "GET") {
@@ -2393,7 +2610,12 @@ export class WorldRoom extends DurableObject {
           updatedAt: r.updated_at || 0
         };
       }
-      return jsonResponse(request, 200, { ok: true, booths, defaultOwners: METALAB_BOOTH_OWNERS });
+      const roster = await this.getRoster();
+      return jsonResponse(request, 200, {
+        ok: true,
+        booths,
+        defaultOwners: deriveBoothOwnersByBooth(roster)
+      });
     }
 
     if (url.pathname === "/api/metalab-booths" && request.method === "POST") {
@@ -2409,9 +2631,10 @@ export class WorldRoom extends DurableObject {
         return jsonResponse(request, 400, { error: "Invalid JSON" });
       }
       const boothId = String((data && data.boothId) || "").trim().toLowerCase();
-      if (!METALAB_BOOTH_IDS.has(boothId)) {
+      if (!METALAB_BOOTH_ID_SET.has(boothId)) {
         return jsonResponse(request, 400, { error: "유효하지 않은 부스 ID입니다." });
       }
+      const roster = await this.getRoster();
       const existing = this.sql
         .exec("SELECT owners_json FROM metalab_booths WHERE booth_id = ?", boothId)
         .toArray()[0];
@@ -2419,12 +2642,13 @@ export class WorldRoom extends DurableObject {
       if (existing && existing.owners_json) {
         try { existingOwners = JSON.parse(existing.owners_json); } catch (_) {}
       }
+      const ghLoginExact = String(ghUser.login || "").trim().toLowerCase();
       const linkedRow = this.sql
         .exec("SELECT member_name, gh_login FROM member_links")
         .toArray()
-        .find((r) => normKey(r.gh_login) === normKey(ghUser.login));
+        .find((r) => String(r.gh_login || "").trim().toLowerCase() === ghLoginExact);
       const linkedMemberName = linkedRow ? linkedRow.member_name : "";
-      if (!canEditBooth(boothId, ghUser, existingOwners, linkedMemberName)) {
+      if (!canEditBooth(boothId, ghUser, existingOwners, linkedMemberName, roster)) {
         return jsonResponse(request, 403, { error: "해당 연구존 담당자 또는 관리자만 부스를 수정할 수 있습니다." });
       }
       const rawItems = Array.isArray(data.items) ? data.items : [];
@@ -3758,6 +3982,7 @@ export default {
       url.pathname === "/api/ws-ticket" ||
       url.pathname === "/api/guest-logs" ||
       url.pathname === "/api/member-links" ||
+      url.pathname === "/api/roster-refresh" ||
       url.pathname === "/api/worlds" ||
       url.pathname === "/api/econ" ||
       url.pathname === "/api/metalab-booths"

@@ -11,6 +11,8 @@ workers_dev = true
 [vars]
 GITHUB_ORG = "dilab-pnu"
 GITHUB_REPO = "dilab-pnu/dilab-pnu.github.io"
+PUBLISH_BRANCH = "develop"
+SITE_CONTENT_ORIGIN = "https://dilab-pnu.github.io"
 EDITORS_TEAM = "website-editors"
 GOOGLE_CLIENT_ID = "716572557778-cmtqb2o2krrsru78lcfvfeg07ldii14m.apps.googleusercontent.com"
 ADMIN_LOGINS = ""

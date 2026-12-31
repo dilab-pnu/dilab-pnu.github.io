@@ -1,0 +1,559 @@
+{
+  "pi": {
+    "id": "joonhee-kang",
+    "faceUv": "assets/face_uv_01.jpg",
+    "boothIds": [
+      "pi"
+    ],
+    "active": true,
+    "nameEn": "Joonhee Kang",
+    "nameKo": "강준희",
+    "roleEn": "Principal Investigator · Associate Professor",
+    "roleKo": "연구실 지도교수 · 부교수",
+    "deptEn": "Department of Nanoenergy Engineering & Dept. of Nano Fusion Technology, Pusan National University",
+    "deptKo": "부산대학교 나노에너지공학과 / 나노융합기술학과",
+    "officeEn": "Room 101, Samsung Industry-University Cooperation Bldg.",
+    "officeKo": "부산대학교 삼성산학협력관 101호",
+    "office": "Room 101, Samsung Industry-University Cooperation Bldg.",
+    "email": "j.kang@pusan.ac.kr",
+    "photo": "assets/members_01.webp?v=pi3",
+    "keywordsEn": [
+      "AI Materials Design",
+      "Universal MLIP",
+      "Virtual Self-Driving Lab",
+      "First-Principles DFT"
+    ],
+    "keywordsKo": [
+      "AI 기반 소재 설계",
+      "범용 머신러닝 포텐셜(MLIP)",
+      "가상 자율실험실 (SDL)",
+      "제1원리 DFT"
+    ],
+    "careerEn": [
+      "2022 – Present · Professor, Dept. of Nanoenergy Engineering / Dept. of Nano Fusion Technology, Pusan National University",
+      "2018 – 2022 · Senior Researcher, Korea Institute of Energy Research (KIER)"
+    ],
+    "careerKo": [
+      "2022 – 현재 · 부산대학교 나노에너지공학과 / 나노융합기술학과 교수",
+      "2018 – 2022 · 한국에너지기술연구원 (KIER) 선임연구원"
+    ],
+    "educationEn": [
+      "2016 · Ph.D. in Energy Systems Engineering, DGIST",
+      "2012 · B.S. in Physics, University of Seoul"
+    ],
+    "educationKo": [
+      "2016 · 대구경북과학기술원(DGIST) 에너지시스템공학 박사",
+      "2012 · 서울시립대학교 물리학 학사"
+    ],
+    "links": [
+      {
+        "label": "OpenAlex Profile",
+        "url": "https://openalex.org/authors/A5019907897"
+      }
+    ]
+  },
+  "memberGroups": [
+    {
+      "titleEn": "Ph.D. Students",
+      "titleKo": "박사과정",
+      "members": [
+        {
+          "id": "minkyung-kim",
+          "name": "Min Kyung Kim",
+          "nameKo": "김민경",
+          "aliases": [
+            "Min Kyung Kim"
+          ],
+          "role": "Ph.D. Student, Dept. of Nano Fusion Technology (with KIER)",
+          "roleKo": "박사과정, 나노융합기술학과 (한국에너지기술연구원 학연)",
+          "photo": "assets/members_02.webp?v=bg8",
+          "keywordsEn": [
+            "Dry Thick Electrodes",
+            "Fluorine-Free Binders",
+            "Battery Manufacturing"
+          ],
+          "keywordsKo": [
+            "건식 후막 전극",
+            "비불소계 바인더",
+            "이차전지 공정"
+          ],
+          "educationEn": [
+            "Ph.D. Candidate, Dept. of Nano Fusion Technology, Pusan National University",
+            "Joint Researcher, Korea Institute of Energy Research (KIER)"
+          ],
+          "educationKo": [
+            "부산대학교 나노융합기술학과 박사과정",
+            "한국에너지기술연구원(KIER) 학연과정 연구원"
+          ],
+          "faceUv": "",
+          "boothIds": [],
+          "active": false
+        },
+        {
+          "id": "yeongsik-hwa",
+          "name": "Yeongsik Hwa",
+          "nameKo": "화영식",
+          "aliases": [
+            "Yeongsik Hwa"
+          ],
+          "role": "Ph.D. Student, Dept. of Nano Fusion Technology (with KICET)",
+          "roleKo": "박사과정, 나노융합기술학과 (한국세라믹기술원 학연)",
+          "photo": "assets/members_03.webp?v=bg8",
+          "keywordsEn": [
+            "2D Chalcogenide Sensors",
+            "Gas Adsorption DFT",
+            "Heterostructures"
+          ],
+          "keywordsKo": [
+            "2차원 칼코제나이드 센서",
+            "기체 흡착 DFT",
+            "복합 나노소재"
+          ],
+          "educationEn": [
+            "Ph.D. Candidate, Dept. of Nano Fusion Technology, Pusan National University",
+            "Joint Researcher, Korea Institute of Ceramic Engineering and Technology (KICET)"
+          ],
+          "educationKo": [
+            "부산대학교 나노융합기술학과 박사과정",
+            "한국세라믹기술원(KICET) 학연과정 연구원"
+          ],
+          "faceUv": "",
+          "boothIds": [],
+          "active": false
+        }
+      ]
+    },
+    {
+      "titleEn": "Integrated M.S. / Ph.D. Students",
+      "titleKo": "석박사통합과정",
+      "members": [
+        {
+          "id": "gaheun-shin",
+          "name": "Gaheun Shin (Lab Head)",
+          "nameKo": "신가흔 (Lab Head)",
+          "aliases": [
+            "Gaheun Shin"
+          ],
+          "role": "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
+          "roleKo": "석박사통합과정, 나노융합기술학과",
+          "photo": "assets/members_06.webp?v=bg8",
+          "keywordsEn": [
+            "LLM Literature Mining",
+            "Battery Life Prediction",
+            "Proton Electrolytes"
+          ],
+          "keywordsKo": [
+            "LLM 문헌 마이닝",
+            "배터리 수명 예측 AI",
+            "프로톤 세라믹 전해질"
+          ],
+          "educationEn": [
+            "Lab Head · Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          "educationKo": [
+            "Lab Head · 부산대학교 나노융합기술학과 석박사통합과정"
+          ],
+          "faceUv": "assets/face_uv_06.jpg",
+          "boothIds": [
+            "kg"
+          ],
+          "active": true
+        },
+        {
+          "id": "mugeun-son",
+          "name": "Mu Geun Son",
+          "nameKo": "손무근",
+          "aliases": [
+            "Mu Geun Son"
+          ],
+          "role": "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
+          "roleKo": "석박사통합과정, 나노융합기술학과",
+          "photo": "assets/members_04.webp?v=bg8",
+          "keywordsEn": [
+            "Li-Excess Cathodes",
+            "Zn-Ion Batteries",
+            "Perovskite Growth DFT"
+          ],
+          "keywordsKo": [
+            "리튬 과잉 양극소재",
+            "수계 아연전지",
+            "페로브스카이트 결정성장"
+          ],
+          "educationEn": [
+            "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          "educationKo": [
+            "부산대학교 나노융합기술학과 석박사통합과정"
+          ],
+          "faceUv": "assets/face_uv_04.jpg",
+          "boothIds": [
+            "lmo"
+          ],
+          "active": true
+        },
+        {
+          "id": "hyeonji-shin",
+          "name": "Hyeonji Shin",
+          "nameKo": "신현지",
+          "aliases": [
+            "Hyeon Ji Shin",
+            "Hyeonji Shin"
+          ],
+          "role": "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
+          "roleKo": "석박사통합과정, 나노융합기술학과",
+          "photo": "assets/members_05.webp?v=bg8",
+          "keywordsEn": [
+            "Gas Sensing Catalysis",
+            "Cathode Degradation",
+            "Knowledge Graphs"
+          ],
+          "keywordsKo": [
+            "촉매·가스센서 계면",
+            "양극 열화 메커니즘",
+            "소재 지식그래프"
+          ],
+          "educationEn": [
+            "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          "educationKo": [
+            "부산대학교 나노융합기술학과 석박사통합과정"
+          ],
+          "faceUv": "assets/face_uv_05.jpg",
+          "boothIds": [
+            "kg"
+          ],
+          "active": true
+        },
+        {
+          "id": "unhwan-lee",
+          "name": "Un Hwan Lee",
+          "nameKo": "이운환",
+          "aliases": [
+            "Un Hwan Lee"
+          ],
+          "role": "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology",
+          "roleKo": "석박사통합과정, 나노융합기술학과",
+          "photo": "assets/members_07.webp?v=bg8",
+          "keywordsEn": [
+            "Computational Materials Science",
+            "Machine Learning Potentials",
+            "AI-driven Materials Design"
+          ],
+          "keywordsKo": [
+            "계산 재료과학",
+            "머신러닝 포텐셜",
+            "AI 기반 소재 설계"
+          ],
+          "educationEn": [
+            "Integrated M.S./Ph.D. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          "educationKo": [
+            "부산대학교 나노융합기술학과 석박사통합과정"
+          ],
+          "faceUv": "assets/face_uv_07.jpg",
+          "boothIds": [
+            "lime"
+          ],
+          "active": true
+        }
+      ]
+    },
+    {
+      "titleEn": "Integrated B.S. / M.S. Students",
+      "titleKo": "학석사연계과정",
+      "members": [
+        {
+          "id": "soyun-lee",
+          "name": "Soyun Lee",
+          "nameKo": "이소윤",
+          "aliases": [
+            "Soyun Lee"
+          ],
+          "role": "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
+          "roleKo": "학석사연계과정, 나노융합기술학과",
+          "photo": "assets/members_08.webp?v=bg8",
+          "keywordsEn": [
+            "Single-Atom Catalysts",
+            "Li-Sulfur Cathodes",
+            "Strain Engineering"
+          ],
+          "keywordsKo": [
+            "단일원자(Co-N4) 촉매",
+            "리튬-황 양극체",
+            "국소 변형 공학"
+          ],
+          "educationEn": [
+            "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          "educationKo": [
+            "부산대학교 나노융합기술학과 학석사연계과정"
+          ],
+          "faceUv": "assets/face_uv_08.jpg",
+          "boothIds": [
+            "sac"
+          ],
+          "active": true
+        },
+        {
+          "id": "seongho-lee",
+          "name": "Seongho Lee",
+          "nameKo": "이성호",
+          "aliases": [
+            "Seongho Lee"
+          ],
+          "role": "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
+          "roleKo": "학석사연계과정, 나노융합기술학과",
+          "photo": "assets/members_09.webp?v=bg8",
+          "keywordsEn": [
+            "Attention Battery SOH",
+            "Carbon Electrocatalysis",
+            "Calcium Storage DFT"
+          ],
+          "keywordsKo": [
+            "어텐션 배터리 수명예측",
+            "탄소 전기화학 촉매",
+            "칼슘이온 저장 DFT"
+          ],
+          "educationEn": [
+            "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          "educationKo": [
+            "부산대학교 나노융합기술학과 학석사연계과정"
+          ],
+          "faceUv": "assets/face_uv_09.jpg",
+          "boothIds": [
+            "aibat"
+          ],
+          "active": true
+        },
+        {
+          "id": "bokyeong-kim",
+          "name": "Bokyeong Kim",
+          "nameKo": "김보경",
+          "aliases": [
+            "Bokyeong Kim"
+          ],
+          "role": "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
+          "roleKo": "학석사연계과정, 나노융합기술학과",
+          "photo": "assets/members_10.webp?v=bg8",
+          "keywordsEn": [
+            "Pd Nanowire Sensors",
+            "NO2 Chemiresistors",
+            "Surface Charge Transfer"
+          ],
+          "keywordsKo": [
+            "나노와이어 H2 센서",
+            "NO2 가스센서 메커니즘",
+            "표면 전하이동 DFT"
+          ],
+          "educationEn": [
+            "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          "educationKo": [
+            "부산대학교 나노융합기술학과 학석사연계과정"
+          ],
+          "faceUv": "assets/face_uv_10.jpg",
+          "boothIds": [
+            "kg"
+          ],
+          "active": true
+        },
+        {
+          "id": "huiyeol-lee",
+          "name": "Huiyeol Lee",
+          "nameKo": "이희열",
+          "aliases": [
+            "Huiyeol Lee"
+          ],
+          "role": "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology",
+          "roleKo": "학석사연계과정, 나노융합기술학과",
+          "photo": "assets/members_11.webp?v=bg8",
+          "keywordsEn": [
+            "Dry Electrode Chemistry",
+            "Li Anode Stabilization",
+            "AI Material Agents"
+          ],
+          "keywordsKo": [
+            "건식전극 계면화학",
+            "리튬 음극 안정화",
+            "AI 소재 에이전트"
+          ],
+          "educationEn": [
+            "Integrated B.S./M.S. Student, Dept. of Nano Fusion Technology, PNU"
+          ],
+          "educationKo": [
+            "부산대학교 나노융합기술학과 학석사연계과정"
+          ],
+          "faceUv": "assets/face_uv_11.jpg",
+          "boothIds": [
+            "sac",
+            "hpc"
+          ],
+          "active": true
+        }
+      ]
+    },
+    {
+      "titleEn": "Undergraduate Researchers (B.S. Students)",
+      "titleKo": "학부연구생",
+      "members": [
+        {
+          "id": "sohyun-suk",
+          "name": "Sohyun Suk",
+          "nameKo": "석소현",
+          "aliases": [
+            "Sohyun Suk",
+            "Sohyun Seok"
+          ],
+          "role": "B.S. Student, School of Transdisciplinary Engineering",
+          "roleKo": "학사과정, 융합공학부",
+          "photo": "assets/members_12.webp?v=bg8",
+          "keywordsEn": [
+            "Computational Materials",
+            "DFT Modeling"
+          ],
+          "keywordsKo": [
+            "전산재료과학",
+            "DFT 전산모사"
+          ],
+          "educationEn": [
+            "B.S. Student, School of Transdisciplinary Engineering, Pusan National University"
+          ],
+          "educationKo": [
+            "부산대학교 융합공학부 학사과정"
+          ],
+          "faceUv": "assets/face_uv_12.jpg",
+          "boothIds": [
+            "kg"
+          ],
+          "active": true
+        },
+        {
+          "id": "hyeokjin-seo",
+          "name": "Hyeok Jin Seo",
+          "nameKo": "서혁진",
+          "aliases": [
+            "Hyeok Jin Seo"
+          ],
+          "role": "B.S. Student, School of Transdisciplinary Engineering",
+          "roleKo": "학사과정, 융합공학부",
+          "photo": "assets/members_13.webp?v=bg8",
+          "keywordsEn": [
+            "Machine Learning Potentials",
+            "Energy Materials"
+          ],
+          "keywordsKo": [
+            "머신러닝 포텐셜",
+            "에너지 소재 데이터"
+          ],
+          "educationEn": [
+            "B.S. Student, School of Transdisciplinary Engineering, Pusan National University"
+          ],
+          "educationKo": [
+            "부산대학교 융합공학부 학사과정"
+          ],
+          "faceUv": "assets/face_uv_13.jpg",
+          "boothIds": [
+            "kg"
+          ],
+          "active": true
+        },
+        {
+          "id": "chaeyun-jin",
+          "name": "Chaeyun Jin",
+          "nameKo": "진채윤",
+          "aliases": [
+            "Chaeyun Jin"
+          ],
+          "role": "B.S. Student, Dept. of Chemical & Biomolecular Engineering",
+          "roleKo": "학사과정, 화공생명공학과",
+          "photo": "assets/members_14.webp?v=bg9",
+          "faceUv": "assets/face_uv_14.jpg",
+          "keywordsEn": [
+            "AI Materials Discovery",
+            "Computational Chemistry"
+          ],
+          "keywordsKo": [
+            "AI 소재 탐색",
+            "계산화학"
+          ],
+          "educationEn": [
+            "B.S. Student, Dept. of Chemical & Biomolecular Engineering, Pusan National University"
+          ],
+          "educationKo": [
+            "부산대학교 화공생명공학과 학사과정"
+          ],
+          "boothIds": [
+            "robot"
+          ],
+          "active": true
+        }
+      ]
+    }
+  ],
+  "alumni": [
+    {
+      "id": "yewon-yang",
+      "name": "Yewon Yang",
+      "nameKo": "양예원",
+      "degree": "M.S.",
+      "degreeKo": "석사",
+      "position": "LG Innotek",
+      "positionKo": "LG이노텍"
+    },
+    {
+      "id": "seonhye-park",
+      "name": "Seonhye Park",
+      "nameKo": "박선혜",
+      "degree": "M.S.",
+      "degreeKo": "석사",
+      "position": "—",
+      "positionKo": "—"
+    },
+    {
+      "id": "jin-seok-lee",
+      "name": "Jin Seok Lee",
+      "nameKo": "이진석",
+      "degree": "B.S.",
+      "degreeKo": "학사",
+      "position": "SK On",
+      "positionKo": "SK온"
+    },
+    {
+      "id": "hoseong-kim",
+      "name": "Hoseong Kim",
+      "nameKo": "김호성",
+      "degree": "B.S.",
+      "degreeKo": "학사",
+      "position": "LG Energy Solution",
+      "positionKo": "LG에너지솔루션"
+    },
+    {
+      "id": "kyungjun-yoon",
+      "name": "Kyungjun Yoon",
+      "nameKo": "윤경준",
+      "degree": "B.S.",
+      "degreeKo": "학사",
+      "position": "Samsung SDI",
+      "positionKo": "삼성SDI"
+    },
+    {
+      "id": "nagyeong-kwon",
+      "name": "Nagyeong Kwon",
+      "nameKo": "권나경",
+      "degree": "B.S.",
+      "degreeKo": "학사",
+      "position": "SK hynix",
+      "positionKo": "SK하이닉스"
+    },
+    {
+      "id": "suyeon-kim",
+      "name": "Suyeon Kim",
+      "nameKo": "김수연",
+      "degree": "B.S.",
+      "degreeKo": "학사",
+      "position": "KTL",
+      "positionKo": "한국산업기술시험원 (KTL)"
+    }
+  ]
+}

@@ -17,6 +17,102 @@
   const PUBLISH_BRANCH = CFG.publishBranch || "develop";
   const EDITORS_TEAM = CFG.editorsTeam || "website-editors";
   const SITE_ORIGIN = String(CFG.siteOrigin || "https://dilab-pnu.github.io").replace(/\/+$/, "");
+  const YHIH_API_ORIGIN = String(CFG.yhihApiOrigin || "").replace(/\/+$/, "");
+
+  const CONTENT_DOMAINS =
+    (window.DILabContent && window.DILabContent.ALL_DOMAINS) ||
+    ["site", "people", "publications", "news", "research", "photos", "software", "games"];
+  const DOMAIN_FILES =
+    (window.DILabContent && window.DILabContent.DOMAIN_FILES) || {
+      site: "content/site.json",
+      people: "content/people.json",
+      publications: "content/publications.json",
+      news: "content/news.json",
+      research: "content/research.json",
+      photos: "content/photos.json",
+      software: "content/software.json",
+      games: "content/games.json"
+    };
+  const DOMAIN_KEYS =
+    (window.DILabContent && window.DILabContent.DOMAIN_KEYS) || {
+      site: ["home", "location", "siteCopy", "quotes"],
+      people: ["pi", "memberGroups", "alumni"],
+      publications: ["publications", "covers"],
+      news: ["news"],
+      research: ["researchAreas"],
+      photos: ["photos"],
+      software: ["software"],
+      games: ["games"]
+    };
+  const METALAB_BOOTH_OPTIONS = [
+    { id: "kg", label: "01 지식그래프 (kg)" },
+    { id: "robot", label: "02 로봇팔 (robot)" },
+    { id: "aibat", label: "03 배터리 AI (aibat)" },
+    { id: "lime", label: "04 액체전해질 (lime)" },
+    { id: "lmo", label: "05 리튬과잉 양극 (lmo)" },
+    { id: "sac", label: "06 단일원자 촉매 (sac)" },
+    { id: "hpc", label: "HPC 서버존 (hpc)" },
+    { id: "pi", label: "지도교수실 (pi)" }
+  ];
+  const KNOWN_METALAB_BOOTH_SET = new Set(METALAB_BOOTH_OPTIONS.map((b) => b.id));
+  const SAFE_FACE_UV_RE = /^(?:assets\/(?:uploads\/)?)?face_uv_[a-zA-Z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp)$/;
+
+  function normRosterKo(s) {
+    return String(s || "")
+      .replace(/\s*\([^)]*\)\s*/g, "")
+      .replace(/[\s_-]+/g, "")
+      .toLowerCase();
+  }
+
+  function makeUniqueNewsId(dateStr, titleStr, D) {
+    const digits = String(dateStr || "").replace(/[^0-9]/g, "").slice(0, 8);
+    const asciiSlug = String(titleStr || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 28);
+    const base = `news-${digits || Date.now().toString(36)}${asciiSlug ? `-${asciiSlug}` : ""}`;
+    const used = new Set(
+      ((D && Array.isArray(D.news) ? D.news : []) || [])
+        .map((n) => (n && n.id ? String(n.id) : ""))
+        .filter(Boolean)
+    );
+    if (!used.has(base)) return base;
+    let suffix = 2;
+    while (used.has(`${base}-${suffix}`)) suffix += 1;
+    return `${base}-${suffix}`;
+  }
+
+  function slugifyMemberId(nameEn, fallback) {
+    const clean = String(nameEn || "")
+      .replace(/\s*\([^)]*\)\s*/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    return clean || fallback || `member-${Date.now().toString(36)}`;
+  }
+
+  function makeUniqueMemberId(nameEn, D, excludeMember) {
+    const base = slugifyMemberId(nameEn, `member-${Date.now().toString(36)}`);
+    const used = new Set();
+    if (D && D.pi && D.pi !== excludeMember && D.pi.id) used.add(String(D.pi.id));
+    for (const grp of (D && Array.isArray(D.memberGroups) ? D.memberGroups : [])) {
+      for (const m of (grp && Array.isArray(grp.members) ? grp.members : [])) {
+        if (m && m !== excludeMember && m.id) used.add(String(m.id));
+      }
+    }
+    for (const a of (D && Array.isArray(D.alumni) ? D.alumni : [])) {
+      if (a && a !== excludeMember && a.id) used.add(String(a.id));
+    }
+    if (!used.has(base)) return base;
+    let suffix = 2;
+    while (used.has(`${base}-${suffix}`)) suffix += 1;
+    return `${base}-${suffix}`;
+  }
+
+  function parseGameOrder(v) {
+    return v !== "" && v != null && Number.isFinite(Number(v)) ? Number(v) : 999;
+  }
 
   function getOAuthRelayUrl() {
     if (window.DILabUtil && typeof window.DILabUtil.getOAuthRelayUrl === "function") {
@@ -123,12 +219,14 @@
     token: "",
     repo: REPO_SLUG,
     branch: PUBLISH_BRANCH,
-    baseDataSha: "",
+    baseDomainShas: {},
+    baseDomainText: {},
+    loadedDomains: [],
     syncFailed: false,
     user: null, // { login, avatar_url, name }
     role: "none", // maintainer | editor | pending_org | external
     requestSubmitted: false,
-    tab: "publications", // publications | news | members | photos | site | access
+    tab: "publications", // publications | news | members | photos | site | games | access | visitors
     siteSubTab: "home_copy", // home_copy | quotes | research | pi | covers | software
     editingSwKey: "atmos", // atmos | kangd3
     dirty: false,
@@ -159,6 +257,7 @@
 
   let activeRerender = null;
   let activeOAuthPopup = null;
+  let activePublishSeq = 0;
 
   function setBanner(msg, type) {
     adminState.statusMsg = msg;
@@ -176,7 +275,7 @@
     if (adminState.token) {
       headers.Authorization = `Bearer ${adminState.token}`;
     }
-    const res = await fetch(`https://api.github.com${path}`, Object.assign({}, opts, { headers }));
+    const res = await fetch(`https://api.github.com${path}`, Object.assign({ cache: "no-store" }, opts, { headers }));
     let json = null;
     const txt = await res.text();
     try {
@@ -195,7 +294,9 @@
   function resetAdminAuthState() {
     adminState.stage = "logged_out";
     adminState.token = "";
-    adminState.baseDataSha = "";
+    adminState.baseDomainShas = {};
+    adminState.baseDomainText = {};
+    adminState.loadedDomains = [];
     adminState.syncFailed = false;
     adminState.user = null;
     adminState.role = "none";
@@ -266,8 +367,9 @@
     window.location.assign(`${relay.replace(/\/+$/, "")}/auth?origin=${encodeURIComponent(window.location.origin)}&next=admin`);
   }
 
-  async function authenticateWithToken(rawToken, rerender) {
+  async function authenticateWithToken(rawToken, rerender, authOpts) {
     const cleanTok = String(rawToken || "").trim();
+    const clearLocalDrafts = Boolean(authOpts && authOpts.clearLocalDrafts);
     const startGen = window.DILabAuth && typeof window.DILabAuth.getAuthGen === "function" ? window.DILabAuth.getAuthGen() : 0;
     const isStale = () => window.DILabAuth && typeof window.DILabAuth.getAuthGen === "function" && window.DILabAuth.getAuthGen() !== startGen;
     if (!cleanTok) {
@@ -398,35 +500,64 @@
       adminState.visitsError = "";
       adminState.visitsData = null;
       adminState.syncFailed = false;
-      adminState.baseDataSha = "";
+      adminState.baseDomainShas = {};
+      adminState.baseDomainText = {};
+      adminState.loadedDomains = [];
 
-      // Sync freshest js/data.js from GitHub and retain SHA for optimistic locking
+      // Sync freshest content/*.json domains directly from GitHub and retain per-file SHAs for optimistic locking
       try {
-        const fileData = await ghFetch(
-          `/repos/${REPO_SLUG}/contents/js/data.js?ref=${encodeURIComponent(adminState.branch)}`
-        );
-        let rawContentB64 = fileData && fileData.content ? fileData.content : "";
-        if (!rawContentB64 && fileData && fileData.sha) {
-          const blob = await ghFetch(`/repos/${REPO_SLUG}/git/blobs/${encodeURIComponent(fileData.sha)}`);
-          rawContentB64 = (blob && blob.content) || "";
-        }
-        if (fileData && fileData.sha) {
-          adminState.baseDataSha = fileData.sha;
-        }
-        if (rawContentB64) {
-          const decoded = base64ToUtf8(rawContentB64);
-          const match = decoded.match(/window\.LAB_DATA\s*=\s*([\s\S]+?);\s*$/);
-          if (match) {
-            const parsed = JSON.parse(match[1]);
-            if (parsed && parsed.publications) {
-              Object.assign(window.LAB_DATA, parsed);
+        const synced = await Promise.all(
+          CONTENT_DOMAINS.map(async (domain) => {
+            const filePath = DOMAIN_FILES[domain];
+            const fileData = await ghFetch(
+              `/repos/${REPO_SLUG}/contents/${encodeRepoPath(filePath)}?ref=${encodeURIComponent(adminState.branch)}`
+            );
+            let rawContentB64 = fileData && fileData.content ? fileData.content : "";
+            if (!rawContentB64 && fileData && fileData.sha) {
+              const blob = await ghFetch(`/repos/${REPO_SLUG}/git/blobs/${encodeURIComponent(fileData.sha)}`);
+              rawContentB64 = (blob && blob.content) || "";
             }
+            if (!fileData || !fileData.sha || !rawContentB64) {
+              throw new Error(`${filePath} 콘텐츠 또는 SHA가 비어 있습니다.`);
+            }
+            const parsed = JSON.parse(base64ToUtf8(rawContentB64));
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+              throw new Error(`${filePath} JSON 형식이 올바르지 않습니다.`);
+            }
+            for (const key of DOMAIN_KEYS[domain]) {
+              if (!(key in parsed)) {
+                throw new Error(`${filePath}에 필수 키 '${key}'가 누락되었습니다.`);
+              }
+            }
+            return { domain, sha: fileData.sha, parsed };
+          })
+        );
+        if (isStale()) return;
+
+        for (const item of synced) {
+          if (window.DILabContent && typeof window.DILabContent.applyDomainData === "function") {
+            window.DILabContent.applyDomainData(item.domain, item.parsed);
+          } else {
+            const patch = {};
+            for (const k of DOMAIN_KEYS[item.domain]) patch[k] = item.parsed[k];
+            Object.assign(window.LAB_DATA, patch);
           }
+          adminState.baseDomainShas[item.domain] = item.sha;
+          adminState.baseDomainText[item.domain] = serializeDomainJson(item.domain);
+          adminState.loadedDomains.push(item.domain);
+        }
+        if (window.DILabContent && typeof window.DILabContent.saveCoreSnapshotFromLabData === "function") {
+          window.DILabContent.saveCoreSnapshotFromLabData();
+        }
+        if (clearLocalDrafts) {
+          adminState.dirty = false;
+          adminState.pendingUploads = {};
         }
       } catch (syncErr) {
+        if (isStale()) return;
         adminState.syncFailed = true;
         setBanner(
-          `주의: 최신 js/data.js 동기화에 실패했습니다 (${syncErr.message}). 다른 편집자 변경분을 덮어쓰지 않도록 '다시 동기화' 후 저장해 주세요.`,
+          `주의: 최신 content/*.json 동기화에 실패했습니다 (${syncErr.message}). 다른 편집자 변경분을 덮어쓰지 않도록 '다시 동기화' 후 저장해 주세요.`,
           "err"
         );
         rerender();
@@ -446,6 +577,7 @@
       );
       rerender();
     } catch (e) {
+      if (isStale()) return;
       adminState.token = "";
       adminState.stage = "logged_out";
       if (e && e.status === 401) {
@@ -684,26 +816,347 @@
     }
   }
 
-  function serializeLabData() {
-    return (
-      "// Data Intelligence Lab (Kang Group @ PNU) — Structured Lab Content\n" +
-      "window.LAB_DATA = " +
-      JSON.stringify(window.LAB_DATA, null, 2) +
-      ";\n"
-    );
+  function serializeDomainJson(domain) {
+    const keys = DOMAIN_KEYS[domain];
+    if (!keys) throw new Error(`알 수 없는 콘텐츠 도메인입니다: ${domain}`);
+    const payload = {};
+    for (const k of keys) {
+      payload[k] = window.LAB_DATA ? window.LAB_DATA[k] : undefined;
+    }
+    return JSON.stringify(payload, null, 2) + "\n";
   }
 
-  function downloadDataJsBackup() {
-    const blob = new Blob([serializeLabData()], { type: "application/javascript;charset=utf-8" });
+  function getDirtyDomains() {
+    const dirty = [];
+    for (const domain of adminState.loadedDomains) {
+      if (!adminState.baseDomainShas[domain]) continue;
+      if (serializeDomainJson(domain) !== adminState.baseDomainText[domain]) {
+        dirty.push(domain);
+      }
+    }
+    return dirty;
+  }
+
+  function downloadContentBackup() {
+    const snapshot = {};
+    for (const domain of CONTENT_DOMAINS) {
+      const obj = {};
+      for (const k of DOMAIN_KEYS[domain]) {
+        obj[k] = window.LAB_DATA ? window.LAB_DATA[k] : undefined;
+      }
+      snapshot[DOMAIN_FILES[domain]] = obj;
+    }
+    const blob = new Blob([JSON.stringify(snapshot, null, 2) + "\n"], {
+      type: "application/json;charset=utf-8"
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "data.js";
+    a.download = "dilab-content-backup.json";
     a.click();
     URL.revokeObjectURL(url);
   }
 
+  function encodeRepoPath(filePath) {
+    const clean = String(filePath || "").replace(/^\/+/, "");
+    const parts = clean.split("/");
+    if (!clean || parts.some((seg) => !seg || seg === "." || seg === "..")) {
+      throw new Error(`유효하지 않은 저장소 경로입니다: ${filePath}`);
+    }
+    return parts.map(encodeURIComponent).join("/");
+  }
+
+  function encodeBranchRef(branchName) {
+    const clean = String(branchName || "").trim().replace(/^\/+|\/+$/g, "");
+    const parts = clean.split("/");
+    if (!clean || parts.some((seg) => !seg || seg === "." || seg === "..")) {
+      throw new Error(`유효하지 않은 브랜치 이름입니다: ${branchName}`);
+    }
+    return parts.map(encodeURIComponent).join("/");
+  }
+
+  async function resolveRemoteBlobShas(repoSlug, headCommitSha, baseTreeSha, paths, requestFn) {
+    const result = {};
+    const uniquePaths = Array.from(new Set((paths || []).filter(Boolean)));
+    if (!uniquePaths.length) return result;
+
+    const treeCache = new Map();
+    async function loadTree(treeSha) {
+      if (treeCache.has(treeSha)) return treeCache.get(treeSha);
+      const data = await requestFn(
+        `/repos/${repoSlug}/git/trees/${encodeURIComponent(treeSha)}`
+      );
+      treeCache.set(treeSha, data || null);
+      return data || null;
+    }
+
+    async function fallbackViaContents(filePath) {
+      try {
+        const fileMeta = await requestFn(
+          `/repos/${repoSlug}/contents/${encodeRepoPath(filePath)}?ref=${encodeURIComponent(headCommitSha)}`
+        );
+        if (Array.isArray(fileMeta) || (fileMeta && fileMeta.type && fileMeta.type !== "file")) {
+          return "__NON_BLOB_ENTRY__";
+        }
+        return (fileMeta && fileMeta.sha) || null;
+      } catch (err) {
+        if (err && err.status === 404) return null;
+        throw err;
+      }
+    }
+
+    for (const rawPath of uniquePaths) {
+      const normalized = String(rawPath).replace(/^\/+/, "");
+      const segments = normalized.split("/");
+      let curTreeSha = baseTreeSha;
+      let resolved = false;
+
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        const isLast = i === segments.length - 1;
+        const treeData = await loadTree(curTreeSha);
+        if (!treeData || treeData.truncated || !Array.isArray(treeData.tree)) {
+          result[normalized] = await fallbackViaContents(normalized);
+          resolved = true;
+          break;
+        }
+        const entry = treeData.tree.find((item) => item && item.path === seg);
+        if (!entry) {
+          result[normalized] = null;
+          resolved = true;
+          break;
+        }
+        if (isLast) {
+          result[normalized] = entry.type === "blob" ? entry.sha || null : "__NON_BLOB_ENTRY__";
+          resolved = true;
+        } else {
+          if (entry.type !== "tree" || !entry.sha) {
+            result[normalized] = null;
+            resolved = true;
+            break;
+          }
+          curTreeSha = entry.sha;
+        }
+      }
+      if (!resolved) {
+        result[normalized] = null;
+      }
+    }
+
+    return result;
+  }
+
+  async function commitFilesAtomically(options) {
+    const repoSlug = (options && options.repo) || REPO_SLUG;
+    const branch = (options && options.branch) || adminState.branch || PUBLISH_BRANCH;
+    const message = String((options && options.message) || "chore: update lab website via admin studio");
+    const expectedBlobShas = (options && options.expectedBlobShas) || {};
+    const maxRetries =
+      options && Number.isInteger(options.maxRetries) && options.maxRetries >= 0
+        ? options.maxRetries
+        : 3;
+    const requestFn = (options && options.requestFn) || ghFetch;
+    const rawFiles = (options && options.files) || [];
+    const blobConcurrency = 4;
+
+    if (!rawFiles.length) {
+      throw new Error("커밋할 변경 파일이 없습니다.");
+    }
+
+    // Validate and deduplicate target file paths (last entry wins per path)
+    const fileMap = new Map();
+    for (const f of rawFiles) {
+      const normalizedPath = String((f && f.path) || "").replace(/^\/+/, "");
+      encodeRepoPath(normalizedPath);
+      if (typeof (f && f.contentBase64) !== "string") {
+        throw new Error(`파일 인코딩 데이터가 누락되었습니다: ${normalizedPath}`);
+      }
+      fileMap.set(normalizedPath, { path: normalizedPath, contentBase64: f.contentBase64 });
+    }
+    const files = Array.from(fileMap.values());
+    const expectedMap = new Map();
+    for (const rawKey of Object.keys(expectedBlobShas)) {
+      const normalized = String(rawKey || "").replace(/^\/+/, "");
+      encodeRepoPath(normalized);
+      const val = expectedBlobShas[rawKey];
+      if (val !== undefined) {
+        expectedMap.set(normalized, val);
+      }
+    }
+    const expectedPaths = Array.from(expectedMap.keys());
+
+    const branchRefPath = `/repos/${repoSlug}/git/ref/heads/${encodeBranchRef(branch)}`;
+    const patchRefPath = `/repos/${repoSlug}/git/refs/heads/${encodeBranchRef(branch)}`;
+
+    let blobShaByPath = null;
+
+    async function ensureBlobsCreated() {
+      if (blobShaByPath) return blobShaByPath;
+      const created = {};
+      let cursor = 0;
+      let failed = false;
+      const workerCount = Math.min(blobConcurrency, files.length);
+      async function worker() {
+        while (!failed && cursor < files.length) {
+          const idx = cursor++;
+          const file = files[idx];
+          try {
+            const blobRes = await requestFn(`/repos/${repoSlug}/git/blobs`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                content: file.contentBase64,
+                encoding: "base64"
+              })
+            });
+            if (!blobRes || !blobRes.sha) {
+              throw new Error(`Git Blob 생성 실패 (${file.path})`);
+            }
+            created[file.path] = blobRes.sha;
+          } catch (err) {
+            failed = true;
+            throw err;
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+      blobShaByPath = created;
+      return blobShaByPath;
+    }
+
+    let lastHeadCommitSha = "";
+    let lastFailedPatchErr = null;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      // 1. Read current branch HEAD commit & its base tree
+      const refData = await requestFn(branchRefPath);
+      const headCommitSha = refData && refData.object && refData.object.sha;
+      if (!headCommitSha) {
+        throw new Error(`브랜치 HEAD(${branch})를 확인할 수 없습니다.`);
+      }
+
+      // If a previous PATCH failed with 409/422 and HEAD did NOT advance, it is not a ref race
+      // (e.g. branch protection / rule violation); abort immediately without creating orphan commits.
+      if (attempt > 0 && lastFailedPatchErr && headCommitSha === lastHeadCommitSha) {
+        throw lastFailedPatchErr;
+      }
+
+      const headCommit = await requestFn(
+        `/repos/${repoSlug}/git/commits/${encodeURIComponent(headCommitSha)}`
+      );
+      const baseTreeSha = headCommit && headCommit.tree && headCommit.tree.sha;
+      if (!baseTreeSha) {
+        throw new Error(`HEAD 커밋(${headCommitSha.slice(0, 7)}) 트리를 확인할 수 없습니다.`);
+      }
+
+      // 2. Verify only dirty tracked files against remote blob SHAs (fail fast before uploading blobs)
+      if (expectedPaths.length) {
+        const remoteShas = await resolveRemoteBlobShas(
+          repoSlug,
+          headCommitSha,
+          baseTreeSha,
+          expectedPaths,
+          requestFn
+        );
+        const conflictPaths = [];
+        for (const p of expectedPaths) {
+          const expected = expectedMap.get(p);
+          const actual = remoteShas[p] === undefined ? null : remoteShas[p];
+          if (actual !== expected) {
+            conflictPaths.push(p);
+          }
+        }
+        if (conflictPaths.length) {
+          const conflictErr = new Error(
+            `원격 저장소에서 같은 파일이 먼저 수정되었습니다: ${conflictPaths.join(", ")}`
+          );
+          conflictErr.status = 409;
+          conflictErr.code = "FILE_CONFLICT";
+          conflictErr.conflictPaths = conflictPaths;
+          throw conflictErr;
+        }
+      }
+
+      // 3. Create blobs once and reuse across non-fast-forward retries
+      const blobs = await ensureBlobsCreated();
+
+      // 4. Build single tree + single commit on current HEAD
+      const treeEntries = files.map((file) => ({
+        path: file.path,
+        mode: "100644",
+        type: "blob",
+        sha: blobs[file.path]
+      }));
+      const newTree = await requestFn(`/repos/${repoSlug}/git/trees`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          base_tree: baseTreeSha,
+          tree: treeEntries
+        })
+      });
+      if (!newTree || !newTree.sha) {
+        throw new Error("Git Tree 생성에 실패했습니다.");
+      }
+
+      const newCommit = await requestFn(`/repos/${repoSlug}/git/commits`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message,
+          tree: newTree.sha,
+          parents: [headCommitSha]
+        })
+      });
+      if (!newCommit || !newCommit.sha) {
+        throw new Error("Git Commit 생성에 실패했습니다.");
+      }
+
+      // 5. Fast-forward branch ref atomically (never force-push)
+      try {
+        await requestFn(patchRefPath, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sha: newCommit.sha,
+            force: false
+          })
+        });
+        return {
+          commitSha: newCommit.sha,
+          treeSha: newTree.sha,
+          blobShas: Object.assign({}, blobs),
+          retries: attempt
+        };
+      } catch (patchErr) {
+        const isRefRace = patchErr && (patchErr.status === 409 || patchErr.status === 422);
+        if (isRefRace && attempt < maxRetries) {
+          lastHeadCommitSha = headCommitSha;
+          lastFailedPatchErr = patchErr;
+          continue;
+        }
+        if (isRefRace && attempt > 0) {
+          patchErr.code = "REF_CONFLICT_RETRY_EXHAUSTED";
+        }
+        throw patchErr;
+      }
+    }
+
+    const exhaustedErr = new Error("브랜치 업데이트 재시도 한도를 초과했습니다.");
+    exhaustedErr.status = 409;
+    exhaustedErr.code = "REF_CONFLICT_RETRY_EXHAUSTED";
+    throw exhaustedErr;
+  }
+
+  window.DILabAdminGit = Object.freeze({
+    encodeRepoPath,
+    encodeBranchRef,
+    resolveRemoteBlobShas,
+    commitFilesAtomically
+  });
+
   async function publishChangesToGitHub(rerender) {
+    if (adminState.saving) return;
     if (adminState.stage === "local_preview") {
       adminState.dirty = false;
       setBanner("로컬 미리보기 모드: 현재 탭에 변경사항이 즉시 반영되었습니다!", "ok");
@@ -715,62 +1168,206 @@
       rerender();
       return;
     }
-    if (adminState.syncFailed || !adminState.baseDataSha) {
-      setBanner("초기 js/data.js SHA를 확인하지 못했습니다. 상단 '다시 동기화' 후 저장해 주세요.", "err");
+    if (adminState.syncFailed || !adminState.loadedDomains.length) {
+      setBanner("최신 content/*.json SHA를 확인하지 못했습니다. 상단 '다시 동기화' 후 저장해 주세요.", "err");
       rerender();
       return;
     }
 
+    const dirtyDomains = getDirtyDomains();
+    const committedUploads = [];
+    const filesToCommit = [];
+    for (const upPath of Object.keys(adminState.pendingUploads)) {
+      const item = adminState.pendingUploads[upPath];
+      if (!item || typeof item.base64 !== "string") continue;
+      committedUploads.push({ path: upPath, item });
+      filesToCommit.push({ path: upPath, contentBase64: item.base64 });
+    }
+
+    const committedDomainTexts = {};
+    const expectedBlobShas = {};
+    for (const domain of dirtyDomains) {
+      const filePath = DOMAIN_FILES[domain];
+      const text = serializeDomainJson(domain);
+      committedDomainTexts[domain] = text;
+      expectedBlobShas[filePath] = adminState.baseDomainShas[domain];
+      filesToCommit.push({
+        path: filePath,
+        contentBase64: utf8ToBase64(text)
+      });
+    }
+
+    if (!filesToCommit.length) {
+      adminState.dirty = false;
+      setBanner("변경된 콘텐츠 파일이 없어 커밋을 생략했습니다.", "info");
+      rerender();
+      return;
+    }
+
+    const startGen =
+      window.DILabAuth && typeof window.DILabAuth.getAuthGen === "function"
+        ? window.DILabAuth.getAuthGen()
+        : 0;
+    const startToken = adminState.token;
+    const myPublishSeq = ++activePublishSeq;
+    const isPublishStale = () =>
+      (window.DILabAuth &&
+        typeof window.DILabAuth.getAuthGen === "function" &&
+        window.DILabAuth.getAuthGen() !== startGen) ||
+      adminState.stage !== "editor" ||
+      adminState.token !== startToken;
+    const clearStaleSaving = () => {
+      if (activePublishSeq === myPublishSeq) {
+        adminState.saving = false;
+        if (adminState.stage === "editor" && adminState.token === startToken) {
+          adminState.syncFailed = true;
+          setBanner(
+            "저장 중 다른 탭에서 인증 세션이 갱신되었습니다. 커밋 결과 확인을 위해 상단 '최신 콘텐츠 다시 동기화'를 눌러 주세요.",
+            "err"
+          );
+          rerender();
+        }
+      }
+    };
+
     adminState.saving = true;
-    setBanner("이미지 및 변경 데이터를 GitHub에 저장·배포하는 중입니다...", "info");
+    setBanner(
+      `변경된 파일 ${filesToCommit.length}건(${dirtyDomains.join(", ") || "assets"})을 단일 원자적 커밋으로 GitHub에 저장·배포하는 중입니다...`,
+      "info"
+    );
     rerender();
 
     try {
-      const uploadPaths = Object.keys(adminState.pendingUploads);
-      for (let i = 0; i < uploadPaths.length; i++) {
-        const upPath = uploadPaths[i];
-        const item = adminState.pendingUploads[upPath];
-        await ghFetch(`/repos/${REPO_SLUG}/contents/${upPath}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: `chore: upload asset ${upPath.split("/").pop()}`,
-            content: item.base64,
-            branch: adminState.branch
-          })
-        });
-        delete adminState.pendingUploads[upPath];
-      }
+      const domainSummary = dirtyDomains.length ? dirtyDomains.join(", ") : "content";
+      const commitMsg = committedUploads.length
+        ? `chore: update ${domainSummary} and ${committedUploads.length} asset(s) via admin studio`
+        : `chore: update ${domainSummary} via admin studio`;
 
-      const newContentB64 = utf8ToBase64(serializeLabData());
-      const putRes = await ghFetch(`/repos/${REPO_SLUG}/contents/js/data.js`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: "chore: update lab website data via admin studio",
-          content: newContentB64,
-          sha: adminState.baseDataSha,
-          branch: adminState.branch
-        })
+      const result = await commitFilesAtomically({
+        repo: REPO_SLUG,
+        branch: adminState.branch,
+        message: commitMsg,
+        files: filesToCommit,
+        expectedBlobShas,
+        maxRetries: 3
       });
 
-      if (putRes && putRes.content && putRes.content.sha) {
-        adminState.baseDataSha = putRes.content.sha;
+      if (isPublishStale()) {
+        clearStaleSaving();
+        return;
       }
+
+      // Only mutate baseline SHAs & local snapshots AFTER the atomic ref update has succeeded,
+      // preserving any new edits or uploads added while the commit was in flight.
+      for (const domain of dirtyDomains) {
+        const filePath = DOMAIN_FILES[domain];
+        if (result && result.blobShas && result.blobShas[filePath]) {
+          adminState.baseDomainShas[domain] = result.blobShas[filePath];
+        }
+        adminState.baseDomainText[domain] = committedDomainTexts[domain];
+      }
+      for (let i = 0; i < committedUploads.length; i++) {
+        const entry = committedUploads[i];
+        if (adminState.pendingUploads[entry.path] === entry.item) {
+          delete adminState.pendingUploads[entry.path];
+        }
+      }
+      if (window.DILabContent) {
+        if (typeof window.DILabContent.saveCoreSnapshotFromLabData === "function") {
+          window.DILabContent.saveCoreSnapshotFromLabData();
+        }
+        if (typeof window.DILabContent.markPublishedReloadWindow === "function") {
+          window.DILabContent.markPublishedReloadWindow(180000);
+        }
+      }
+
+      let rosterRefreshNote = "";
+      let rosterRefreshRejected = false;
+      if (dirtyDomains.includes("people") && YHIH_API_ORIGIN) {
+        let refreshCtrl = null;
+        let refreshTimer = null;
+        try {
+          const fetchOpts = {
+            method: "POST",
+            headers: { Authorization: `Bearer ${startToken}` }
+          };
+          if (typeof AbortController === "function") {
+            refreshCtrl = new AbortController();
+            fetchOpts.signal = refreshCtrl.signal;
+            refreshTimer = setTimeout(() => {
+              try { refreshCtrl.abort(); } catch (_) {}
+            }, 5000);
+          }
+          const rRes = await fetch(`${YHIH_API_ORIGIN}/api/roster-refresh`, fetchOpts);
+          if (isPublishStale()) {
+            clearStaleSaving();
+            return;
+          }
+          if (rRes.ok) {
+            rosterRefreshNote = " · YHIH 로스터 즉시 동기화 완료";
+          } else {
+            let rErr = "";
+            try {
+              const rJson = await rRes.json();
+              if (rJson && rJson.error) rErr = String(rJson.error);
+            } catch (_) {}
+            if (rRes.status === 422) {
+              rosterRefreshRejected = true;
+              rosterRefreshNote = ` · ⚠ YHIH 로스터 검증 거부 (HTTP 422${rErr ? `: ${rErr}` : ""}) — 자동 반영되지 않으니 구성원 정보를 수정 후 다시 배포하세요`;
+            } else {
+              rosterRefreshNote = ` · (YHIH 로스터 갱신 HTTP ${rRes.status}${rErr ? `: ${rErr}` : ""} — 최대 10분 내 자동 반영)`;
+            }
+          }
+        } catch (_) {
+          if (isPublishStale()) {
+            clearStaleSaving();
+            return;
+          }
+          rosterRefreshNote = " · (YHIH 로스터 즉시 동기화 지연 — 최대 10분 내 자동 반영)";
+        } finally {
+          if (refreshTimer) clearTimeout(refreshTimer);
+        }
+      }
+
+      const hasMidFlightChanges =
+        getDirtyDomains().length > 0 || Object.keys(adminState.pendingUploads).length > 0;
       adminState.saving = false;
-      adminState.dirty = false;
-      setBanner(`✓ 저장 및 배포 완료! 약 30~60초 내에 ${SITE_ORIGIN}/ 전체에 반영됩니다.`, "ok");
+      adminState.dirty = hasMidFlightChanges;
+      const retryNote =
+        result && result.retries > 0 ? ` (동시 커밋 ${result.retries}회 자동 병합)` : "";
+      setBanner(
+        hasMidFlightChanges
+          ? `✓ 이전 변경사항 배포 완료${retryNote}${rosterRefreshNote}! 저장 도중 추가된 편집본이 남아 있으니 다시 '사이트에 저장·배포'를 눌러 주세요.`
+          : `✓ 단일 커밋으로 저장 및 배포 완료${retryNote}${rosterRefreshNote} (${dirtyDomains.map((d) => DOMAIN_FILES[d]).join(", ") || "assets"})! 약 30~60초 내에 ${SITE_ORIGIN}/ 전체에 반영됩니다.`,
+        rosterRefreshRejected ? "err" : "ok"
+      );
       rerender();
     } catch (e) {
+      if (isPublishStale()) {
+        clearStaleSaving();
+        return;
+      }
       adminState.saving = false;
-      if (e && (e.status === 409 || e.status === 422)) {
+      if (e && e.code === "FILE_CONFLICT") {
         adminState.syncFailed = true;
+        const list =
+          Array.isArray(e.conflictPaths) && e.conflictPaths.length
+            ? ` (${e.conflictPaths.join(", ")})`
+            : "";
         setBanner(
-          "저장 충돌(409): 다른 편집자가 먼저 js/data.js를 수정했습니다. 'data.js 백업' 후 상단 '다시 동기화'를 눌러 최신본을 불러오세요.",
+          `저장 충돌(409)${list}: 다른 편집자가 먼저 같은 파일을 수정했습니다. 현재 편집본과 첨부 이미지는 그대로 보존되어 있으니 '콘텐츠 백업' 후 상단 '다시 동기화'를 눌러 주세요.`,
+          "err"
+        );
+      } else if (e && e.code === "REF_CONFLICT_RETRY_EXHAUSTED") {
+        setBanner(
+          `다른 커밋이 연속 발생해 자동 재시도(3회)를 초과했습니다 (${(e && e.message) || "ref conflict"}). 편집 내용과 첨부 이미지는 그대로 보존되어 있으니 잠시 후 '사이트에 저장·배포'를 다시 눌러 주세요.`,
           "err"
         );
       } else {
-        setBanner(`저장 중 오류 발생: ${e.message}`, "err");
+        setBanner(
+          `저장 중 오류 발생 (편집 내용 및 첨부 이미지 보존됨): ${(e && e.message) || e}`,
+          "err"
+        );
       }
       rerender();
     }
@@ -1250,7 +1847,7 @@
               <input type="text" id="adm-mem-links" value="${esc(curLinks)}" placeholder="예: GitHub|https://github.com/..., Scholar|https://...">
             </label>
           </div>
-          <div class="admin-form-grid cols-2" style="margin-bottom:0;">
+          <div class="admin-form-grid cols-2" style="margin-bottom:10px;">
             <label class="admin-field">
               <span>주요 경력 (국문 · 한 줄에 하나씩, 선택)</span>
               <textarea id="adm-mem-car-ko" rows="2" placeholder="예: 2025 – 현재 · 연구실 인턴 / 학연연구원">${esc(curCarKo)}</textarea>
@@ -1258,6 +1855,38 @@
             <label class="admin-field">
               <span>주요 경력 (영문 · 한 줄에 하나씩, 선택)</span>
               <textarea id="adm-mem-car-en" rows="2" placeholder="예: 2025 – Present · Research Assistant, DI Lab">${esc(curCarEn)}</textarea>
+            </label>
+          </div>
+          <div class="admin-form-grid cols-2" style="margin-bottom:10px;align-items:start;">
+            <div class="admin-field">
+              <span>MetaLab 담당 연구부스 (3D 부스 편집 권한)</span>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">
+                ${(() => {
+                  const knownIds = new Set(METALAB_BOOTH_OPTIONS.map((b) => b.id));
+                  const extraBooths = (ed && Array.isArray(ed.boothIds) ? ed.boothIds : [])
+                    .filter((bid) => bid && !knownIds.has(bid))
+                    .map((bid) => ({ id: bid, label: `${bid} (커스텀)` }));
+                  return METALAB_BOOTH_OPTIONS.concat(extraBooths)
+                    .map((b) => {
+                      const checked = ed && Array.isArray(ed.boothIds) && ed.boothIds.includes(b.id);
+                      return `<label style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink-secondary);cursor:pointer;">
+                        <input type="checkbox" name="adm-mem-booth" value="${esc(b.id)}" ${checked ? "checked" : ""}>
+                        <span>${esc(b.label)}</span>
+                      </label>`;
+                    })
+                    .join("");
+                })()}
+              </div>
+            </div>
+            <label class="admin-field" style="flex-direction:row;align-items:center;gap:8px;margin-top:22px;cursor:pointer;">
+              <input type="checkbox" id="adm-mem-active" ${!ed || ed.active !== false ? "checked" : ""}>
+              <span>3D 로스터 · YHIH 멤버 연동 활성화 (active)</span>
+            </label>
+          </div>
+          <div class="admin-form-grid cols-1" style="margin-bottom:0;">
+            <label class="admin-field">
+              <span>3D 얼굴 UV 경로 (faceUv · 사진 업로드 시 자동 생성, 직접 지정 가능)</span>
+              <input type="text" id="adm-mem-faceuv-path" value="${esc(ed && !adminState.memberPhotoRemoved ? ed.faceUv || "" : "")}" placeholder="assets/face_uv_01.jpg">
             </label>
           </div>
         </details>
@@ -2342,10 +2971,100 @@
     `;
   }
 
+  function renderGamesTab(D) {
+    if (!Array.isArray(D.games)) D.games = [];
+    D.games.sort((a, b) => parseGameOrder(a && a.order) - parseGameOrder(b && b.order));
+    const games = D.games;
+    return `
+      <div class="admin-card">
+        <div class="admin-cms-box-head" style="margin-bottom:10px;">
+          <h2 class="admin-sec-title" style="margin:0;">Playground 게임 플러그인 관리 (content/games.json · ${games.length}종)</h2>
+        </div>
+        <p style="font-size:13.5px;color:var(--ink-secondary);margin:0 0 16px;">
+          개별 게임을 공식 홈페이지 본체 코드 변경 없이 ON/OFF 전환하거나 노출 순서·제목·설명을 편집할 수 있습니다.
+          OFF로 전환된 게임은 <code>#playground</code> 허브에서 즉시 숨겨집니다.
+        </p>
+
+        ${
+          games.length === 0
+            ? `<p style="color:var(--ink-muted);font-size:13.5px;">등록된 게임이 없습니다.</p>`
+            : games
+                .map((g, idx) => {
+                  const enabled = g.enabled !== false;
+                  const tagsKo = Array.isArray(g.tagsKo) ? g.tagsKo.join(", ") : "";
+                  const tagsEn = Array.isArray(g.tagsEn) ? g.tagsEn.join(", ") : "";
+                  return `
+                    <div class="admin-card" style="padding:16px 18px;margin-bottom:14px;background:${enabled ? "#ffffff" : "#f8fafc"};opacity:${enabled ? "1" : "0.82"};">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                          <span class="mono" style="font-size:12px;padding:2px 8px;border-radius:999px;background:${enabled ? "#dcfce7;color:#166534" : "#e2e8f0;color:#475569"};font-weight:700;">
+                            ${enabled ? "ON · 공개 중" : "OFF · 숨김"}
+                          </span>
+                          <strong style="font-size:15.5px;color:var(--navy);">${esc(g.titleKo || g.titleEn || g.id)}</strong>
+                          <span class="mono" style="font-size:12px;color:var(--ink-muted);">id: ${esc(g.id)} · entry: ${esc(g.entryPath || "-")}</span>
+                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                          ${idx > 0 ? `<button type="button" class="filter-btn" data-game-move="${idx},-1" title="위로 이동">↑</button>` : ""}
+                          ${idx < games.length - 1 ? `<button type="button" class="filter-btn" data-game-move="${idx},1" title="아래로 이동">↓</button>` : ""}
+                          <button type="button" class="filter-btn ${enabled ? "danger" : ""}" data-game-toggle="${idx}">
+                            ${enabled ? "OFF (숨기기)" : "ON (공개하기)"}
+                          </button>
+                        </div>
+                      </div>
+                      <div class="admin-form-grid cols-2">
+                        <label class="admin-field">
+                          <span>게임 제목 (국문)</span>
+                          <input type="text" id="adm-game-title-ko-${idx}" value="${esc(g.titleKo || "")}">
+                        </label>
+                        <label class="admin-field">
+                          <span>게임 제목 (영문)</span>
+                          <input type="text" id="adm-game-title-en-${idx}" value="${esc(g.titleEn || "")}">
+                        </label>
+                      </div>
+                      <div class="admin-form-grid cols-2">
+                        <label class="admin-field">
+                          <span>배지 문구 (국문)</span>
+                          <input type="text" id="adm-game-badge-ko-${idx}" value="${esc(g.badgeKo || "")}">
+                        </label>
+                        <label class="admin-field">
+                          <span>배지 문구 (영문)</span>
+                          <input type="text" id="adm-game-badge-en-${idx}" value="${esc(g.badgeEn || "")}">
+                        </label>
+                      </div>
+                      <div class="admin-form-grid cols-2">
+                        <label class="admin-field">
+                          <span>설명 (국문)</span>
+                          <textarea id="adm-game-desc-ko-${idx}" rows="2">${esc(g.descKo || "")}</textarea>
+                        </label>
+                        <label class="admin-field">
+                          <span>설명 (영문)</span>
+                          <textarea id="adm-game-desc-en-${idx}" rows="2">${esc(g.descEn || "")}</textarea>
+                        </label>
+                      </div>
+                      <div class="admin-form-grid cols-2" style="margin-bottom:10px;">
+                        <label class="admin-field">
+                          <span>태그 (국문 · 쉼표 구분)</span>
+                          <input type="text" id="adm-game-tags-ko-${idx}" value="${esc(tagsKo)}">
+                        </label>
+                        <label class="admin-field">
+                          <span>태그 (영문 · 쉼표 구분)</span>
+                          <input type="text" id="adm-game-tags-en-${idx}" value="${esc(tagsEn)}">
+                        </label>
+                      </div>
+                      <button type="button" class="sim-btn" data-game-save="${idx}">이 게임 정보 적용</button>
+                    </div>
+                  `;
+                })
+                .join("")
+        }
+      </div>
+    `;
+  }
+
   window.renderDILabAdmin = function renderDILabAdmin() {
     if (window.__dilabAdminInitialTab) {
       const wanted = String(window.__dilabAdminInitialTab);
-      if (["publications", "news", "members", "photos", "site", "access", "visitors"].includes(wanted)) {
+      if (["publications", "news", "members", "photos", "site", "games", "access", "visitors"].includes(wanted)) {
         adminState.tab = wanted;
       }
       window.__dilabAdminInitialTab = "";
@@ -2362,11 +3081,12 @@
     const pendingCnt = adminState.pendingIssues.length;
 
     const tabs = [
-      { id: "publications", label: `논문 (${D.publications.length})` },
-      { id: "news", label: `뉴스·수상·과제 (${D.news.length})` },
+      { id: "publications", label: `논문 (${(D.publications || []).length})` },
+      { id: "news", label: `뉴스·수상·과제 (${(D.news || []).length})` },
       { id: "members", label: "구성원·졸업생" },
-      { id: "photos", label: `갤러리 (${D.photos.length})` },
-      { id: "site", label: "사이트 글 · 콘텐츠" }
+      { id: "photos", label: `갤러리 (${(D.photos || []).length})` },
+      { id: "site", label: "사이트 글 · 콘텐츠" },
+      { id: "games", label: `게임 (${(D.games || []).filter((g) => g && g.enabled !== false).length}/${(D.games || []).length})` }
     ];
     if (isMaintainer) {
       tabs.push({
@@ -2389,6 +3109,7 @@
     else if (adminState.tab === "members") tabHtml = renderMembersTab(D);
     else if (adminState.tab === "photos") tabHtml = renderPhotosTab(D);
     else if (adminState.tab === "site") tabHtml = renderSiteTab(D);
+    else if (adminState.tab === "games") tabHtml = renderGamesTab(D);
     else if (adminState.tab === "visitors" && isMaintainer) tabHtml = renderVisitorsTab();
     else if (adminState.tab === "access" && isMaintainer) tabHtml = renderMaintainerAccessTab(D);
     else tabHtml = renderPublicationsTab(D);
@@ -2414,13 +3135,13 @@
             }
             ${
               adminState.syncFailed
-                ? `<button type="button" class="sim-btn" id="adm-resync-btn">최신 data.js 다시 동기화</button>`
+                ? `<button type="button" class="sim-btn" id="adm-resync-btn">최신 콘텐츠 다시 동기화</button>`
                 : ""
             }
             <button type="button" class="sim-btn ${adminState.dirty ? "pulse-dirty" : ""}" id="adm-publish-btn" ${adminState.saving || adminState.syncFailed ? "disabled" : ""}>
               ${adminState.saving ? "배포 중..." : adminState.dirty ? "변경사항 사이트에 저장·배포 *" : "사이트에 저장·배포"}
             </button>
-            <button type="button" class="sim-btn secondary" id="adm-download-btn">data.js 백업</button>
+            <button type="button" class="sim-btn secondary" id="adm-download-btn">콘텐츠 백업</button>
             <button type="button" class="sim-btn secondary" id="adm-logout-btn">로그아웃</button>
           </div>
         </div>
@@ -2489,7 +3210,11 @@
         adminState.isOwner = true;
         adminState.user = { login: "local-maintainer" };
         setBanner("로컬 테스트 편집 모드로 열렸습니다.", "info");
-        rerender();
+        if (window.DILabContent && typeof window.DILabContent.loadAll === "function") {
+          window.DILabContent.loadAll().then(rerender).catch(rerender);
+        } else {
+          rerender();
+        }
       });
     }
 
@@ -2601,13 +3326,26 @@
     }
 
     const resyncBtn = document.getElementById("adm-resync-btn");
-    if (resyncBtn) resyncBtn.addEventListener("click", () => authenticateWithToken(adminState.token, rerender));
+    if (resyncBtn) {
+      resyncBtn.addEventListener("click", () => {
+        const hasPending =
+          adminState.dirty || getDirtyDomains().length > 0 || Object.keys(adminState.pendingUploads).length > 0;
+        if (
+          hasPending &&
+          typeof confirm === "function" &&
+          !confirm("다시 동기화하면 현재 미배포 편집본과 대기 중인 업로드 이미지가 초기화됩니다. 계속할까요?")
+        ) {
+          return;
+        }
+        authenticateWithToken(adminState.token, rerender, { clearLocalDrafts: true });
+      });
+    }
 
     const pubBtn = document.getElementById("adm-publish-btn");
     if (pubBtn) pubBtn.addEventListener("click", () => publishChangesToGitHub(rerender));
 
     const dlBtn = document.getElementById("adm-download-btn");
-    if (dlBtn) dlBtn.addEventListener("click", downloadDataJsBackup);
+    if (dlBtn) dlBtn.addEventListener("click", downloadContentBackup);
 
     // --- Publications ---
     const savePubBtn = document.getElementById("adm-pub-save-item");
@@ -2787,6 +3525,7 @@
         }
 
         const item = Object.assign({}, prevItem || {}, {
+          id: (prevItem && prevItem.id) || makeUniqueNewsId(date, title, D),
           title,
           agency,
           category,
@@ -2975,9 +3714,73 @@
         const edRef = getEditingMemberRef(D);
         const existing = edRef ? edRef.member : null;
 
+        const checkedBoothEls = Array.from(document.querySelectorAll('input[name="adm-mem-booth"]:checked') || []);
+        const allBoothInputs = Array.from(document.querySelectorAll('input[name="adm-mem-booth"]') || []);
+        const renderedBoothIds = new Set(allBoothInputs.map((el) => el.value).filter(Boolean));
+        const preservedUnknownBooths = (existing && Array.isArray(existing.boothIds) ? existing.boothIds : []).filter(
+          (bid) => bid && !renderedBoothIds.has(bid)
+        );
+        const checkedBooths = Array.from(
+          new Set(checkedBoothEls.map((el) => el.value).filter(Boolean).concat(preservedUnknownBooths))
+        );
+        const activeCheckbox = document.getElementById("adm-mem-active");
+        const isActiveMember = activeCheckbox ? Boolean(activeCheckbox.checked) : existing ? existing.active !== false : true;
+
         let photoPath = adminState.memberPhotoRemoved ? "" : photoPathInput;
-        let faceUvPath = existing && !adminState.memberPhotoRemoved ? existing.faceUv || "" : "";
-        if (fInput && fInput.files.length > 0) {
+        const faceUvInputEl = document.getElementById("adm-mem-faceuv-path");
+        let faceUvPath = adminState.memberPhotoRemoved
+          ? ""
+          : faceUvInputEl
+          ? faceUvInputEl.value.trim()
+          : existing
+          ? existing.faceUv || ""
+          : "";
+        const hasNewPhotoFile = Boolean(fInput && fInput.files && fInput.files.length > 0);
+
+        // Validate ALL roster constraints BEFORE compressing/queuing portrait uploads so rejected saves
+        // never leave orphaned images in adminState.pendingUploads.
+        if (!hasNewPhotoFile && photoPath && faceUvPath && !SAFE_FACE_UV_RE.test(faceUvPath)) {
+          setBanner(
+            "3D 얼굴 UV 경로(faceUv) 형식이 올바르지 않습니다. 쿼리스트링(?v=...) 없이 'assets/face_uv_번호.jpg' 또는 'assets/uploads/face_uv_...' 형식으로 입력해 주세요.",
+            "err"
+          );
+          rerender();
+          return;
+        }
+        if (isActiveMember) {
+          const unknownBooths = checkedBooths.filter((bid) => !KNOWN_METALAB_BOOTH_SET.has(String(bid).toLowerCase()));
+          if (unknownBooths.length > 0) {
+            setBanner(
+              `활성 구성원의 MetaLab 담당 부스(${unknownBooths.join(", ")})는 공식 부스 목록(${METALAB_BOOTH_OPTIONS.map((b) => b.id).join(", ")})에 없어 YHIH 로스터 검증에서 거부됩니다. 커스텀 부스를 해제하거나 active를 끈 뒤 저장해 주세요.`,
+              "err"
+            );
+            rerender();
+            return;
+          }
+          const myKoKey = normRosterKo(nameKo);
+          if (!myKoKey) {
+            setBanner("활성 구성원의 한글 이름은 괄호 외 실명 문자를 포함해야 합니다.", "err");
+            rerender();
+            return;
+          }
+          const activePeople = [];
+          if (D.pi && D.pi !== existing && D.pi.active !== false) activePeople.push(D.pi);
+          for (const grp of D.memberGroups || []) {
+            for (const m of (grp && grp.members) || []) {
+              if (m && m !== existing && m.active !== false) activePeople.push(m);
+            }
+          }
+          if (activePeople.some((p) => normRosterKo(p.nameKo) === myKoKey)) {
+            setBanner(
+              `이미 활성 로스터에 동일한 한글 이름('${nameKo}')이 등록되어 있습니다. 동명이인은 괄호 없는 구분 표기를 쓰거나 기존 항목의 active를 해제해 주세요.`,
+              "err"
+            );
+            rerender();
+            return;
+          }
+        }
+
+        if (hasNewPhotoFile) {
           const selFile = fInput.files[0];
           let up;
           adminState.compressing = true;
@@ -3013,6 +3816,15 @@
           faceUvPath = "";
         }
 
+        if (faceUvPath && !SAFE_FACE_UV_RE.test(faceUvPath)) {
+          setBanner(
+            "3D 얼굴 UV 경로(faceUv) 형식이 올바르지 않습니다. 쿼리스트링(?v=...) 없이 'assets/face_uv_번호.jpg' 또는 'assets/uploads/face_uv_...' 형식으로 입력해 주세요.",
+            "err"
+          );
+          rerender();
+          return;
+        }
+
         let keywordsKo = splitComma(kwKoRaw);
         let keywordsEn = splitComma(kwEnRaw);
         if (!existing) {
@@ -3035,12 +3847,18 @@
         const aliases = splitComma(aliasesRaw);
         const cleanDefaultAlias = name.replace(/\s*\(.*?\)/g, "").trim();
 
+        const memberId = (existing && existing.id) || makeUniqueMemberId(name, D, existing);
+
         const memberObj = Object.assign({}, existing || {}, {
+          id: memberId,
           name,
           nameKo,
           role: role || roleKo,
           roleKo: roleKo || role,
-          photo: photoPath
+          photo: photoPath,
+          faceUv: faceUvPath || "",
+          boothIds: checkedBooths,
+          active: isActiveMember
         });
 
         if (aliases.length) {
@@ -3071,9 +3889,6 @@
 
         if (parsedLinks.length) memberObj.links = parsedLinks;
         else delete memberObj.links;
-
-        if (faceUvPath) memberObj.faceUv = faceUvPath;
-        else delete memberObj.faceUv;
 
         if (edRef) {
           if (edRef.gi === targetGi) {
@@ -3661,6 +4476,66 @@
       });
     }
 
+    // --- Games Plugin Registry Handlers (content/games.json) ---
+    document.querySelectorAll("[data-game-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-game-toggle"));
+        if (!Array.isArray(D.games) || !D.games[idx]) return;
+        D.games[idx].enabled = D.games[idx].enabled === false;
+        adminState.dirty = true;
+        setBanner(
+          `'${D.games[idx].titleKo || D.games[idx].id}' 상태가 ${D.games[idx].enabled ? "ON (공개)" : "OFF (숨김)"}으로 변경되었습니다. '사이트에 저장·배포'를 눌러 반영하세요.`,
+          "ok"
+        );
+        rerender();
+      });
+    });
+
+    document.querySelectorAll("[data-game-move]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [idx, dir] = btn.getAttribute("data-game-move").split(",").map(Number);
+        if (!Array.isArray(D.games)) return;
+        const ni = idx + dir;
+        if (ni < 0 || ni >= D.games.length) return;
+        const tmp = D.games[idx];
+        D.games[idx] = D.games[ni];
+        D.games[ni] = tmp;
+        D.games.forEach((g, i) => {
+          if (g) g.order = i + 1;
+        });
+        adminState.dirty = true;
+        rerender();
+      });
+    });
+
+    document.querySelectorAll("[data-game-save]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-game-save"));
+        if (!Array.isArray(D.games) || !D.games[idx]) return;
+        const g = D.games[idx];
+        const readVal = (id, fb) => {
+          const el = document.getElementById(id);
+          return el ? el.value.trim() : fb;
+        };
+        const splitTags = (s) =>
+          String(s || "")
+            .split(/[,，]+/)
+            .map((t) => t.trim())
+            .filter(Boolean);
+        g.titleKo = readVal(`adm-game-title-ko-${idx}`, g.titleKo || "");
+        g.titleEn = readVal(`adm-game-title-en-${idx}`, g.titleEn || "");
+        g.badgeKo = readVal(`adm-game-badge-ko-${idx}`, g.badgeKo || "");
+        g.badgeEn = readVal(`adm-game-badge-en-${idx}`, g.badgeEn || "");
+        g.descKo = readVal(`adm-game-desc-ko-${idx}`, g.descKo || "");
+        g.descEn = readVal(`adm-game-desc-en-${idx}`, g.descEn || "");
+        g.tagsKo = splitTags(readVal(`adm-game-tags-ko-${idx}`, Array.isArray(g.tagsKo) ? g.tagsKo.join(", ") : ""));
+        g.tagsEn = splitTags(readVal(`adm-game-tags-en-${idx}`, Array.isArray(g.tagsEn) ? g.tagsEn.join(", ") : ""));
+        adminState.dirty = true;
+        setBanner(`'${g.titleKo || g.id}' 게임 정보가 적용되었습니다. 상단 '사이트에 저장·배포'를 눌러 반영하세요.`, "ok");
+        rerender();
+      });
+    });
+
     // --- Maintainer Org & Team Approval Handlers ---
     const approveAllBtn = document.getElementById("adm-approve-all-org-btn");
     if (approveAllBtn) {
@@ -3689,7 +4564,10 @@
   };
 
   window.__dilabAdminHasUnsavedChanges = function () {
-    return Boolean(adminState.stage === "editor" && adminState.dirty);
+    return Boolean(
+      adminState.stage === "editor" &&
+        (adminState.dirty || getDirtyDomains().length > 0 || Object.keys(adminState.pendingUploads).length > 0)
+    );
   };
 
   if (!window.__dilabAdminBeforeUnloadBound) {

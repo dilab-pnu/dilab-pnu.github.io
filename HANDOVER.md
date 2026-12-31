@@ -24,17 +24,19 @@
 
 ## 2. 일상 운영 절차 (코드 수정 불필요)
 
-### 논문·멤버·뉴스·사진·소프트웨어 수정
+### 논문·멤버·뉴스·사진·소프트웨어·게임 수정
 1. `https://dilab-pnu.github.io/#admin` 접속 후 GitHub 로그인.
 2. 신규 멤버가 처음 로그인한 경우 **`편집 승인 요청하기`** 클릭 → Maintainer가 `#admin` → **`조직원 편집 승인`**에서 1클릭 승인.
-3. 항목을 수정하고 **`사이트에 저장·배포`**를 누르면 `develop` 브랜치에 자동 커밋되고 1~2분 내 반영됩니다.
+3. 항목을 수정하고 **`사이트에 저장·배포`**를 누르면 변경된 `content/*.json` 도메인 파일과 업로드 이미지만 Git Data API로 **단일 원자 커밋**(최대 3회 자동 리베이스 재시도)되어 `develop` 브랜치에 1~2분 내 반영됩니다.
+   - `content/people.json` 변경 시 `yhih-multiplayer` 서버에도 `POST /api/roster-refresh`로 즉시 명단이 동기화됩니다.
+   - **`게임`** 탭(`content/games.json`)에서 플레이그라운드 게임별 공개 ON/OFF와 표시 순서를 제어할 수 있습니다.
 
 ### 신입생 추가 (3D 아바타 얼굴 UV 포함)
 1. 프로필 사진 준비 후 로컬에서 얼굴 UV 및 증명사진 생성:
    ```bash
    python tools/portraits/bake_member_face_uv.py --input path/to/portrait.jpg --id <번호>
    ```
-2. `#admin` → **구성원 관리**에서 신입생 정보 등록 및 이미지 경로 지정.
+2. `#admin` → **구성원 관리**에서 신입생 정보, 이미지 경로, `faceUv` 파일명, MetaLab 부스 ID(`boothIds`)를 등록하고 저장합니다(`content/people.json`이 홈페이지·캘린더·게시판·MetaLab·YHIH 전체의 단일 명단 원천입니다).
 3. 신입생을 GitHub `dilab-pnu` Org에 초대하고 `#admin`에서 `website-editors` 승인.
 
 ### 졸업생 전환
@@ -51,11 +53,11 @@
    ```bash
    node tools/stamp.mjs --write
    ```
-   *(주의: `js/data.js`와 `assets/`는 해시 대상에서 제외되어 있으므로 `#admin` 웹 편집만 할 때는 실행할 필요가 없습니다.)*
+   *(주의: `content/*.json`과 `assets/`는 해시 대상에서 제외되어 있으므로 `#admin` 웹 편집만 할 때는 실행할 필요가 없습니다.)*
 2. 로컬 검증 실행 (Node `>= 22.13` 필요):
    ```bash
    node tools/stamp.mjs --check
-   node --test workers/shared/auth.test.mjs tools/tests/audit_smoke.test.mjs tools/tests/identity_gate.test.mjs
+   node --test workers/shared/*.test.mjs tools/tests/*.test.mjs
    ```
 3. PR 생성 후 GitHub Actions **`CI`** 워크플로 통과 확인 → `develop`에 머지.
 4. `workers/**` 변경 시:
@@ -145,4 +147,4 @@
 | **Worker 배포 후 500 오류** | Cloudflare Dashboard → Workers → Deployments에서 이전 버전으로 1클릭 롤백, 또는 이전 커밋에서 `wrangler deploy` |
 | **캘린더·게시판 데이터 복원** | 정기 백업된 `d1_data.sql`을 `npx wrangler d1 execute dilab-calendar-db --remote -c workers/dilab-oauth/wrangler.toml --file=...`로 복구 |
 | **YHIH 메인 월드 훼손** | 관리자(Org Owner)로 입장 후 `undo_actor` 또는 `restore_snapshot` 실행(최근 3개 초기화 스냅샷 자동 보관) |
-| **#admin 저장 409 충돌** | 다른 구성원이 동시에 수정한 경우이므로 페이지를 새로고침해 최신 `js/data.js`를 불러온 뒤 다시 저장 |
+| **#admin 저장 충돌** | 다른 도메인 동시 편집은 Git Data API 자동 리베이스(최대 3회)로 병합됨. 동일 `content/<domain>.json` 파일 충돌 안내 시 먼저 **`콘텐츠 백업`**을 저장한 뒤 상단 **`최신 콘텐츠 다시 동기화`**로 최신 JSON을 불러와 다시 저장 *(동기화 시 미저장 편집본·첨부 이미지는 초기화됨)* |

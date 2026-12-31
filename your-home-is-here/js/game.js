@@ -106,63 +106,6 @@
   const PLAYER_NAME_KEY = "yhih_player_name_v1";
   const GITHUB_OAUTH_RELAY = String((window.DILAB_CONFIG && window.DILAB_CONFIG.oauthApiOrigin) || "").replace(/\/+$/, "");
   const GUEST_BLOCK_TTL_MS = 10 * 60 * 1000;
-  const LAB_FACE_UV_BY_KEY = {
-    "강준희": "../assets/face_uv_01.jpg",
-    "profkang": "../assets/face_uv_01.jpg",
-    "kangjunhee": "../assets/face_uv_01.jpg",
-    "kangjoonhee": "../assets/face_uv_01.jpg",
-    "joonheekang": "../assets/face_uv_01.jpg",
-    "손무근": "../assets/face_uv_04.jpg",
-    "mugeun": "../assets/face_uv_04.jpg",
-    "mugeunson": "../assets/face_uv_04.jpg",
-    "sonmugeun": "../assets/face_uv_04.jpg",
-    "mugy": "../assets/face_uv_04.jpg",
-    "신현지": "../assets/face_uv_05.jpg",
-    "hyeonji": "../assets/face_uv_05.jpg",
-    "shinhyunji": "../assets/face_uv_05.jpg",
-    "shinhyeonji": "../assets/face_uv_05.jpg",
-    "hyeonjishin": "../assets/face_uv_05.jpg",
-    "신가흔": "../assets/face_uv_06.jpg",
-    "gaheun": "../assets/face_uv_06.jpg",
-    "shingaheun": "../assets/face_uv_06.jpg",
-    "gaheunshin": "../assets/face_uv_06.jpg",
-    "이운환": "../assets/face_uv_07.jpg",
-    "unhwan": "../assets/face_uv_07.jpg",
-    "leeunhwan": "../assets/face_uv_07.jpg",
-    "unhwanlee": "../assets/face_uv_07.jpg",
-    "이소윤": "../assets/face_uv_08.jpg",
-    "soyun": "../assets/face_uv_08.jpg",
-    "leesoyun": "../assets/face_uv_08.jpg",
-    "soyunlee": "../assets/face_uv_08.jpg",
-    "이성호": "../assets/face_uv_09.jpg",
-    "seongho": "../assets/face_uv_09.jpg",
-    "leeseongho": "../assets/face_uv_09.jpg",
-    "seongholee": "../assets/face_uv_09.jpg",
-    "김보경": "../assets/face_uv_10.jpg",
-    "bokyeong": "../assets/face_uv_10.jpg",
-    "kimbokyeong": "../assets/face_uv_10.jpg",
-    "bokyeongkim": "../assets/face_uv_10.jpg",
-    "bbok": "../assets/face_uv_10.jpg",
-    "이희열": "../assets/face_uv_11.jpg",
-    "huiyeol": "../assets/face_uv_11.jpg",
-    "huiyeollee": "../assets/face_uv_11.jpg",
-    "leehuiyeol": "../assets/face_uv_11.jpg",
-    "polar2251": "../assets/face_uv_11.jpg",
-    "석소현": "../assets/face_uv_12.jpg",
-    "sohyun": "../assets/face_uv_12.jpg",
-    "seoksohyun": "../assets/face_uv_12.jpg",
-    "sohyunsuk": "../assets/face_uv_12.jpg",
-    "sohyunseok": "../assets/face_uv_12.jpg",
-    "suksohyun": "../assets/face_uv_12.jpg",
-    "서혁진": "../assets/face_uv_13.jpg",
-    "hyeokjin": "../assets/face_uv_13.jpg",
-    "seohyeokjin": "../assets/face_uv_13.jpg",
-    "hyeokjinseo": "../assets/face_uv_13.jpg",
-    "진채윤": "../assets/face_uv_14.jpg",
-    "chaeyun": "../assets/face_uv_14.jpg",
-    "jinchaeyun": "../assets/face_uv_14.jpg",
-    "chaeyunjin": "../assets/face_uv_14.jpg"
-  };
 
   const BLOCKS = [
     // Walls and cladding
@@ -4034,18 +3977,10 @@
       if (custom) return custom;
     } catch (_) {}
     const core = window.YHIHCore;
-    if (core && core.memberLinkCache && core.memberLinkCache.byLogin && ghLogin) {
-      const linkedKo = core.memberLinkCache.byLogin[normKey(ghLogin)];
-      if (linkedKo && LAB_FACE_UV_BY_KEY[normKey(linkedKo)]) {
-        return LAB_FACE_UV_BY_KEY[normKey(linkedKo)];
-      }
+    if (core && typeof core.lookupFaceUvByName === "function") {
+      return core.lookupFaceUvByName(ghLogin) || core.lookupFaceUvByName(name) || "";
     }
-    return (
-      (core && typeof core.lookupFaceUvByName === "function" && (core.lookupFaceUvByName(ghLogin) || core.lookupFaceUvByName(name))) ||
-      LAB_FACE_UV_BY_KEY[normKey(ghLogin)] ||
-      LAB_FACE_UV_BY_KEY[normKey(name)] ||
-      ""
-    );
+    return "";
   }
 
   function renderMemberLinkBox() {
@@ -4062,8 +3997,10 @@
     memberLinkBox.classList.remove("hidden");
     const byLogin = (core.memberLinkCache && core.memberLinkCache.byLogin) || {};
     const byMember = (core.memberLinkCache && core.memberLinkCache.byMember) || {};
-    const lk = normKey(authState.ghLogin);
-    const linkedName = byLogin[lk] || "";
+    const linkedName =
+      typeof core.getLinkedMemberName === "function"
+        ? core.getLinkedMemberName(authState.ghLogin)
+        : byLogin[String(authState.ghLogin || "").trim().toLowerCase()] || "";
 
     if (linkedName) {
       if (memberLinkStatus) {
@@ -4193,11 +4130,51 @@
     });
   }
 
-  if (faceSelectEl) {
+  function populateFaceSelectOptions() {
+    if (!faceSelectEl) return;
+    const core = window.YHIHCore;
+    const roster = (core && Array.isArray(core.OFFICIAL_LAB_ROSTER)) ? core.OFFICIAL_LAB_ROSTER : [];
+    let savedFace = "";
     try {
-      const savedFace = localStorage.getItem(CUSTOM_FACE_UV_KEY) || "";
-      faceSelectEl.value = savedFace;
+      savedFace = localStorage.getItem(CUSTOM_FACE_UV_KEY) || "";
     } catch (_) {}
+    faceSelectEl.innerHTML = "";
+    const autoOpt = document.createElement("option");
+    autoOpt.value = "";
+    autoOpt.textContent = "자동 매칭 (기본)";
+    faceSelectEl.appendChild(autoOpt);
+    roster.forEach((m) => {
+      const rawFace = m && (m.faceUv || m.faceFile);
+      if (!rawFace) return;
+      const resolved = core && typeof core.resolveAsset === "function" ? core.resolveAsset(rawFace) : rawFace;
+      const opt = document.createElement("option");
+      opt.value = resolved;
+      opt.textContent = m.nameKo || m.nameEn || m.id;
+      faceSelectEl.appendChild(opt);
+    });
+    if (savedFace && Array.from(faceSelectEl.options).some((o) => o.value === savedFace)) {
+      faceSelectEl.value = savedFace;
+    } else {
+      faceSelectEl.value = "";
+    }
+  }
+
+  if (faceSelectEl) {
+    populateFaceSelectOptions();
+    if (window.YHIHCore && typeof window.YHIHCore.onRosterUpdated === "function") {
+      window.YHIHCore.onRosterUpdated(() => {
+        populateFaceSelectOptions();
+        renderMemberLinkBox();
+        if (!authState.isGuest && authState.ghLogin) {
+          const nextFace = resolveMemberFaceUv(authState.name, authState.ghLogin);
+          if (nextFace !== authState.faceUv) {
+            authState.faceUv = nextFace;
+            refreshAuthMenuUI();
+            if (multiplayerConnected) joinRoom();
+          }
+        }
+      });
+    }
     faceSelectEl.addEventListener("change", () => {
       const val = faceSelectEl.value || "";
       try {
@@ -4528,10 +4505,10 @@
 
   function buildAvatarHeadMaterial(p) {
     const hairColor = "#1e293b";
+    const core = window.YHIHCore;
     const resolvedFaceUv =
       (p && p.faceUv) ||
-      (p && p.ghLogin && LAB_FACE_UV_BY_KEY[normKey(p.ghLogin)]) ||
-      (p && p.name && LAB_FACE_UV_BY_KEY[normKey(p.name)]) ||
+      (core && typeof core.lookupFaceUvByName === "function" && ((p && p.ghLogin && core.lookupFaceUvByName(p.ghLogin)) || (p && p.name && core.lookupFaceUvByName(p.name)))) ||
       "";
     if (resolvedFaceUv && avatarHeadTexLoader) {
       const tex = avatarHeadTexLoader.load(resolvedFaceUv);
@@ -6393,9 +6370,23 @@
     return cv;
   }
 
+  let posterHallBuilt = false;
+  let posterHallHooked = false;
   function buildPosterHallOneF() {
+    if (posterHallBuilt) return;
     const pubs = getRecentLabPublications(6);
-    if (pubs.length === 0) return;
+    if (pubs.length === 0) {
+      if (!posterHallHooked && window.DILabContent && window.DILabContent.ready) {
+        posterHallHooked = true;
+        window.DILabContent.ready
+          .then(() => {
+            if (!posterHallBuilt) buildPosterHallOneF();
+          })
+          .catch(() => {});
+      }
+      return;
+    }
+    posterHallBuilt = true;
     // Slot 0: featured newest-paper celebration poster flush against 1F lobby east wall (x = 2.0); Slots 1..5: solid 1F corridor wall panels.
     const slots = [
       { x: 1.96,  y: 4.75, z: 5.6, rotY: -Math.PI * 0.5, spotX: 1.15, spotZ: 5.6, latest: true },
@@ -10130,10 +10121,12 @@
         } catch (_) {}
       }
       const linkedKo =
-        window.YHIHCore &&
-        window.YHIHCore.memberLinkCache &&
-        window.YHIHCore.memberLinkCache.byLogin &&
-        window.YHIHCore.memberLinkCache.byLogin[normKey(u.login)];
+        window.YHIHCore && typeof window.YHIHCore.getLinkedMemberName === "function"
+          ? window.YHIHCore.getLinkedMemberName(u.login)
+          : window.YHIHCore &&
+            window.YHIHCore.memberLinkCache &&
+            window.YHIHCore.memberLinkCache.byLogin &&
+            window.YHIHCore.memberLinkCache.byLogin[String(u.login || "").trim().toLowerCase()];
       const displayName = linkedKo || u.name || u.login;
       setIdentity(displayName, u.login, u.avatar_url || "", serverIsAdmin);
       refreshRoomSigns();

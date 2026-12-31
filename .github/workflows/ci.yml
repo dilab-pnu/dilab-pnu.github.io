@@ -59,4 +59,4 @@ jobs:
         run: node tools/stamp.mjs --check
 
       - name: Run unit, regression, and identity-gate tests
-        run: node --test workers/shared/auth.test.mjs tools/tests/audit_smoke.test.mjs tools/tests/identity_gate.test.mjs
+        run: node --test workers/shared/*.test.mjs tools/tests/*.test.mjs

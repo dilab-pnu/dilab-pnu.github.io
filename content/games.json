@@ -1,0 +1,76 @@
+{
+  "games": [
+    {
+      "id": "superliminal",
+      "enabled": true,
+      "playable": true,
+      "order": 1,
+      "entryPath": "#playground",
+      "thumb": "assets/pg_game_room101.webp",
+      "badgeEn": "Interactive 3D Lab Tour · No Sign-In",
+      "badgeKo": "인터랙티브 3D 연구실 투어 · 바로 입장",
+      "tagsEn": [
+        "7 Research Zones",
+        "First-Person",
+        "Diorama View"
+      ],
+      "tagsKo": [
+        "7개 연구존",
+        "1인칭 투어",
+        "상공 디오라마"
+      ],
+      "titleEn": "Superliminal Meta Laboratory",
+      "titleKo": "Superliminal Meta Laboratory",
+      "descEn": "Walk through DI Lab's 7 live research booths, interact with crystal demos, and unlock the overhead diorama.",
+      "descKo": "7개 연구 부스와 인터랙티브 결정 구조 데모를 1인칭으로 탐험하고, 스탬프를 모아 상공 디오라마 뷰를 즐겨보세요."
+    },
+    {
+      "id": "proctor_race",
+      "enabled": true,
+      "playable": true,
+      "order": 2,
+      "entryPath": "js/race.js",
+      "thumb": "assets/pg_game_race.webp",
+      "badgeEn": "Multiplayer Kart Racing · Instant AI Play",
+      "badgeKo": "실시간 카트 레이싱 · AI 즉시 플레이",
+      "tagsEn": [
+        "Drift & Mini-Turbo",
+        "Multiplayer",
+        "Proctor Draw"
+      ],
+      "tagsKo": [
+        "드리프트·미니터보",
+        "실시간 멀티",
+        "시험감독 뽑기"
+      ],
+      "titleEn": "311 Grand Prix",
+      "titleKo": "311 Grand Prix",
+      "descEn": "Drift around Building 311 with rocket starts and mini-turbos — last place proctors the exam.",
+      "descKo": "311동 서킷에서 로켓 스타트와 2단 드리프트로 질주하세요. 시험감독 뽑기 모드도 지원합니다."
+    },
+    {
+      "id": "your_home_is_here",
+      "enabled": true,
+      "playable": true,
+      "order": 3,
+      "entryPath": "your-home-is-here/index.html",
+      "thumb": "assets/pg_game_yhih.webp",
+      "badgeEn": "311 Building Digital Twin · Voxel World",
+      "badgeKo": "311동 디지털 트윈 · 멀티플레이 복셀",
+      "tagsEn": [
+        "Building 311 Twin",
+        "Personal World",
+        "Google Pass"
+      ],
+      "tagsKo": [
+        "311동 복셀 재현",
+        "개인 월드",
+        "Google 출입증"
+      ],
+      "titleEn": "Your Home Is Here",
+      "titleKo": "Your Home Is Here",
+      "descEn": "Explore the 128×128 voxel replica of PNU Building 311 with elevators, vehicles, and your own 64×64 lab world.",
+      "descKo": "부산대 311동을 128×128 복셀로 재현한 디지털 트윈에서 엘리베이터·탈것·개인 월드를 체험해 보세요."
+    }
+  ]
+}

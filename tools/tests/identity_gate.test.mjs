@@ -37,7 +37,7 @@ function walkExecutableFiles(roots) {
   return out.sort();
 }
 
-test("Identity gate: Cloudflare/Pages account origins are centralized in js/config.js (and legacy js/data.js only)", () => {
+test("Identity gate: Cloudflare/Pages account origins are centralized in js/config.js only", () => {
   const files = walkExecutableFiles([
     "index.html",
     "sw.js",
@@ -47,7 +47,7 @@ test("Identity gate: Cloudflare/Pages account origins are centralized in js/conf
     "tools/stamp.mjs",
     "tools/migrate"
   ]);
-  const allowedOriginFiles = new Set(["js/config.js", "js/data.js"]);
+  const allowedOriginFiles = new Set(["js/config.js"]);
   const forbiddenOriginRe = /core-deck|dilab-oauth\.pages\.dev/i;
 
   const violations = [];
@@ -79,10 +79,6 @@ test("Identity gate: zero hardcoded polar2251 admin/privilege checks anywhere in
     "tools/migrate"
   ]);
   const scopedExceptionFiles = new Set([
-    "js/data.js",
-    "js/app.js",
-    "your-home-is-here/js/engine/yhih_core.js",
-    "your-home-is-here/js/game.js",
     "workers/yhih-multiplayer/src/index.js"
   ]);
   const strictViolations = [];
@@ -102,30 +98,11 @@ test("Identity gate: zero hardcoded polar2251 admin/privilege checks anywhere in
     `Executable files must not contain hardcoded personal GitHub login polar2251:\n${strictViolations.join("\n")}`
   );
 
-  // js/app.js may only reference polar2251 in the public ATMOS author repository citation URL/label
-  const appViolations = [];
-  readRepoFile("js/app.js")
-    .split(/\r?\n/)
-    .forEach((line, idx) => {
-      if (/polar2251/i.test(line) && !/polar2251\/atmos-studio/i.test(line)) {
-        appViolations.push(`js/app.js:${idx + 1}: ${line.trim()}`);
-      }
-    });
-  assert.deepEqual(appViolations, [], `Unexpected polar2251 reference in js/app.js:\n${appViolations.join("\n")}`);
-
-  // YHIH / MetaLab files may only keep strictly anchored non-privilege member-roster, face-UV, or booth-owner seed entries
+  // YHIH Worker may only keep the legacy SQLite bootstrap seed line for member_links
   const allowedRosterPatterns = [
-    /^\s*"polar2251":\s*"(?:\.\.\/assets\/)?face_uv_11\.jpg",?\s*$/,
-    /^\s*byLogin:\s*\{\s*polar2251:\s*"이희열"\s*\},?\s*$/,
-    /^\s*byMember:\s*\{\s*"이희열":\s*"polar2251"\s*\},?\s*$/,
-    /^\s*"INSERT OR IGNORE INTO member_links \(member_name, gh_login, linked_at\) VALUES \('이희열', 'polar2251', \?\)",?\s*$/,
-    /^\s*(?:sac|hpc):\s*\[[^\]]*"polar2251"[^\]]*\],?\s*$/
+    /^\s*"INSERT OR IGNORE INTO member_links \(member_name, gh_login, linked_at\) VALUES \('이희열', 'polar2251', \?\)",?\s*$/
   ];
-  for (const rel of [
-    "your-home-is-here/js/engine/yhih_core.js",
-    "your-home-is-here/js/game.js",
-    "workers/yhih-multiplayer/src/index.js"
-  ]) {
+  for (const rel of ["workers/yhih-multiplayer/src/index.js"]) {
     const bad = [];
     readRepoFile(rel)
       .split(/\r?\n/)

@@ -16,25 +16,182 @@
   const YHIH_API_ORIGIN = String((window.DILAB_CONFIG && window.DILAB_CONFIG.yhihApiOrigin) || "").replace(/\/+$/, "");
   const MEMBER_LINKS_API = YHIH_API_ORIGIN ? `${YHIH_API_ORIGIN}/api/member-links` : "";
 
-  const OFFICIAL_LAB_ROSTER = [
-    { nameKo: "강준희", nameEn: "Joonhee Kang", faceFile: "face_uv_01.jpg", boothId: "pi" },
-    { nameKo: "신가흔", nameEn: "Gaheun Shin", faceFile: "face_uv_06.jpg", boothId: "kg" },
-    { nameKo: "손무근", nameEn: "Mugeun Son", faceFile: "face_uv_04.jpg", boothId: "lmo" },
-    { nameKo: "신현지", nameEn: "Hyeonji Shin", faceFile: "face_uv_05.jpg", boothId: "kg" },
-    { nameKo: "이운환", nameEn: "Unhwan Lee", faceFile: "face_uv_07.jpg", boothId: "lime" },
-    { nameKo: "이소윤", nameEn: "Soyun Lee", faceFile: "face_uv_08.jpg", boothId: "sac" },
-    { nameKo: "이성호", nameEn: "Seongho Lee", faceFile: "face_uv_09.jpg", boothId: "aibat" },
-    { nameKo: "김보경", nameEn: "Bokyeong Kim", faceFile: "face_uv_10.jpg", boothId: "kg" },
-    { nameKo: "이희열", nameEn: "Huiyeol Lee", faceFile: "face_uv_11.jpg", boothId: "sac" },
-    { nameKo: "석소현", nameEn: "Sohyun Seok", faceFile: "face_uv_12.jpg", boothId: "kg" },
-    { nameKo: "서혁진", nameEn: "Hyeokjin Seo", faceFile: "face_uv_13.jpg", boothId: "kg" },
-    { nameKo: "진채윤", nameEn: "Chaeyun Jin", faceFile: "face_uv_14.jpg", boothId: "robot" }
+  const SEED_LAB_ROSTER = [
+    { id: "joonhee-kang", nameKo: "강준희", nameEn: "Joonhee Kang", faceUv: "assets/face_uv_01.jpg", faceFile: "face_uv_01.jpg", boothIds: ["pi"], boothId: "pi", active: true },
+    { id: "gaheun-shin", nameKo: "신가흔", nameEn: "Gaheun Shin", faceUv: "assets/face_uv_06.jpg", faceFile: "face_uv_06.jpg", boothIds: ["kg"], boothId: "kg", active: true },
+    { id: "mugeun-son", nameKo: "손무근", nameEn: "Mu Geun Son", faceUv: "assets/face_uv_04.jpg", faceFile: "face_uv_04.jpg", boothIds: ["lmo"], boothId: "lmo", active: true },
+    { id: "hyeonji-shin", nameKo: "신현지", nameEn: "Hyeonji Shin", faceUv: "assets/face_uv_05.jpg", faceFile: "face_uv_05.jpg", boothIds: ["kg"], boothId: "kg", active: true },
+    { id: "unhwan-lee", nameKo: "이운환", nameEn: "Un Hwan Lee", faceUv: "assets/face_uv_07.jpg", faceFile: "face_uv_07.jpg", boothIds: ["lime"], boothId: "lime", active: true },
+    { id: "soyun-lee", nameKo: "이소윤", nameEn: "Soyun Lee", faceUv: "assets/face_uv_08.jpg", faceFile: "face_uv_08.jpg", boothIds: ["sac"], boothId: "sac", active: true },
+    { id: "seongho-lee", nameKo: "이성호", nameEn: "Seongho Lee", faceUv: "assets/face_uv_09.jpg", faceFile: "face_uv_09.jpg", boothIds: ["aibat"], boothId: "aibat", active: true },
+    { id: "bokyeong-kim", nameKo: "김보경", nameEn: "Bokyeong Kim", faceUv: "assets/face_uv_10.jpg", faceFile: "face_uv_10.jpg", boothIds: ["kg"], boothId: "kg", active: true },
+    { id: "huiyeol-lee", nameKo: "이희열", nameEn: "Huiyeol Lee", faceUv: "assets/face_uv_11.jpg", faceFile: "face_uv_11.jpg", boothIds: ["sac", "hpc"], boothId: "sac", active: true },
+    { id: "sohyun-suk", nameKo: "석소현", nameEn: "Sohyun Suk", faceUv: "assets/face_uv_12.jpg", faceFile: "face_uv_12.jpg", boothIds: ["kg"], boothId: "kg", active: true },
+    { id: "hyeokjin-seo", nameKo: "서혁진", nameEn: "Hyeok Jin Seo", faceUv: "assets/face_uv_13.jpg", faceFile: "face_uv_13.jpg", boothIds: ["kg"], boothId: "kg", active: true },
+    { id: "chaeyun-jin", nameKo: "진채윤", nameEn: "Chaeyun Jin", faceUv: "assets/face_uv_14.jpg", faceFile: "face_uv_14.jpg", boothIds: ["robot"], boothId: "robot", active: true }
   ];
+
+  // Live unified roster (mutated in-place from content/people.json and /api/member-links).
+  const OFFICIAL_LAB_ROSTER = SEED_LAB_ROSTER.map((m) => Object.assign({}, m, { boothIds: m.boothIds.slice() }));
+  const LAB_FACE_UV_FILES = {};
+  const aliasesByMember = new Map();
+  const rosterListeners = [];
+  let rosterFromWorker = false;
+
+  function normalizeLoginKey(login) {
+    return String(login || "").trim().toLowerCase();
+  }
+
+  function getLinkedMemberName(ghLogin) {
+    const exact = normalizeLoginKey(ghLogin);
+    if (!exact) return "";
+    if (Object.prototype.hasOwnProperty.call(memberLinkCache.byLogin, exact)) {
+      return memberLinkCache.byLogin[exact] || "";
+    }
+    return "";
+  }
+
+  function normalizeRosterEntry(raw) {
+    if (!raw || typeof raw !== "object" || raw.active === false) return null;
+    const nameKo = String(raw.nameKo || "").replace(/\s*\([^)]*\)\s*/g, "").trim();
+    const nameEn = String(raw.nameEn || raw.name || "").replace(/\s*\([^)]*\)\s*/g, "").trim();
+    if (!nameKo) return null;
+    const faceRaw = String(raw.faceUv || raw.faceFile || "").trim();
+    const faceFile = faceRaw ? faceRaw.replace(/^\.\.\/assets\//i, "").replace(/^assets\//i, "") : "";
+    const faceUv = faceFile ? `assets/${faceFile}` : "";
+    const boothIds = Array.isArray(raw.boothIds)
+      ? raw.boothIds.map((b) => String(b || "").trim().toLowerCase()).filter(Boolean)
+      : raw.boothId
+      ? [String(raw.boothId).trim().toLowerCase()]
+      : [];
+    const aliases = Array.isArray(raw.aliases) ? raw.aliases.slice() : null;
+    return {
+      id: String(raw.id || normKey(nameEn || nameKo)),
+      nameKo,
+      nameEn: nameEn || nameKo,
+      faceUv,
+      faceFile,
+      boothIds,
+      boothId: boothIds[0] || "",
+      active: true,
+      aliases
+    };
+  }
+
+  function mergeAliasesForEntry(entry) {
+    const keys = [normKey(entry.nameKo), entry.id ? String(entry.id).toLowerCase() : ""].filter(Boolean);
+    if (Array.isArray(entry.aliases) && entry.aliases.length > 0) {
+      for (const k of keys) {
+        const set = aliasesByMember.get(k) || new Set();
+        for (const al of entry.aliases) {
+          const clean = String(al || "").trim();
+          if (clean) set.add(clean);
+        }
+        aliasesByMember.set(k, set);
+      }
+    }
+    const merged = new Set();
+    for (const k of keys) {
+      const set = aliasesByMember.get(k);
+      if (set) set.forEach((al) => merged.add(al));
+    }
+    return Array.from(merged);
+  }
+
+  function rebuildFaceUvIndex() {
+    for (const k of Object.keys(LAB_FACE_UV_FILES)) delete LAB_FACE_UV_FILES[k];
+    // Pre-count given-name tokens across roster so colliding first names are never blindly indexed.
+    const givenCounts = new Map();
+    const parsedNames = OFFICIAL_LAB_ROSTER.map((m) => {
+      const parts = String(m.nameEn || "").trim().split(/\s+/).filter(Boolean);
+      const last = parts.length >= 2 ? parts[parts.length - 1] : "";
+      const given = parts.length >= 2 ? parts.slice(0, -1).join("") : "";
+      const givenKey = normKey(given);
+      if (givenKey.length >= 3) {
+        givenCounts.set(givenKey, (givenCounts.get(givenKey) || 0) + 1);
+      }
+      return { m, last, given, givenKey };
+    });
+
+    for (const { m, last, given, givenKey } of parsedNames) {
+      const f = m.faceFile || m.faceUv;
+      if (!f) continue;
+      const keys = new Set();
+      if (m.nameKo) keys.add(normKey(m.nameKo));
+      if (m.nameEn) {
+        keys.add(normKey(m.nameEn));
+        if (last && given) {
+          keys.add(normKey(`${last}${given}`));
+        }
+        if (givenKey.length >= 3 && givenCounts.get(givenKey) === 1) {
+          keys.add(givenKey);
+        }
+      }
+      if (m.id) keys.add(normKey(m.id));
+      for (const al of mergeAliasesForEntry(m)) keys.add(normKey(al));
+      keys.forEach((k) => {
+        if (k) LAB_FACE_UV_FILES[k] = f;
+      });
+    }
+  }
+
+  function applyUnifiedRoster(entries, opts) {
+    const fromWorker = Boolean(opts && opts.fromWorker);
+    const clean = [];
+    const seen = new Set();
+    for (const raw of Array.isArray(entries) ? entries : []) {
+      const item = normalizeRosterEntry(raw);
+      if (!item || seen.has(item.nameKo)) continue;
+      seen.add(item.nameKo);
+      item.aliases = mergeAliasesForEntry(item);
+      clean.push(item);
+    }
+    if (!clean.length) return OFFICIAL_LAB_ROSTER;
+    if (fromWorker) {
+      rosterFromWorker = true;
+    } else if (rosterFromWorker) {
+      // Worker roster is fresher than cached people.json; preserve merged aliases and rebuild index only.
+      rebuildFaceUvIndex();
+      return OFFICIAL_LAB_ROSTER;
+    }
+    OFFICIAL_LAB_ROSTER.splice(0, OFFICIAL_LAB_ROSTER.length, ...clean);
+    rebuildFaceUvIndex();
+    for (const cb of rosterListeners) {
+      try { cb(OFFICIAL_LAB_ROSTER); } catch (_) {}
+    }
+    return OFFICIAL_LAB_ROSTER;
+  }
+
+  function syncRosterFromLabData(labData) {
+    const d = labData || (typeof window !== "undefined" ? window.LAB_DATA : null);
+    if (!d || typeof d !== "object") return OFFICIAL_LAB_ROSTER;
+    const raw = [];
+    if (d.pi && typeof d.pi === "object" && d.pi.nameKo) raw.push(d.pi);
+    for (const grp of Array.isArray(d.memberGroups) ? d.memberGroups : []) {
+      for (const m of grp && Array.isArray(grp.members) ? grp.members : []) {
+        if (m && typeof m === "object") raw.push(m);
+      }
+    }
+    if (raw.length > 0) applyUnifiedRoster(raw, { fromWorker: false });
+    return OFFICIAL_LAB_ROSTER;
+  }
+
+  function onRosterUpdated(cb) {
+    if (typeof cb === "function" && !rosterListeners.includes(cb)) {
+      rosterListeners.push(cb);
+    }
+  }
+
+  rebuildFaceUvIndex();
+  syncRosterFromLabData();
+  if (window.DILabContent && window.DILabContent.ready && typeof window.DILabContent.ready.then === "function") {
+    window.DILabContent.ready.then(() => syncRosterFromLabData()).catch(() => {});
+  }
 
   const memberLinkCache = {
     loaded: false,
-    byLogin: { polar2251: "이희열" },
-    byMember: { "이희열": "polar2251" }
+    byLogin: {},
+    byMember: {}
   };
 
   async function fetchMemberLinks(force) {
@@ -47,6 +204,9 @@
           memberLinkCache.byLogin = json.byLogin;
           memberLinkCache.byMember = json.byMember || {};
           memberLinkCache.loaded = true;
+        }
+        if (json && Array.isArray(json.roster) && json.roster.length > 0) {
+          applyUnifiedRoster(json.roster, { fromWorker: true });
         }
       }
     } catch (_) {}
@@ -71,6 +231,9 @@
         if (json.byLogin) memberLinkCache.byLogin = json.byLogin;
         if (json.byMember) memberLinkCache.byMember = json.byMember;
         memberLinkCache.loaded = true;
+        if (Array.isArray(json.roster) && json.roster.length > 0) {
+          applyUnifiedRoster(json.roster, { fromWorker: true });
+        }
         return { ok: true, data: json };
       }
       return { ok: false, error: (json && json.error) || `HTTP ${res.status}` };
@@ -80,10 +243,9 @@
   }
 
   function resolveLinkedMember(ghLogin, ghName) {
-    const lk = normKey(ghLogin || "");
-    if (lk && memberLinkCache.byLogin[lk]) {
-      const nameKo = memberLinkCache.byLogin[lk];
-      return OFFICIAL_LAB_ROSTER.find((m) => m.nameKo === nameKo) || null;
+    const linkedKo = getLinkedMemberName(ghLogin);
+    if (linkedKo) {
+      return OFFICIAL_LAB_ROSTER.find((m) => m.nameKo === linkedKo) || null;
     }
     const nk = normKey(ghName || "");
     if (nk) {
@@ -182,65 +344,6 @@
       .toLowerCase();
   }
 
-  // Canonical DI Lab member face_uv filenames (resolved dynamically via config.assetBase)
-  const LAB_FACE_UV_FILES = {
-    "강준희": "face_uv_01.jpg",
-    "profkang": "face_uv_01.jpg",
-    "kangjunhee": "face_uv_01.jpg",
-    "kangjoonhee": "face_uv_01.jpg",
-    "joonheekang": "face_uv_01.jpg",
-    "손무근": "face_uv_04.jpg",
-    "mugeun": "face_uv_04.jpg",
-    "mugeunson": "face_uv_04.jpg",
-    "sonmugeun": "face_uv_04.jpg",
-    "mugy": "face_uv_04.jpg",
-    "신현지": "face_uv_05.jpg",
-    "hyeonji": "face_uv_05.jpg",
-    "shinhyunji": "face_uv_05.jpg",
-    "shinhyeonji": "face_uv_05.jpg",
-    "hyeonjishin": "face_uv_05.jpg",
-    "신가흔": "face_uv_06.jpg",
-    "gaheun": "face_uv_06.jpg",
-    "shingaheun": "face_uv_06.jpg",
-    "gaheunshin": "face_uv_06.jpg",
-    "이운환": "face_uv_07.jpg",
-    "unhwan": "face_uv_07.jpg",
-    "leeunhwan": "face_uv_07.jpg",
-    "unhwanlee": "face_uv_07.jpg",
-    "이소윤": "face_uv_08.jpg",
-    "soyun": "face_uv_08.jpg",
-    "leesoyun": "face_uv_08.jpg",
-    "soyunlee": "face_uv_08.jpg",
-    "이성호": "face_uv_09.jpg",
-    "seongho": "face_uv_09.jpg",
-    "leeseongho": "face_uv_09.jpg",
-    "seongholee": "face_uv_09.jpg",
-    "김보경": "face_uv_10.jpg",
-    "bokyeong": "face_uv_10.jpg",
-    "kimbokyeong": "face_uv_10.jpg",
-    "bokyeongkim": "face_uv_10.jpg",
-    "bbok": "face_uv_10.jpg",
-    "이희열": "face_uv_11.jpg",
-    "huiyeol": "face_uv_11.jpg",
-    "huiyeollee": "face_uv_11.jpg",
-    "leehuiyeol": "face_uv_11.jpg",
-    "polar2251": "face_uv_11.jpg",
-    "석소현": "face_uv_12.jpg",
-    "sohyun": "face_uv_12.jpg",
-    "seoksohyun": "face_uv_12.jpg",
-    "sohyunsuk": "face_uv_12.jpg",
-    "sohyunseok": "face_uv_12.jpg",
-    "suksohyun": "face_uv_12.jpg",
-    "서혁진": "face_uv_13.jpg",
-    "hyeokjin": "face_uv_13.jpg",
-    "seohyeokjin": "face_uv_13.jpg",
-    "hyeokjinseo": "face_uv_13.jpg",
-    "진채윤": "face_uv_14.jpg",
-    "chaeyun": "face_uv_14.jpg",
-    "jinchaeyun": "face_uv_14.jpg",
-    "chaeyunjin": "face_uv_14.jpg"
-  };
-
   function configure(opts) {
     if (!opts) return;
     if (typeof opts.assetBase === "string") {
@@ -294,12 +397,14 @@
   }
 
   function lookupFaceUvByName(nameOrLogin) {
+    const linkedKo = getLinkedMemberName(nameOrLogin);
+    if (linkedKo) {
+      const m = OFFICIAL_LAB_ROSTER.find((x) => x.nameKo === linkedKo);
+      const f = m && (m.faceUv || m.faceFile);
+      if (f) return resolveAsset(f);
+    }
     const k = normKey(nameOrLogin);
     if (!k) return "";
-    if (memberLinkCache.byLogin[k]) {
-      const m = OFFICIAL_LAB_ROSTER.find((x) => x.nameKo === memberLinkCache.byLogin[k]);
-      if (m && m.faceFile) return resolveAsset(m.faceFile);
-    }
     const f = LAB_FACE_UV_FILES[k];
     return f ? resolveAsset(f) : "";
   }
@@ -2349,6 +2454,10 @@
     makeBillboardSprite,
     GFX_QUALITY_KEY,
     OFFICIAL_LAB_ROSTER,
+    getRoster: () => OFFICIAL_LAB_ROSTER,
+    getLinkedMemberName,
+    syncRosterFromLabData,
+    onRosterUpdated,
     memberLinkCache,
     fetchMemberLinks,
     submitMemberLink,

@@ -408,8 +408,13 @@
         const u = await res.json();
         if (disposed) return;
         if (u && u.login) {
-          const lk = core.normKey(u.login);
-          const linkedName = (core.memberLinkCache && core.memberLinkCache.byLogin && core.memberLinkCache.byLogin[lk]) || "";
+          const linkedName =
+            typeof core.getLinkedMemberName === "function"
+              ? core.getLinkedMemberName(u.login)
+              : (core.memberLinkCache &&
+                  core.memberLinkCache.byLogin &&
+                  core.memberLinkCache.byLogin[String(u.login || "").trim().toLowerCase()]) ||
+                "";
           const resolvedMember = typeof core.resolveLinkedMember === "function" ? core.resolveLinkedMember(u.login, u.name) : null;
           let serverIsAdmin = false;
           if (WORKER_ORIGIN) {
@@ -436,7 +441,8 @@
             const displayLabel = linkedName || (resolvedMember && resolvedMember.nameKo) || core.getStoredPlayerName() || u.login;
             if (typeof playerAv.setLabel === "function") playerAv.setLabel(displayLabel);
             if (typeof playerAv.setFaceUv === "function") {
-              const faceUrl = resolvedMember && resolvedMember.faceFile ? core.resolveAsset(resolvedMember.faceFile) : "";
+              const rawFace = resolvedMember && (resolvedMember.faceUv || resolvedMember.faceFile);
+              const faceUrl = rawFace ? core.resolveAsset(rawFace) : "";
               playerAv.setFaceUv(faceUrl, displayLabel);
             }
           }

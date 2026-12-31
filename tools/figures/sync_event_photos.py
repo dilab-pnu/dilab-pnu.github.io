@@ -16,7 +16,7 @@ from PIL import Image, ImageOps
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ASSETS_DIR = REPO_ROOT / "assets"
-DATA_JS_PATH = REPO_ROOT / "js" / "data.js"
+PHOTOS_JSON_PATH = REPO_ROOT / "content" / "photos.json"
 PHOTO_PAGE_URL = "https://sites.google.com/view/kanggroup/photo"
 
 SLIDE_CAPTIONS = {
@@ -74,17 +74,14 @@ def main() -> None:
     if len(site_events) != 32 or sum(len(u) for u in site_events) != 95:
         raise RuntimeError(f"Expected 32 events / 95 images, got {len(site_events)} / {sum(len(u) for u in site_events)}")
 
-    data_text = DATA_JS_PATH.read_text(encoding="utf-8")
-    # Update photos array carefully using Python by evaluating data.js or preserving structure via JSON.
-    # For now, save downloaded images and report mapping cleanly so data.js updater can consume it.
+    photos_data = json.loads(PHOTOS_JSON_PATH.read_text(encoding="utf-8"))
     manifest_out = REPO_ROOT / "tools" / "_build" / "photo_sync_manifest.json"
     manifest_out.parent.mkdir(parents=True, exist_ok=True)
 
-    # Extract current event filenames from js/data.js
-    photo_block = data_text[data_text.index("photos: [") :]
-    cur_images = re.findall(r'image:\s*"(assets/event_[^"]+)"', photo_block)
+    # Extract current event filenames from content/photos.json
+    cur_images = [str(p.get("image") or "") for p in photos_data.get("photos", []) if str(p.get("image") or "").startswith("assets/event_")]
     if len(cur_images) != len(site_events):
-        raise RuntimeError(f"Photo count mismatch: data.js has {len(cur_images)}, Google Sites has {len(site_events)}")
+        raise RuntimeError(f"Photo count mismatch: content/photos.json has {len(cur_images)}, Google Sites has {len(site_events)}")
 
     result = []
     downloaded = 0

@@ -29,10 +29,7 @@ test("All modified JS & Worker files pass Node syntax check", () => {
     "js/calendar.js",
     "js/board.js",
     ...listJsFilesRecursive("src"),
-    "your-home-is-here/js/world-layout.js",
-    "your-home-is-here/js/net.js",
-    "your-home-is-here/js/auth-ui.js",
-    "your-home-is-here/js/game.js",
+    ...listJsFilesRecursive("your-home-is-here/src"),
     "your-home-is-here/js/engine/yhih_core.js",
     "your-home-is-here/js/engine/yhih_registry.js",
     "workers/shared/auth.js",
@@ -290,10 +287,10 @@ test("Site batch 2: board photo opens as Blob URL, race viewport-fit, admin keep
 
 test("Skip link focuses main, Open ATMOS resets the tool, and the mobile hotbar keeps the active slot visible", () => {
   const appSrc = readSiteSources();
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   assert.match(appSrc, /skipLink\.addEventListener\("click", \(e\) => \{\s*e\.preventDefault\(\);\s*const mainEl = dom\.getMain\(\);\s*if \(mainEl\) \{\s*mainEl\.setAttribute\("tabindex", "-1"\);\s*mainEl\.focus\(\);/);
   assert.match(appSrc, /closest\("a\.hero-software-link"\)\) state\.swTool = "atmos";/);
-  const selSrc = loadFunctionFromSource(gameSrc, /function selectHotbarSlot\(/);
+  const selSrc = loadFunctionFromSource(gameSrc, /function highlightActiveSlot\(/);
   assert.match(selSrc, /hotbarEl\.scrollLeft = right - hotbarEl\.clientWidth \+ 4;/);
   assert.doesNotMatch(selSrc, /scrollIntoView/);
 });

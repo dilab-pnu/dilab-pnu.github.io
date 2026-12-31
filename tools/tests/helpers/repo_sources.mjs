@@ -55,14 +55,7 @@ export function readRaceSources() {
 }
 
 export function readYhihClientSources() {
-  return [
-    "your-home-is-here/js/world-layout.js",
-    "your-home-is-here/js/net.js",
-    "your-home-is-here/js/auth-ui.js",
-    "your-home-is-here/js/game.js"
-  ]
-    .map((rel) => readRepoFile(rel))
-    .join("\n");
+  return readWorkerSources("your-home-is-here/src");
 }
 
 export function loadFunctionFromSource(source, fnSignatureRegex) {

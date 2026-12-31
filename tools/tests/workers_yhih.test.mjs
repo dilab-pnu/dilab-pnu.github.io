@@ -8,7 +8,8 @@ import {
 import { openWorldRoom, loadYhihWorkerModule } from "./helpers/cf_workers_runtime.mjs";
 import {
   readRepoFile,
-  readWorkerSources
+  readWorkerSources,
+  readYhihClientSources
 } from "./helpers/repo_sources.mjs";
 import {
   memberAuth,
@@ -495,7 +496,7 @@ test("YHIH security permission matrix (cid impersonation, ownership, empty room,
 
   // 7) Client PBR anti-shimmer, universal flight, minimap scoping & version sync checks
   const coreSrc = readRepoFile("your-home-is-here/js/engine/yhih_core.js");
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const yhihHtml = readRepoFile("your-home-is-here/index.html");
   const verJson = JSON.parse(readRepoFile("your-home-is-here/version.json"));
 
@@ -670,7 +671,7 @@ test("YHIH worker: public roads, plazas, pavilion and portal keep a 1-block buil
 });
 
 test("YHIH worker: every palette block is accepted and members build on the rooftop without a permit", async () => {
-  const gameSrc = readRepoFile("your-home-is-here/js/game.js");
+  const gameSrc = readYhihClientSources();
   const blocksSrc = gameSrc.slice(gameSrc.indexOf("const BLOCKS = ["));
   const clientIds = [...blocksSrc.slice(0, blocksSrc.indexOf("];")).matchAll(/\{ id: "([a-z_]+)"/g)].map((m) => m[1]);
   const workerSrc = readWorkerSources("workers/yhih-multiplayer/src");

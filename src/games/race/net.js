@@ -16,6 +16,9 @@ export const DEFAULT_ROOM = "lab1";
 const STATE_INTERVAL_SEC = 1 / 15;
 const PING_BURST_MS = [350, 900];
 const PING_INTERVAL_MS = 12000;
+const RECONNECT_DELAYS_MS = [1000, 2000, 4000];
+// Only a connection that lasted this long earns a fresh set of retries, so a flapping relay is not retried forever
+const STABLE_CONNECTION_MS = 10000;
 
 // --- Browser storage (blocked storage must not break the game) ---
 
@@ -325,7 +328,8 @@ export function raceStartEndMs(msg, nowMs, serverOffsetMs) {
 
 /**
  * One room connection. Handlers:
- *   onStatus(status)              connecting | online | offline | failed | unconfigured
+ *   onStatus(status)              connecting | online | reconnecting | offline | failed | unconfigured
+ *   shouldReconnect()             asked when an established connection drops; false goes straight to offline
  *   onPlayers(players, source)    records for applyRemoteSnapshot(); source is "lobby" or "state"
  *   onLobby(players)              full member list
  *   onFinish(cid, finishMs) · onLeave(cid) · onItem({ kind, s, d }) · onChat(message) · onChatHistory(messages)
@@ -338,10 +342,13 @@ export function createRoomClient(handlers) {
   let serverOffsetMs = null;
   let pingInterval = null;
   let pingTimeouts = [];
+  let stableTimer = null;
+  let retryTimer = null;
+  let retries = 0;
   let sendAcc = 0;
 
   const isOnline = () => Boolean(ws) && ws.readyState === WebSocket.OPEN;
-  const isConnecting = () => Boolean(ws) && ws.readyState === WebSocket.CONNECTING;
+  const isConnecting = () => retryTimer !== null || (Boolean(ws) && ws.readyState === WebSocket.CONNECTING);
 
   function send(action, fields) {
     if (!isOnline()) return false;
@@ -349,7 +356,10 @@ export function createRoomClient(handlers) {
     return true;
   }
 
-  function stopPings() {
+  function stopTimers() {
+    clearTimeout(stableTimer);
+    clearTimeout(retryTimer);
+    retryTimer = null;
     clearInterval(pingInterval);
     pingInterval = null;
     pingTimeouts.forEach(clearTimeout);
@@ -415,15 +425,20 @@ export function createRoomClient(handlers) {
     }
   }
 
-  // Detaches first so the old socket can no longer reach the handlers
+  // Detaches first so the old socket can no longer reach the handlers. Also cancels a pending reconnect.
   function close() {
-    stopPings();
+    stopTimers();
     const old = ws;
     ws = null;
     if (old) old.close();
   }
 
   function connect(roomCode, profile) {
+    retries = 0;
+    openSocket(roomCode, profile, "connecting");
+  }
+
+  function openSocket(roomCode, profile, status) {
     close();
     const { ws: origin } = getRelayOrigins();
     if (!origin) {
@@ -441,11 +456,16 @@ export function createRoomClient(handlers) {
       return;
     }
     ws = socket;
-    handlers.onStatus("connecting");
+    let wasOpen = false;
+    handlers.onStatus(status);
     socket.onopen = () => {
       if (ws !== socket) return;
+      wasOpen = true;
       send("race_join", profile());
       startPings();
+      stableTimer = setTimeout(() => {
+        retries = 0;
+      }, STABLE_CONNECTION_MS);
       handlers.onStatus("online");
     };
     socket.onmessage = (event) => {
@@ -460,9 +480,17 @@ export function createRoomClient(handlers) {
     };
     socket.onclose = () => {
       if (ws !== socket) return;
-      stopPings();
+      stopTimers();
       ws = null;
-      handlers.onStatus("offline");
+      // A first attempt that never opened is a refusal or an outage: solo play should be offered at once
+      const isRetryable = wasOpen || status === "reconnecting";
+      if (!isRetryable || retries >= RECONNECT_DELAYS_MS.length || !handlers.shouldReconnect()) {
+        handlers.onStatus("offline");
+        return;
+      }
+      retryTimer = setTimeout(() => openSocket(roomCode, profile, "reconnecting"), RECONNECT_DELAYS_MS[retries]);
+      retries += 1;
+      handlers.onStatus("reconnecting");
     };
   }
 

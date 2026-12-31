@@ -223,12 +223,15 @@ function lobbyRow(player, isMe) {
 
 const ROOM_STATUS = {
   connecting: (room) => `방 '${room}' 연결 중...`,
+  reconnecting: (room) => `방 '${room}' 연결이 끊겨 다시 접속하는 중...`,
   online: (room) => `대기룸 '${room}' 접속됨`,
   offline: () => "오프라인 (AI 대전)",
   failed: () => "연결 실패 — AI 대전",
   unconfigured: () => "멀티플레이 서버 주소가 설정되지 않았습니다.",
   away: () => "화면을 오래 벗어나 방에서 나왔습니다. [접속]을 눌러 다시 들어가세요."
 };
+
+const isConnecting = (status) => status === "connecting" || status === "reconnecting";
 
 // Pale nickname colours are unreadable on the light chat panel and fall back to the site blue
 function chatInk(color) {
@@ -311,7 +314,16 @@ export function createKartUi(root, options, actions) {
   listeners.on(lobby.ready, "click", actions.onReady);
   listeners.on(lobby.force, "click", actions.onForceStart);
   listeners.on(find("arcade-lobby-offline-btn"), "click", actions.onPractice);
-  listeners.on(hud.item, "click", actions.onUseItem);
+  // A second finger produces no click while the first one steers, so react to the press itself
+  listeners.on(hud.item, "pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    actions.onUseItem();
+  });
+  // detail 0 = activated by keyboard or assistive technology, which sends no pointerdown
+  listeners.on(hud.item, "click", (e) => {
+    if (e.detail === 0) actions.onUseItem();
+  });
   listeners.on(find("arcade-lobby-name-form"), "submit", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -341,7 +353,7 @@ export function createKartUi(root, options, actions) {
   function renderStartButton({ status, ready, inRace, finished }, othersRacing) {
     setDisplay(startButton, inRace || lobby.card.classList.contains("open") ? "none" : "inline-flex");
     const online = status === "online";
-    const connecting = status === "connecting";
+    const connecting = isConnecting(status);
     startButton.disabled = connecting || (online && othersRacing);
     startButton.classList.toggle("is-secondary", connecting || (online && (ready || othersRacing)));
     let label = finished ? "다시 달리기 (AI)" : "혼자 바로 출발 (AI)";
@@ -362,7 +374,7 @@ export function createKartUi(root, options, actions) {
     renderLobby(view) {
       const { status, self, players, inRace } = view;
       const online = status === "online";
-      const connecting = status === "connecting";
+      const connecting = isConnecting(status);
       const known = players.some((p) => p.cid === self.cid);
       const list = (known ? players : [{ state: "lobby", ...self }, ...players]).map((p) =>
         p.cid === self.cid ? { ...p, ...self, color: p.color || self.color } : p
@@ -374,7 +386,8 @@ export function createKartUi(root, options, actions) {
       lobby.card.classList.toggle("open", !inRace && (online || connecting));
       setText(lobby.title, `대기룸 · ${view.roomCode}`);
       let sub = `전원 준비 시 자동 출발 (${readyCount} / ${total}명 준비)`;
-      if (!online) sub = "실시간 대기룸 연결 중...";
+      if (status === "reconnecting") sub = "연결이 끊겨 다시 접속하는 중...";
+      else if (!online) sub = "실시간 대기룸 연결 중...";
       else if (othersRacing) sub = "다른 플레이어 주행 중 · 끝나면 출발하거나 혼자 연습을 누르세요.";
       else if (total <= 1) sub = "1명 접속 중 · 준비 완료 시 AI 카트와 바로 출발합니다.";
       setText(lobby.sub, sub);
@@ -872,7 +885,8 @@ export function createDrawUi(root, options, actions) {
     if (action === "png") {
       actions.onDownloadRecord(id);
     } else if (action === "delete") {
-      actions.onDeleteRecord(id);
+      const { title } = shownHistory.history.find((record) => String(record.id) === id);
+      if (window.confirm(`'${title}' 기록을 삭제할까요?\n삭제한 기록은 되돌릴 수 없습니다.`)) actions.onDeleteRecord(id);
     } else {
       if (!expandedIds.delete(id)) expandedIds.add(id);
       renderHistory(shownHistory);

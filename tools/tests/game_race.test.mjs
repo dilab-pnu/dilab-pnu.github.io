@@ -1,4 +1,4 @@
-// Domain test suite: 311 Grand Prix pure simulation (src/games/race: data, track, core, draw-core, remote) and net.js.
+// Domain test suite: 311 Grand Prix pure simulation (src/games/race: data, track, core, draw-core, remote), net.js, and the controls in input.js / ui.js.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readRepoFile } from "./helpers/repo_sources.mjs";
@@ -17,7 +17,9 @@ import {
 } from "../../src/games/race/core.js";
 import { createDrawState, finalizeDraw, isPhotoFinishRecord, tickDraw } from "../../src/games/race/draw-core.js";
 import { applyRaceGrid, applyRemoteSnapshot, predictRemote } from "../../src/games/race/remote.js";
-import { createHistoryClient, resolveAccountName, retryUnsynced } from "../../src/games/race/net.js";
+import { createHistoryClient, createRoomClient, resolveAccountName, retryUnsynced } from "../../src/games/race/net.js";
+import { createKartInput } from "../../src/games/race/input.js";
+import { createDrawUi, createKartUi } from "../../src/games/race/ui.js";
 
 const circuit = createCircuit();
 const L = circuit.length;
@@ -193,18 +195,27 @@ test("race core #4: rocket start needs the last 0.85 s; 60 ticks later 28.0 vs 1
   near(speedAfter(racingState({ rocket: true })), 28, 0.05, "rocket start");
   near(speedAfter(racingState()), 15, 0.05, "normal start");
 
-  const armed = (tuning, steps) => {
-    const state = createArcadeState({ circuit, seed: 1, tuning });
-    dispatch(state, { type: "start", useAi: false });
+  const armed = (steps, start = {}) => {
+    const state = createArcadeState({ circuit, seed: 1 });
+    dispatch(state, { type: "start", useAi: false, ...start });
     steps.forEach(([remaining, accelHeld]) => dispatch(state, { type: "countdown", remaining, accelHeld }));
     return state.rocketArmed;
   };
-  assert.equal(armed(ARCADE, [[1.2, true], [0.9, false], [0.5, false]]), false, "pressed too early");
-  assert.equal(armed(ARCADE, [[1.2, true], [0.5, true]]), true, "current rule: holding is accepted");
+  assert.equal(armed([[1.2, true], [0.9, false], [0.5, false]]), false, "pressed and released too early");
+  assert.equal(armed([[3, true], [1.2, true], [0.5, true], [0.1, true]]), false, "held since the countdown began");
+  assert.equal(armed([[0.86, true], [0.84, true]]), false, "pressed just before the window");
+  assert.equal(armed([[0.5, true]], { accelHeld: true }), false, "already down when the countdown began");
+  assert.equal(armed([[1.2, false], [0.5, true]]), true, "new press inside the window");
+  assert.equal(armed([[1.2, true], [0.9, false], [0.5, true], [0.2, false]]), true, "released, pressed again, tapped");
 
-  const freshOnly = { ...ARCADE, rocket: { ...ARCADE.rocket, freshPressOnly: true } };
-  assert.equal(armed(freshOnly, [[1.2, true], [0.5, true]]), false, "fresh-press rule: holding is rejected");
-  assert.equal(armed(freshOnly, [[1.2, false], [0.5, true]]), true, "fresh-press rule: new press");
+  const itemKeyAt = (remaining) => {
+    const state = createArcadeState({ circuit, seed: 1 });
+    dispatch(state, { type: "start", useAi: false });
+    dispatch(state, { type: "countdown", remaining });
+    dispatch(state, { type: "use_item" });
+    return state.rocketArmed;
+  };
+  assert.deepEqual([1.2, 0.5].map(itemKeyAt), [false, true], "the item button is one press, so it follows the same window");
 });
 
 test("race core #4b: countdown beeps 3-2-1 once each, then GO starts the race", () => {
@@ -266,6 +277,39 @@ test("race core #7: guardrails hold |d| <= 7.18 and turn the normal velocity inw
     }
     assert.ok(hits > 0, "the rail must actually be hit");
   }
+});
+
+test("race core #7b: the rail returns speed in proportion to the impact, however light", () => {
+  // Full speed, already at the right-hand rail, heading `angle` rad into it
+  const railHit = (angle) => {
+    const state = racingState();
+    const p = state.player;
+    putPlayer(state, 60, WALL_LIMIT + 0.05);
+    p.heading -= angle;
+    p.vx = 28 * Math.sin(p.heading);
+    p.vz = 28 * Math.cos(p.heading);
+    const before = { x: p.vx, z: p.vz };
+    ticks(state, 1);
+    const f = circuit.sample(p.s);
+    near(p.d, WALL_LIMIT, 1e-9, "kept inside the rail");
+    return {
+      into: before.x * f.rx + before.z * f.rz,
+      back: -(p.vx * f.rx + p.vz * f.rz),
+      kept: (p.vx * f.tx + p.vz * f.tz) / (before.x * f.tx + before.z * f.tz),
+      cue: drainEvents(state).some((e) => e.type === "wall_bump")
+    };
+  };
+  const graze = railHit(0.05);
+  assert.ok(graze.into > 0.3 && graze.into < 1.5, `graze at ${graze.into} m/s`);
+  near(graze.back, 0.65 * graze.into, 1e-6, "graze rebound");
+  assert.ok(graze.kept > 0.97, "a graze costs almost no speed");
+  assert.equal(graze.cue, false);
+
+  const crash = railHit(0.5);
+  assert.ok(crash.into > 7.4);
+  near(crash.back, 0.65 * crash.into, 1e-6, "crash rebound");
+  near(crash.kept, 0.88, 1e-6, "crash speed loss");
+  assert.equal(crash.cue, true);
 });
 
 test("race core #8: kart contact separates, pushes once per 0.22 s, and a shield softens it to 3.5", () => {
@@ -367,6 +411,33 @@ test("race core #9c (B9): rivals finishing after the player get their own later 
   assert.equal(computeRank(state).rank, 1 + finishes.filter((f) => f.sec < playerSec).length);
 });
 
+test("race core #9d: a finished kart rolls to a stop over 1.5 s without changing its result", () => {
+  const state = racingState();
+  driveUntil(state, "finish");
+  const p = state.player;
+  const { finishSec, progress, speed } = p;
+  assert.ok(speed > 20, "crosses the line at racing speed");
+  const parked = { id: "r", contending: true, finished: false, finishSec: 0, dist: 0, x: p.x, z: p.z };
+
+  let last = speed;
+  for (let i = 0; i < 90; i++) {
+    ticks(state, 1, { steer: 1, brake: true, drift: true }, [parked]);
+    assert.ok(p.speed <= last + 0.05, `tick ${i}: ${last} -> ${p.speed}`);
+    assert.ok(Math.abs(p.d) <= WALL_LIMIT + 1e-9);
+    if (i === 44) near(p.speed, speed / 2, speed * 0.1, "half speed at half time");
+    last = p.speed;
+  }
+  near((p.progress - progress) / speed, 0.74, 0.08, "rolling distance per m/s");
+
+  ticks(state, 5);
+  assert.equal(p.speed, 0);
+  const rest = { x: p.x, z: p.z };
+  ticks(state, 60);
+  assert.deepEqual({ x: p.x, z: p.z }, rest);
+  assert.deepEqual([p.finished, p.finishSec, p.dist], [true, finishSec, 2 * L]);
+  assert.deepEqual(drainEvents(state).filter((e) => ["finish", "lap", "kart_bump"].includes(e.type)), []);
+});
+
 test("race core #10 (B4): reversing over the line on lap 2 never adds distance or rank", () => {
   const state = racingState();
   driveUntil(state, "lap");
@@ -449,6 +520,47 @@ test("race core (B10): a peer's banana_hit removes the matching banana only", ()
   dispatch(state, { type: "race_item", kind: "boost", s: 101, d: -2 });
   assert.equal(state.bananas.length, 1);
   assert.equal(state.player.spinTimer, 0);
+});
+
+// --- Rival racing line ---
+
+function lonelyRival({ dist, d }) {
+  const state = racingState({ start: { useAi: true }, aiCount: 1 });
+  Object.assign(state.ai[0], { dist, d, targetD: d, speed: 26 });
+  return state;
+}
+
+test("race core: rivals move to the inside of a corner", () => {
+  const turn = wrapAngle(circuit.sample(116).heading - circuit.sample(100).heading);
+  assert.ok(Math.abs(turn) > 0.1, "the scenario needs a corner");
+  const inside = -Math.sign(turn);
+  for (const lane of [-4.2, 0]) {
+    const state = lonelyRival({ dist: 90, d: lane });
+    ticks(state, 45);
+    assert.ok((state.ai[0].d - lane) * inside > 0.3, `lane ${lane} -> ${state.ai[0].d}`);
+  }
+});
+
+test("race core: rivals steer around a banana seen in time, deterministically and without extra random draws", () => {
+  const pass = (gap, d) => {
+    const state = lonelyRival({ dist: 30, d });
+    const [ai] = state.ai;
+    dispatch(state, { type: "race_item", kind: "banana", s: 30 + gap, d: 0 });
+    while (ai.dist < 30 + gap + 2) ticks(state, 1);
+    return { state, side: Math.sign(ai.d), hit: state.events.some((e) => e.type === "banana_hit") };
+  };
+  for (const d of [0.4, -0.4]) {
+    const seen = pass(29, d);
+    assert.equal(seen.hit, false, `lane ${d}`);
+    assert.equal(seen.side, Math.sign(d), "passes on the nearer side");
+    assert.equal(seen.state.bananas.length, 1);
+    assert.deepEqual(pass(29, d).state, seen.state);
+
+    const clear = lonelyRival({ dist: 30, d });
+    ticks(clear, seen.state.tick);
+    assert.equal(clear.rng.s, seen.state.rng.s);
+    assert.equal(pass(6, d).hit, true, "a banana dropped right in front still works");
+  }
 });
 
 // --- Blueprint #11–#12: remote karts ---
@@ -829,6 +941,322 @@ test("race net: dispose aborts reads, lets uploads finish and silences the view"
   await Promise.all([loading, saving]);
   assert.deepEqual(ids(browser.stored()), ["s1"]);
   assert.equal(updates(), seen, "no view updates after dispose");
+});
+
+// --- net.js: room reconnect ---
+
+/** Replaces globals for one test. */
+function stubGlobals(t, values) {
+  Object.entries(values).forEach(([name, value]) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else delete globalThis[name];
+    });
+  });
+}
+
+/** Replaces the timer functions and returns wait(ms), which runs everything due in order. */
+function fakeTimers(t) {
+  const pending = new Map();
+  let nowMs = 0;
+  let nextId = 1;
+  const add = (repeats) => (run, ms) => {
+    pending.set(nextId, { run, at: nowMs + ms, every: repeats ? ms : 0 });
+    return nextId++;
+  };
+  const cancel = (id) => pending.delete(id);
+  stubGlobals(t, { setTimeout: add(false), setInterval: add(true), clearTimeout: cancel, clearInterval: cancel });
+  return (ms) => {
+    const end = nowMs + ms;
+    for (;;) {
+      const [due] = [...pending].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at);
+      if (!due) break;
+      const [id, timer] = due;
+      nowMs = timer.at;
+      if (timer.every) timer.at += timer.every;
+      else pending.delete(id);
+      timer.run();
+    }
+    nowMs = end;
+  };
+}
+
+function fakeRoom(t) {
+  const sockets = [];
+  class FakeSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    constructor(url) {
+      Object.assign(this, { url, readyState: 0, sent: [] });
+      sockets.push(this);
+    }
+    send(raw) {
+      this.sent.push(JSON.parse(raw));
+    }
+    close() {
+      this.readyState = 3;
+    }
+    open() {
+      this.readyState = 1;
+      this.onopen();
+    }
+    drop() {
+      this.readyState = 3;
+      this.onclose();
+    }
+  }
+  stubGlobals(t, { window: { DILAB_CONFIG: { yhihApiOrigin: "https://world.test" } }, WebSocket: FakeSocket });
+  const wait = fakeTimers(t);
+  const statuses = [];
+  const game = { driving: false };
+  const room = createRoomClient({
+    onStatus: (status) => statuses.push(status),
+    shouldReconnect: () => !game.driving
+  });
+  room.connect("lab1", () => ({ name: "가" }));
+  return { sockets, statuses, game, room, wait };
+}
+
+test("race net: a dropped lobby connection is retried after 1, 2 and 4 s, then given up", (t) => {
+  const { sockets, statuses, room, wait } = fakeRoom(t);
+  sockets[0].open();
+  [1000, 2000, 4000].forEach((delay, i) => {
+    sockets[i].drop();
+    assert.equal(room.isConnecting(), true, "waiting counts as connecting");
+    wait(delay - 1);
+    assert.equal(sockets.length, i + 1, `not before ${delay} ms`);
+    wait(1);
+    assert.equal(sockets.length, i + 2, `at ${delay} ms`);
+  });
+  sockets[3].drop();
+  wait(60000);
+  assert.equal(sockets.length, 4);
+  assert.equal(room.isConnecting(), false);
+  assert.deepEqual(statuses.slice(0, 3), ["connecting", "online", "reconnecting"]);
+  assert.equal(statuses.at(-1), "offline");
+});
+
+test("race net: a reconnect rejoins as the same player; only a stable connection resets the back-off", (t) => {
+  const { sockets, statuses, wait } = fakeRoom(t);
+  sockets[0].open();
+  sockets[0].drop();
+  wait(1000);
+  sockets[1].open();
+  assert.equal(sockets[1].url, sockets[0].url, "same room and cid");
+  assert.deepEqual(sockets[1].sent[0], { action: "race_join", name: "가" });
+  assert.equal(statuses.at(-1), "online");
+
+  sockets[1].drop(); // flapping: the back-off continues at 2 s
+  wait(1999);
+  assert.equal(sockets.length, 2);
+  wait(1);
+  sockets[2].open();
+  wait(10000);
+  sockets[2].drop();
+  wait(1000);
+  assert.equal(sockets.length, 4, "back to 1 s");
+});
+
+test("race net: no reconnect while driving, after leaving, or when the first attempt never opened", async (t) => {
+  await t.test("driving", (sub) => {
+    const { sockets, statuses, game, wait } = fakeRoom(sub);
+    sockets[0].open();
+    game.driving = true;
+    sockets[0].drop();
+    wait(60000);
+    assert.equal(sockets.length, 1);
+    assert.equal(statuses.at(-1), "offline");
+  });
+  // leaveRoom(), the 30 s away timer and dispose() all go through close()
+  await t.test("closed by the player", (sub) => {
+    const { sockets, room, wait } = fakeRoom(sub);
+    sockets[0].open();
+    room.close();
+    sockets[0].drop();
+    wait(60000);
+    assert.equal(sockets.length, 1);
+  });
+  await t.test("closed while a retry is pending", (sub) => {
+    const { sockets, room, wait } = fakeRoom(sub);
+    sockets[0].open();
+    sockets[0].drop();
+    room.close();
+    assert.equal(room.isConnecting(), false);
+    wait(60000);
+    assert.equal(sockets.length, 1);
+  });
+  await t.test("first attempt refused", (sub) => {
+    const { sockets, statuses, wait } = fakeRoom(sub);
+    sockets[0].drop();
+    wait(60000);
+    assert.equal(sockets.length, 1);
+    assert.deepEqual(statuses, ["connecting", "offline"]);
+  });
+});
+
+// --- input.js and ui.js: controls ---
+
+/** Just enough of an element for the listeners under test; unknown selectors create a child on demand. */
+class FakeElement extends EventTarget {
+  constructor(attributes = {}) {
+    super();
+    Object.assign(this, { attributes, children: new Map(), lists: {}, dataset: {}, style: {}, value: "" });
+    const names = new Set();
+    this.classList = {
+      add: (name) => names.add(name),
+      remove: (name) => names.delete(name),
+      contains: (name) => names.has(name),
+      toggle: (name, on) => (on ? names.add(name) : names.delete(name))
+    };
+  }
+  getAttribute(name) {
+    return this.attributes[name] ?? null;
+  }
+  querySelector(selector) {
+    if (!this.children.has(selector)) this.children.set(selector, new FakeElement());
+    return this.children.get(selector);
+  }
+  querySelectorAll(selector) {
+    return this.lists[selector] || [];
+  }
+  closest() {
+    return null;
+  }
+  getContext() {
+    return {};
+  }
+  setAttribute() {}
+  setPointerCapture() {}
+  getBoundingClientRect() {
+    return { left: 0, width: 140 };
+  }
+}
+
+function fire(target, type, fields = {}) {
+  const event = Object.assign(new Event(type, { cancelable: true }), fields);
+  target.dispatchEvent(event);
+  return event;
+}
+
+function kartControls(t, { driving = true } = {}) {
+  const key = (code) => new FakeElement({ "data-arcade-key": code });
+  const [left, right, brake] = ["ArrowLeft", "ArrowRight", "ArrowDown"].map(key);
+  const root = new FakeElement();
+  const steerPad = root.querySelector(".race-steer-pad");
+  steerPad.lists["[data-arcade-key]"] = [left, right];
+  root.lists[".race-pedal-pad [data-arcade-key]"] = [brake];
+  const canvas = new FakeElement();
+  const game = { driving, uses: 0 };
+  const page = { activeElement: new FakeElement() };
+  stubGlobals(t, { window: new EventTarget(), document: page });
+  const input = createKartInput({ canvas, root, isDriving: () => game.driving, onUseItem: () => game.uses++ });
+  return { input, canvas, steerPad, left, right, brake, game, page };
+}
+
+test("race input: one captured pointer slides between the steering pads, and the newest finger wins", (t) => {
+  const { input, steerPad, left, right, brake } = kartControls(t);
+  const touch = (pointerId, clientX) => ({ pointerId, clientX, pointerType: "touch", button: 0 });
+  const steer = () => input.read().steer;
+  fire(steerPad, "pointerdown", touch(1, 20));
+  assert.equal(steer(), -1);
+  assert.equal(left.classList.contains("is-pressed"), true);
+  fire(steerPad, "pointermove", touch(1, 120));
+  assert.equal(steer(), 1);
+  assert.deepEqual([left, right].map((b) => b.classList.contains("is-pressed")), [false, true]);
+
+  fire(steerPad, "pointerdown", touch(2, 20));
+  assert.equal(steer(), -1);
+  fire(steerPad, "pointerup", touch(1, 120));
+  assert.equal(steer(), -1, "lifting the older finger changes nothing");
+  fire(brake, "pointerdown", touch(3, 0));
+  assert.deepEqual({ ...input.read() }, { steer: -1, brake: true, drift: false });
+  fire(steerPad, "pointercancel", touch(2, 20));
+  assert.equal(steer(), 0);
+});
+
+test("race input: drag steering grows from 0 at the 8 px dead zone to full lock at 72 px", (t) => {
+  const { input, canvas } = kartControls(t);
+  fire(canvas, "pointerdown", { pointerId: 1, clientX: 100, pointerType: "touch", button: 0 });
+  const steerAt = (dx) => {
+    fire(window, "pointermove", { pointerId: 1, clientX: 100 + dx });
+    return input.read().steer;
+  };
+  [[0, 0], [8, 0], [9, 1 / 64], [40, 0.5], [72, 1], [200, 1], [-8, 0], [-40, -0.5], [-72, -1]].forEach(([dx, steer]) =>
+    near(steerAt(dx), steer, 1e-12, `${dx} px`)
+  );
+});
+
+test("race input: Space is the booster only while driving; elsewhere focused controls keep it", (t) => {
+  const { input, game, page } = kartControls(t, { driving: false });
+  const space = (fields = {}) => fire(window, "keydown", { code: "Space", ...fields }).defaultPrevented;
+  assert.equal(space(), false);
+  assert.equal(game.uses, 0);
+  assert.equal(input.isAccelHeld(), false);
+
+  game.driving = true;
+  assert.equal(space({ repeat: true }), true, "still must not press a button");
+  assert.deepEqual([game.uses, input.isAccelHeld()], [0, false], "a key held since the lobby is not a new press");
+  assert.equal(space(), true);
+  assert.deepEqual([game.uses, input.isAccelHeld()], [1, true]);
+
+  page.activeElement.closest = (selector) => (selector === '[role="dialog"]' ? {} : null);
+  assert.equal(space(), false, "settings dialog open during a race");
+  assert.equal(game.uses, 1);
+});
+
+// Actions a test does not care about do nothing
+const uiActions = (actions) => new Proxy(actions, { get: (known, name) => known[name] ?? (() => {}) });
+
+function stubPage(t) {
+  const body = new FakeElement();
+  const page = { body, activeElement: body, fullscreenElement: null, querySelector: () => null };
+  const host = Object.assign(new EventTarget(), { YHIHCore: { getGraphicsQuality: () => "high" } });
+  class FakePath {
+    lineTo() {}
+    closePath() {}
+  }
+  stubGlobals(t, { window: host, document: Object.assign(new EventTarget(), page), Path2D: FakePath });
+  return host;
+}
+
+test("race ui: the booster button acts on pointerdown once, and still works from the keyboard", (t) => {
+  stubPage(t);
+  let uses = 0;
+  const root = new FakeElement();
+  const options = { vehicle: "kart", roomCode: "lab1", muted: false, playerName: "가", circuit };
+  createKartUi(root, options, uiActions({ onUseItem: () => uses++ }));
+  const button = root.querySelector("#arcade-item-btn");
+  fire(button, "pointerdown", { button: 0 });
+  assert.equal(uses, 1);
+  fire(button, "click", { detail: 1 });
+  assert.equal(uses, 1, "the click that follows a press is ignored");
+  fire(button, "click", { detail: 0 });
+  assert.equal(uses, 2);
+});
+
+test("race ui: deleting a record asks first", (t) => {
+  const host = stubPage(t);
+  const deleted = [];
+  const questions = [];
+  const root = new FakeElement();
+  const options = { roster: [], title: "", pickMode: "bottom", pickCount: 2, camMode: "chase", muted: false };
+  const ui = createDrawUi(root, options, uiActions({ onDeleteRecord: (id) => deleted.push(id) }));
+  ui.renderHistory({ history: [synced("s1")], notice: "" });
+  const list = root.querySelector("#race-history-list");
+  list.closest = () => new FakeElement({ "data-history-action": "delete", "data-record-id": "s1" });
+  let answer = false;
+  host.confirm = (question) => {
+    questions.push(question);
+    return answer;
+  };
+  fire(list, "click");
+  assert.deepEqual(deleted, []);
+  assert.match(questions[0], /s1/);
+  answer = true;
+  fire(list, "click");
+  assert.deepEqual(deleted, ["s1"]);
 });
 
 // --- Structure gate ---

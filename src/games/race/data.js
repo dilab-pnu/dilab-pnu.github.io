@@ -60,11 +60,22 @@ export const ARCADE = deepFreeze({
     { tier: 1, chargeSec: 0.42, boostSec: 0.85 }
   ],
   gauge: { start: 50, max: 100, idlePerSec: 5, boostSec: 2.2 },
-  // freshPressOnly: false accepts an already-held accelerator inside the last armSec of the countdown
-  rocket: { armSec: 0.85, boostSec: 1.1, freshPressOnly: false },
+  // freshPressOnly: the accelerator must be pressed inside the last armSec; one held since earlier does not count
+  rocket: { armSec: 0.85, boostSec: 1.1, freshPressOnly: true },
   spin: { sec: 1, crawlSpeed: 4.5, crawlRate: 4, velocityKeep: 0.35, visualTurnRate: 12 },
-  // minBounce is the inward speed given to even a grazing contact
-  wall: { playerMargin: 0.82, aiMargin: 0.85, minBounce: 4.8, bounceKeep: 0.65, tangentKeep: 0.88, headingAssist: 0.28 },
+  // The rebound is bounceKeep of the speed into the rail. tangentKeep applies in full from fullImpact (m/s) upwards
+  // and fades out below it; contacts softer than cueSpeed make no sound or smoke.
+  wall: {
+    playerMargin: 0.82,
+    aiMargin: 0.85,
+    bounceKeep: 0.65,
+    tangentKeep: 0.88,
+    fullImpact: 7.4,
+    cueSpeed: 1.5,
+    headingAssist: 0.28
+  },
+  // After the finish line: speed ramps to zero over `sec` while the kart follows the road
+  coast: { sec: 1.5, lookSec: 0.35, steerGain: 3 },
   contact: {
     radius: 1.55,
     cooldownSec: 0.22,
@@ -91,6 +102,11 @@ export const ARCADE = deepFreeze({
     spinSpeed: 5,
     lateralDamping: 6.5,
     lineRate: 1.1,
+    // turn = heading change (rad) over the next lookAhead metres. Karts move `pull` of the way from their own lane to the
+    // inside, so they never stack up. The inside offset is min(insideD, tightness / turn): a hairpin has no room for more.
+    corner: { lookAhead: 16, fullTurn: 0.5, pull: 0.55, insideD: 4.6, tightness: 2.4 },
+    // At racing speed a banana closer than about 19 m can no longer be avoided
+    dodge: { lookAhead: 30, clearance: 2.4 },
     wallBounceKeep: 0.6,
     wallBounceMin: 3,
     leanPerVd: 0.04,

@@ -68,6 +68,11 @@ export function drainEvents(state) {
   return events;
 }
 
+function wrapS(state, s) {
+  const { length } = state.circuit;
+  return ((s % length) + length) % length;
+}
+
 // Distance along the loop, the short way round
 function loopGap(state, a, b) {
   const gap = Math.abs(a - b);
@@ -188,7 +193,8 @@ function setUpGrid(state, gridD, useAi) {
     heldItem: "", // "" | nitro | banana | shield
     wrongWay: false,
     finished: false,
-    finishSec: 0
+    finishSec: 0,
+    coastTimer: 0 // seconds of rolling left after the finish line
   };
   state.ai = state.curr.ai.map((_, i) => {
     const slot = AI_GRID[i];
@@ -229,7 +235,7 @@ function setUpGrid(state, gridD, useAi) {
 
 /**
  * reset       { useAi? }                              back to the grid, idle
- * start       { gridD?, countdown?, useAi?, online? } grid + countdown
+ * start       { gridD?, countdown?, useAi?, online?, accelHeld? } grid + countdown
  * countdown   { remaining, accelHeld? }               host clock; remaining <= 0 triggers GO
  * wall_clock  { elapsed }                             seconds since GO on the host clock (online timing)
  * use_item    {}                                      item / booster key press
@@ -249,6 +255,8 @@ export function dispatch(state, action) {
       state.online = Boolean(action.online);
       state.countdown = action.countdown ?? state.tuning.countdownSec;
       state.lastCountdownTick = Math.ceil(state.countdown) + 1;
+      // A key already down must not look like a new press on the first countdown frame
+      state.accelHeld = Boolean(action.accelHeld);
       return;
     case "countdown":
       if (state.phase === "countdown") syncCountdown(state, action.remaining, Boolean(action.accelHeld));
@@ -317,7 +325,7 @@ function useItem(state) {
 function addBanana(state, sRaw, dRaw) {
   const { circuit, tuning } = state;
   const lim = roadHalf - tuning.banana.edgeMargin;
-  const s = ((sRaw % circuit.length) + circuit.length) % circuit.length;
+  const s = wrapS(state, sRaw);
   const d = clamp(dRaw, -lim, lim);
   const { x, z } = placeOnTrack(circuit, s, d);
   const banana = { id: state.nextBananaId++, s, d, x, z, life: tuning.banana.lifeSec };
@@ -361,20 +369,28 @@ export function tickArcade(state, input, remoteKarts = []) {
     state.simTime = state.tick * FIXED_DT;
     state.remoteKarts = remoteKarts;
     const p = state.player;
-    if (!p.finished) drivePlayer(state, input);
+    const moving = !p.finished || p.coastTimer > 0;
+    if (moving) drivePlayer(state, p.finished ? coastInput(state) : input);
     state.ai.forEach((ai, i) => {
       if (ai.active && !ai.finished) driveAi(state, ai, i);
     });
-    if (!p.finished) {
-      // Contacts come before the track pass so a shove can never leave the kart outside the rails
-      resolveContacts(state);
-      resolveTrack(state);
-    }
+    // Contacts come before the track pass so a shove can never leave the kart outside the rails.
+    // A finished kart touches nobody: rivals still racing must not be disturbed by it.
+    if (!p.finished) resolveContacts(state);
+    if (moving) resolveTrack(state);
     if (!p.finished) resolvePickups(state);
     tickHazards(state);
   }
 
   writeSnapshot(state, state.curr);
+}
+
+// Steers a finished kart along the road; the player no longer controls it
+function coastInput(state) {
+  const { player: p, circuit, tuning } = state;
+  const { lookSec, steerGain } = tuning.coast;
+  const road = circuit.sample(p.s + p.speed * lookSec, frameScratch).heading;
+  return { steer: angleDelta(road, p.heading) * steerGain, brake: false, drift: false };
 }
 
 function drivePlayer(state, input) {
@@ -401,7 +417,14 @@ function drivePlayer(state, input) {
   let forward = p.vx * fx + p.vz * fz;
   let lateral = p.vx * -fz + p.vz * fx;
 
-  if (p.spinTimer > 0) {
+  if (p.finished) {
+    // Scaling by the time left gives a constant deceleration that ends exactly at zero
+    const left = cool(p.coastTimer);
+    const keep = left / p.coastTimer;
+    p.coastTimer = left;
+    forward *= keep;
+    lateral *= keep;
+  } else if (p.spinTimer > 0) {
     forward += (tuning.spin.crawlSpeed - forward) * tuning.spin.crawlRate * FIXED_DT;
   } else if (input.brake) {
     forward -= forward * tuning.brakeRate * FIXED_DT;
@@ -447,9 +470,39 @@ function cancelDrift(p) {
   p.driftTime = 0;
 }
 
-// Single place that picks a rival's racing line; currently each rival holds its grid lane
-function chooseAiLine(ai) {
-  return ai.targetD;
+/** Lateral offset a rival steers for: its own lane, pulled to the inside of corners and around the next banana. */
+function chooseAiLine(state, ai) {
+  const { circuit, tuning } = state;
+  const { corner, dodge } = tuning.ai;
+  const here = circuit.sample(ai.dist, frameScratch).heading;
+  const turn = angleDelta(here, circuit.sample(ai.dist + corner.lookAhead, frameScratch).heading);
+  const sharpness = Math.abs(turn);
+  // Heading grows to the left, so the inside of a positive turn is at negative d
+  const inside = -Math.sign(turn) * Math.min(corner.insideD, corner.tightness / sharpness);
+  const line = ai.targetD + (inside - ai.targetD) * corner.pull * Math.min(1, sharpness / corner.fullTurn);
+
+  const banana = nextBanana(state, ai.dist, dodge.lookAhead);
+  if (!banana) return line;
+  // Pass on the side the kart is already on, unless there is no road left there
+  const lim = roadHalf - tuning.wall.aiMargin;
+  let side = ai.d >= banana.d ? 1 : -1;
+  if (Math.abs(banana.d + side * dodge.clearance) > lim) side = -side;
+  const edge = banana.d + side * dodge.clearance;
+  return side > 0 ? Math.max(line, edge) : Math.min(line, edge);
+}
+
+// Nearest banana within `range` metres ahead, including one still under the kart
+function nextBanana(state, dist, range) {
+  const { reach } = state.tuning.banana;
+  let next = null;
+  let nearest = range + reach;
+  state.bananas.forEach((banana) => {
+    const gap = wrapS(state, banana.s - dist + reach);
+    if (gap >= nearest) return;
+    nearest = gap;
+    next = banana;
+  });
+  return next;
 }
 
 function driveAi(state, ai, index) {
@@ -467,7 +520,7 @@ function driveAi(state, ai, index) {
   ai.dist += ai.speed * FIXED_DT;
 
   ai.vd *= 1 - rules.lateralDamping * FIXED_DT;
-  ai.d += (ai.vd + (chooseAiLine(ai) - ai.d) * rules.lineRate) * FIXED_DT;
+  ai.d += (ai.vd + (chooseAiLine(state, ai) - ai.d) * rules.lineRate) * FIXED_DT;
   const lim = roadHalf - tuning.wall.aiMargin;
   if (Math.abs(ai.d) > lim) {
     const side = Math.sign(ai.d);
@@ -499,8 +552,7 @@ function driveAi(state, ai, index) {
 
 // Removes and returns the banana under a kart, if any
 function takeBanana(state, s, d, reachD) {
-  const { length } = state.circuit;
-  const onLoop = ((s % length) + length) % length;
+  const onLoop = wrapS(state, s);
   const idx = state.bananas.findIndex(
     (b) => loopGap(state, onLoop, b.s) < state.tuning.banana.reach && Math.abs(d - b.d) < reachD
   );
@@ -582,12 +634,14 @@ function hitWall(state, frame, side, lim) {
   p.z = frame.z + frame.rz * p.d;
   const outward = (p.vx * frame.rx + p.vz * frame.rz) * side;
   if (outward <= 0) return;
-  const tangent = (p.vx * frame.tx + p.vz * frame.tz) * wall.tangentKeep;
-  const inward = -side * Math.max(wall.minBounce, outward * wall.bounceKeep);
+  // A kart sliding along the rail can touch it every tick, so a light touch must cost little speed
+  const scrub = (1 - wall.tangentKeep) * Math.min(1, outward / wall.fullImpact);
+  const tangent = (p.vx * frame.tx + p.vz * frame.tz) * (1 - scrub);
+  const inward = -side * outward * wall.bounceKeep;
   p.vx = frame.tx * tangent + frame.rx * inward;
   p.vz = frame.tz * tangent + frame.rz * inward;
   p.heading += angleDelta(p.heading, frame.heading) * wall.headingAssist;
-  if (p.bumpCd <= 0) {
+  if (outward >= wall.cueSpeed && p.bumpCd <= 0) {
     p.bumpCd = contact.cooldownSec;
     emit(state, "wall_bump", { x: p.x, z: p.z });
   }
@@ -604,9 +658,9 @@ function completeLap(state) {
   }
   p.finished = true;
   p.finishSec = raceTime(state);
+  p.coastTimer = tuning.coast.sec;
   p.wrongWay = false;
-  cancelDrift(p);
-  p.driftAngle = 0;
+  cancelDrift(p); // driftAngle eases back to zero while coasting
   p.boostTimer = 0;
   p.miniTurboTimer = 0;
   emit(state, "finish", { finishSec: p.finishSec, ...computeRank(state) });

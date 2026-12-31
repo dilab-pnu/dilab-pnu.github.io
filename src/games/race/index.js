@@ -203,13 +203,17 @@ function createKartGame({ root, roster, audio, hostActions }) {
     ui.dispose();
     return null;
   }
-  const input = createKartInput({ canvas: ui.canvas, root, onUseItem: useItem });
+  const isDriving = () => state.phase !== "idle" && !state.player.finished;
+  const input = createKartInput({ canvas: ui.canvas, root, isDriving, onUseItem: useItem });
   const room = net.createRoomClient({
     onStatus(status) {
       lobby.status = status;
-      if (status === "offline" || status === "failed" || status === "unconfigured") forgetPeers();
+      // Peers may leave while this client is away, so a reconnect also starts from an empty list
+      if (status !== "connecting" && status !== "online") forgetPeers();
       renderLobby();
     },
+    // Mid-race the run simply continues alone: rejoining would put this kart back in the lobby
+    shouldReconnect: () => !isDriving(),
     onPlayers(players, source) {
       const ctx = { localCid: room.localCid, startFrame, source };
       players.forEach((p) => applyRemoteSnapshot(entries, p, performance.now(), ctx));
@@ -232,6 +236,7 @@ function createKartGame({ root, roster, audio, hostActions }) {
     onItem: (item) => dispatch(state, { type: "race_item", ...item }),
     onChat: ui.addChat,
     onChatHistory(messages) {
+      ui.clearChat(); // after a reconnect the history repeats what is already shown
       messages.forEach(ui.addChat);
       if (messages.length === 0) ui.addChatNotice(`방 '${prefs.roomCode}' 대기방 채팅에 연결되었습니다.`);
     },
@@ -251,8 +256,6 @@ function createKartGame({ root, roster, audio, hostActions }) {
   );
 
   // --- Room and lobby ---
-
-  const isDriving = () => state.phase !== "idle" && !state.player.finished;
 
   function renderLobby() {
     ui.renderLobby({
@@ -354,7 +357,7 @@ function createKartGame({ root, roster, audio, hostActions }) {
     lobby.ready = false;
     countdownEndMs = endMs;
     const countdown = (endMs - performance.now()) / 1000;
-    dispatch(state, { type: "start", gridD, countdown, useAi, online });
+    dispatch(state, { type: "start", gridD, countdown, useAi, online, accelHeld: input.isAccelHeld() });
     clearRaceMessages();
     audio.startBgm(BGM_COUNTDOWN_VOLUME);
     renderLobby();

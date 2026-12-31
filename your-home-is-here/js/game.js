@@ -4,19 +4,16 @@
 // Left Click Mine, Right Click / E Place, 1-9/0 / Scroll Hotbar, C Claim Room, G GameMode, Enter Chat
 
 (function () {
-  let WORLD_MIN_X = -64;
-  let WORLD_MAX_X = 63;
-  let WORLD_MIN_Z = -64;
-  let WORLD_MAX_Z = 63;
-  const WORLD_MIN_Y = -8;
-  const WORLD_MAX_Y = 31;
-
-  function sanitizeWorldId(raw) {
-    const s = String(raw || "main").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 42);
-    if (!s || s === "main" || s === "main-311") return "main";
-    if (s.startsWith("home-") && s.length > 5) return s;
-    return "main";
-  }
+  const WL = window.YHIHWorldLayout;
+  const NET = window.YHIHNet;
+  const AUTH_UI = window.YHIHAuthUI;
+  let WORLD_MIN_X = WL.WORLD_MIN_X;
+  let WORLD_MAX_X = WL.WORLD_MAX_X;
+  let WORLD_MIN_Z = WL.WORLD_MIN_Z;
+  let WORLD_MAX_Z = WL.WORLD_MAX_Z;
+  const WORLD_MIN_Y = WL.WORLD_MIN_Y;
+  const WORLD_MAX_Y = WL.WORLD_MAX_Y;
+  const sanitizeWorldId = WL.sanitizeWorldId;
 
   let currentWorldId = sanitizeWorldId(
     (typeof URLSearchParams !== "undefined" ? new URLSearchParams(window.location.search).get("world") : "") || "main"
@@ -28,29 +25,12 @@
     allowVisitors: false,
     visitorAccess: "view"
   };
-  // Personal-world visitor tiers: "view" (look only), "members" (lab GitHub members build), "all".
-  // Older servers only send the allowVisitors boolean: true maps to "all", false to "view".
-  const VISITOR_ACCESS_LEVELS = ["view", "members", "all"];
-  const VISITOR_ACCESS_LABELS = { view: "구경만", members: "멤버 건축", all: "모두 건축" };
-  function normalizeVisitorAccess(access, allowVisitors) {
-    if (VISITOR_ACCESS_LEVELS.includes(access)) return access;
-    return allowVisitors ? "all" : "view";
-  }
-  // Merges a server meta record, keeping visitorAccess and the legacy allowVisitors flag in step.
-  function mergeWorldMeta(base, incoming) {
-    const next = Object.assign({}, base, incoming);
-    const hasAccess = incoming && VISITOR_ACCESS_LEVELS.includes(incoming.visitorAccess);
-    const hasAllow = incoming && typeof incoming.allowVisitors === "boolean";
-    if (hasAccess || hasAllow) {
-      next.visitorAccess = normalizeVisitorAccess(hasAccess ? incoming.visitorAccess : "", incoming.allowVisitors);
-    } else {
-      next.visitorAccess = normalizeVisitorAccess(next.visitorAccess, next.allowVisitors);
-    }
-    next.allowVisitors = next.visitorAccess !== "view";
-    return next;
-  }
+  const VISITOR_ACCESS_LEVELS = WL.VISITOR_ACCESS_LEVELS;
+  const VISITOR_ACCESS_LABELS = WL.VISITOR_ACCESS_LABELS;
+  const normalizeVisitorAccess = WL.normalizeVisitorAccess;
+  const mergeWorldMeta = WL.mergeWorldMeta;
   function isPersonalWorld() {
-    return currentWorldId !== "main" && currentWorldId.startsWith("home-");
+    return WL.isPersonalWorldId(currentWorldId);
   }
   // Local QA preview: only on localhost/127.0.0.1 with ?offline=1. Enters the world without the
   // multiplayer Worker; edits stay in this browser and no request leaves the page.
@@ -64,16 +44,14 @@
     }
   })();
   // Personal worlds span 64x64 blocks; diffs saved under the older 32x32 bounds stay centred.
-  const PERSONAL_MIN_XZ = -32;
-  const PERSONAL_MAX_XZ = 31;
+  const PERSONAL_MIN_XZ = WL.PERSONAL_MIN_XZ;
+  const PERSONAL_MAX_XZ = WL.PERSONAL_MAX_XZ;
   function syncWorldBounds() {
-    if (isPersonalWorld()) {
-      WORLD_MIN_X = PERSONAL_MIN_XZ; WORLD_MAX_X = PERSONAL_MAX_XZ;
-      WORLD_MIN_Z = PERSONAL_MIN_XZ; WORLD_MAX_Z = PERSONAL_MAX_XZ;
-    } else {
-      WORLD_MIN_X = -64; WORLD_MAX_X = 63;
-      WORLD_MIN_Z = -64; WORLD_MAX_Z = 63;
-    }
+    const b = WL.getWorldBounds(currentWorldId);
+    WORLD_MIN_X = b.minX;
+    WORLD_MAX_X = b.maxX;
+    WORLD_MIN_Z = b.minZ;
+    WORLD_MAX_Z = b.maxZ;
   }
   syncWorldBounds();
   const CLIENT_VERSION = "0.5.9";
@@ -1899,68 +1877,10 @@
   personalWorldOnlyGroup.visible = isPersonalWorld();
   scene.add(personalWorldOnlyGroup);
 
-  const ROOM_COLS = [-16, 4];
-  const ROOM_Z_WINGS = [-11, 4];
-  const FLOOR_YS = [
-    { floor: 1, y0: 3 },
-    { floor: 2, y0: 9 }
-  ];
-  const ROOMS_META = [];
-  FLOOR_YS.forEach(({ floor, y0 }) => {
-    ROOM_Z_WINGS.forEach((z0, wIdx) => {
-      ROOM_COLS.forEach((x0, cIdx) => {
-        const num = floor * 100 + (wIdx * 2 + cIdx + 1);
-        ROOMS_META.push({
-          id: String(num),
-          label: `ROOM ${num}`,
-          floor,
-          x0,
-          x1: x0 + 11,
-          z0,
-          z1: z0 + 7,
-          y0,
-          y1: y0 + 3,
-          editX0: x0 - 1,
-          editX1: x0 + 12,
-          editZ0: z0 - 1,
-          editZ1: z0 + 8,
-          editY0: y0 - 1,
-          editY1: y0 + 4,
-          doorZ: wIdx === 0 ? -0.96 : 1.96
-        });
-      });
-    });
-  });
-
-  function findRoomEditAt(bx, by, bz) {
-    for (let i = 0; i < ROOMS_META.length; i++) {
-      const r = ROOMS_META[i];
-      if (
-        bx >= r.editX0 &&
-        bx <= r.editX1 &&
-        bz >= r.editZ0 &&
-        bz <= r.editZ1 &&
-        by >= r.editY0 &&
-        by <= r.editY1
-      ) {
-        return r;
-      }
-    }
-    return null;
-  }
-
-  function findRoomForPlayer(px, py, pz) {
-    const bx = Math.floor(px);
-    const by = Math.floor(py + 0.1);
-    const bz = Math.floor(pz);
-    for (let i = 0; i < ROOMS_META.length; i++) {
-      const r = ROOMS_META[i];
-      if (bx >= r.x0 && bx <= r.x1 && bz >= r.z0 && bz <= r.z1 && by >= r.y0 && by <= r.y1) {
-        return r;
-      }
-    }
-    return null;
-  }
+  const FLOOR_YS = WL.FLOOR_YS.map(([floor, y0]) => ({ floor, y0 }));
+  const ROOMS_META = WL.ROOMS_META;
+  const findRoomEditAt = WL.findRoomEditAt;
+  const findRoomForPlayer = WL.findRoomForPlayer;
 
   // Separate buildingMap (for 311 Hall + Stairwell + Elevator) + procedural 256x256 terrain + diffMap
   const buildingMap = new Map(); // key -> blockId or "__AIR__"
@@ -2662,19 +2582,12 @@
 
   function isRooftopTerrace(bx, by, bz) {
     if (isPersonalWorld()) return false;
-    return bx >= -18 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 15 && by <= WORLD_MAX_Y;
+    return WL.isRooftopTerrace(bx, by, bz);
   }
 
   function isLabBuildingZone(bx, by, bz) {
     if (isPersonalWorld()) return false;
-    const inMain = bx >= -18 && bx <= 17 && bz >= -13 && bz <= 13 && by >= 0 && by <= 14;
-    const inStair = bx >= -26 && bx <= -19 && bz >= -5 && bz <= 5 && by >= 0 && by <= 16;
-    const inCanopy = bx >= -3 && bx <= 2 && bz >= 14 && bz <= 15 && by >= 2 && by <= 7;
-    const inEastEnt = bx === 18 && bz >= -1 && bz <= 1 && by >= 2 && by <= 6;
-    const inWestEnt = bx === -27 && bz >= -1 && bz <= 0 && by >= 2 && by <= 6;
-    const inNorthEnt = bx >= -1 && bx <= 0 && bz === -14 && by >= 2 && by <= 6;
-    const inPavilion = bx >= -29 && bx <= -19 && bz >= 7 && bz <= 16 && by >= 0 && by <= 8;
-    return inMain || inStair || inCanopy || inEastEnt || inWestEnt || inNorthEnt || inPavilion;
+    return WL.isLabBuildingZone(bx, by, bz);
   }
 
   function healSavedBuildingDiff() {
@@ -3984,86 +3897,17 @@
   }
 
   function renderMemberLinkBox() {
-    if (!memberLinkBox) return;
-    if (authState.isGuest || !authState.ghLogin) {
-      memberLinkBox.classList.add("hidden");
-      return;
-    }
-    const core = window.YHIHCore;
-    if (!core || !Array.isArray(core.OFFICIAL_LAB_ROSTER)) {
-      memberLinkBox.classList.add("hidden");
-      return;
-    }
-    memberLinkBox.classList.remove("hidden");
-    const byLogin = (core.memberLinkCache && core.memberLinkCache.byLogin) || {};
-    const byMember = (core.memberLinkCache && core.memberLinkCache.byMember) || {};
-    const linkedName =
-      typeof core.getLinkedMemberName === "function"
-        ? core.getLinkedMemberName(authState.ghLogin)
-        : byLogin[String(authState.ghLogin || "").trim().toLowerCase()] || "";
-
-    if (linkedName) {
-      if (memberLinkStatus) {
-        memberLinkStatus.textContent = `연구실 멤버 연동 완료: ${linkedName} (@${authState.ghLogin})`;
-        memberLinkStatus.style.color = "#0f5c57";
-      }
-      if (memberLinkForm) memberLinkForm.classList.add("hidden");
-    } else {
-      if (memberLinkStatus) {
-        memberLinkStatus.textContent = "공식 연구실 명단에서 본인 이름을 선택해 1회 연동하세요. (명단 외 등록 불가)";
-        memberLinkStatus.style.color = "#b45309";
-      }
-      if (memberLinkSelect) {
-        const prevVal = memberLinkSelect.value;
-        memberLinkSelect.innerHTML = "";
-        const ph = document.createElement("option");
-        ph.value = "";
-        ph.textContent = `본인 이름 선택 (공식 명단 ${core.OFFICIAL_LAB_ROSTER.length}명)`;
-        memberLinkSelect.appendChild(ph);
-        core.OFFICIAL_LAB_ROSTER.forEach((m) => {
-          const opt = document.createElement("option");
-          opt.value = m.nameKo;
-          const owner = byMember[m.nameKo];
-          if (owner) {
-            opt.disabled = true;
-            opt.textContent = `${m.nameKo} (연동됨 @${owner})`;
-          } else {
-            opt.textContent = `${m.nameKo} (${m.nameEn})`;
-          }
-          memberLinkSelect.appendChild(opt);
-        });
-        if (prevVal && !byMember[prevVal]) memberLinkSelect.value = prevVal;
-      }
-      if (memberLinkForm) memberLinkForm.classList.remove("hidden");
-    }
-
-    if (memberAdminUnlinkRow && memberUnlinkSelect) {
-      if (authState.isHuiyeol) {
-        const selfKey = normKey(authState.ghLogin);
-        const linkedEntries = Object.keys(byMember).filter((name) => !selfKey || normKey(byMember[name]) !== selfKey);
-        if (linkedEntries.length > 0) {
-          memberUnlinkSelect.innerHTML = "";
-          const ph = document.createElement("option");
-          ph.value = "";
-          ph.textContent = `관리자 연동 해제 (${linkedEntries.length}명 연동됨)`;
-          memberUnlinkSelect.appendChild(ph);
-          linkedEntries.forEach((name) => {
-            const opt = document.createElement("option");
-            opt.value = name;
-            opt.textContent = `${name} ↔ @${byMember[name]}`;
-            memberUnlinkSelect.appendChild(opt);
-          });
-          memberAdminUnlinkRow.classList.remove("hidden");
-        } else {
-          memberAdminUnlinkRow.classList.add("hidden");
-        }
-      } else {
-        memberAdminUnlinkRow.classList.add("hidden");
-      }
-    }
-    if (memberAdminLogsRow) {
-      memberAdminLogsRow.classList.toggle("hidden", !authState.isHuiyeol);
-    }
+    AUTH_UI.renderMemberLinkBox({
+      authState,
+      memberLinkBox,
+      memberLinkStatus,
+      memberLinkForm,
+      memberLinkSelect,
+      memberAdminUnlinkRow,
+      memberUnlinkSelect,
+      memberAdminLogsRow,
+      normKey
+    });
   }
 
   if (btnMemberLink) {
@@ -4131,32 +3975,7 @@
   }
 
   function populateFaceSelectOptions() {
-    if (!faceSelectEl) return;
-    const core = window.YHIHCore;
-    const roster = (core && Array.isArray(core.OFFICIAL_LAB_ROSTER)) ? core.OFFICIAL_LAB_ROSTER : [];
-    let savedFace = "";
-    try {
-      savedFace = localStorage.getItem(CUSTOM_FACE_UV_KEY) || "";
-    } catch (_) {}
-    faceSelectEl.innerHTML = "";
-    const autoOpt = document.createElement("option");
-    autoOpt.value = "";
-    autoOpt.textContent = "자동 매칭 (기본)";
-    faceSelectEl.appendChild(autoOpt);
-    roster.forEach((m) => {
-      const rawFace = m && (m.faceUv || m.faceFile);
-      if (!rawFace) return;
-      const resolved = core && typeof core.resolveAsset === "function" ? core.resolveAsset(rawFace) : rawFace;
-      const opt = document.createElement("option");
-      opt.value = resolved;
-      opt.textContent = m.nameKo || m.nameEn || m.id;
-      faceSelectEl.appendChild(opt);
-    });
-    if (savedFace && Array.from(faceSelectEl.options).some((o) => o.value === savedFace)) {
-      faceSelectEl.value = savedFace;
-    } else {
-      faceSelectEl.value = "";
-    }
+    AUTH_UI.populateFaceSelectOptions(faceSelectEl, CUSTOM_FACE_UV_KEY);
   }
 
   if (faceSelectEl) {
@@ -4188,64 +4007,26 @@
   }
 
   function refreshAuthMenuUI() {
-    const isSignedIn = !authState.isGuest || authState.isGoogleVisitor;
-    if (ghUserName) {
-      if (!authState.isGuest) {
-        ghUserName.textContent = `${authState.name}${authState.ghLogin ? ` (@${authState.ghLogin})` : ""}`;
-      } else if (authState.isGoogleVisitor) {
-        ghUserName.textContent = `${authState.name} (게스트)`;
-      } else {
-        ghUserName.textContent = "311동 디지털 트윈 입장";
+    AUTH_UI.refreshAuthMenuUI({
+      authState,
+      wsAuthTicket,
+      hasStartedOnce,
+      hasVerifiedAccess,
+      menuOverlay,
+      ghUserName,
+      ghUserSub,
+      ghAvatarImg,
+      btnGithubLogin,
+      btnGithubLogout,
+      googleLoginWrap,
+      authRoleBadge,
+      btnPlay,
+      onSyncAfterRefresh: () => {
+        if (!authState.isHuiyeol) adminDestroyMode = false;
+        syncAdminDestroyUI();
+        renderMemberLinkBox();
       }
-    }
-    if (ghUserSub) {
-      if (!authState.isGuest) {
-        ghUserSub.textContent = "GitHub 인증 완료 · 311호 방 배정 · 내 얼굴 아바타 · 영구 건축 가능";
-      } else if (authState.isGoogleVisitor) {
-        ghUserSub.textContent = `Google 게스트 출입증 발급됨 (${authState.guestEmailMasked || "24시간 유지"}) · 탐험·채팅 가능`;
-      } else {
-        ghUserSub.textContent = "게스트는 Google 1클릭, 연구실 멤버는 GitHub로 바로 입장";
-      }
-    }
-    if (ghAvatarImg) {
-      const picUrl = authState.avatarUrl || authState.faceUv;
-      if (isSignedIn && picUrl) {
-        ghAvatarImg.src = picUrl;
-        ghAvatarImg.classList.remove("hidden");
-      } else {
-        ghAvatarImg.removeAttribute("src");
-        ghAvatarImg.classList.add("hidden");
-      }
-    }
-    if (btnGithubLogin) btnGithubLogin.classList.toggle("hidden", isSignedIn);
-    if (btnGithubLogout) btnGithubLogout.classList.toggle("hidden", !isSignedIn);
-    if (googleLoginWrap) googleLoginWrap.classList.toggle("hidden", isSignedIn);
-    if (authRoleBadge) {
-      authRoleBadge.textContent = authState.isHuiyeol
-        ? "ADMIN"
-        : !authState.isGuest
-        ? "MEMBER"
-        : authState.isGoogleVisitor
-        ? "GUEST"
-        : "출입증";
-      authRoleBadge.classList.toggle("admin", isSignedIn);
-    }
-    if (btnPlay) {
-      const canEnter = hasVerifiedAccess();
-      btnPlay.classList.toggle("is-locked", !canEnter);
-      if (hasStartedOnce && menuOverlay && menuOverlay.classList.contains("open") && canEnter) {
-        btnPlay.textContent = "계속 탐험하기 (RESUME)";
-      } else if (!authState.isGuest && wsAuthTicket) {
-        btnPlay.textContent = "311동 입장하기 (GitHub)";
-      } else if (authState.isGoogleVisitor && wsAuthTicket) {
-        btnPlay.textContent = "311동 입장하기 (게스트)";
-      } else {
-        btnPlay.textContent = "로그인 후 311동 입장";
-      }
-    }
-    if (!authState.isHuiyeol) adminDestroyMode = false;
-    syncAdminDestroyUI();
-    renderMemberLinkBox();
+    });
   }
 
   function syncAdminDestroyUI() {
@@ -6453,11 +6234,7 @@
     return false;
   }
 
-  function findRoomInteriorAt(px, py, pz) {
-    return ROOMS_META.find(
-      (r) => px >= r.x0 && px <= r.x1 + 1 && pz >= r.z0 && pz <= r.z1 + 1 && py >= r.y0 - 0.5 && py <= r.y1 + 1
-    ) || null;
-  }
+  const findRoomInteriorAt = WL.findRoomInteriorAt;
 
   function canEditPropAt(px, py, pz) {
     if (authState.isHuiyeol) return { ok: true };
@@ -7772,106 +7549,26 @@
     });
   }
 
-  const MP_WORKER_ORIGIN = String((window.DILAB_CONFIG && window.DILAB_CONFIG.yhihApiOrigin) || "").replace(/\/+$/, "");
-  const MP_WS_ORIGIN = String(
-    (window.DILAB_CONFIG && window.DILAB_CONFIG.yhihWsOrigin) || MP_WORKER_ORIGIN.replace(/^http/i, "ws")
-  ).replace(/\/+$/, "");
-  const _mpOverride = (() => {
-    try {
-      return new URLSearchParams(location.search).get("mp") || "";
-    } catch (_) {
-      return "";
-    }
-  })();
-  const _isLocalServerHost =
-    location.hostname === "127.0.0.1" ||
-    location.hostname === "localhost" ||
-    /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[0-1])\./.test(location.hostname);
-  const USE_WS_MULTIPLAYER = _mpOverride === "ws" || (!_isLocalServerHost && _mpOverride !== "local");
+  const _netOrigins = NET.resolveOrigins(window.DILAB_CONFIG, location);
+  const MP_WORKER_ORIGIN = _netOrigins.mpWorkerOrigin;
+  const MP_WS_ORIGIN = _netOrigins.mpWsOrigin;
+  const USE_WS_MULTIPLAYER = _netOrigins.useWsMultiplayer;
 
   let mpWs = null;
   let mpHeartbeatTimer = null;
   let mpReconnectTimer = null;
   let mpReconnectMs = 1500;
-  let mpReqSeq = 0;
-  const mpPendingReqs = new Map();
-
-  function _clearMpPending(reason) {
-    mpPendingReqs.forEach((p) => {
-      clearTimeout(p.timer);
-      p.resolve({
-        ok: false,
-        status: 503,
-        json: async () => ({ error: reason || "연결이 끊겼습니다." })
-      });
-    });
-    mpPendingReqs.clear();
-  }
-
-  async function postAction(payload) {
-    if (idleKicked || OFFLINE_DEV_PREVIEW) return null;
-    const bodyObj = Object.assign({ cid: clientId }, payload);
-    if (USE_WS_MULTIPLAYER) {
-      if (mpWs && mpWs.readyState === WebSocket.OPEN) {
-        const fireAndForget =
-          bodyObj.action === "move" ||
-          bodyObj.action === "door_toggle" ||
-          bodyObj.action === "pebble" ||
-          bodyObj.action === "gun_shot" ||
-          bodyObj.action === "leave";
-        if (fireAndForget) {
-          try {
-            mpWs.send(JSON.stringify(bodyObj));
-            return { ok: true, status: 200, json: async () => ({ ok: true }) };
-          } catch (_) {}
-        } else {
-          return new Promise((resolve) => {
-            const reqId = `r_${++mpReqSeq}`;
-            const timer = setTimeout(() => {
-              mpPendingReqs.delete(reqId);
-              resolve({ ok: false, status: 504, json: async () => ({ error: "요청 시간 초과" }) });
-            }, 5000);
-            mpPendingReqs.set(reqId, { resolve, timer });
-            try {
-              mpWs.send(JSON.stringify(Object.assign({ reqId }, bodyObj)));
-            } catch (_) {
-              clearTimeout(timer);
-              mpPendingReqs.delete(reqId);
-              resolve(null);
-            }
-          });
-        }
-      }
-      if (bodyObj.action === "move" || !wsAuthTicket || !MP_WORKER_ORIGIN) {
-        // Never fall back to HTTP POST for high-frequency move packets or unauthenticated sessions
-        return null;
-      }
-      try {
-        const res = await fetch(`${MP_WORKER_ORIGIN}/api/action?world=${encodeURIComponent(currentWorldId)}`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-YHIH-Ticket": wsAuthTicket
-          },
-          body: JSON.stringify(bodyObj)
-        });
-        return res;
-      } catch (_) {
-        return null;
-      }
-    }
-
-    try {
-      const res = await fetch("/api/action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bodyObj)
-      });
-      return res;
-    } catch (_) {
-      return null;
-    }
-  }
+  const mpTransport = NET.createActionTransport({
+    isDisabled: () => idleKicked || OFFLINE_DEV_PREVIEW,
+    getClientId: () => clientId,
+    useWsMultiplayer: USE_WS_MULTIPLAYER,
+    getWs: () => mpWs,
+    getWsAuthTicket: () => wsAuthTicket,
+    mpWorkerOrigin: MP_WORKER_ORIGIN,
+    getWorldId: () => currentWorldId
+  });
+  const _clearMpPending = mpTransport.clearPending;
+  const postAction = mpTransport.postAction;
 
   let lastMoveSentTs = 0;
   let lastSentX = -999;
@@ -8221,15 +7918,9 @@
     mpRefreshingTicket = true;
     try {
       if (!authState.isGuest && authState.ghLogin) {
-        let ghToken = "";
-        try {
-          ghToken = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
-        } catch (_) {}
+        const ghToken = AUTH_UI.readStoredGhToken();
         if (ghToken && MP_WORKER_ORIGIN) {
-          const tRes = await fetch(`${MP_WORKER_ORIGIN}/api/ws-ticket`, {
-            method: "POST",
-            headers: { Authorization: `Bearer ${ghToken}` }
-          });
+          const tRes = await NET.requestWsTicket(MP_WORKER_ORIGIN, ghToken);
           if (tRes.ok) {
             const tj = await tRes.json().catch(() => null);
             if (tj && tj.ok && tj.ticket) {
@@ -8250,10 +7941,7 @@
           }
         }
       } else if (authState.isGoogleVisitor && wsAuthTicket && MP_WORKER_ORIGIN) {
-        const gRes = await fetch(`${MP_WORKER_ORIGIN}/api/guest-session`, {
-          headers: { Authorization: `Bearer ${wsAuthTicket}` },
-          cache: "no-store"
-        });
+        const gRes = await NET.fetchGuestSession(MP_WORKER_ORIGIN, wsAuthTicket);
         if (gRes.status === 401) {
           try { localStorage.removeItem(GUEST_SESSION_KEY); } catch (_) {}
           wsAuthTicket = "";
@@ -8281,7 +7969,7 @@
       clearTimeout(mpReconnectTimer);
       mpReconnectTimer = null;
     }
-    const wsUrl = `${MP_WS_ORIGIN}/ws?cid=${encodeURIComponent(clientId)}&world=${encodeURIComponent(currentWorldId)}&gt=${encodeURIComponent(wsAuthTicket)}&imgRef=1`;
+    const wsUrl = NET.buildWsUrl({ wsOrigin: MP_WS_ORIGIN, clientId, worldId: currentWorldId, ticket: wsAuthTicket });
     const ws = new WebSocket(wsUrl);
     mpWs = ws;
     let openedOnce = false;
@@ -8309,19 +7997,7 @@
         return;
       }
       if (!msg || !msg.type) return;
-      if (msg.type === "ack" && msg.reqId) {
-        const pending = mpPendingReqs.get(msg.reqId);
-        if (pending) {
-          clearTimeout(pending.timer);
-          mpPendingReqs.delete(msg.reqId);
-          pending.resolve({
-            ok: Boolean(msg.ok),
-            status: msg.status || 200,
-            json: async () => msg.data || {}
-          });
-        }
-        return;
-      }
+      if (mpTransport.handleAckMessage(msg)) return;
       handleMultiplayerMessage(msg);
     };
 
@@ -8685,34 +8361,7 @@
     }
   }
 
-  // Mirrors the worker's public-space table: roads, plazas, the pavilion and its walkway, and the
-  // portal pad, plus a 1-block ring, from the ground up to y = 7. Inclusive [x0, x1, z0, z1].
-  const PUBLIC_SPACE_RECTS = [
-    [-2, 1, 16, 40],
-    [-2, 1, -36, -15],
-    [19, 24, -1, 1],
-    [-44, -28, -1, 1],
-    [-36, 41, 20, 24],
-    [21, 24, -18, 20],
-    [-6, 5, 30, 36],
-    [-16, 16, 32, 34],
-    [-40, -33, -4, 4],
-    [-37, -36, -14, 14],
-    [-29, -19, 7, 16],
-    [-29, -27, 1, 8],
-    [7, 9, 16, 18]
-  ];
-  const PUBLIC_SPACE_MARGIN = 1;
-  function isPublicSpaceBuffer(bx, by, bz) {
-    if (by < 0 || by > 7) return false;
-    for (let i = 0; i < PUBLIC_SPACE_RECTS.length; i++) {
-      const [x0, x1, z0, z1] = PUBLIC_SPACE_RECTS[i];
-      if (bx >= x0 - PUBLIC_SPACE_MARGIN && bx <= x1 + PUBLIC_SPACE_MARGIN && bz >= z0 - PUBLIC_SPACE_MARGIN && bz <= z1 + PUBLIC_SPACE_MARGIN) {
-        return true;
-      }
-    }
-    return false;
-  }
+  const isPublicSpaceBuffer = WL.isPublicSpaceBuffer;
 
   // Lab GitHub members (not guests) count as members for the "members" visitor tier.
   function canVisitorBuildHere() {
@@ -10109,10 +9758,7 @@
       let serverIsAdmin = false;
       if (MP_WORKER_ORIGIN) {
         try {
-          const tRes = await fetch(`${MP_WORKER_ORIGIN}/api/ws-ticket`, {
-            method: "POST",
-            headers: { Authorization: `Bearer ${token}` }
-          });
+          const tRes = await NET.requestWsTicket(MP_WORKER_ORIGIN, token);
           if (tRes.ok) {
             const tj = await tRes.json();
             if (tj && tj.ok && tj.ticket) wsAuthTicket = tj.ticket;
@@ -10203,12 +9849,11 @@
     } catch (_) {}
     if (!tok || !tok.startsWith("gst_") || !MP_WORKER_ORIGIN) return false;
     try {
-      const r = await fetch(`${MP_WORKER_ORIGIN}/api/guest-session`, {
-        headers: { Authorization: `Bearer ${tok}` },
-        cache: "no-store"
-      });
+      const r = await NET.fetchGuestSession(MP_WORKER_ORIGIN, tok);
       if (!r.ok) {
-        try { localStorage.removeItem(GUEST_SESSION_KEY); } catch (_) {}
+        if (r.status === 401) {
+          try { localStorage.removeItem(GUEST_SESSION_KEY); } catch (_) {}
+        }
         return false;
       }
       const json = await r.json();
@@ -10280,125 +9925,14 @@
   }
 
   async function loadAdminVisitorLogs() {
-    if (!authState.isHuiyeol || !visitorLogsBody || !MP_WORKER_ORIGIN) return;
-    let tok = "";
-    try {
-      tok = localStorage.getItem("dilab_gh_token") || sessionStorage.getItem("dilab_gh_token") || "";
-    } catch (_) {}
-    if (!tok) return;
-    if (visitorLogsSummary) visitorLogsSummary.textContent = "방문자 기록 불러오는 중...";
-    visitorLogsBody.innerHTML = "";
-    try {
-      const r = await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
-        headers: { Authorization: `Bearer ${tok}` },
-        cache: "no-store"
-      });
-      const json = await r.json().catch(() => null);
-      if (!r.ok || !json || !json.ok) {
-        if (visitorLogsSummary) visitorLogsSummary.textContent = (json && json.error) || `불러오기 실패 (HTTP ${r.status})`;
-        return;
-      }
-      if (visitorLogsSummary) {
-        visitorLogsSummary.textContent = `총 방문자 ${json.totalVisitors || 0}명 · 누적 접속 ${json.totalVisits || 0}회`;
-      }
-      const logs = Array.isArray(json.logs) ? json.logs : [];
-      if (logs.length === 0) {
-        const empty = document.createElement("div");
-        empty.className = "mono";
-        empty.style.cssText = "font-size:12px;color:#94a3b8;padding:12px;text-align:center;";
-        empty.textContent = "아직 Google 로그인 방문자 기록이 없습니다.";
-        visitorLogsBody.appendChild(empty);
-        return;
-      }
-      logs.forEach((item) => {
-        const card = document.createElement("div");
-        card.style.cssText =
-          "display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border-radius:10px;background:rgba(30,41,59,0.72);border:1px solid rgba(148,163,184,0.22);";
-        const info = document.createElement("div");
-        info.style.cssText = "min-width:0;flex:1;";
-
-        const title = document.createElement("div");
-        title.style.cssText = "font-weight:700;font-size:13px;color:#f8fafc;";
-        title.textContent = item.affiliation ? `${item.name} (${item.affiliation})` : item.name;
-        info.appendChild(title);
-
-        const emailEl = document.createElement("div");
-        emailEl.className = "mono";
-        emailEl.style.cssText = "font-size:11.5px;color:#5eead4;word-break:break-all;";
-        emailEl.textContent = item.email;
-        info.appendChild(emailEl);
-
-        const meta = document.createElement("div");
-        meta.className = "mono";
-        meta.style.cssText = "font-size:10.5px;color:#94a3b8;margin-top:3px;";
-        meta.textContent = `최근 ${formatKoreanTime(item.lastSeenAt)} · ${item.visitCount}회 · ${item.device || "-"} · 월드 ${item.worldId || "main"}`;
-        info.appendChild(meta);
-
-        const actions = document.createElement("div");
-        actions.style.cssText = "display:flex;flex-direction:column;gap:4px;";
-        const btnRevoke = document.createElement("button");
-        btnRevoke.type = "button";
-        btnRevoke.className = "hud-btn";
-        btnRevoke.style.cssText = "font-size:11px;padding:4px 8px;border-color:#f43f5e;color:#fda4af;";
-        btnRevoke.textContent = "세션 차단";
-        btnRevoke.addEventListener("click", async () => {
-          if (!window.confirm(`${item.name} (${item.email})의 활성 세션을 즉시 차단할까요?`)) return;
-          btnRevoke.disabled = true;
-          try {
-            const res = await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
-              body: JSON.stringify({ action: "revoke", email: item.email })
-            });
-            const j = await res.json().catch(() => null);
-            if (!res.ok || (j && j.ok === false)) {
-              showToast((j && j.error) || `세션 차단 실패 (HTTP ${res.status})`);
-              return;
-            }
-            showToast(`${item.name}님의 세션을 차단했습니다.`);
-            loadAdminVisitorLogs();
-          } catch (_) {
-            showToast("네트워크 오류로 세션을 차단하지 못했습니다.");
-          } finally {
-            btnRevoke.disabled = false;
-          }
-        });
-        actions.appendChild(btnRevoke);
-
-        const btnDel = document.createElement("button");
-        btnDel.type = "button";
-        btnDel.className = "hud-btn";
-        btnDel.style.cssText = "font-size:11px;padding:4px 8px;";
-        btnDel.textContent = "기록 삭제";
-        btnDel.addEventListener("click", async () => {
-          btnDel.disabled = true;
-          try {
-            const res = await fetch(`${MP_WORKER_ORIGIN}/api/guest-logs`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${tok}` },
-              body: JSON.stringify({ action: "delete", id: item.id })
-            });
-            const j = await res.json().catch(() => null);
-            if (!res.ok || (j && j.ok === false)) {
-              showToast((j && j.error) || `기록 삭제 실패 (HTTP ${res.status})`);
-              return;
-            }
-            loadAdminVisitorLogs();
-          } catch (_) {
-            showToast("네트워크 오류로 기록을 삭제하지 못했습니다.");
-          } finally {
-            btnDel.disabled = false;
-          }
-        });
-        actions.appendChild(btnDel);
-
-        card.appendChild(info);
-        card.appendChild(actions);
-        visitorLogsBody.appendChild(card);
-      });
-    } catch (_) {
-      if (visitorLogsSummary) visitorLogsSummary.textContent = "네트워크 오류로 불러오지 못했습니다.";
-    }
+    return AUTH_UI.loadAdminVisitorLogs({
+      authState,
+      visitorLogsBody,
+      visitorLogsSummary,
+      mpWorkerOrigin: MP_WORKER_ORIGIN,
+      formatKoreanTime,
+      showToast
+    });
   }
 
   if (btnVisitorLogs && visitorLogsModal) {

@@ -18,17 +18,52 @@
   <meta property="og:url" content="https://dilab-pnu.github.io/">
   <meta property="og:image" content="https://dilab-pnu.github.io/assets/logos/logo_w4_512.png">
   <meta name="twitter:card" content="summary">
-  <link rel="manifest" href="manifest.webmanifest?v=535b76ec">
-  <link rel="icon" href="favicon.ico?v=535b76ec" sizes="any">
-  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_w4_bauhaus_di.svg?v=535b76ec">
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/logos/logo_w4_512.png?v=535b76ec">
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=535b76ec">
+  <link rel="manifest" href="manifest.webmanifest?v=130debbe">
+  <link rel="icon" href="favicon.ico?v=130debbe" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_w4_bauhaus_di.svg?v=130debbe">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/logos/logo_w4_512.png?v=130debbe">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=130debbe">
+  <script type="importmap">
+  {
+    "imports": {
+      "./src/admin/auth.js": "./src/admin/auth.js?v=130debbe",
+      "./src/admin/github.js": "./src/admin/github.js?v=130debbe",
+      "./src/admin/index.js": "./src/admin/index.js?v=130debbe",
+      "./src/admin/media.js": "./src/admin/media.js?v=130debbe",
+      "./src/admin/store.js": "./src/admin/store.js?v=130debbe",
+      "./src/admin/tabs/access.js": "./src/admin/tabs/access.js?v=130debbe",
+      "./src/admin/tabs/games.js": "./src/admin/tabs/games.js?v=130debbe",
+      "./src/admin/tabs/members.js": "./src/admin/tabs/members.js?v=130debbe",
+      "./src/admin/tabs/news.js": "./src/admin/tabs/news.js?v=130debbe",
+      "./src/admin/tabs/photos.js": "./src/admin/tabs/photos.js?v=130debbe",
+      "./src/admin/tabs/publications.js": "./src/admin/tabs/publications.js?v=130debbe",
+      "./src/admin/tabs/site.js": "./src/admin/tabs/site.js?v=130debbe",
+      "./src/admin/tabs/visitors.js": "./src/admin/tabs/visitors.js?v=130debbe",
+      "./src/site/auth.js": "./src/site/auth.js?v=130debbe",
+      "./src/site/dossier.js": "./src/site/dossier.js?v=130debbe",
+      "./src/site/i18n.js": "./src/site/i18n.js?v=130debbe",
+      "./src/site/index.js": "./src/site/index.js?v=130debbe",
+      "./src/site/routes/home.js": "./src/site/routes/home.js?v=130debbe",
+      "./src/site/routes/location.js": "./src/site/routes/location.js?v=130debbe",
+      "./src/site/routes/members.js": "./src/site/routes/members.js?v=130debbe",
+      "./src/site/routes/news.js": "./src/site/routes/news.js?v=130debbe",
+      "./src/site/routes/photo.js": "./src/site/routes/photo.js?v=130debbe",
+      "./src/site/routes/playground.js": "./src/site/routes/playground.js?v=130debbe",
+      "./src/site/routes/publications.js": "./src/site/routes/publications.js?v=130debbe",
+      "./src/site/routes/research.js": "./src/site/routes/research.js?v=130debbe",
+      "./src/site/routes/software.js": "./src/site/routes/software.js?v=130debbe",
+      "./src/site/state.js": "./src/site/state.js?v=130debbe",
+      "./src/site/util.js": "./src/site/util.js?v=130debbe",
+      "./src/site/visitor-logs.js": "./src/site/visitor-logs.js?v=130debbe"
+    }
+  }
+  </script>
   <script>
     if (!location.hash || location.hash === "#home") {
       var l = document.createElement("link");
       l.rel = "preload";
       l.as = "image";
-      l.href = "assets/home_q3.webp?v=535b76ec";
+      l.href = "assets/home_q3.webp?v=130debbe";
       document.head.appendChild(l);
     }
     (function () {
@@ -54,8 +89,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/tokens.css?v=535b76ec">
-  <link rel="stylesheet" href="css/site.css?v=535b76ec">
+  <link rel="stylesheet" href="css/tokens.css?v=130debbe">
+  <link rel="stylesheet" href="css/site.css?v=130debbe">
 </head>
 <body>
   <a href="#app-main" class="skip-link">Skip to main content</a>
@@ -102,7 +137,7 @@
   </header>
 
   <main id="app-main" class="main-content">
-    <!-- Rendered dynamically by js/app.js -->
+    <!-- Rendered dynamically by src/site/index.js -->
   </main>
 
   <footer class="site-footer">
@@ -171,8 +206,8 @@
 
   <!-- On initial load, load config + 2-Tier JSON content loader + UI router;
        Lazy content (photos/software/games), Three.js, Calendar, and Admin Studio load on demand. -->
-  <script src="js/config.js?v=535b76ec"></script>
-  <script src="js/content-loader.js?v=535b76ec"></script>
-  <script src="js/app.js?v=535b76ec"></script>
+  <script src="js/config.js?v=130debbe"></script>
+  <script src="js/content-loader.js?v=130debbe"></script>
+  <script type="module" src="src/site/index.js?v=130debbe"></script>
 </body>
 </html>

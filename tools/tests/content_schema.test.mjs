@@ -299,54 +299,48 @@ test("js/content-loader.js: consumes <head> prefetch once, skips it under reload
 });
 
 test("Playground games registry & Software tabs: escapes attributes, handles order:0, sanitizes entryPath, and decouples stamp from content/*.json", async () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, "js", "app.js"), "utf8");
+  const pgSrc = fs.readFileSync(path.join(ROOT, "src", "site", "routes", "playground.js"), "utf8");
+  const swSrc = fs.readFileSync(path.join(ROOT, "src", "site", "routes", "software.js"), "utf8");
   const stampSrc = fs.readFileSync(path.join(ROOT, "tools", "stamp.mjs"), "utf8");
+  const pgMod = await import("../../src/site/routes/playground.js");
 
   // 1) stamp.mjs excludes content/*.json from HASH_INPUT_FILES
   assert.doesNotMatch(stampSrc, /"content\//, "tools/stamp.mjs must exclude content/*.json from HASH_INPUT_FILES");
 
   // 2) Attribute escaping in Playground cards & Software tab buttons
-  assert.match(appSrc, /data-launch-game="\$\{escapeHtml\(g\.id\)\}"/);
-  assert.match(appSrc, /<img src="\$\{escapeHtml\(g\.thumb\)\}"/);
-  assert.match(appSrc, /data-sw-tab="\$\{escapeHtml\(key\)\}"/);
-  assert.match(appSrc, /data-kd-tab="\$\{escapeHtml\(key\)\}"/);
-  assert.match(appSrc, /Object\.prototype\.hasOwnProperty\.call\(tabData,\s*state\.swTab\)/);
-  assert.match(appSrc, /Object\.prototype\.hasOwnProperty\.call\(kdTabData,\s*state\.kdTab\)/);
+  assert.match(pgSrc, /data-launch-game="\$\{escapeHtml\(g\.id\)\}"/);
+  assert.match(pgSrc, /<img src="\$\{escapeHtml\(g\.thumb\)\}"/);
+  assert.match(swSrc, /data-sw-tab="\$\{escapeHtml\(key\)\}"/);
+  assert.match(swSrc, /data-kd-tab="\$\{escapeHtml\(key\)\}"/);
+  assert.match(swSrc, /Object\.prototype\.hasOwnProperty\.call\(tabData,\s*state\.swTab\)/);
+  assert.match(swSrc, /Object\.prototype\.hasOwnProperty\.call\(kdTabData,\s*state\.kdTab\)/);
 
-  // 3) Behavioral test of safeLocalEntryPath & parseGameOrder & getPlaygroundGames
-  function extractFn(src, re) {
-    const m = src.match(re);
-    assert.ok(m, `Missing function ${re}`);
-    let depth = 0, inBrace = false, end = -1;
-    for (let i = m.index; i < src.length; i++) {
-      if (src[i] === "{") { depth++; inBrace = true; }
-      else if (src[i] === "}") { depth--; if (inBrace && depth === 0) { end = i + 1; break; } }
+  // 3) Behavioral test of safeLocalEntryPath & parseGameOrder & getPlaygroundGames via direct Native ESM import
+  const prevWin = globalThis.window;
+  globalThis.window = {
+    LAB_DATA: {
+      games: [
+        { id: "second", enabled: true, order: 1, thumb: "assets/b.webp" },
+        { id: "pinned_zero", enabled: true, order: 0, thumb: "assets/a.webp" },
+        { id: "disabled_one", enabled: false, order: -1, thumb: "assets/c.webp" }
+      ]
     }
-    return src.slice(m.index, end);
-  }
-  const helpers = vm.runInNewContext(
-    `${extractFn(appSrc, /function formatGameThumb\(/)}\n${extractFn(appSrc, /function safeLocalEntryPath\(/)}\n${extractFn(appSrc, /function parseGameOrder\(/)}\n${extractFn(appSrc, /function getPlaygroundGames\(/)}\n({ safeLocalEntryPath, parseGameOrder, getPlaygroundGames });`,
-    {
-      ASSET_VER: "testver",
-      D: {
-        games: [
-          { id: "second", enabled: true, order: 1, thumb: "assets/b.webp" },
-          { id: "pinned_zero", enabled: true, order: 0, thumb: "assets/a.webp" },
-          { id: "disabled_one", enabled: false, order: -1, thumb: "assets/c.webp" }
-        ]
-      }
+  };
+  try {
+    assert.deepEqual(
+      pgMod.getPlaygroundGames().map((g) => g.id),
+      ["pinned_zero", "second"],
+      "order:0 must sort ahead of order:1 and enabled:false must be filtered out"
+    );
+    assert.equal(pgMod.safeLocalEntryPath("your-home-is-here/index.html", "fallback.html"), "your-home-is-here/index.html");
+    assert.equal(pgMod.safeLocalEntryPath("your-home-is-here/index.html?mode=lab", "fallback.html"), "your-home-is-here/index.html?mode=lab");
+    for (const bad of ["https://evil.example/x", "//evil.example/x", "\\\\evil.example\\x", "..\\evil.html", "../evil.html", "javascript:alert(1)"]) {
+      assert.equal(pgMod.safeLocalEntryPath(bad, "fallback.html"), "fallback.html", `Must reject unsafe entryPath: ${bad}`);
     }
-  );
-  assert.deepEqual(
-    helpers.getPlaygroundGames().map((g) => g.id),
-    ["pinned_zero", "second"],
-    "order:0 must sort ahead of order:1 and enabled:false must be filtered out"
-  );
-  assert.equal(helpers.safeLocalEntryPath("your-home-is-here/index.html", "fallback.html"), "your-home-is-here/index.html");
-  assert.equal(helpers.safeLocalEntryPath("your-home-is-here/index.html?mode=lab", "fallback.html"), "your-home-is-here/index.html?mode=lab");
-  for (const bad of ["https://evil.example/x", "//evil.example/x", "\\\\evil.example\\x", "..\\evil.html", "../evil.html", "javascript:alert(1)"]) {
-    assert.equal(helpers.safeLocalEntryPath(bad, "fallback.html"), "fallback.html", `Must reject unsafe entryPath: ${bad}`);
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
   }
-  assert.match(appSrc, /yhihPath\.includes\("\?"\) \? "&" : "\?"/);
+  assert.match(pgSrc, /yhihPath\.includes\("\?"\) \? "&" : "\?"/);
 });
 

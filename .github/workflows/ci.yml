@@ -29,6 +29,7 @@ jobs:
             const { execFileSync } = require("node:child_process");
             const targets = [
               "sw.js",
+              "src",
               "js",
               "your-home-is-here/js",
               "workers",

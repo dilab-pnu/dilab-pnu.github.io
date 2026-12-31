@@ -42,6 +42,7 @@ test("Identity gate: Cloudflare/Pages account origins are centralized in js/conf
     "index.html",
     "sw.js",
     "js",
+    "src",
     "your-home-is-here",
     "workers",
     "tools/stamp.mjs",
@@ -73,13 +74,14 @@ test("Identity gate: zero hardcoded polar2251 admin/privilege checks anywhere in
     "index.html",
     "sw.js",
     "js",
+    "src",
     "your-home-is-here",
     "workers",
     "tools/stamp.mjs",
     "tools/migrate"
   ]);
   const scopedExceptionFiles = new Set([
-    "workers/yhih-multiplayer/src/index.js"
+    "workers/yhih-multiplayer/src/world-room.js"
   ]);
   const strictViolations = [];
   for (const rel of allExecFiles) {
@@ -102,7 +104,7 @@ test("Identity gate: zero hardcoded polar2251 admin/privilege checks anywhere in
   const allowedRosterPatterns = [
     /^\s*"INSERT OR IGNORE INTO member_links \(member_name, gh_login, linked_at\) VALUES \('이희열', 'polar2251', \?\)",?\s*$/
   ];
-  for (const rel of ["workers/yhih-multiplayer/src/index.js"]) {
+  for (const rel of ["workers/yhih-multiplayer/src/world-room.js"]) {
     const bad = [];
     readRepoFile(rel)
       .split(/\r?\n/)
@@ -155,6 +157,48 @@ test("Asset stamp, Wrangler IaC, and GitHub Actions workflow invariants", () => 
   const deployYml = readRepoFile(".github/workflows/deploy-workers.yml");
   assert.match(deployYml, /paths:\s*\r?\n\s*-\s*"workers\/\*\*"/);
   assert.match(deployYml, /CLOUDFLARE_API_TOKEN/);
+
+  // Phase 3 Native ESM importmap + zero hardcoded ?v= inside src/**/*.js
+  const indexHtml = readRepoFile("index.html");
+  const imMatch = indexHtml.match(/<script\s+type="importmap">([\s\S]*?)<\/script>/i);
+  assert.ok(imMatch, "index.html must contain an inline <script type=\"importmap\">");
+  assert.doesNotMatch(indexHtml.slice(0, imMatch.index), /<script\b/i, "<script type=\"importmap\"> must precede all other <script> tags");
+  const imJson = JSON.parse(imMatch[1]);
+  assert.ok(imJson && imJson.imports && typeof imJson.imports === "object");
+  const mappedUrlSet = new Set(
+    Object.keys(imJson.imports).map((k) => new URL(k, "https://example.invalid/").pathname)
+  );
+  const srcFiles = walkExecutableFiles(["src"]).filter((rel) => rel.endsWith(".js"));
+  assert.ok(srcFiles.length >= 29, `Expected >=29 ESM modules under src/, found ${srcFiles.length}`);
+  const esmQueryRe = /(?:(?:import|export)\s+(?:[^'"`]*?\s+from\s+)?|import\s*\(\s*)(["'`])(?!https?:\/\/)([^"'`]*\?v=[^"'`]*)\1/;
+  const relImportRe = /(?:(?:import|export)\s+(?:[^'"`]*?\s+from\s+)?|import\s*\(\s*)(["'])(\.\.?\/[^"']+\.js)\1/g;
+  for (const rel of srcFiles) {
+    const key = `./${rel}`;
+    const mapped = imJson.imports[key];
+    assert.ok(mapped, `importmap in index.html must map ${key}`);
+    assert.match(mapped, new RegExp(`^\\.\\/${rel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\?v=[a-f0-9]{8}$`));
+    const src = readRepoFile(rel);
+    assert.doesNotMatch(
+      src,
+      esmQueryRe,
+      `${rel} must not hardcode ?v= inside ESM imports/re-exports (rely on index.html importmap)`
+    );
+    for (const m of src.matchAll(relImportRe)) {
+      const resolved = new URL(m[2], `https://example.invalid/${rel}`).pathname;
+      assert.ok(mappedUrlSet.has(resolved), `${rel} imports "${m[2]}" -> ${resolved}, which is missing from index.html importmap`);
+    }
+  }
+  // Verify relative dynamic import() calls in js/*.js resolve against their own script URL to an index.html importmap entry
+  for (const rel of walkExecutableFiles(["js"]).filter((r) => r.endsWith(".js"))) {
+    const src = readRepoFile(rel);
+    for (const m of src.matchAll(/\bimport\s*\(\s*(["'])(\.\.?\/[^"']+\.js)\1\s*\)/g)) {
+      const resolved = new URL(m[2], `https://example.invalid/${rel}`).pathname;
+      assert.ok(
+        mappedUrlSet.has(resolved),
+        `${rel} dynamic import("${m[2]}") resolves to ${resolved} (relative to ${rel}), which is missing from index.html importmap`
+      );
+    }
+  }
 });
 
 test("Migration CLI: >60 personal_worlds discovery, NDJSON header summary, and safe dry-run validation", () => {

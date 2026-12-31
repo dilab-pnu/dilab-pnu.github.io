@@ -47,9 +47,9 @@
 
 ## 3. 코드 수정 및 배포 절차
 
-정적 프론트엔드는 빌드 도구(Vite/Webpack 등) 없이 GitHub Pages가 그대로 서빙합니다.
+정적 프론트엔드는 빌드 도구(Vite/Webpack 등) 없이 GitHub Pages가 그대로 서빙합니다. 퍼블릭 사이트(`src/site/`)와 관리자 스튜디오(`src/admin/`)는 순수 Native ESM 모듈이며, `index.html` 상단 `<script type="importmap">`과 `src/site/state.js`의 `ASSET_VER`를 `tools/stamp.mjs`가 자동 동기화합니다(`src/**/*.js`의 `import` 문에 `?v=`를 직접 적지 않습니다).
 
-1. 코드(JS/CSS/HTML)를 수정한 뒤 캐시 스탬프 갱신:
+1. 코드(JS/CSS/HTML)를 수정하거나 `src/`에 새 모듈을 추가한 뒤 캐시 스탬프·importmap 갱신:
    ```bash
    node tools/stamp.mjs --write
    ```
@@ -62,7 +62,7 @@
 3. PR 생성 후 GitHub Actions **`CI`** 워크플로 통과 확인 → `develop`에 머지.
 4. `workers/**` 변경 시:
    - GitHub Repo Secrets에 `CLOUDFLARE_API_TOKEN` (+ 다중 계정 시 `CLOUDFLARE_ACCOUNT_ID`)이 설정되어 있으면 `.github/workflows/deploy-workers.yml`이 자동 배포합니다.
-   - 수동 배포가 필요할 때:
+   - 수동 배포가 필요할 때 (`workers/dilab-oauth/src/` 12모듈·`workers/yhih-multiplayer/src/` 11모듈 및 `workers/shared/`가 자동 번들됨):
      ```bash
      cd workers && npm install
      npx wrangler deploy -c dilab-oauth/wrangler.toml

@@ -1,65 +1,49 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import vm from "node:vm";
 import crypto from "node:crypto";
-import { fileURLToPath } from "node:url";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, "..", "..");
+import {
+  DILabAdminGit,
+  mountAdminGlobals,
+  resetAdminAuthState,
+  adminState,
+  adminRuntime
+} from "../../src/admin/index.js";
 
 function loadAdminGitHarness() {
-  const adminSrc = fs.readFileSync(path.join(REPO_ROOT, "js", "admin.js"), "utf8");
-  const storage = new Map();
-  const sandbox = {
-    console,
-    setTimeout: () => 0,
-    clearTimeout: () => {},
-    TextEncoder,
-    TextDecoder,
-    btoa: (str) => Buffer.from(str, "binary").toString("base64"),
-    atob: (b64) => Buffer.from(b64, "base64").toString("binary"),
-    URL,
-    Blob,
-    fetch: async () => {
-      throw new Error("Unexpected real fetch in unit test");
-    },
-    localStorage: {
-      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
-      setItem: (k, v) => storage.set(k, String(v)),
-      removeItem: (k) => storage.delete(k)
-    },
-    sessionStorage: {
-      getItem: () => null,
-      setItem: () => {},
-      removeItem: () => {}
-    },
-    document: {
-      getElementById: () => null,
-      querySelector: () => null,
-      querySelectorAll: () => []
-    },
-    window: null
-  };
-  sandbox.window = {
-    addEventListener: () => {},
-    DILAB_CONFIG: {
-      org: "dilab-pnu",
-      repo: "dilab-pnu/dilab-pnu.github.io",
-      publishBranch: "develop",
-      editorsTeam: "website-editors",
-      oauthApiOrigin: "https://dilab-oauth.example.workers.dev",
-      yhihApiOrigin: "https://yhih-multiplayer.example.workers.dev",
-      siteOrigin: "https://dilab-pnu.github.io"
-    },
-    LAB_DATA: { publications: [] },
-    location: { hash: "#admin", hostname: "dilab-pnu.github.io", origin: "https://dilab-pnu.github.io" }
-  };
-  sandbox.globalThis = sandbox;
-  vm.runInNewContext(adminSrc, sandbox, { filename: "js/admin.js" });
-  assert.ok(sandbox.window.DILabAdminGit, "window.DILabAdminGit must be exposed");
-  return sandbox.window.DILabAdminGit;
+  assert.ok(DILabAdminGit, "DILabAdminGit must be exported by src/admin/index.js");
+  return DILabAdminGit;
+}
+
+async function withAdminBrowserEnv(env, fn) {
+  const keys = ["window", "document", "localStorage", "sessionStorage", "fetch", "confirm", "setTimeout", "clearTimeout"];
+  const saved = new Map();
+  for (const k of keys) {
+    saved.set(k, { has: Object.prototype.hasOwnProperty.call(globalThis, k), value: globalThis[k] });
+    if (Object.prototype.hasOwnProperty.call(env, k)) {
+      globalThis[k] = env[k];
+    }
+  }
+  resetAdminAuthState();
+  adminState.statusMsg = "";
+  adminState.statusType = "info";
+  adminRuntime.activeRerender = null;
+  adminRuntime.activeOAuthPopup = null;
+  mountAdminGlobals();
+  try {
+    return await fn(env);
+  } finally {
+    for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
+    resetAdminAuthState();
+    adminState.statusMsg = "";
+    adminState.statusType = "info";
+    adminRuntime.activeRerender = null;
+    adminRuntime.activeOAuthPopup = null;
+    for (const k of keys) {
+      const prev = saved.get(k);
+      if (prev.has) globalThis[k] = prev.value;
+      else delete globalThis[k];
+    }
+  }
 }
 
 function sha1Hex(text) {
@@ -650,7 +634,6 @@ test("Admin atomic commit: handles 409 ref race retry and aborts immediately on 
 });
 
 test("Admin Studio publishChangesToGitHub: commits ONLY dirty content/*.json domains, auto-rebases unrelated domain edits, and preserves mid-flight/conflict edits", async () => {
-  const adminSrc = fs.readFileSync(path.join(REPO_ROOT, "js", "admin.js"), "utf8");
   const initialRepoFiles = {
     "content/site.json": JSON.stringify(
       {
@@ -809,9 +792,8 @@ test("Admin Studio publishChangesToGitHub: commits ONLY dirty content/*.json dom
     LAB_DATA: { publications: [], covers: [], news: [], memberGroups: [], alumni: [], photos: [], researchAreas: [], quotes: [], pi: {}, home: {}, location: {}, siteCopy: { pages: {} }, software: {}, games: [] },
     location: { hash: "#admin", hostname: "dilab-pnu.github.io", origin: "https://dilab-pnu.github.io" }
   };
-  sandbox.globalThis = sandbox;
-  vm.runInNewContext(adminSrc, sandbox, { filename: "js/admin.js" });
 
+  await withAdminBrowserEnv(sandbox, async () => {
   let lastHtml = "";
   const rerender = () => {
     lastHtml = sandbox.window.renderDILabAdmin();
@@ -882,10 +864,10 @@ test("Admin Studio publishChangesToGitHub: commits ONLY dirty content/*.json dom
   assert.match(lastHtml, /저장 충돌\(409\)/);
   assert.match(lastHtml, /content\/publications\.json/);
   assert.match(lastHtml, /adm-resync-btn/);
+  });
 });
 
 test("Admin Studio: games tab toggle/reorder/save, unique member ID + unknown booth preservation, sync failure, and logout staleness guard", async () => {
-  const adminSrc = fs.readFileSync(path.join(REPO_ROOT, "js", "admin.js"), "utf8");
   const initialRepoFiles = {
     "content/site.json": JSON.stringify({ home: {}, location: { places: [] }, siteCopy: { pages: {} }, quotes: [] }, null, 2) + "\n",
     "content/people.json": JSON.stringify(
@@ -1091,9 +1073,8 @@ test("Admin Studio: games tab toggle/reorder/save, unique member ID + unknown bo
     LAB_DATA: { publications: [], covers: [], news: [], memberGroups: [], alumni: [], photos: [], researchAreas: [], quotes: [], pi: {}, home: {}, location: {}, siteCopy: { pages: {} }, software: {}, games: [] },
     location: { hash: "#admin", hostname: "dilab-pnu.github.io", origin: "https://dilab-pnu.github.io" }
   };
-  sandbox.globalThis = sandbox;
-  vm.runInNewContext(adminSrc, sandbox, { filename: "js/admin.js" });
 
+  await withAdminBrowserEnv(sandbox, async () => {
   let lastHtml = "";
   const rerender = () => {
     lastHtml = sandbox.window.renderDILabAdmin();
@@ -1222,6 +1203,7 @@ test("Admin Studio: games tab toggle/reorder/save, unique member ID + unknown bo
   await pubBtn.click();
   assert.equal(sandbox.window.__dilabAdminHasUnsavedChanges(), false, "Logged-out session must remain cleanly logged out after mid-refresh logout");
   assert.doesNotMatch(lastHtml, /YHIH 로스터 즉시 동기화 완료/);
+  });
 });
 
 

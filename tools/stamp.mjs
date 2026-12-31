@@ -5,7 +5,7 @@
 //   node tools/stamp.mjs --check   # verify all local ?v= tokens match the code hash (CI gate; exits 1 on drift)
 //   node tools/stamp.mjs --print   # print the computed 8-char hex stamp
 //
-// Deliberately EXCLUDES js/data.js and assets/ from hash inputs so #admin web edits
+// Deliberately EXCLUDES content/*.json and assets/ from hash inputs so #admin web edits
 // committed directly from the browser never fail CI stamp checks.
 
 import fs from "node:fs";
@@ -17,8 +17,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 
 const HASH_INPUT_FILES = [
-  "css/styles.css",
+  "css/tokens.css",
+  "css/site.css",
+  "css/hub.css",
+  "css/admin.css",
+  "css/playground.css",
   "js/config.js",
+  "js/content-loader.js",
   "js/app.js",
   "js/admin.js",
   "js/calendar.js",

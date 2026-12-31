@@ -1,0 +1,391 @@
+{
+  "photos": [
+    {
+      "id": "photo-001",
+      "year": 2026,
+      "title": "2026 대한금속 재료학회 추계학술대회",
+      "date": "2026.10.28 ~ 2026.10.30",
+      "image": "assets/event_02.webp",
+      "images": [
+        "assets/event_02.webp",
+        "assets/event_02_02.webp",
+        "assets/event_02_03.webp",
+        "assets/event_02_04.webp",
+        "assets/event_02_05.webp",
+        "assets/event_02_06.webp",
+        "assets/event_02_07.webp",
+        "assets/event_02_08.webp",
+        "assets/event_02_09.webp",
+        "assets/event_02_10.webp",
+        "assets/event_02_11.webp"
+      ]
+    },
+    {
+      "id": "photo-002",
+      "year": 2026,
+      "title": "2026 MSE Conference",
+      "date": "2026.09.29 ~ 2026.10.01",
+      "image": "assets/event_03.webp",
+      "images": [
+        "assets/event_03.webp",
+        "assets/event_03_02.webp",
+        "assets/event_03_03.webp",
+        "assets/event_03_04.webp",
+        "assets/event_03_05.webp",
+        "assets/event_03_06.webp",
+        "assets/event_03_07.webp"
+      ]
+    },
+    {
+      "id": "photo-003",
+      "year": 2026,
+      "title": "AI4Sci Korea 2026",
+      "date": "2026.09.27 ~ 2026.10.01",
+      "image": "assets/event_04.webp",
+      "images": [
+        "assets/event_04.webp",
+        "assets/event_04_02.webp",
+        "assets/event_04_03.webp",
+        "assets/event_04_04.webp",
+        "assets/event_04_05.webp",
+        "assets/event_04_06.webp",
+        "assets/event_04_07.webp",
+        "assets/event_04_08.webp",
+        "assets/event_04_09.webp"
+      ]
+    },
+    {
+      "id": "photo-004",
+      "year": 2026,
+      "title": "2026 International Congress on Ceramics",
+      "date": "2026.09.07 ~ 2026.09.10",
+      "image": "assets/event_05.webp",
+      "images": [
+        "assets/event_05.webp",
+        "assets/event_05_02.webp",
+        "assets/event_05_03.webp",
+        "assets/event_05_04.webp"
+      ]
+    },
+    {
+      "id": "photo-005",
+      "year": 2026,
+      "title": "2026 1학기 후기 학위수여식",
+      "date": "2026.08.21",
+      "image": "assets/event_06.webp",
+      "images": [
+        "assets/event_06.webp"
+      ]
+    },
+    {
+      "id": "photo-006",
+      "year": 2026,
+      "title": "2026 한국공업화학회 춘계학술대회 및 스승의 날 축하",
+      "date": "2026.05.13 ~ 2026.05.15",
+      "image": "assets/event_07.webp",
+      "images": [
+        "assets/event_07.webp",
+        "assets/event_07_02.webp",
+        "assets/event_07_03.webp",
+        "assets/event_07_04.webp",
+        "assets/event_07_05.webp"
+      ],
+      "caption": "전호제 교수님과 함께한 공업화학회~"
+    },
+    {
+      "id": "photo-007",
+      "year": 2026,
+      "title": "2026 MRS Spring (Aloha!)",
+      "date": "2026.04.26 ~ 2026.05.01",
+      "image": "assets/event_08.webp",
+      "images": [
+        "assets/event_08.webp",
+        "assets/event_08_02.webp",
+        "assets/event_08_03.webp"
+      ],
+      "caption": "Aloha!"
+    },
+    {
+      "id": "photo-008",
+      "year": 2026,
+      "title": "2026 AI Co-Scientist Challenge Korea",
+      "date": "2026.04.24",
+      "image": "assets/event_09.webp",
+      "images": [
+        "assets/event_09.webp",
+        "assets/event_09_02.webp",
+        "assets/event_09_03.webp"
+      ]
+    },
+    {
+      "id": "photo-009",
+      "year": 2026,
+      "title": "2026 대한금속 재료학회 전산재료과학 동계 심포지엄",
+      "date": "2026.01.22 ~ 2026.01.23",
+      "image": "assets/event_10.webp",
+      "images": [
+        "assets/event_10.webp",
+        "assets/event_10_02.webp",
+        "assets/event_10_03.webp"
+      ]
+    },
+    {
+      "id": "photo-010",
+      "year": 2025,
+      "title": "2025 KRICT R&D Forum",
+      "date": "2025.11.25",
+      "image": "assets/event_11.webp",
+      "images": [
+        "assets/event_11.webp"
+      ]
+    },
+    {
+      "id": "photo-011",
+      "year": 2025,
+      "title": "2025 대한금속 재료학회 추계학술대회",
+      "date": "2025.10.29 ~ 2025.10.31",
+      "image": "assets/event_12.webp",
+      "images": [
+        "assets/event_12.webp",
+        "assets/event_12_02.webp",
+        "assets/event_12_03.webp",
+        "assets/event_12_04.webp"
+      ]
+    },
+    {
+      "id": "photo-012",
+      "year": 2025,
+      "title": "2025 Seminar by Dr. Hoje Chun",
+      "date": "2025.10.24",
+      "image": "assets/event_13.jpg",
+      "images": [
+        "assets/event_13.jpg"
+      ]
+    },
+    {
+      "id": "photo-013",
+      "year": 2025,
+      "title": "2025 Psi-k Conference",
+      "date": "2025.08.25 ~ 2025.08.28",
+      "image": "assets/event_14.webp",
+      "images": [
+        "assets/event_14.webp",
+        "assets/event_14_02.webp",
+        "assets/event_14_03.webp"
+      ]
+    },
+    {
+      "id": "photo-014",
+      "year": 2025,
+      "title": "2025 KRICT ChemDX Hackathon",
+      "date": "2025.08.19 ~ 2025.08.22",
+      "image": "assets/event_15.jpg",
+      "images": [
+        "assets/event_15.jpg"
+      ]
+    },
+    {
+      "id": "photo-015",
+      "year": 2025,
+      "title": "2025 ALCHEM Lab (HYU) + DI Lab (PNU) Joint Workshop",
+      "date": "2025.08.04 ~ 2025.08.06",
+      "image": "assets/event_16.webp",
+      "images": [
+        "assets/event_16.webp",
+        "assets/event_16_02.webp",
+        "assets/event_16_03.webp"
+      ]
+    },
+    {
+      "id": "photo-016",
+      "year": 2025,
+      "title": "2025 한국공업화학회 춘계 국제 학술대회",
+      "date": "2025.06.02 ~ 2025.06.04",
+      "image": "assets/event_17.webp",
+      "images": [
+        "assets/event_17.webp",
+        "assets/event_17_02.webp"
+      ]
+    },
+    {
+      "id": "photo-017",
+      "year": 2025,
+      "title": "2025 한국전기화학회 춘계 학술발표회",
+      "date": "2025.04.02 ~ 2025.04.04",
+      "image": "assets/event_18.webp",
+      "images": [
+        "assets/event_18.webp",
+        "assets/event_18_02.webp",
+        "assets/event_18_03.webp",
+        "assets/event_18_04.webp",
+        "assets/event_18_05.webp",
+        "assets/event_18_06.webp",
+        "assets/event_18_07.webp",
+        "assets/event_18_08.webp"
+      ]
+    },
+    {
+      "id": "photo-018",
+      "year": 2025,
+      "title": "2025 Nature Conferences: Materials for AI, AI for Materials",
+      "date": "2025.02.05 ~ 2025.02.07",
+      "image": "assets/event_19.webp",
+      "images": [
+        "assets/event_19.webp"
+      ]
+    },
+    {
+      "id": "photo-019",
+      "year": 2025,
+      "title": "2025 대한금속 재료학회 전산재료과학 동계 촉매 심포지엄",
+      "date": "2025.01.09 ~ 2025.01.11",
+      "image": "assets/event_20.webp",
+      "images": [
+        "assets/event_20.webp"
+      ]
+    },
+    {
+      "id": "photo-020",
+      "year": 2024,
+      "title": "2024 ENGE with Prof. Anton Van der Ven & Dr. Hyunwook Jung",
+      "date": "2024.11.24 ~ 2024.11.27",
+      "image": "assets/event_21.webp",
+      "images": [
+        "assets/event_21.webp",
+        "assets/event_21_02.webp",
+        "assets/event_21_03.webp"
+      ],
+      "caption": "안톤 교수님과 정현욱 박사님과 함께~"
+    },
+    {
+      "id": "photo-021",
+      "year": 2024,
+      "title": "2024 KRICT ChemDX Hackathon",
+      "date": "2024.11.06 ~ 2024.11.08",
+      "image": "assets/event_22.webp",
+      "images": [
+        "assets/event_22.webp"
+      ]
+    },
+    {
+      "id": "photo-022",
+      "year": 2024,
+      "title": "2024 대한금속 재료학회 추계학술대회",
+      "date": "2024.10.28 ~ 2024.10.30",
+      "image": "assets/event_23.webp",
+      "images": [
+        "assets/event_23.webp",
+        "assets/event_23_02.webp",
+        "assets/event_23_03.webp",
+        "assets/event_23_04.webp",
+        "assets/event_23_05.webp",
+        "assets/event_23_06.webp",
+        "assets/event_23_07.webp",
+        "assets/event_23_08.webp"
+      ]
+    },
+    {
+      "id": "photo-023",
+      "year": 2024,
+      "title": "연구실 여름 MT",
+      "date": "2024.08.05 ~ 2024.08.06",
+      "image": "assets/event_24.webp",
+      "images": [
+        "assets/event_24.webp"
+      ]
+    },
+    {
+      "id": "photo-024",
+      "year": 2024,
+      "title": "연구실 단체 사진",
+      "date": "2024.04.08",
+      "image": "assets/event_25.webp",
+      "images": [
+        "assets/event_25.webp"
+      ]
+    },
+    {
+      "id": "photo-025",
+      "year": 2024,
+      "title": "졸업생 방문 저녁 식사",
+      "date": "2024.04.01",
+      "image": "assets/event_26.webp",
+      "images": [
+        "assets/event_26.webp"
+      ]
+    },
+    {
+      "id": "photo-026",
+      "year": 2024,
+      "title": "연구실 저녁 식사",
+      "date": "2024.03.15",
+      "image": "assets/event_27.webp",
+      "images": [
+        "assets/event_27.webp"
+      ]
+    },
+    {
+      "id": "photo-027",
+      "year": 2023,
+      "title": "2023 MRS & MIT Campus Tours with Dr. Hoje Chun",
+      "date": "2023.11.26 ~ 2023.12.01",
+      "image": "assets/event_28.webp",
+      "images": [
+        "assets/event_28.webp",
+        "assets/event_28_02.webp"
+      ],
+      "caption": "전호제 박사님과 함께~"
+    },
+    {
+      "id": "photo-028",
+      "year": 2023,
+      "title": "2023 추계 전기화학회",
+      "date": "2023.11.01 ~ 2023.11.03",
+      "image": "assets/event_29.webp",
+      "images": [
+        "assets/event_29.webp"
+      ]
+    },
+    {
+      "id": "photo-029",
+      "year": 2023,
+      "title": "연구실 단체 사진",
+      "date": "2023.05.31",
+      "image": "assets/event_30.webp",
+      "images": [
+        "assets/event_30.webp"
+      ]
+    },
+    {
+      "id": "photo-030",
+      "year": 2023,
+      "title": "스승의 날",
+      "date": "2023.05.12",
+      "image": "assets/event_31.jpg",
+      "images": [
+        "assets/event_31.jpg"
+      ]
+    },
+    {
+      "id": "photo-031",
+      "year": 2023,
+      "title": "연구실 저녁 식사",
+      "date": "2023.03.14",
+      "image": "assets/event_32.jpg",
+      "images": [
+        "assets/event_32.jpg",
+        "assets/event_32_02.webp"
+      ]
+    },
+    {
+      "id": "photo-032",
+      "year": 2022,
+      "title": "연구실 저녁 식사",
+      "date": "2022.11.21",
+      "image": "assets/event_33.webp",
+      "images": [
+        "assets/event_33.webp"
+      ]
+    }
+  ]
+}

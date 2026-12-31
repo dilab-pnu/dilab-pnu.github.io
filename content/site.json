@@ -1,0 +1,138 @@
+{
+  "home": {
+    "eyebrowEn": "Department of Nanoenergy Engineering · Pusan National University",
+    "eyebrowKo": "부산대학교 나노에너지공학과 · Data Intelligence Lab",
+    "title": "Data Intelligence Lab.",
+    "introEn": "Kang Group develops and employs advanced methodologies for structuring literature, experimental, and computational data, combined with artificial intelligence-driven correlation analysis. Our primary goal is to elucidate design principles, predict material properties, and develop novel materials for secondary batteries, catalytic systems, sensors, and artificial synapses. Our research integrates state-of-the-art machine learning algorithms—including deep learning and graph neural networks—with virtual self-driving laboratory workflows and high-throughput screening, connecting relationships across scales with quantum mechanics-level atomic precision.",
+    "introKo": "부산대학교 나노에너지공학과 Data Intelligence Lab(강준희 교수 연구실)은 문헌·실험·계산 데이터를 구조화하고 인공지능 기반 상관관계 분석과 결합하여 이차전지, 촉매, 가스 센서, 인공 시냅스 소자를 위한 차세대 소재의 설계 원리를 규명하고 신규 소재를 개발합니다. 딥러닝·그래프 신경망(GNN)·가상 자율실험실(Virtual Self-Driving Laboratory)과 범용 머신러닝 포텐셜, 제1원리 DFT 계산을 연계하여 원자 스케일부터 매크로 스케일까지 정밀한 가상·자율 실험을 수행합니다.",
+    "openPositionsEn": "We are always looking for motivated undergraduate interns, M.S., and Ph.D. students. Most projects combine renewable energy systems, materials science, density functional theory (DFT) simulations, and machine learning.",
+    "openPositionsKo": "신재생에너지 소재, 제1원리(DFT) 전산모사, 인공지능/머신러닝 융합 연구에 관심 있는 열정적인 학부연구생, 석사 및 박사/석박통합과정 학생을 상시 모집하고 있습니다."
+  },
+  "location": {
+    "addressKo": "부산광역시 금정구 부산대학로 63번길 2, 부산대학교 공동연구기기동(311동) 410B호",
+    "addressEn": "Room 410B, Joint Research Building (Bldg. 311), Pusan National University, 2 Busandaehak-ro 63beon-gil, Geumjeong-gu, Busan 46241, Republic of Korea",
+    "officeAddressKo": "부산광역시 금정구 부산대학로 63번길 2, 부산대학교 삼성산학협력관(508동) 101호",
+    "officeAddressEn": "Room 101, Samsung Industry-University Cooperation Building (Bldg. 508), Pusan National University, 2 Busandaehak-ro 63beon-gil, Geumjeong-gu, Busan 46241, Republic of Korea",
+    "email": "j.kang@pusan.ac.kr",
+    "mapSrc": "https://www.openstreetmap.org/export/embed.html?bbox=129.0752%2C35.2308%2C129.0852%2C35.2365&layer=mapnik&marker=35.2345002%2C129.0827275",
+    "googleMapUrl": "https://www.google.com/maps/search/?api=1&query=35.2345002,129.0827275",
+    "naverMapUrl": "https://map.naver.com/v5/search/%EB%B6%80%EC%82%B0%EB%8C%80%ED%95%99%EA%B5%90%20%EA%B3%B5%EB%8F%99%EC%97%B0%EA%B5%AC%EA%B8%B0%EA%B8%B0%EB%8F%99",
+    "places": [
+      {
+        "id": "lab",
+        "roleKo": "연구실",
+        "roleEn": "Research Lab",
+        "shortKo": "공동연구기기동 410B호",
+        "shortEn": "Joint Research Bldg. 410B",
+        "detailKo": "공동연구기기동 (311동) 410B호",
+        "detailEn": "Joint Research Bldg. (311) · Rm 410B",
+        "lat": 35.2345002,
+        "lng": 129.0827275,
+        "accent": "#38bdf8",
+        "naverMapUrl": "https://map.naver.com/v5/search/%EB%B6%80%EC%82%B0%EB%8C%80%ED%95%99%EA%B5%90%20%EA%B3%B5%EB%8F%99%EC%97%B0%EA%B5%AC%EA%B8%B0%EA%B8%B0%EB%8F%99",
+        "googleMapUrl": "https://www.google.com/maps/search/?api=1&query=35.2345002,129.0827275"
+      },
+      {
+        "id": "office",
+        "roleKo": "교수님 사무실",
+        "roleEn": "PI Office",
+        "shortKo": "삼성산학협력관 101호",
+        "shortEn": "Samsung Coop. Bldg. 101",
+        "detailKo": "삼성산학협력관 (508동) 101호",
+        "detailEn": "Samsung Coop. Bldg. (508) · Rm 101",
+        "lat": 35.2328327,
+        "lng": 129.078178,
+        "accent": "#10b981",
+        "naverMapUrl": "https://map.naver.com/v5/search/%EB%B6%80%EC%82%B0%EB%8C%80%ED%95%99%EA%B5%90%20%EC%82%BC%EC%84%B1%EC%82%B0%ED%95%99%ED%98%91%EB%8F%99%EA%B4%80",
+        "googleMapUrl": "https://www.google.com/maps/search/?api=1&query=35.2328327,129.078178"
+      }
+    ]
+  },
+  "siteCopy": {
+    "brandName": "Data Intelligence Lab",
+    "brandSubHeader": "Kang Group · Pusan National University",
+    "brandSubFooter": "Kang Research Group · Pusan National University",
+    "footerDept": "Department of Nanoenergy Engineering, Pusan National University",
+    "footerRooms": "Lab: Rm 410B, Joint Research Bldg. (311) · PI Office: Rm 101, Samsung Coop. Bldg. (508)",
+    "footerAddress": "2 Busandaehak-ro 63beon-gil, Geumjeong-gu, Busan 46241, Korea",
+    "footerCopyright": "© 2026 Kang Group @ PNU.",
+    "heroTitleKo": "양자역학적 정밀도와\n데이터 지능의 결합",
+    "heroTitleEn": "Atomistic Physics Meets\nData Intelligence.",
+    "heroSubline": "Data Intelligence Lab · Prof. Joonhee Kang",
+    "awardVal": "Grand Prize",
+    "awardLabel": "2026 AI Co-Scientist Korea",
+    "awardSubKo": "과기정통부 장관상 · 1위",
+    "awardSubEn": "MSIT Minister's Award · 1st",
+    "pages": {
+      "members": {
+        "ko": "부산대학교 나노에너지공학과 Data Intelligence Lab 연구진입니다. 각 연구원의 사진이나 카드를 클릭하면 학력·이력, 참여 논문, 수상 실적을 확인하실 수 있습니다.",
+        "en": "Principal Investigator, graduate and undergraduate researchers, and alumni of Data Intelligence Lab. Select any profile to view full career, publications, and awards."
+      },
+      "research": {
+        "ko": "문헌 데이터 구조화, 로봇 자동화·디지털 트윈 기반 가상 자율실험실, 범용 머신러닝 포텐셜(MLIP) 다중스케일 시뮬레이션, 제1원리 DFT 메커니즘 규명을 통합 수행합니다.",
+        "en": "Integrating LLM-enabled data structuring, virtual self-driving laboratory automation, machine learning interatomic potentials, and first-principles DFT analysis."
+      },
+      "publications": {
+        "ko": "2014년부터 현재까지 발표된 전체 {count}편의 SCI 학술 논문(#1–#{count}) 및 선정 저널 표지 목록입니다. 연도 필터와 검색으로 빠르게 찾아보실 수 있습니다.",
+        "en": "Complete list of all {count} peer-reviewed journal articles (#1–#{count}, 2014–2026) and selected journal cover artworks."
+      },
+      "software": {
+        "ko": "Data Intelligence Lab에서 개발해 공개하는 원자구조 시각화 스튜디오 ATMOS와 GPU 기반 DFT-D3 분산 보정 엔진 KANG-D3입니다.",
+        "en": "Open-source computational materials tools from DI Lab @ PNU: ATMOS for atomistic visualization and KANG-D3 for GPU DFT-D3 dispersion."
+      },
+      "news": {
+        "ko": "수상 실적, 국책 및 산학 연구과제 수주, 주요 언론 보도 소식을 전합니다.",
+        "en": "Recent awards, national and industry R&D grants, and media coverage (2022–2026)."
+      },
+      "photo": {
+        "ko": "국내외 학술대회, 워크숍, 학위수여식 및 연구실 행사 전체 사진입니다. 카드 내 화살표(‹ ›) 또는 사진을 클릭해 행사별 모든 사진을 크게 볼 수 있습니다.",
+        "en": "Complete archive of conferences, workshops, graduation ceremonies, and lab events. Use card arrows or click any event to browse all slides in high resolution."
+      },
+      "location": {
+        "ko": "부산대학교 나노에너지공학과 Data Intelligence Lab(공동연구기기동 410B호) 및 교수님 사무실(삼성산학협력관 101호) 위치 안내입니다.",
+        "en": "Visit Data Intelligence Lab (Joint Research Bldg. 410B) or the PI Office (Samsung Coop. Bldg. 101) at Pusan National University."
+      },
+      "playground": {
+        "ko": "Data Intelligence Lab의 연구 세계를 직접 체험해 볼 수 있는 인터랙티브 게임 허브입니다. 플레이할 게임을 클릭해 입장하세요.",
+        "en": "Select an interactive experience below to launch into Data Intelligence Lab's virtual worlds and mini-games."
+      }
+    }
+  },
+  "quotes": [
+    {
+      "en": "Nature isn’t classical, dammit, and if you want to make a simulation of nature, you’d better make it quantum mechanical.",
+      "ko": "자연은 고전역학적이지 않다. 자연을 시뮬레이션하고 싶다면, 양자역학적으로 만들어야 한다.",
+      "author": "Richard P. Feynman"
+    },
+    {
+      "en": "What I cannot create, I do not understand.",
+      "ko": "스스로 만들어낼 수 없다면, 그것을 진정으로 이해한 것이 아니다.",
+      "author": "Richard P. Feynman"
+    },
+    {
+      "en": "There’s plenty of room at the bottom.",
+      "ko": "바닥(원자의 세계)에는 아직도 무궁무진한 공간이 남아 있다.",
+      "author": "Richard P. Feynman"
+    },
+    {
+      "en": "Any sufficiently advanced technology is indistinguishable from magic.",
+      "ko": "충분히 발달한 기술은 마법과 구별할 수 없다.",
+      "author": "Arthur C. Clarke"
+    },
+    {
+      "en": "The only way of discovering the limits of the possible is to venture a little way past them into the impossible.",
+      "ko": "가능성의 한계를 발견하는 유일한 방법은, 그것을 살짝 넘어 불가능의 영역으로 발을 디뎌보는 것이다.",
+      "author": "Arthur C. Clarke"
+    },
+    {
+      "en": "When a distinguished but elderly scientist states that something is possible, he is almost certainly right. When he states that something is impossible, he is very probably wrong.",
+      "ko": "저명하지만 연륜 있는 과학자가 어떤 일이 가능하다고 말한다면 거의 틀림없이 옳다. 반대로 불가능하다고 말한다면 십중팔구 틀렸을 것이다.",
+      "author": "Arthur C. Clarke"
+    },
+    {
+      "en": "I don’t pretend we have all the answers. But the questions are certainly worth thinking about.",
+      "ko": "우리가 모든 해답을 가지고 있다고는 생각하지 않는다. 하지만 그 질문들은 분명히 깊이 사유할 가치가 있다.",
+      "author": "Arthur C. Clarke"
+    }
+  ]
+}

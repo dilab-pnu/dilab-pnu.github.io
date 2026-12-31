@@ -18,25 +18,44 @@
   <meta property="og:url" content="https://dilab-pnu.github.io/">
   <meta property="og:image" content="https://dilab-pnu.github.io/assets/logos/logo_w4_512.png">
   <meta name="twitter:card" content="summary">
-  <link rel="manifest" href="manifest.webmanifest?v=00819084">
-  <link rel="icon" href="favicon.ico?v=00819084" sizes="any">
-  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_w4_bauhaus_di.svg?v=00819084">
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/logos/logo_w4_512.png?v=00819084">
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=00819084">
+  <link rel="manifest" href="manifest.webmanifest?v=535b76ec">
+  <link rel="icon" href="favicon.ico?v=535b76ec" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_w4_bauhaus_di.svg?v=535b76ec">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/logos/logo_w4_512.png?v=535b76ec">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=535b76ec">
   <script>
     if (!location.hash || location.hash === "#home") {
       var l = document.createElement("link");
       l.rel = "preload";
       l.as = "image";
-      l.href = "assets/home_q3.webp?v=00819084";
+      l.href = "assets/home_q3.webp?v=535b76ec";
       document.head.appendChild(l);
     }
+    (function () {
+      try {
+        var reloadUntil = Number(localStorage.getItem("dilab_content_reload_until") || sessionStorage.getItem("dilab_content_reload_until") || "0");
+        if (reloadUntil > Date.now()) return;
+      } catch (_) {}
+      var core = ["site", "people", "publications", "news", "research"];
+      var map = {};
+      for (var i = 0; i < core.length; i++) {
+        var name = core[i];
+        var p = fetch("./content/" + name + ".json", { cache: "default", headers: { Accept: "application/json" } }).then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        });
+        p.catch(function () {});
+        map[name] = p;
+      }
+      window.__dilabPrefetchPromises = map;
+    })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=00819084">
+  <link rel="stylesheet" href="css/tokens.css?v=535b76ec">
+  <link rel="stylesheet" href="css/site.css?v=535b76ec">
 </head>
 <body>
   <a href="#app-main" class="skip-link">Skip to main content</a>
@@ -150,10 +169,10 @@
     <div class="dossier-dialog" id="member-dossier-body"></div>
   </div>
 
-  <!-- On initial load, only load lightweight content + UI router (~190 KB);
-       Three.js + 3D engines, Calendar, and Admin Studio load cleanly on demand. -->
-  <script src="js/config.js?v=00819084"></script>
-  <script src="js/data.js?v=00819084"></script>
-  <script src="js/app.js?v=00819084"></script>
+  <!-- On initial load, load config + 2-Tier JSON content loader + UI router;
+       Lazy content (photos/software/games), Three.js, Calendar, and Admin Studio load on demand. -->
+  <script src="js/config.js?v=535b76ec"></script>
+  <script src="js/content-loader.js?v=535b76ec"></script>
+  <script src="js/app.js?v=535b76ec"></script>
 </body>
 </html>

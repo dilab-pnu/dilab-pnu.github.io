@@ -1,0 +1,450 @@
+{
+  "news": [
+    {
+      "id": "news-001",
+      "title": "2026 대한금속 재료학회 추계학술대회 학생구두발표 우수상 수상",
+      "titleEn": "Outstanding Oral Presentation Award · KIM Fall Conference 2026",
+      "agency": "대한금속 재료학회",
+      "agencyEn": "Korean Institute of Metals & Materials (KIM)",
+      "category": "award",
+      "date": "2026.10.28 ~ 2026.10.30",
+      "recipients": [
+        "김보경",
+        "이운환"
+      ],
+      "desc": "2026 대한금속 재료학회 추계학술대회에서 김보경 학생과 이운환 학생이 인공지능재료과학 분과와 전산재료과학 분과의 학생구두발표 우수상을 수상하였습니다.",
+      "descEn": "Bokyeong Kim and Un Hwan Lee received Outstanding Student Oral Presentation Awards in the AI Materials Science and Computational Materials Science divisions at KIM Fall 2026.",
+      "images": [
+        "assets/news_01.webp",
+        "assets/news_02.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-002",
+      "title": "2026 대한금속 재료학회 추계학술대회 우수 포스터상 수상",
+      "titleEn": "Best Poster Award · KIM Fall Conference 2026",
+      "agency": "대한금속 재료학회",
+      "agencyEn": "Korean Institute of Metals & Materials (KIM)",
+      "category": "award",
+      "date": "2026.10.28 ~ 2026.10.30",
+      "recipients": [
+        "신현지",
+        "진채윤"
+      ],
+      "desc": "2026 대한금속 재료학회 추계학술대회에서 신현지 학생과 진채윤 학생이 인공지능재료과학 분과와 학생세션(학부생 발표) 분과의 우수 포스터로 선정되어 수상하였습니다.",
+      "descEn": "Hyeon Ji Shin and Chaeyun Jin won Best Poster Awards in the AI Materials Science division and Undergraduate Student Session at KIM Fall 2026.",
+      "images": [
+        "assets/news_03.jpg",
+        "assets/news_04.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-003",
+      "title": "NANO KOREA 2026 CONFERENCE Best Poster Award 수상",
+      "titleEn": "Best Poster Award · NANO KOREA 2026 Conference",
+      "agency": "NANO KOREA CONFERENCE",
+      "agencyEn": "NANO KOREA 2026",
+      "category": "award",
+      "date": "2026.07.08 ~ 2026.07.10",
+      "recipients": [
+        "신가흔"
+      ],
+      "desc": "NANO KOREA 2026 CONFERENCE에서 신가흔 학생이 Best Poster Award를 수상하였습니다.",
+      "descEn": "Gaheun Shin received the Best Poster Award at NANO KOREA 2026 Conference.",
+      "images": [
+        "assets/news_05.jpg"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-004",
+      "title": "2026년도 나노 및 소재기술개발사업 과제 수주",
+      "titleEn": "National R&D Grant · Nano & Materials Technology Development (2026–2030)",
+      "agency": "과학기술정보통신부",
+      "agencyEn": "Ministry of Science & ICT (MSIT)",
+      "category": "grant",
+      "date": "2026.07 ~ 2030.12",
+      "desc": "\"질소계 유해가스 제거 및 고부가화를 위한 AI-전주기 데이터 연계형 고성능 복합 촉매 및 전극소재 HUB 구축\"",
+      "descEn": "Selected by MSIT to establish a full-cycle AI-data-linked materials HUB for high-performance composite catalysts and electrodes targeting nitrogenous gas valorization.",
+      "images": [
+        "assets/news_06.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-005",
+      "title": "Advanced Science Top Viewed Article 선정",
+      "titleEn": "Selected as Top Viewed Article in Advanced Science",
+      "agency": "Wiley",
+      "agencyEn": "Wiley · Advanced Science",
+      "category": "award",
+      "date": "2026.05.15",
+      "recipients": [
+        "강준희"
+      ],
+      "desc": "서울과학기술대학교 이은호 교수님과 함께 연구한 논문이 Advanced Science 저널에 Top Viewed Article로 선정되었습니다.",
+      "descEn": "Collaborative research on polymer artificial synapses (with Prof. Eunho Lee, SeoulTech) was recognized as a Top Viewed Article in Advanced Science.",
+      "images": [
+        "assets/news_07.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-006",
+      "title": "AI Co-Scientist Challenge Korea 대상 수상",
+      "titleEn": "Grand Prize (1st Place, MSIT Minister's Award) · 2026 AI Co-Scientist Challenge Korea",
+      "agency": "과학기술정보통신부 & 한국연구재단",
+      "agencyEn": "MSIT & National Research Foundation (NRF)",
+      "category": "award",
+      "date": "2026.04.24",
+      "recipients": [
+        "강준희",
+        "이운환",
+        "신현지",
+        "신가흔",
+        "이소윤",
+        "이성호",
+        "박선혜",
+        "손무근",
+        "이희열",
+        "김보경"
+      ],
+      "desc": "2026년 국내 첫 과학기술 AI 경진대회인 AI Co-Scientist Challenge Korea에서 우리 연구실(DIL)이 대상을 수상하였습니다.",
+      "descEn": "Data Intelligence Lab won 1st Place (Grand Prize) at Korea's inaugural national science AI agent competition, featured on KBS News and Yonhap News.",
+      "images": [
+        "assets/news_08.webp",
+        "assets/news_09.webp",
+        "assets/news_10.webp"
+      ],
+      "links": [
+        {
+          "label": "KBS 뉴스",
+          "url": "https://news.kbs.co.kr/news/pc/view/view.do?ncd=8545160&ref=A"
+        },
+        {
+          "label": "연합뉴스",
+          "url": "https://www.yna.co.kr/view/AKR20260424063100017?input=1195m"
+        },
+        {
+          "label": "YouTube",
+          "url": "https://youtu.be/WuCOmvupwj4?si=3x--M6RX36Rs_No5"
+        }
+      ]
+    },
+    {
+      "id": "news-007",
+      "title": "BK21 우수논문상 수상",
+      "titleEn": "BK21 Outstanding Research Paper Award",
+      "agency": "부산대학교",
+      "agencyEn": "Pusan National University (BK21)",
+      "category": "award",
+      "date": "2026.01.28",
+      "recipients": [
+        "이운환"
+      ],
+      "desc": "이운환 학생이 BK21 교육연구단 대학원생으로 참여하여 BK21 우수논문상 수상자로 선정되었습니다.",
+      "descEn": "Un Hwan Lee was selected as a recipient of the BK21 Outstanding Graduate Research Paper Award at Pusan National University.",
+      "images": [
+        "assets/news_11.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-008",
+      "title": "2026 대한금속 재료학회 전산재료과학 동계 심포지엄 우수 포스터상 수상",
+      "titleEn": "Best Poster Award · KIM Computational Materials Science Winter Symposium 2026",
+      "agency": "대한금속 재료학회",
+      "agencyEn": "Korean Institute of Metals & Materials (KIM)",
+      "category": "award",
+      "date": "2026.01.23",
+      "recipients": [
+        "이희열"
+      ],
+      "desc": "2026 대한금속 재료학회 전산재료과학 동계 심포지엄에서 이희열 학생이 포스터발표 우수상을 수상하였습니다.",
+      "descEn": "Huiyeol Lee won the Best Poster Presentation Award at the 2026 KIM Computational Materials Science Winter Symposium.",
+      "images": [
+        "assets/news_12.jpg"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-009",
+      "title": "2025년도 석사우수장학금 (이공계) 선정",
+      "titleEn": "2025 National Science & Engineering Master's Excellence Scholarship",
+      "agency": "과학기술정보통신부",
+      "agencyEn": "MSIT & KOSAF",
+      "category": "award",
+      "date": "2025.12.16",
+      "recipients": [
+        "이운환"
+      ],
+      "desc": "이운환 학생이 과학기술정보통신부·한국장학재단이 주관하는 2025년도 석사우수(이공계) 장학생으로 선발되었습니다.",
+      "descEn": "Un Hwan Lee was awarded the prestigious MSIT/KOSAF Master's Excellence Fellowship in Science & Engineering.",
+      "images": [
+        "assets/news_13.webp",
+        "assets/news_14.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-010",
+      "title": "2025 대한금속 재료학회 추계학술대회 학생구두발표 우수상 수상",
+      "titleEn": "Outstanding Oral Presentation Award · KIM Fall Conference 2025",
+      "agency": "대한금속 재료학회",
+      "agencyEn": "Korean Institute of Metals & Materials (KIM)",
+      "category": "award",
+      "date": "2025.10.29 ~ 2025.10.31",
+      "recipients": [
+        "박선혜",
+        "이성호"
+      ],
+      "desc": "2025 대한금속 재료학회 추계학술대회에서 박선혜 학생과 이성호 학생이 전산재료과학 분과와 인공지능재료과학 분과의 학생구두발표 우수상을 수상하였습니다.",
+      "descEn": "Seonhye Park and Seongho Lee won Outstanding Student Oral Presentation Awards at KIM Fall 2025.",
+      "images": [
+        "assets/news_15.jpg",
+        "assets/news_16.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-011",
+      "title": "2025년도 석사과정생 연구장려금 지원사업 과제 수주",
+      "titleEn": "NRF Master's Student Research Fellowship Grant (2025–2026)",
+      "agency": "한국연구재단",
+      "agencyEn": "National Research Foundation of Korea (NRF)",
+      "category": "grant",
+      "date": "2025.09 ~ 2026.08",
+      "recipients": [
+        "이성호"
+      ],
+      "desc": "이성호 학생이 \"Self-attention 메커니즘을 활용한 데이터 기반 이차전지 건강 지표 예측 기술 연구\"의 주제로 석사과정생 연구장려금 지원사업에 선정되었습니다.",
+      "descEn": "Seongho Lee won an individual NRF Master's Research Grant on self-attention-based battery State-of-Health forecasting.",
+      "images": [
+        "assets/news_17.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-012",
+      "title": "2025 KRICT ChemDX Hackathon 우승",
+      "titleEn": "1st Place Winner · 2025 KRICT ChemDX Hackathon",
+      "agency": "KRICT ChemDX Hackathon",
+      "agencyEn": "KRICT ChemDX Hackathon",
+      "category": "award",
+      "date": "2025.08.19 ~ 2025.08.22",
+      "recipients": [
+        "박선혜",
+        "이성호"
+      ],
+      "desc": "2025 KRICT ChemDX Hackathon에서 박선혜, 이성호 학생이 속한 팀이 우승을 수상하였습니다.",
+      "descEn": "The team including Seonhye Park and Seongho Lee won 1st Place at the 2025 KRICT ChemDX Hackathon.",
+      "images": [
+        "assets/news_18.webp"
+      ],
+      "links": [
+        {
+          "label": "GitHub (MatSX)",
+          "url": "https://github.com/hspark1212/MatSX"
+        }
+      ]
+    },
+    {
+      "id": "news-013",
+      "title": "2025년도 나노 및 소재기술개발사업 과제 수주 (산화물 반도체 M3D HUB)",
+      "titleEn": "National R&D Grant · Crystalline Oxide Semiconductor HUB for M3D Devices",
+      "agency": "과학기술정보통신부",
+      "agencyEn": "Ministry of Science & ICT (MSIT)",
+      "category": "grant",
+      "date": "2025.07 ~ 2029.12",
+      "desc": "\"M3D 소자 구현을 위한 전주기 데이터 연계형 결정성 산화물 반도체 소재기술 허브 구축\"",
+      "descEn": "Full-cycle data-integrated crystalline oxide semiconductor materials HUB for monolithic 3D (M3D) devices.",
+      "images": [
+        "assets/news_17.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-014",
+      "title": "2025년도 나노 및 소재기술개발사업 과제 수주 (초고온 내열 세라믹 HUB)",
+      "titleEn": "National R&D Grant · Ultra-High-Temperature Aerospace Ceramic Data HUB",
+      "agency": "과학기술정보통신부",
+      "agencyEn": "Ministry of Science & ICT (MSIT)",
+      "category": "grant",
+      "date": "2025.07 ~ 2029.12",
+      "desc": "\"우주발사체용 초고온 내열 세라믹 소재를 위한 고속 고신뢰성 계산-실험 융합 기반 전주기 소재 데이터 HUB 개발 및 실증\"",
+      "descEn": "Computation-experiment integrated materials data HUB for ultra-high-temperature ceramic thermal-protection materials in space launch vehicles.",
+      "images": [
+        "assets/news_17.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-015",
+      "title": "2025년도 전자부품산업기술개발(주력산업IT융합) 과제 수주",
+      "titleEn": "MOTIE R&D Grant · AI Fast Battery Lifetime Prediction Device",
+      "agency": "산업통상자원부",
+      "agencyEn": "Ministry of Trade, Industry & Energy (MOTIE)",
+      "category": "grant",
+      "date": "2025.06 ~ 2028.02",
+      "desc": "\"AI 기반 장수명 고안전성 이차전지 수명 신속 예측 디바이스 개발 및 실증\"",
+      "descEn": "Development and validation of an AI-driven rapid battery lifetime & safety prediction device.",
+      "images": [
+        "assets/news_19.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-016",
+      "title": "2025 대한금속 재료학회 전산재료과학 동계 촉매 심포지엄 최우수 포스터상 수상",
+      "titleEn": "Grand Best Poster Award · KIM Computational Catalysis Winter Symposium 2025",
+      "agency": "대한금속 재료학회",
+      "agencyEn": "Korean Institute of Metals & Materials (KIM)",
+      "category": "award",
+      "date": "2025.01.09 ~ 2025.01.11",
+      "desc": "전산재료과학 동계 촉매 심포지엄에서 최우수 포스터상을 수상하였습니다.",
+      "descEn": "DI Lab received the Best Poster Award at the 2025 KIM Computational Catalysis Winter Symposium.",
+      "images": [
+        "assets/news_20.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-017",
+      "title": "ENGE 2024 Best Oral Presentation Award 수상",
+      "titleEn": "Best Oral Presentation Award · ENGE 2024",
+      "agency": "ENGE 2024",
+      "agencyEn": "ENGE 2024",
+      "category": "award",
+      "date": "2024.11.24 ~ 2024.11.27",
+      "desc": "2024 Electronic Materials and Nanotechnology for Green Environment (ENGE 2024)에서 Best Oral Presentation Award를 수상하였습니다.",
+      "descEn": "Received the Best Oral Presentation Award at ENGE 2024.",
+      "images": [
+        "assets/news_21.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-018",
+      "title": "2024 KRICT ChemDX Hackathon 우수상 수상",
+      "titleEn": "Excellence Award · 2024 KRICT ChemDX Hackathon",
+      "agency": "KRICT ChemDX Hackathon",
+      "agencyEn": "KRICT ChemDX Hackathon",
+      "category": "award",
+      "date": "2024.11.06 ~ 2024.11.08",
+      "desc": "2024 KRICT ChemDX Hackathon에서 우수상을 수상하였습니다.",
+      "descEn": "DI Lab team earned the Excellence Award at the 2024 KRICT ChemDX Hackathon.",
+      "images": [
+        "assets/news_22.jpg"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-019",
+      "title": "2024 대한금속 재료학회 추계학술대회 우수 포스터상 수상",
+      "titleEn": "Best Poster Award · KIM Fall Conference 2024",
+      "agency": "대한금속 재료학회",
+      "agencyEn": "Korean Institute of Metals & Materials (KIM)",
+      "category": "award",
+      "date": "2024.10.28 ~ 2024.10.30",
+      "desc": "2024 대한금속 재료학회 추계학술대회에서 우수 포스터상을 수상하였습니다.",
+      "descEn": "DI Lab members won the Best Poster Award at KIM Fall Conference 2024.",
+      "images": [
+        "assets/news_23.webp",
+        "assets/news_24.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-020",
+      "title": "2024년도 나노 및 소재기술개발사업 과제 수주",
+      "titleEn": "National R&D Grant · AI Proton-Conducting Ceramic HUB for Water Electrolysis",
+      "agency": "과학기술정보통신부",
+      "agencyEn": "Ministry of Science & ICT (MSIT)",
+      "category": "grant",
+      "date": "2024.07 ~ 2028.12",
+      "desc": "\"인공지능 및 데이터를 활용한 수전해용 프로톤전도성 세라믹 전해질/전극 소재 HUB 구축\"",
+      "descEn": "AI and data-driven materials HUB for proton-conducting ceramic electrolytes and electrodes in green hydrogen electrolysis.",
+      "images": [
+        "assets/news_17.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-021",
+      "title": "2024년도 글로벌 기초연구실 지원사업 과제 수주",
+      "titleEn": "MSIT Global Basic Research Laboratory (BRL) Grant Awarded",
+      "agency": "과학기술정보통신부",
+      "agencyEn": "Ministry of Science & ICT (MSIT)",
+      "category": "grant",
+      "date": "2024.07 ~ 2026.07",
+      "desc": "과학기술정보통신부 2024년도 글로벌 기초연구실(BRL) 지원사업에 선정되었습니다.",
+      "descEn": "Selected for MSIT's Global Basic Research Laboratory (BRL) collaborative program.",
+      "images": [
+        "assets/news_17.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-022",
+      "title": "2023년도 한국에너지기술연구원 용역 과제 수주",
+      "titleEn": "KIER Research Contract · Polymer Electrolyte Synthesis",
+      "agency": "한국에너지기술연구원",
+      "agencyEn": "Korea Institute of Energy Research (KIER)",
+      "category": "grant",
+      "date": "2023.06.01",
+      "desc": "2023년도 고분자 전해질 합성 관련 용역 과제에 선정되었습니다.",
+      "descEn": "Awarded KIER research project on computational polymer electrolyte synthesis.",
+      "images": [
+        "assets/news_25.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-023",
+      "title": "2023년도 현대자동차 과제 수주",
+      "titleEn": "Hyundai Motor Company Industry Research Grant · Materials Informatics",
+      "agency": "현대자동차",
+      "agencyEn": "Hyundai Motor Company",
+      "category": "grant",
+      "date": "2023.03.06",
+      "desc": "2023년도 재료 정보학 관련 산학 과제에 선정되었습니다.",
+      "descEn": "Awarded industry collaboration project with Hyundai Motor Company on materials informatics.",
+      "images": [
+        "assets/news_26.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-024",
+      "title": "2022년도 한국에너지기술연구원 용역 과제 수주",
+      "titleEn": "KIER Research Contract · AI Materials Data Pipeline",
+      "agency": "한국에너지기술연구원",
+      "agencyEn": "Korea Institute of Energy Research (KIER)",
+      "category": "grant",
+      "date": "2022.09.29",
+      "desc": "2022년도 인공지능 데이터 관련 용역 과제에 선정되었습니다.",
+      "descEn": "Awarded KIER research contract on artificial intelligence materials data engineering.",
+      "images": [
+        "assets/news_25.webp"
+      ],
+      "links": []
+    },
+    {
+      "id": "news-025",
+      "title": "2022년도 개인연구지원사업(기본연구) 과제 수주",
+      "titleEn": "MSIT / NRF Basic Research Program Grant Awarded",
+      "agency": "과학기술정보통신부",
+      "agencyEn": "Ministry of Science & ICT (MSIT)",
+      "category": "grant",
+      "date": "2022.05.25",
+      "desc": "과학기술정보통신부 개인연구지원사업(기본연구) 신규과제에 선정되었습니다.",
+      "descEn": "Awarded MSIT Individual Basic Research Grant upon establishing DI Lab at PNU.",
+      "images": [
+        "assets/news_17.webp"
+      ],
+      "links": []
+    }
+  ]
+}

@@ -6,12 +6,26 @@ import vm from "node:vm";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveRole, parseAdminLogins, constantTimeEqual } from "../../workers/shared/auth.js";
+import {
+  METALAB_BOOTH_ID_SET,
+  SEED_LAB_ROSTER,
+  validateRosterUpdate,
+  sanitizeCachedRoster,
+  deriveBoothOwnersByBooth,
+  canEditBoothWithRoster
+} from "../../workers/shared/roster.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..", "..");
 
 function readRepoFile(relPath) {
   return fs.readFileSync(path.join(ROOT, relPath), "utf8");
+}
+
+function readAllSiteCss() {
+  return ["css/tokens.css", "css/site.css", "css/hub.css", "css/admin.css", "css/playground.css"]
+    .map((rel) => readRepoFile(rel))
+    .join("\n");
 }
 
 function loadFunctionFromSource(source, fnSignatureRegex) {
@@ -41,6 +55,7 @@ function loadFunctionFromSource(source, fnSignatureRegex) {
 test("All modified JS & Worker files pass Node syntax check", () => {
   const files = [
     "js/config.js",
+    "js/content-loader.js",
     "js/app.js",
     "js/calendar.js",
     "js/board.js",
@@ -50,6 +65,7 @@ test("All modified JS & Worker files pass Node syntax check", () => {
     "your-home-is-here/js/engine/yhih_core.js",
     "your-home-is-here/js/engine/yhih_registry.js",
     "workers/shared/auth.js",
+    "workers/shared/roster.js",
     "workers/dilab-oauth/src/index.js",
     "workers/yhih-multiplayer/src/index.js"
   ];
@@ -139,24 +155,21 @@ test("dilab-oauth-worker: sanitizeBoardBody preserves 25 KB JPEG attachment and 
   assert.equal(resHuge, "hello");
 });
 
-test("yhih-multiplayer-worker: canEditBooth blocks GitHub display-name spoofing", () => {
-  const src = readRepoFile("workers/yhih-multiplayer/src/index.js");
-  const normCode = loadFunctionFromSource(src, /function normKey\(/);
-  const ownersMatch = src.match(/const METALAB_BOOTH_OWNERS = \{[\s\S]*?\};/);
-  assert.ok(ownersMatch, "METALAB_BOOTH_OWNERS must exist");
-  const fnCode = loadFunctionFromSource(src, /function canEditBooth\(/);
-  const ctx = {};
-  vm.runInNewContext(`${normCode}\n${ownersMatch[0]}\n${fnCode}\nthis.canEditBooth = canEditBooth;`, ctx);
-
+test("yhih-multiplayer-worker: canEditBooth blocks display-name and unlinked login-alias spoofing via unified roster", () => {
   // Outsider setting display name to a real member name must NOT gain edit access
   const spoofed = { ok: true, login: "random_outsider_999", name: "신가흔", isAdmin: false };
-  assert.equal(ctx.canEditBooth("kg", spoofed, [], ""), false);
+  assert.equal(canEditBoothWithRoster("kg", spoofed, SEED_LAB_ROSTER, [], ""), false);
 
-  // Verified linked member, matching non-admin login, and admin MUST be allowed
+  // Unlinked login alias ("gaheun") without verified member_links must NOT gain edit access
+  assert.equal(
+    canEditBoothWithRoster("kg", { ok: true, login: "gaheun", name: "", isAdmin: false }, SEED_LAB_ROSTER, [], ""),
+    false
+  );
+
+  // Verified linked member whose roster boothIds includes "kg", and verified admin MUST be allowed
   const linked = { ok: true, login: "member_gh", name: "Anyone", isAdmin: false };
-  assert.equal(ctx.canEditBooth("kg", linked, [], "신가흔"), true);
-  assert.equal(ctx.canEditBooth("kg", { ok: true, login: "gaheun", name: "", isAdmin: false }, [], ""), true);
-  assert.equal(ctx.canEditBooth("kg", { ok: true, login: "polar2251", name: "", isAdmin: true }, [], ""), true);
+  assert.equal(canEditBoothWithRoster("kg", linked, SEED_LAB_ROSTER, [], "신가흔"), true);
+  assert.equal(canEditBoothWithRoster("kg", { ok: true, login: "lab_owner", name: "", isAdmin: true }, SEED_LAB_ROSTER, [], ""), true);
 });
 
 test("Frontend regression checks: endDate preservation, delete confirms, board edit/image, fragment OAuth, and deduplicated Three.js", () => {
@@ -344,14 +357,30 @@ test("Cache-version sync, accessibility, and Admin/Visitor guardrails", () => {
   const indexHtml = readRepoFile("index.html");
   const appSrc = readRepoFile("js/app.js");
   const adminSrc = readRepoFile("js/admin.js");
-  const cssSrc = readRepoFile("css/styles.css");
+  const cssSrc = readAllSiteCss();
 
   // ASSET_VER in app.js must match index.html preload and static asset query strings
   const appVerMatch = appSrc.match(/const ASSET_VER = "([^"]+)";/);
   assert.ok(appVerMatch, "ASSET_VER not found in js/app.js");
   const ver = appVerMatch[1];
   assert.ok(indexHtml.includes(`assets/home_q3.webp?v=${ver}`), `index.html preload must match ?v=${ver}`);
-  assert.ok(indexHtml.includes(`css/styles.css?v=${ver}`), `styles.css must match ?v=${ver}`);
+  assert.ok(indexHtml.includes(`css/tokens.css?v=${ver}`), `tokens.css must match ?v=${ver}`);
+  assert.ok(indexHtml.includes(`css/site.css?v=${ver}`), `site.css must match ?v=${ver}`);
+  assert.equal(indexHtml.includes("css/hub.css"), false, "hub.css must be lazy-loaded, not eager in index.html");
+  assert.equal(indexHtml.includes("css/admin.css"), false, "admin.css must be lazy-loaded, not eager in index.html");
+  assert.equal(indexHtml.includes("css/playground.css"), false, "playground.css must be lazy-loaded, not eager in index.html");
+  assert.equal(fs.existsSync(path.join(ROOT, "css/styles.css")), false, "Legacy monolithic css/styles.css must be removed");
+  for (const rel of ["css/tokens.css", "css/site.css", "css/hub.css", "css/admin.css", "css/playground.css"]) {
+    const content = readRepoFile(rel);
+    assert.doesNotMatch(content, /@import\b/i, `${rel} must never use @import chains`);
+    let d = 0, inC = false;
+    for (let i = 0; i < content.length; i++) {
+      if (!inC && content[i] === "/" && content[i + 1] === "*") { inC = true; i++; continue; }
+      if (inC && content[i] === "*" && content[i + 1] === "/") { inC = false; i++; continue; }
+      if (!inC) { if (content[i] === "{") d++; else if (content[i] === "}") d--; }
+    }
+    assert.equal(d, 0, `${rel} must have balanced CSS braces`);
+  }
   assert.ok(indexHtml.includes(`js/app.js?v=${ver}`), `app.js must match ?v=${ver}`);
   assert.ok(indexHtml.includes(`class="skip-link"`), "skip-link must exist in index.html");
 
@@ -379,7 +408,7 @@ test("Cache-version sync, accessibility, and Admin/Visitor guardrails", () => {
 test("Calendar & Board logged-in bugfixes and mobile UX guardrails", () => {
   const calSrc = readRepoFile("js/calendar.js");
   const boardSrc = readRepoFile("js/board.js");
-  const cssSrc = readRepoFile("css/styles.css");
+  const cssSrc = readRepoFile("css/hub.css");
 
   // Calendar: endDate input, endDate < date validation, busy double-submit guard, multi-day expansion, aria-live
   assert.match(calSrc, /id="cal-in-end-date"/);
@@ -763,7 +792,7 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
   // 8) Runtime behavioral test of window.DILabAuth (4-layer persistence, IndexedDB recovery, exchange, revoke)
   const vm = await import("node:vm");
   const authStart = appSrc.indexOf("  const AUTH_GH_KEY =");
-  const authEnd = appSrc.indexOf("  window.addEventListener(\"hashchange\", syncRouteFromHash);");
+  const authEnd = appSrc.indexOf("  const initialSearchForBeacon =");
   assert.ok(authStart > 0 && authEnd > authStart, "DILabAuth block bounds not found");
   const authSnippet = appSrc.slice(authStart, authEnd);
 
@@ -920,6 +949,7 @@ function loadWorldRoomClass() {
   const runnable = workerSrc
     .replace(/import\s+\{\s*DurableObject\s*\}\s+from\s+"cloudflare:workers";/, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
     .replace(/import\s+\{[^}]+\}\s+from\s+"\.\.\/\.\.\/shared\/auth\.js";/, "")
+    .replace(/import\s+\{[\s\S]*?\}\s+from\s+"\.\.\/\.\.\/shared\/roster\.js";/, "")
     .replace(/\bexport\s+class\s+/g, "class ")
     .replace(/\bexport\s+default\s+\{/, "const _defaultExport = {");
   const sandbox = {
@@ -968,6 +998,15 @@ function loadWorldRoomClass() {
     resolveRole,
     parseAdminLogins,
     constantTimeEqual,
+    METALAB_BOOTH_ID_SET,
+    SEED_LAB_ROSTER,
+    validateRosterUpdate,
+    sanitizeCachedRoster,
+    deriveBoothOwnersByBooth,
+    canEditBoothWithRoster,
+    atob,
+    btoa,
+    AbortSignal,
     WebSocket: { OPEN: 1 },
     WebSocketPair: class {
       constructor() {
@@ -1363,7 +1402,7 @@ test("YHIH client: roommate rights, typed reset confirmation and release version
   const appVerMatch = readRepoFile("js/app.js").match(/const ASSET_VER = "([^"]+)";/);
   assert.ok(appVerMatch, "ASSET_VER must be declared in js/app.js");
   const ver = appVerMatch[1];
-  for (const asset of ["css/styles.css", "../js/config.js", "../js/three.min.js", "../js/data.js", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/engine/yhih_avatar.js", "js/props.js", "js/engine/yhih_lab_objects.js", "js/game.js"]) {
+  for (const asset of ["css/styles.css", "../js/config.js", "../js/three.min.js", "../js/content-loader.js", "js/engine/yhih_registry.js", "js/engine/yhih_core.js", "js/engine/yhih_avatar.js", "js/props.js", "js/engine/yhih_lab_objects.js", "js/game.js"]) {
     assert.ok(yhihHtml.includes(`"${asset}?v=${ver}"`), `${asset} must carry synced cache key ${ver}`);
   }
   assert.doesNotMatch(readRepoFile("index.html"), /\?v=ed6[012345]\b/);
@@ -2537,7 +2576,7 @@ test("YHIH worker: guestbook enforces joined auth, 200-char trim, rate limit, an
   assert.equal(home.room.buildInitPayload().guestbook.length, 1, "Snapshot restores guestbook entries");
 });
 
-test("YHIH client: schedule boards stay locked for non-members and link lab publications from data.js", () => {
+test("YHIH client: schedule boards stay locked for non-members and link lab publications from content/publications.json", () => {
   const gameSrc = readRepoFile("your-home-is-here/js/game.js");
   const fetchSrc = loadFunctionFromSource(gameSrc, /async function fetchLabScheduleIfMember\(/);
   assert.match(fetchSrc, /const ghLogin = !authState\.isGuest \? String\(authState\.ghLogin \|\| ""\)\.trim\(\) : "";/);
@@ -2547,11 +2586,10 @@ test("YHIH client: schedule boards stay locked for non-members and link lab publ
   assert.doesNotMatch(fetchSrc, /credentials\s*:/, "Calendar fetch omits credentials:include to match dilab-oauth CORS");
   assert.match(fetchSrc, /if \(authState\.isGuest \|\| authState\.ghLogin !== ghLogin\) return;/);
 
-  const dataSandbox = { window: {} };
-  vm.runInNewContext(readRepoFile("js/data.js"), dataSandbox);
+  const pubPayload = JSON.parse(readRepoFile("content/publications.json"));
   const getPubs = vm.runInNewContext(
     `(${loadFunctionFromSource(gameSrc, /function getRecentLabPublications\(/)})`,
-    { window: dataSandbox.window }
+    { window: { LAB_DATA: pubPayload } }
   );
   const recent = getPubs(6);
   assert.equal(recent.length, 6);
@@ -3304,7 +3342,7 @@ test("YHIH offline dev preview is localhost-only, skips the Worker and never gra
 
 test("Playground history, like label, viewport-fit, mobile CTA and calendar PWA prompt fixes", () => {
   const appSrc = readRepoFile("js/app.js");
-  const cssSrc = readRepoFile("css/styles.css");
+  const cssSrc = readAllSiteCss();
   const calSrc = readRepoFile("js/calendar.js");
 
   // Launching a game pushes its own #playground entry; entering #playground from another route
@@ -3412,7 +3450,7 @@ test("YHIH campus fixes: ashtray butts in the bowl, poster facing, elevator door
 test("Site batch 2: board photo opens as Blob URL, race viewport-fit, admin keep-all, mobile layout fixes", () => {
   const boardSrc = readRepoFile("js/board.js");
   const raceSrc = readRepoFile("js/race.js");
-  const cssSrc = readRepoFile("css/styles.css");
+  const cssSrc = readAllSiteCss();
 
   assert.doesNotMatch(boardSrc, /window\.open\(this\.src/);
   assert.match(boardSrc, /<img class="board-attach-img"/);
@@ -3464,7 +3502,7 @@ test("YHIH input & geometry: Tab/Esc inside modals, samtan relock, quick Space s
 });
 
 test("MetaLab: open HUD drawer stacks above top-left pills and zone 05/06 readout labels are localized", () => {
-  const css = readRepoFile("css/styles.css");
+  const css = readRepoFile("css/playground.css");
   const app = readRepoFile("js/app.js");
   const openRule = css.match(/\.pg-hud-drawer-wrap\.open\s*\{([^}]*)\}/);
   assert.ok(openRule, ".pg-hud-drawer-wrap.open rule must exist");
@@ -3481,7 +3519,7 @@ test("MetaLab: open HUD drawer stacks above top-left pills and zone 05/06 readou
 test("MetaLab: zone 3D centerpieces, diorama booth picking, Escape closes settings, mobile drawer clears d-pad", () => {
   const pg = readRepoFile("js/playground3d.js");
   const app = readRepoFile("js/app.js");
-  const css = readRepoFile("css/styles.css");
+  const css = readRepoFile("css/playground.css");
   assert.match(pg, /bc\.objId && bc\.objId !== "hpc_rack"[\s\S]{0,200}reg\.createObject\(bc\.objId/, "zone objId objects must be instantiated in booths");
   assert.match(pg, /staticDisposables\.push\(zoneObj\)/, "zone objects must be disposed on exit");
   assert.match(pg, /zoneObj\.group\.rotation\.y = bc\.side > 0/, "zone objects must face the corridor");
@@ -3495,8 +3533,8 @@ test("MetaLab: zone 3D centerpieces, diorama booth picking, Escape closes settin
 test("MetaLab & site backlog: arm speed toggles, partition clamp, i18n, stamp toast, cover dots and photo-card keys", () => {
   const appSrc = readRepoFile("js/app.js");
   const pg3dSrc = readRepoFile("js/playground3d.js");
-  const cssSrc = readRepoFile("css/styles.css");
-  const dataSrc = readRepoFile("js/data.js");
+  const cssSrc = readAllSiteCss();
+  const peopleSrc = readRepoFile("content/people.json");
 
   // 1) Zone 02 arm speed follows Cobot Turbo (2x) x Coffee Boost (1.5x) via an accumulated phase; reset per session.
   assert.match(pg3dSrc, /const mult = \(s\.pgRobotTurbo \? 2 : 1\) \* \(s\.pgCoffeeBoost \? 1\.5 : 1\);\s*armPhase \+= dt \* mult;\s*rawArmUpdate\.call\(zoneObj, dt \* mult, armPhase\);/);
@@ -3542,9 +3580,7 @@ test("MetaLab & site backlog: arm speed toggles, partition clamp, i18n, stamp to
   assert.match(appSrc, /if \(e\.target && e\.target\.closest && e\.target\.closest\("\[data-ph-step\]"\)\) return;/);
 
   // 7) Member & publications i18n.
-  const dataSandbox = { window: {} };
-  vm.runInNewContext(dataSrc, dataSandbox);
-  const json = JSON.stringify(dataSandbox.window);
+  const json = JSON.stringify(JSON.parse(peopleSrc));
   const unIdx = json.indexOf('"name":"Un Hwan Lee"');
   assert.ok(unIdx > 0);
   const unChunk = json.slice(unIdx, json.indexOf("}", unIdx));
@@ -3707,7 +3743,7 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   assert.doesNotMatch(yhihWorker, /WORLD_UNIQUE_IDS|ensureDailyMineReset|isMineInterior|_unusedMineReset|isHuiyeolIdentity/);
   assert.match(appSrc, /readCachedNotifications/);
   assert.match(appSrc, /renderHubTabsHtml/);
-  assert.match(appSrc, /64×64/);
+  assert.match(readRepoFile("content/games.json"), /64×64/);
   assert.match(orbitSrc, /Math\.max\(0, Math\.min\(0\.05,/);
   assert.match(faceCropSrc, /_ovalMaskCanvas/);
   assert.doesNotMatch(faceCropSrc, /_maskCvV3/);
@@ -3739,13 +3775,15 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   const yhihRunnable = yhihSrc
     .replace(/import\s+\{\s*DurableObject\s*\}\s+from\s+"cloudflare:workers";/, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
     .replace(/import\s+\{[^}]+\}\s+from\s+"\.\.\/\.\.\/shared\/auth\.js";/, "")
+    .replace(/import\s+\{[\s\S]*?\}\s+from\s+"\.\.\/\.\.\/shared\/roster\.js";/, "")
     .replace(/\bexport\s+class\s+/g, "class ")
     .replace(/\bexport\s+default\s+\{/, "const _defaultExport = {");
   const yhihMod = vm.runInNewContext(`${yhihRunnable}\n({ WorldRoom, defaultExport: _defaultExport });`, {
     console, Date, Math, JSON, Number, String, Boolean, Array, Object, Map, Set, RegExp, Error, Promise,
     URL, Headers, Request, Response, crypto, TextEncoder, TextDecoder, Uint8Array, setTimeout, clearTimeout,
-    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isFinite, isNaN,
-    resolveRole, parseAdminLogins, constantTimeEqual
+    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isFinite, isNaN, atob, btoa, AbortSignal,
+    resolveRole, parseAdminLogins, constantTimeEqual,
+    METALAB_BOOTH_ID_SET, SEED_LAB_ROSTER, validateRosterUpdate, sanitizeCachedRoster, deriveBoothOwnersByBooth, canEditBoothWithRoster
   });
   const noOriginRace = await yhihMod.defaultExport.fetch(
     new Request("https://yhih-multiplayer.core-deck.workers.dev/ws-race?room=lab1&cid=c1", { headers: { Upgrade: "websocket" } }),
@@ -4342,13 +4380,15 @@ test("Phase 1 S3: YHIH strict isOwner admin mapping, WS yourIsAdmin, freeze & ND
   const yhihRunnable = yhihSrc
     .replace(/import\s+\{\s*DurableObject\s*\}\s+from\s+"cloudflare:workers";/, "class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }")
     .replace(/import\s+\{[^}]+\}\s+from\s+"\.\.\/\.\.\/shared\/auth\.js";/, "")
+    .replace(/import\s+\{[\s\S]*?\}\s+from\s+"\.\.\/\.\.\/shared\/roster\.js";/, "")
     .replace(/\bexport\s+class\s+/g, "class ")
     .replace(/\bexport\s+default\s+\{/, "const _defaultExport = {");
   const yhihEntry = vm.runInNewContext(`${yhihRunnable}\n_defaultExport;`, {
     console, Date, Math, JSON, Number, String, Boolean, Array, Object, Map, Set, RegExp, Error, Promise,
     URL, Headers, Request, Response, crypto, TextEncoder, TextDecoder, Uint8Array, setTimeout, clearTimeout,
-    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isFinite, isNaN,
-    resolveRole, parseAdminLogins, constantTimeEqual
+    encodeURIComponent, decodeURIComponent, parseInt, parseFloat, isFinite, isNaN, atob, btoa, AbortSignal,
+    resolveRole, parseAdminLogins, constantTimeEqual,
+    METALAB_BOOTH_ID_SET, SEED_LAB_ROSTER, validateRosterUpdate, sanitizeCachedRoster, deriveBoothOwnersByBooth, canEditBoothWithRoster
   });
   const capturedHeaders = [];
   const fakeEnv = {
@@ -4480,4 +4520,423 @@ test("Phase 1 S3: YHIH strict isOwner admin mapping, WS yourIsAdmin, freeze & ND
   );
   assert.equal(timedImp.status, 200);
   assert.ok(dstAlarms.length > prevAlarmLen && typeof dstAlarms.at(-1) === "number", "Import with timed guest block must schedule expiry alarm");
+});
+
+test("Phase 2 Step 2C: YHIH single roster SSOT — zero constructor fetch, lazy single-flight fetch, POST /api/roster-refresh, race/503/TOCTOU, rename re-link & ordering", async () => {
+  // Frozen 12-active fixture so normal #admin edits to live content/people.json never break CI count assertions.
+  const realPeople = {
+    pi: { id: "joonhee-kang", nameKo: "강준희", nameEn: "Joonhee Kang", faceUv: "assets/face_uv_01.jpg", boothIds: ["pi"], active: true },
+    memberGroups: [
+      { titleKo: "박사과정", titleEn: "Ph.D.", members: [{ id: "minkyung-kim", name: "Minkyung Kim", nameKo: "김민경", faceUv: "", boothIds: [], active: false }] },
+      {
+        titleKo: "석박사통합과정",
+        titleEn: "Integrated",
+        members: [
+          { id: "gaheun-shin", name: "Gaheun Shin (Lab Head)", nameKo: "신가흔 (Lab Head)", faceUv: "assets/face_uv_06.jpg", boothIds: ["kg"], active: true },
+          { id: "mugeun-son", name: "Mu Geun Son", nameKo: "손무근", faceUv: "assets/face_uv_04.jpg", boothIds: ["lmo"], active: true },
+          { id: "hyeonji-shin", name: "Hyeonji Shin", nameKo: "신현지", faceUv: "assets/face_uv_05.jpg", boothIds: ["kg"], active: true },
+          { id: "unhwan-lee", name: "Un Hwan Lee", nameKo: "이운환", faceUv: "assets/face_uv_07.jpg", boothIds: ["lime"], active: true }
+        ]
+      },
+      {
+        titleKo: "석사과정",
+        titleEn: "M.S.",
+        members: [
+          { id: "soyun-lee", name: "Soyun Lee", nameKo: "이소윤", faceUv: "assets/face_uv_08.jpg", boothIds: ["sac"], active: true },
+          { id: "seongho-lee", name: "Seongho Lee", nameKo: "이성호", faceUv: "assets/face_uv_09.jpg", boothIds: ["aibat"], active: true },
+          { id: "bokyeong-kim", name: "Bokyeong Kim", nameKo: "김보경", faceUv: "assets/face_uv_10.jpg", boothIds: ["kg"], active: true },
+          { id: "huiyeol-lee", name: "Huiyeol Lee", nameKo: "이희열", faceUv: "assets/face_uv_11.jpg", boothIds: ["sac", "hpc"], active: true }
+        ]
+      },
+      {
+        titleKo: "학부연구생",
+        titleEn: "Undergrad",
+        members: [
+          { id: "sohyun-suk", name: "Sohyun Suk", nameKo: "석소현", faceUv: "assets/face_uv_12.jpg", boothIds: ["kg"], active: true },
+          { id: "hyeokjin-seo", name: "Hyeok Jin Seo", nameKo: "서혁진", faceUv: "assets/face_uv_13.jpg", boothIds: ["kg"], active: true },
+          { id: "chaeyun-jin", name: "Chaeyun Jin", nameKo: "진채윤", faceUv: "assets/face_uv_14.jpg", boothIds: ["robot"], active: true }
+        ]
+      }
+    ],
+    alumni: []
+  };
+  const origFetch = globalThis.fetch;
+  const fetchLog = [];
+  let ghPeoplePayload = structuredClone(realPeople);
+  let sitePayload = structuredClone(realPeople);
+  let siteMode = "ok";
+  let ghContentsOmitBody = false;
+  let onGhPeopleFetch = null;
+  let holdSiteFetch = null;
+  let holdGhFetchForTok = null;
+
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    fetchLog.push({ url: u, method: (init && init.method) || "GET" });
+    if (u.endsWith("/content/people.json")) {
+      if (holdSiteFetch) {
+        const waiter = holdSiteFetch;
+        holdSiteFetch = null;
+        await waiter;
+      }
+      if (siteMode === "503") return new Response("Service Unavailable", { status: 503 });
+      return Response.json(sitePayload);
+    }
+    if (u.endsWith("/user")) {
+      const auth = (init && init.headers && (init.headers.Authorization || init.headers.authorization)) || "";
+      if (auth.includes("outsider")) return Response.json({ login: "outsider_x", name: "Outsider" }, { status: 200 });
+      if (auth.includes("newstudent")) return Response.json({ login: "new-student", name: "New Student" }, { status: 200 });
+      if (auth.includes("lookalike")) return Response.json({ login: "newstudent", name: "Lookalike" }, { status: 200 });
+      if (auth.includes("editor2")) return Response.json({ login: "editor_two", name: "Editor Two" }, { status: 200 });
+      return Response.json({ login: "editor_member", name: "Editor Member" }, { status: 200 });
+    }
+    if (u.includes("/user/memberships/orgs/dilab-pnu")) {
+      const auth = (init && init.headers && (init.headers.Authorization || init.headers.authorization)) || "";
+      if (auth.includes("outsider")) return Response.json({ message: "Not Found" }, { status: 404 });
+      return Response.json({ state: "active", role: "member" }, { status: 200 });
+    }
+    if (u.includes("/repos/dilab-pnu/dilab-pnu.github.io/contents/content/people.json")) {
+      const auth = (init && init.headers && (init.headers.Authorization || init.headers.authorization)) || "";
+      const snapPayload = structuredClone(ghPeoplePayload);
+      if (holdGhFetchForTok && auth.includes(holdGhFetchForTok.tok)) {
+        const waiter = holdGhFetchForTok.promise;
+        holdGhFetchForTok = null;
+        await waiter;
+      }
+      if (onGhPeopleFetch) {
+        const fn = onGhPeopleFetch;
+        onGhPeopleFetch = null;
+        fn();
+      }
+      const b64 = Buffer.from(JSON.stringify(snapPayload), "utf8").toString("base64");
+      if (ghContentsOmitBody) {
+        return Response.json({ sha: "blob_sha_people_1", content: "" }, { status: 200 });
+      }
+      return Response.json({ sha: "abc123", content: b64 }, { status: 200 });
+    }
+    if (u.includes("/repos/dilab-pnu/dilab-pnu.github.io/git/blobs/blob_sha_people_1")) {
+      const b64 = Buffer.from(JSON.stringify(ghPeoplePayload), "utf8").toString("base64");
+      return Response.json({ sha: "blob_sha_people_1", content: b64 }, { status: 200 });
+    }
+    if (u.includes("/repos/dilab-pnu/dilab-pnu.github.io")) {
+      const auth = (init && init.headers && (init.headers.Authorization || init.headers.authorization)) || "";
+      if (auth.includes("outsider")) {
+        return Response.json({ permissions: { push: false, maintain: false, admin: false } }, { status: 200 });
+      }
+      return Response.json({ permissions: { push: true, maintain: false, admin: false } }, { status: 200 });
+    }
+    return Response.json({ message: "Not Found" }, { status: 404 });
+  };
+
+  try {
+    // 1) Constructor blockConcurrencyWhile MUST make zero external fetch() calls (pass env in 2nd slot!)
+    const main = await openWorldRoom(null, {
+      SITE_CONTENT_ORIGIN: "https://dilab-pnu.github.io",
+      PUBLISH_BRANCH: "develop"
+    });
+    assert.equal(fetchLog.length, 0, "DO constructor blockConcurrencyWhile must NEVER call fetch()");
+
+    // 2) Lazy single-flight fetch on concurrent GET /api/member-links calls
+    const [r1, r2] = await Promise.all([
+      main.room.fetch(new Request("https://yhih.example/api/member-links")),
+      main.room.fetch(new Request("https://yhih.example/api/member-links"))
+    ]);
+    assert.equal(r1.status, 200);
+    assert.equal(r2.status, 200);
+    const j1 = await r1.json();
+    assert.equal(j1.roster.length, 12);
+    assert.equal(
+      fetchLog.filter((f) => f.url.endsWith("/content/people.json")).length,
+      1,
+      "Concurrent GET /api/member-links must coalesce into single-flight fetch"
+    );
+
+    // 3) POST /api/roster-refresh rejects unauthenticated (401) and non-members (403)
+    const noAuth = await main.room.fetch(new Request("https://yhih.example/api/roster-refresh", { method: "POST" }));
+    assert.equal(noAuth.status, 401);
+    const outsiderRes = await main.room.fetch(
+      new Request("https://yhih.example/api/roster-refresh", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_outsider_tok" }
+      })
+    );
+    assert.equal(outsiderRes.status, 403);
+
+    // 4) Interleaving race: slow stale GET /api/member-links (12 members) vs faster POST /api/roster-refresh (13 via blob fallback)
+    //    must NOT roll back the 13-member roster!
+    const linksBefore = main.room.sql.exec("SELECT member_name, gh_login FROM member_links").toArray();
+    ghPeoplePayload = structuredClone(realPeople);
+    ghPeoplePayload.memberGroups[3].members.push({
+      id: "shinip-kim",
+      name: "Shinip Kim",
+      nameKo: "김신입",
+      faceUv: "assets/uploads/face_uv_1735689600_a1b2_kim.jpg",
+      boothIds: ["robot"],
+      active: true,
+      isAdmin: true,
+      ghLogin: "attacker"
+    });
+    main.room._rosterFetchedAt = 0; // force TTL expiry so getRoster starts a slow CDN fetch
+    let releaseSlowSite;
+    holdSiteFetch = new Promise((r) => { releaseSlowSite = r; });
+    const slowLinksPromise = main.room.fetch(new Request("https://yhih.example/api/member-links"));
+    await new Promise((r) => setImmediate(r));
+
+    ghContentsOmitBody = true; // also exercises >1MB blob fallback
+    const refreshRes = await main.room.fetch(
+      new Request("https://yhih.example/api/roster-refresh", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_editor_tok", "Content-Type": "application/json" },
+        body: JSON.stringify({ roster: [{ id: "fake", isAdmin: true }] })
+      })
+    );
+    ghContentsOmitBody = false;
+    assert.equal(refreshRes.status, 200);
+    const refreshJson = await refreshRes.json();
+    assert.equal(refreshJson.count, 13);
+    const shinip = refreshJson.roster.find((m) => m.id === "shinip-kim");
+    assert.ok(shinip && shinip.nameKo === "김신입");
+    assert.equal("isAdmin" in shinip, false);
+    assert.equal("ghLogin" in shinip, false);
+
+    // Release slow 12-member site fetch -> generation guard must ignore stale payload!
+    releaseSlowSite();
+    await slowLinksPromise;
+    assert.equal(main.room.getCachedRosterSync().length, 13, "Stale getRoster() must not roll back fresher refreshRosterFromGitHub()");
+    const linksAfter = main.room.sql.exec("SELECT member_name, gh_login FROM member_links").toArray();
+    assert.equal(linksAfter.length, linksBefore.length, "Roster refresh must NEVER delete member_links");
+
+    // 5) New member ("new-student") links & edits "robot"; hyphenless lookalike ("newstudent") is denied (403)
+    const linkNew = await main.room.fetch(
+      new Request("https://yhih.example/api/member-links", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_newstudent_tok", "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "link", memberName: "김신입" })
+      })
+    );
+    assert.equal(linkNew.status, 200);
+    const editRobot = await main.room.fetch(
+      new Request("https://yhih.example/api/metalab-booths", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_newstudent_tok", "Content-Type": "application/json" },
+        body: JSON.stringify({ boothId: "robot", items: [], note: "Updated by new student" })
+      })
+    );
+    assert.equal(editRobot.status, 200);
+    const lookalikeEdit = await main.room.fetch(
+      new Request("https://yhih.example/api/metalab-booths", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_lookalike_tok", "Content-Type": "application/json" },
+        body: JSON.stringify({ boothId: "robot", items: [], note: "Hyphenless spoofing" })
+      })
+    );
+    assert.equal(lookalikeEdit.status, 403, "Hyphenless lookalike login must NOT inherit member_links booth ownership");
+    const editKg = await main.room.fetch(
+      new Request("https://yhih.example/api/metalab-booths", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_newstudent_tok", "Content-Type": "application/json" },
+        body: JSON.stringify({ boothId: "kg", items: [], note: "Unauthorized booth" })
+      })
+    );
+    assert.equal(editKg.status, 403);
+
+    // 6) >50% shrink guard returns 422 and preserves the 13-member DO meta roster
+    const shrinkPayload = { pi: realPeople.pi, memberGroups: [{ members: realPeople.memberGroups[1].members.slice(0, 2) }], alumni: [] };
+    const savedValidPayload = ghPeoplePayload;
+    ghPeoplePayload = shrinkPayload;
+    const shrinkRes = await main.room.fetch(
+      new Request("https://yhih.example/api/roster-refresh", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_editor_tok" }
+      })
+    );
+    assert.equal(shrinkRes.status, 422);
+    const afterShrink = await (await main.room.fetch(new Request("https://yhih.example/api/member-links"))).json();
+    assert.equal(afterShrink.roster.length, 13, "Rejected >50% shrink must leave valid DO roster intact");
+
+    // 7) Cold-start DO with persisted meta['roster_cache_v1'] falls back cleanly when SITE_CONTENT_ORIGIN returns 503
+    const persistedCache = main.room.sql.exec("SELECT v FROM meta WHERE k = 'roster_cache_v1'").toArray()[0].v;
+    siteMode = "503";
+    const coldDo = await openWorldRoom(null, {
+      SITE_CONTENT_ORIGIN: "https://dilab-pnu.github.io",
+      PUBLISH_BRANCH: "develop"
+    });
+    coldDo.room.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('roster_cache_v1', ?)", persistedCache);
+    const coldLinks = await (await coldDo.room.fetch(new Request("https://yhih.example/api/member-links"))).json();
+    assert.equal(coldLinks.roster.length, 13, "Cold DO must fall back to persisted SQLite meta roster on origin 503");
+
+    // 8) Post-await isWorldReadOnly() TOCTOU re-check inside POST /api/roster-refresh returns 503 without persisting
+    ghPeoplePayload = savedValidPayload;
+    onGhPeopleFetch = () => {
+      main.room.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('read_only', '1')");
+    };
+    const frozenRefresh = await main.room.fetch(
+      new Request("https://yhih.example/api/roster-refresh", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_editor_tok" }
+      })
+    );
+    assert.equal(frozenRefresh.status, 503, "Post-await read_only freeze must block roster persistence with 503");
+
+    // Unfreeze for final rename + overlapping refresh ordering checks
+    main.room.sql.exec("DELETE FROM meta WHERE k = 'read_only'");
+
+    // 9) Overlapping refreshes finishing out of order: stalled v1 must NOT overwrite fresher v2
+    const v1Payload = structuredClone(savedValidPayload);
+    const v2Payload = structuredClone(savedValidPayload);
+    v2Payload.memberGroups[3].members.push({
+      id: "second-new",
+      name: "Second New",
+      nameKo: "박신입",
+      faceUv: "",
+      boothIds: ["aibat"],
+      active: true
+    });
+    let releaseSlowRefresh;
+    holdGhFetchForTok = {
+      tok: "gho_editor_tok",
+      promise: new Promise((r) => { releaseSlowRefresh = r; })
+    };
+    ghPeoplePayload = v1Payload;
+    const pRefreshV1 = main.room.fetch(
+      new Request("https://yhih.example/api/roster-refresh", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_editor_tok" }
+      })
+    );
+    await new Promise((r) => setImmediate(r));
+    ghPeoplePayload = v2Payload;
+    const pRefreshV2 = await main.room.fetch(
+      new Request("https://yhih.example/api/roster-refresh", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_editor2_tok" }
+      })
+    );
+    assert.equal(pRefreshV2.status, 200);
+    assert.equal((await pRefreshV2.json()).count, 14);
+    releaseSlowRefresh();
+    const resV1 = await pRefreshV1;
+    assert.equal(resV1.status, 200);
+    assert.equal(main.room.getCachedRosterSync().length, 14, "Older stalled refresh must not roll back fresher 14-member roster");
+
+    // 10) Correcting a linked member's Korean name in #admin releases orphan member_links row so they can re-link cleanly
+    const renamedPayload = structuredClone(v2Payload);
+    const targetM = renamedPayload.memberGroups[3].members.find((m) => m.id === "shinip-kim");
+    targetM.nameKo = "김신입수정";
+    ghPeoplePayload = renamedPayload;
+    const renameRefresh = await main.room.fetch(
+      new Request("https://yhih.example/api/roster-refresh", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_editor2_tok" }
+      })
+    );
+    assert.equal(renameRefresh.status, 200);
+    const relinkRes = await main.room.fetch(
+      new Request("https://yhih.example/api/member-links", {
+        method: "POST",
+        headers: { Authorization: "Bearer gho_newstudent_tok", "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "link", memberName: "김신입수정" })
+      })
+    );
+    assert.equal(relinkRes.status, 200, "Orphan link for renamed member must be auto-released instead of 409-locking out");
+    const relinkJson = await relinkRes.json();
+    assert.equal(relinkJson.byLogin["new-student"], "김신입수정");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Phase 2 Step 2D: lazy CSS getRouteStyles(), loadStyleOnce() retry/DOM cleanup, reduced-motion cascade, and disabled game immersive guard", async () => {
+  const vm = await import("node:vm");
+  const appSrc = readRepoFile("js/app.js");
+  const siteCss = readRepoFile("css/site.css");
+  const pgCss = readRepoFile("css/playground.css");
+
+  // 1) Reduced-motion rules for Playground animations live in playground.css after matrixCursorBlink (never overridden by lazy load order)
+  assert.doesNotMatch(siteCss, /\.pg-loading-spinner,\s*\r?\n\s*\.matrix-cursor/);
+  const blinkIdx = pgCss.indexOf("@keyframes matrixCursorBlink");
+  const reducedIdx = pgCss.indexOf("@media (prefers-reduced-motion: reduce)");
+  assert.ok(blinkIdx >= 0 && reducedIdx > blinkIdx, "playground.css must place prefers-reduced-motion after @keyframes matrixCursorBlink");
+
+  // 2) Extract & execute loadStyleOnce + getRouteStyles behaviorally in VM
+  function extractFn(src, re) {
+    const m = src.match(re);
+    assert.ok(m, `Missing function ${re}`);
+    let depth = 0, inBrace = false, end = -1;
+    for (let i = m.index; i < src.length; i++) {
+      if (src[i] === "{") { depth++; inBrace = true; }
+      else if (src[i] === "}") { depth--; if (inBrace && depth === 0) { end = i + 1; break; } }
+    }
+    return src.slice(m.index, end);
+  }
+
+  let hasBottomNav = false;
+  const headLinks = [];
+  let failNextLoad = true;
+  const sandbox = {
+    ASSET_VER: "test1234",
+    hasMembersHubBottomNav: () => hasBottomNav,
+    document: {
+      createElement: () => {
+        const node = {
+          rel: "",
+          href: "",
+          removed: false,
+          remove() {
+            this.removed = true;
+            const idx = headLinks.indexOf(this);
+            if (idx >= 0) headLinks.splice(idx, 1);
+          }
+        };
+        return node;
+      },
+      head: {
+        appendChild(el) {
+          headLinks.push(el);
+          queueMicrotask(() => {
+            if (failNextLoad) {
+              failNextLoad = false;
+              el.onerror && el.onerror();
+            } else {
+              el.onload && el.onload();
+            }
+          });
+        }
+      }
+    },
+    Promise,
+    Set,
+    Error
+  };
+  const helperCode = `
+    const stylePromiseCache = {};
+    const loadedStyles = new Set();
+    ${extractFn(appSrc, /function loadStyleOnce\(/)}
+    ${extractFn(appSrc, /function getRouteStyles\(/)}
+    ({ loadStyleOnce, getRouteStyles, loadedStyles, stylePromiseCache });
+  `;
+  const api = vm.runInNewContext(helperCode, sandbox);
+
+  // Route style mapping across all routes (including PWA Members Hub bottom nav on playground)
+  assert.deepEqual(Array.from(api.getRouteStyles("home")), []);
+  assert.deepEqual(Array.from(api.getRouteStyles("members")), []);
+  assert.deepEqual(Array.from(api.getRouteStyles("calendar")), ["css/hub.css?v=test1234"]);
+  assert.deepEqual(Array.from(api.getRouteStyles("board")), ["css/hub.css?v=test1234"]);
+  assert.deepEqual(Array.from(api.getRouteStyles("admin")), ["css/admin.css?v=test1234"]);
+  hasBottomNav = false;
+  assert.deepEqual(Array.from(api.getRouteStyles("playground")), ["css/playground.css?v=test1234"]);
+  hasBottomNav = true;
+  assert.deepEqual(Array.from(api.getRouteStyles("playground")), ["css/playground.css?v=test1234", "css/hub.css?v=test1234"]);
+
+  // loadStyleOnce evicts cache & removes failed <link> on onerror, then succeeds cleanly on retry
+  await assert.rejects(() => api.loadStyleOnce("css/hub.css?v=test1234"), /Failed to load stylesheet/);
+  assert.equal(headLinks.length, 0, "Failed <link> node must be removed from document.head");
+  assert.equal("css/hub.css?v=test1234" in api.stylePromiseCache, false, "Failed href must be evicted from stylePromiseCache");
+  await api.loadStyleOnce("css/hub.css?v=test1234");
+  assert.equal(api.loadedStyles.has("css/hub.css?v=test1234"), true);
+  assert.equal(headLinks.length, 1);
+
+  // 3) render() clears disabled pgActiveGame and guards isImmersivePg with !needLazyDomain && missingStyles.length === 0
+  assert.match(appSrc, /if \(!needLazyDomain && state\.route === "playground" && state\.pgActiveGame\)/);
+  assert.match(appSrc, /const isImmersivePg =\s*\r?\n\s*!needLazyDomain &&\s*\r?\n\s*missingStyles\.length === 0 &&/);
 });

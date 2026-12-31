@@ -8,7 +8,7 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "00819084";
+  const ASSET_VER = "535b76ec";
   const CFG = window.DILAB_CONFIG || {};
   const OAUTH_API_ORIGIN = String(CFG.oauthApiOrigin || "").replace(/\/+$/, "");
   const YHIH_API_ORIGIN = String(CFG.yhihApiOrigin || "").replace(/\/+$/, "");
@@ -57,20 +57,41 @@
   }
 
   const stylePromiseCache = {};
+  const loadedStyles = new Set();
   function loadStyleOnce(href) {
+    if (loadedStyles.has(href)) return Promise.resolve();
     if (stylePromiseCache[href]) return stylePromiseCache[href];
     stylePromiseCache[href] = new Promise((resolve, reject) => {
       const link = document.createElement("link");
       link.rel = "stylesheet";
       link.href = href;
-      link.onload = () => resolve();
+      link.onload = () => {
+        loadedStyles.add(href);
+        resolve();
+      };
       link.onerror = () => {
         delete stylePromiseCache[href];
+        link.remove();
         reject(new Error("Failed to load stylesheet: " + href));
       };
       document.head.appendChild(link);
     });
     return stylePromiseCache[href];
+  }
+
+  function getRouteStyles(route) {
+    if (route === "calendar" || route === "board") {
+      return [`css/hub.css?v=${ASSET_VER}`];
+    }
+    if (route === "admin") {
+      return [`css/admin.css?v=${ASSET_VER}`];
+    }
+    if (route === "playground") {
+      return hasMembersHubBottomNav()
+        ? [`css/playground.css?v=${ASSET_VER}`, `css/hub.css?v=${ASSET_VER}`]
+        : [`css/playground.css?v=${ASSET_VER}`];
+    }
+    return [];
   }
 
   let pgCleanupFn = null;
@@ -101,7 +122,7 @@
     pgDrawerOpen: false,
     pgLikes: {},
     scholarMetrics: {
-      works: Array.isArray(D.publications) ? D.publications.length : 94,
+      works: Array.isArray(D.publications) && D.publications.length ? D.publications.length : 94,
       citations: 2851,
       hIndex: 30
     },
@@ -2466,105 +2487,28 @@
     const swAtmos = (D.software && D.software.atmos) || {};
     const swKd = (D.software && D.software.kangd3) || {};
 
-    // --- ATMOS data (editable via #admin -> D.software.atmos) ---
+    // --- ATMOS data (editable via #admin -> content/software.json) ---
     const orgRepoUrl = swAtmos.repoUrl || "https://github.com/dilab-pnu/atmos";
-    const authorRepoUrl = swAtmos.secondaryUrl || "https://github.com/polar2251/atmos-studio";
+    const authorRepoUrl = swAtmos.secondaryUrl || orgRepoUrl;
     const pipCmd = swAtmos.pipCmd || `pip install git+${orgRepoUrl}.git`;
-    const citeSentence =
-      swAtmos.citeSentence ||
-      "H. Lee and J. Kang, ATMOS: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization, Data Intelligence Lab, Pusan National University (2026), https://github.com/polar2251/atmos-studio";
-    const citeBibtex =
-      swAtmos.citeBibtex ||
-      `@software{lee2026atmos,
-  author       = {Lee, Huiyeol and Kang, Joonhee},
-  title        = {{ATMOS}: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization},
-  year         = {2026},
-  organization = {Data Intelligence Lab, Pusan National University},
-  url          = {https://github.com/polar2251/atmos-studio},
-  note         = {Organization mirror: https://github.com/dilab-pnu/atmos}
-}`;
-
-    const tabData = {
-      gui: {
-        labelKo: "데스크탑 GUI",
-        labelEn: "Desktop GUI",
-        code: `pip install "atmos-studio[gui] @ git+${authorRepoUrl}.git"\natmos gui\n# Windows standalone executable & desktop shortcut:\natmos install-desktop --build-exe`,
-        noteKo:
-          "CIF · POSCAR · XYZ/extxyz · LAMMPS · .cube/CHGCAR 파일을 끌어다 놓으면 60 Hz OpenGL 3.3 뷰포트와 자동 Blender Cycles 프리뷰로 편집하고, 투명 배경 고해상도 PNG나 Top+Side 2면 그림으로 저장합니다.",
-        noteEn:
-          "Drag and drop CIF, POSCAR, XYZ/extxyz, LAMMPS, or .cube/CHGCAR files to edit with a 60 Hz OpenGL 3.3 viewport and automatic Blender Cycles preview, then export transparent PNGs or Top+Side panels."
-      },
-      agent: {
-        labelKo: "AI 에이전트 & MCP",
-        labelEn: "AI Agent & MCP",
-        code: `# Zero-Blender headless 2x2 physics inspection sheet (~100 ms)\natmos look structure.vasp --auto --check\n\n# Start zero-dependency MCP server (Antigravity · Claude Code · Codex · Cursor)\natmos mcp\n\n# Install Agent Skill for external AI tools\natmos install-skill`,
-        noteKo:
-          "GUI 내 Agent 탭의 자동 구조 진단(FINDINGS), Guide Me 제안 카드, 참고 그림(Ctrl+V) 스타일 복제, 연구 프로필 기억으로 그림을 완성하며, 외부 AI 도구는 atmos look과 atmos mcp로 직접 연동됩니다.",
-        noteEn:
-          "Use automatic Structure Findings, interactive Guide Me cards, Ctrl+V reference style cloning, and Research Profile memory inside the GUI Agent tab, or connect external AI tools via atmos look and atmos mcp."
-      },
-      cli: {
-        labelKo: "CLI 일괄 · 패널 조합",
-        labelEn: "Batch CLI & Compose",
-        code: `# Validate strict v1.0 style/view schemas & render with Cycles\natmos validate --strict style.json view.json\natmos render structure.extxyz --style style.json --view view.json -o fig.png\n\n# Stitch multi-panel (a)-(d) figures with locked camera & scale (no Blender)\natmos compose ./traj_frames/ --layout 2x2 -o panel_300dpi.png`,
-        noteKo:
-          "v1.0 스키마로 검증된 .style.json · .view.json을 여러 구조와 궤적에 일괄 적용하거나, atmos patch 1줄 편집과 atmos compose 멀티패널 조합으로 논문 그림을 자동 생성합니다.",
-        noteEn:
-          "Reuse schema-validated .style.json and .view.json files across structures and trajectories, apply 1-line atmos patch edits, or stitch aligned (a)–(d) multi-panel figures headlessly with atmos compose."
-      },
-      addon: {
-        labelKo: "Blender 애드온",
-        labelEn: "Blender Add-on",
-        code: `# Install 'Atomic Studio' sidebar panel into Blender 4.x / 5.x\natmos install-addon\n\n# Or export a ZIP archive for manual installation\natmos install-addon --zip atmos_studio.zip`,
-        noteKo:
-          "Blender 사이드바(N)에 'Atomic Studio' 패널을 추가해, 기존 Blender 작업 환경 안에서 원자구조를 바로 불러오고 편집할 수 있습니다.",
-        noteEn:
-          "Adds an 'Atomic Studio' panel to Blender's Sidebar (N) so you can import and style atomic structures directly inside your Blender scenes."
-      }
-    };
-    const activeTab = tabData[state.swTab] || tabData.gui;
-
-    const features =
-      Array.isArray(swAtmos.features) && swAtmos.features.length
-        ? swAtmos.features
-        : [
-            {
-              kicker: "REAL-TIME 3D & CYCLES PARITY",
-              titleKo: "OpenGL 3.3 실시간 뷰포트 ↔ Blender Cycles 자동 프리뷰",
-              titleEn: "Live OpenGL 3.3 Viewport ↔ Blender Cycles Parity",
-              descKo:
-                "POSCAR, CIF, XYZ/extxyz, LAMMPS, .cube 파일을 창에 끌어다 놓으면 60 Hz로 부드럽게 회전·측정하고, 화면을 멈추면 논문용 Blender Cycles 프리뷰가 자동 업데이트됩니다(IoU ≥ 0.97 정합).",
-              descEn:
-                "Drop POSCAR, CIF, XYZ/extxyz, LAMMPS, or .cube files to orbit and measure at 60 Hz, with automatic Blender Cycles raytraced previews matched to sub-pixel parity (IoU ≥ 0.97)."
-            },
-            {
-              kicker: "VOLUMETRICS, VECTORS & POLYHEDRA",
-              titleKo: "전하밀도 등치면(Δρ) · 3D 힘 벡터 · 배위 다면체",
-              titleEn: "Charge-Density Isosurfaces, 3D Forces & Polyhedra",
-              descKo:
-                "Gaussian .cube와 VASP CHGCAR에서 양/음 전하밀도 등치면을 순수 NumPy Marching Cubes로 추출하고, MLIP 힘·자기모멘트 3D 화살표, 베벨 배위 다면체, 원자별 재질·발광·심도(Bokeh)를 정밀 제어합니다.",
-              descEn:
-                "Extract dual ± charge-density isosurfaces from .cube and CHGCAR via pure-NumPy Marching Cubes, render 3D MLIP force/magmom vector arrows, beveled polyhedra, per-atom finishes, atom glow, and Bokeh DoF."
-            },
-            {
-              kicker: "AI-LED STUDIO AGENT & GUIDE ME",
-              titleKo: "AI 주도 스튜디오 에이전트 (FINDINGS · Guide Me · Ref)",
-              titleEn: "AI-Led Studio Agent, Guide Me & Style Cloning",
-              descKo:
-                "흡착물·표면층·단일원자 활성점(CoN₄)·고힘 원자를 50 ms 이내 자동 진단하고, 맞춤형 Guide Me 제안 카드, 참고 그림(Ctrl+V) 스타일 복제, 연구 프로필 기억, 1단계 Ctrl+Z 되돌리기를 제공합니다.",
-              descEn:
-                "Auto-detects adsorbates, surface layers, SAC metal centers (CoN₄), and high-force atoms in < 50 ms, then drives tailored Guide Me proposal cards, Ctrl+V reference style cloning, and Research Profile memory with 1-step Ctrl+Z undo."
-            },
-            {
-              kicker: "HEADLESS LOOK, MCP & MULTI-PANEL",
-              titleKo: "헤드리스 atmos look · MCP 서버 · 멀티패널 조합",
-              titleEn: "Zero-Blender atmos look, MCP & Multi-Panel Export",
-              descKo:
-                "Blender 없는 Linux/HPC 환경에서도 atmos look --auto --check로 2×2 물리 진단 시트를 생성하고, atmos mcp로 외부 AI 도구와 연동하며, 300–600 DPI PNG·Top+Side·atmos compose 멀티패널을 일괄 출력합니다.",
-              descEn:
-                "Generate 2×2 physics-annotated inspection sheets headlessly via atmos look --auto --check without Blender, connect Antigravity/Claude/Codex/Cursor via atmos mcp, and export 300–600 DPI PNGs, Top+Side views, or multi-panel figures."
-            }
-          ];
+    const citeSentence = swAtmos.citeSentence || "";
+    const citeBibtex = swAtmos.citeBibtex || "";
+    const tabData = (swAtmos.tabs && typeof swAtmos.tabs === "object" && Object.keys(swAtmos.tabs).length)
+      ? swAtmos.tabs
+      : {
+          gui: {
+            labelKo: "데스크탑 GUI",
+            labelEn: "Desktop GUI",
+            code: pipCmd,
+            noteKo: "",
+            noteEn: ""
+          }
+        };
+    const activeSwTabKey = Object.prototype.hasOwnProperty.call(tabData, state.swTab)
+      ? state.swTab
+      : Object.keys(tabData)[0];
+    const activeTab = tabData[activeSwTabKey];
+    const features = Array.isArray(swAtmos.features) ? swAtmos.features : [];
 
     const gallery = [
       {
@@ -2652,106 +2596,28 @@
       }
     ];
 
-    // --- KANG-D3 data (editable via #admin -> D.software.kangd3) ---
+    // --- KANG-D3 data (editable via #admin -> content/software.json) ---
     const kdRepoUrl = swKd.repoUrl || "https://github.com/dilab-pnu/KANG-D3";
-    const kdZenodoUrl = swKd.secondaryUrl || "https://doi.org/10.5281/zenodo.24855088";
+    const kdZenodoUrl = swKd.secondaryUrl || kdRepoUrl;
     const kdPipCmd = swKd.pipCmd || `pip install "git+${kdRepoUrl}.git"`;
-    const kdCiteSentence =
-      swKd.citeSentence ||
-      "H. Lee, U. H. Lee, and J. Kang, KANG-D3: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python (v0.1.2), Zenodo (2026), https://doi.org/10.5281/zenodo.24855088";
-    const kdCiteBibtex =
-      swKd.citeBibtex ||
-      `@software{lee2026kangd3,
-  author       = {Lee, Huiyeol and Lee, Un Hwan and Kang, Joonhee},
-  title        = {{KANG-D3}: Kernel-Accelerated, N-linear GPU DFT-D3 for LAMMPS and Python},
-  version      = {0.1.2},
-  year         = {2026},
-  publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.24855088},
-  url          = {https://github.com/dilab-pnu/KANG-D3}
-}`;
-
-    const kdTabData = {
-      python: {
-        labelKo: "Python & ASE (pip)",
-        labelEn: "Python & ASE (pip)",
-        code: `${kdPipCmd}\n\nfrom kangd3 import D3, KangD3Calculator\nd3 = D3(damping="bj", functional="pbe", device="gpu")\nr = d3.compute(numbers, positions, cell, pbc=True)      # energy, forces, stress\nf = d3.compute(numbers, positions, cell, pbc=True, energy=False)  # forces-only\n\n# ASE calculator (pass atm=True for 3-body Axilrod-Teller-Muto)\natoms.calc = KangD3Calculator(damping="bj", functional="pbe", atm=False)`,
-        noteKo:
-          "pip 한 줄로 libkangd3.so를 빌드하고 Python 함수나 ASE Calculator(KangD3Calculator)로 에너지·힘·응력을 계산합니다. GPU가 없는 로그인 노드에서는 CUDAARCHS=89처럼 아키텍처만 지정해 빌드하면 됩니다.",
-        noteEn:
-          "A single pip install builds libkangd3.so and exposes both the Python API and ASE KangD3Calculator. On GPU-less login nodes, set CUDAARCHS=<arch> (for example, 89 for Ada or 120 for Blackwell)."
-      },
-      lammps: {
-        labelKo: "LAMMPS (pair_style d3/kang)",
-        labelEn: "LAMMPS (pair_style d3/kang)",
-        code: `git clone --depth 1 https://github.com/lammps/lammps.git\ngit clone ${kdRepoUrl}.git\nbash KANG-D3/install.sh lammps\n\ncd lammps && cmake -S cmake -B build -D CMAKE_BUILD_TYPE=Release -D CMAKE_CUDA_ARCHITECTURES=89 -D PKG_MOLECULE=ON -D BUILD_MPI=ON\ncmake --build build -j 8 && ./build/lmp -h | grep d3/kang`,
-        noteKo:
-          "install.sh로 LAMMPS 소스에 d3/kang을 패치한 뒤 입력 스크립트에 pair_style d3/kang bj pbe를 넣으면 GPU에서 바로 돌아갑니다. 기본값은 mixed 정밀도와 자동 튜닝이고 비열역학 스텝에서는 힘 전용(NOEV) 커널이 자동 선택됩니다.",
-        noteEn:
-          "Patch a LAMMPS source tree with install.sh and add pair_style d3/kang bj pbe to your input script. Mixed precision, live autotuning, and forces-only evaluation on non-thermo steps are active by default."
-      },
-      mlip: {
-        labelKo: "MLIP + D3 결합",
-        labelEn: "MLIP + D3 Coupling",
-        code: `# Combine MACE / Symmetrix-XL / Kokkos ML-IAP / SevenNet with GPU DFT-D3\npair_style hybrid/overlay symmetrix/mace/kk ... d3/kang bj pbe\npair_coeff * * symmetrix/mace/kk model.json Cr Mn Fe Co Ni\npair_coeff * * d3/kang Cr Mn Fe Co Ni`,
-        noteKo:
-          "pair_style hybrid/overlay로 MACE·Symmetrix·SevenNet 같은 MLIP 위에 d3/kang 분산 보정을 그대로 얹습니다. 11만~13만 원자 MD에서도 추가 VRAM은 0–70 MiB에 그칩니다.",
-        noteEn:
-          "Combine d3/kang with MACE, Symmetrix, or SevenNet through LAMMPS pair_style hybrid/overlay. At 112k–131k atoms, two-body mixed D3 adds 11.9–13.9% step time and 0–70 MiB of VRAM."
-      },
-      clib: {
-        labelKo: "C 라이브러리 (libkangd3.so)",
-        labelEn: "C Library (libkangd3.so)",
-        code: `cmake -S lib -B build-lib -D CMAKE_CUDA_ARCHITECTURES=89\ncmake --build build-lib -j          # builds libkangd3.so\nexport PYTHONPATH=$PWD/python\n\n# Verify accuracy against simple-dftd3:\npython3 python/tests/test_kangd3.py gpu`,
-        noteKo:
-          "자체 C·C++·Fortran 시뮬레이션 코드에 libkangd3.so와 lib/kangd3.h를 링크해 D3 에너지·힘·응력을 직접 호출합니다. 내장 테스트로 simple-dftd3와의 수치 정합성도 바로 검증합니다.",
-        noteEn:
-          "Link libkangd3.so against custom C, C++, or Fortran codes via lib/kangd3.h, then run python/tests/test_kangd3.py to verify agreement with simple-dftd3."
-      }
-    };
-    const activeKdTab = kdTabData[state.kdTab] || kdTabData.python;
-
-    const kdFeatures =
-      Array.isArray(swKd.features) && swKd.features.length
-        ? swKd.features
-        : [
-            {
-              kicker: "MILLION-ATOM SCALE",
-              titleKo: "이웃 리스트 없는 셀 순회 · 105만 원자 697 MiB",
-              titleEn: "Cell-Indexed Traversal Past 1M Atoms",
-              descKo:
-                "쌍별 이웃 리스트를 메모리에 올리지 않아 기존 GPU D3 코드가 OOM으로 멈추는 수십만~105만 원자 시스템도 끝까지 계산합니다. RTX 4090 기준 105만 원자 1스텝이 204–432 ms(mixed)이며 피크 VRAM은 697 MiB 이하입니다.",
-              descEn:
-                "Skipping materialized pair lists lets a single 24 GB GPU run 1,048,576 atoms where pair-list codes hit OOM. On an RTX 4090, mixed-precision two-body steps finish in 204–432 ms with peak VRAM at 397–697 MiB (397–879 MiB in fp64)."
-            },
-            {
-              kicker: "MLIP COUPLING",
-              titleKo: "MACE · SevenNet · Symmetrix와 바로 결합",
-              titleEn: "Direct Coupling with MACE, SevenNet, and Symmetrix",
-              descKo:
-                "LAMMPS의 pair_style hybrid/overlay에 d3/kang 한 줄만 추가하면 범용 MLIP에 반데르발스 보정이 붙습니다. 11만~13만 원자 MACE-MPA-0 MD 기준 스텝 시간 증가는 11.9–13.9%, 추가 VRAM은 0–70 MiB 수준입니다.",
-              descEn:
-                "Add d3/kang to LAMMPS pair_style hybrid/overlay to run dispersion alongside MACE, Symmetrix, or SevenNet. Across 112k–131k atom MACE-MPA-0 NVE runs, two-body mixed D3 adds 11.9–13.9% step time and 0–70 MiB on top of the 8.7–11.1 GiB MLIP footprint."
-            },
-            {
-              kicker: "ACCURACY & 3-BODY ATM",
-              titleKo: "표준 DFT-D3 정합 · 전 댐핑 & 3체 ATM 지원",
-              titleEn: "Reference Parity, All Dampings, and Tiled ATM",
-              descKo:
-                "simple-dftd3 대비 fp64 오차가 1.63×10⁻⁹ eV/atom 이하(mixed vs fp64는 7.49×10⁻⁸ eV/atom 이하)로 맞습니다. BJ·Zero·BJM·ZeroM 댐핑과 주요 범함수, 비주기·삼사정계 셀, 선택적 3체 ATM(three_body yes)과 힘 전용 모드(NOEV)까지 지원합니다.",
-              descEn:
-                "System-scale fp64 energies agree with simple-dftd3 within 1.63e-9 eV/atom (mixed vs. fp64 within 7.49e-8 eV/atom up to 1.05M atoms). Supports BJ, Zero, BJM, and ZeroM dampings, major functionals, triclinic and non-periodic cells, forces-only evaluation, and optional tiled three-body ATM."
-            },
-            {
-              kicker: "LIVE AUTOTUNING & APIS",
-              titleKo: "실행 중 자동 튜닝 & 4가지 인터페이스",
-              titleEn: "Live Cross-GPU Autotuning Across Four Interfaces",
-              descKo:
-                "첫 스텝들에서 실제 에너지·힘을 계산하면서 스레드 수와 셀 크기를 자동으로 찾습니다. RTX 4090·A6000·RTX PRO 6000 Blackwell에서 오라클 대비 중앙값 1.001–1.003배 속도를 냅니다. 같은 CUDA 엔진을 LAMMPS·Python·ASE·C 라이브러리에서 그대로 씁니다.",
-              descEn:
-                "A dual-anchor autotuner picks thread count and cell width during live MD steps, reaching 1.001–1.003x of oracle runtime (median) across RTX 4090, A6000, and RTX PRO 6000 Blackwell. Use the same CUDA engine from LAMMPS, Python, ASE, or the C API."
-            }
-          ];
+    const kdCiteSentence = swKd.citeSentence || "";
+    const kdCiteBibtex = swKd.citeBibtex || "";
+    const kdTabData = (swKd.tabs && typeof swKd.tabs === "object" && Object.keys(swKd.tabs).length)
+      ? swKd.tabs
+      : {
+          python: {
+            labelKo: "Python & ASE (pip)",
+            labelEn: "Python & ASE (pip)",
+            code: kdPipCmd,
+            noteKo: "",
+            noteEn: ""
+          }
+        };
+    const activeKdTabKey = Object.prototype.hasOwnProperty.call(kdTabData, state.kdTab)
+      ? state.kdTab
+      : Object.keys(kdTabData)[0];
+    const activeKdTab = kdTabData[activeKdTabKey];
+    const kdFeatures = Array.isArray(swKd.features) ? swKd.features : [];
 
     const kdBenchmarks = [
       {
@@ -2813,7 +2679,7 @@
 
             <div class="sw-cta-row">
               <a href="${escapeHtml(safeUrl(orgRepoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-primary">DI Lab GitHub &nearr;</a>
-              <a href="${escapeHtml(safeUrl(authorRepoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">${escapeHtml(swAtmos.secondaryLabel || "Author Repo (polar2251/atmos-studio)")} &nearr;</a>
+              <a href="${escapeHtml(safeUrl(authorRepoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">${escapeHtml(swAtmos.secondaryLabel || "Author Repo")} &nearr;</a>
             </div>
           </div>
 
@@ -2851,7 +2717,7 @@
             ${Object.entries(tabData)
               .map(
                 ([key, item]) => `
-              <button type="button" role="tab" aria-selected="${state.swTab === key}" class="filter-btn ${state.swTab === key ? "active" : ""}" data-sw-tab="${key}">
+              <button type="button" role="tab" aria-selected="${activeSwTabKey === key}" class="filter-btn ${activeSwTabKey === key ? "active" : ""}" data-sw-tab="${escapeHtml(key)}">
                 ${escapeHtml(ko ? item.labelKo : item.labelEn)}
               </button>`
               )
@@ -3021,7 +2887,7 @@
             ${Object.entries(kdTabData)
               .map(
                 ([key, item]) => `
-              <button type="button" role="tab" aria-selected="${state.kdTab === key}" class="filter-btn ${state.kdTab === key ? "active" : ""}" data-kd-tab="${key}">
+              <button type="button" role="tab" aria-selected="${activeKdTabKey === key}" class="filter-btn ${activeKdTabKey === key ? "active" : ""}" data-kd-tab="${escapeHtml(key)}">
                 ${escapeHtml(ko ? item.labelKo : item.labelEn)}
               </button>`
               )
@@ -3577,47 +3443,44 @@
     `;
   }
 
-  const PG_GAMES = [
-    {
-      id: "superliminal",
-      thumb: `assets/pg_game_room101.webp?v=${ASSET_VER}`,
-      badgeEn: "Interactive 3D Lab Tour · No Sign-In",
-      badgeKo: "인터랙티브 3D 연구실 투어 · 바로 입장",
-      tagsEn: ["7 Research Zones", "First-Person", "Diorama View"],
-      tagsKo: ["7개 연구존", "1인칭 투어", "상공 디오라마"],
-      titleEn: "Superliminal Meta Laboratory",
-      titleKo: "Superliminal Meta Laboratory",
-      descEn: "Walk through DI Lab's 7 live research booths, interact with crystal demos, and unlock the overhead diorama.",
-      descKo: "7개 연구 부스와 인터랙티브 결정 구조 데모를 1인칭으로 탐험하고, 스탬프를 모아 상공 디오라마 뷰를 즐겨보세요.",
-      playable: true
-    },
-    {
-      id: "proctor_race",
-      thumb: `assets/pg_game_race.webp?v=${ASSET_VER}`,
-      badgeEn: "Multiplayer Kart Racing · Instant AI Play",
-      badgeKo: "실시간 카트 레이싱 · AI 즉시 플레이",
-      tagsEn: ["Drift & Mini-Turbo", "Multiplayer", "Proctor Draw"],
-      tagsKo: ["드리프트·미니터보", "실시간 멀티", "시험감독 뽑기"],
-      titleEn: "311 Grand Prix",
-      titleKo: "311 Grand Prix",
-      descEn: "Drift around Building 311 with rocket starts and mini-turbos — last place proctors the exam.",
-      descKo: "311동 서킷에서 로켓 스타트와 2단 드리프트로 질주하세요. 시험감독 뽑기 모드도 지원합니다.",
-      playable: true
-    },
-    {
-      id: "your_home_is_here",
-      thumb: `assets/pg_game_yhih.webp?v=${ASSET_VER}`,
-      badgeEn: "311 Building Digital Twin · Voxel World",
-      badgeKo: "311동 디지털 트윈 · 멀티플레이 복셀",
-      tagsEn: ["Building 311 Twin", "Personal World", "Google Pass"],
-      tagsKo: ["311동 복셀 재현", "개인 월드", "Google 출입증"],
-      titleEn: "Your Home Is Here",
-      titleKo: "Your Home Is Here",
-      descEn: "Explore the 128×128 voxel replica of PNU Building 311 with elevators, vehicles, and your own 64×64 lab world.",
-      descKo: "부산대 311동을 128×128 복셀로 재현한 디지털 트윈에서 엘리베이터·탈것·개인 월드를 체험해 보세요.",
-      playable: true
+  function formatGameThumb(rawThumb) {
+    const t = String(rawThumb || "").trim();
+    if (!t) return "";
+    if (/^(?:https?:|data:|blob:)/i.test(t) || t.includes("?")) return t;
+    return `${t}?v=${ASSET_VER}`;
+  }
+
+  function safeLocalEntryPath(rawPath, fallback) {
+    const raw = String(rawPath || "").trim();
+    if (!raw || raw.includes("\\")) return fallback;
+    const p = raw.replace(/^\/+/, "");
+    const pathPart = p.split(/[?#]/)[0];
+    if (!p || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw) || pathPart.split("/").includes("..")) {
+      return fallback;
     }
-  ];
+    return p;
+  }
+
+  function parseGameOrder(v) {
+    return v !== "" && v != null && Number.isFinite(Number(v)) ? Number(v) : 999;
+  }
+
+  // Playground games plugin registry (driven by Lazy Tier content/games.json)
+  function getPlaygroundGames() {
+    const raw = Array.isArray(D.games) ? D.games : [];
+    return raw
+      .filter((g) => g && g.id && g.enabled !== false)
+      .slice()
+      .sort((a, b) => parseGameOrder(a.order) - parseGameOrder(b.order))
+      .map((g) =>
+        Object.assign({}, g, {
+          thumb: formatGameThumb(g.thumb),
+          tagsEn: Array.isArray(g.tagsEn) ? g.tagsEn : [],
+          tagsKo: Array.isArray(g.tagsKo) ? g.tagsKo : [],
+          playable: g.playable !== false
+        })
+      );
+  }
 
   // Corridor progression from Hangar Door (+14.2) -> North Innermost Core (-20.4)
   // 6 Interactive Research Experience Zones + Innermost PI Office (Dream Exit)
@@ -4412,6 +4275,10 @@
 
   function renderPlayground() {
     const ko = state.lang === "ko";
+    const games = getPlaygroundGames();
+    if (state.pgActiveGame && !games.some((g) => g.id === state.pgActiveGame && g.playable)) {
+      state.pgActiveGame = null;
+    }
     if (!state.pgActiveGame) {
       return `
         <div class="container playground-shell">
@@ -4429,7 +4296,7 @@
           </div>
 
           <div class="pg-hub-grid">
-            ${PG_GAMES.map((g) => {
+            ${games.map((g) => {
               const tags = ko ? g.tagsKo : g.tagsEn;
               if (!g.playable) {
                 return `
@@ -4453,9 +4320,9 @@
                 `;
               }
               return `
-                <article class="pg-game-card playable" data-launch-game="${g.id}" tabindex="0" role="button" aria-label="${escapeHtml(ko ? g.titleKo : g.titleEn)}">
+                <article class="pg-game-card playable" data-launch-game="${escapeHtml(g.id)}" tabindex="0" role="button" aria-label="${escapeHtml(ko ? g.titleKo : g.titleEn)}">
                   <div class="pg-game-thumb">
-                    <img src="${g.thumb}" alt="${escapeHtml(ko ? g.titleKo : g.titleEn)}">
+                    <img src="${escapeHtml(g.thumb)}" alt="${escapeHtml(ko ? g.titleKo : g.titleEn)}">
                   </div>
                   <div class="pg-game-body">
                     <div class="pg-game-badge">${escapeHtml(ko ? g.badgeKo : g.badgeEn)}</div>
@@ -4494,12 +4361,15 @@
     }
 
     if (state.pgActiveGame === "your_home_is_here") {
+      const yhihGame = games.find((g) => g.id === "your_home_is_here");
+      const yhihPath = safeLocalEntryPath(yhihGame && yhihGame.entryPath, "your-home-is-here/index.html");
+      const yhihSrc = `${yhihPath}${yhihPath.includes("?") ? "&" : "?"}v=${ASSET_VER}`;
       return `
         <div class="yhih-embed-wrap" style="position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:9999;background:#0b1626;">
           <button type="button" class="pg-hud-btn pg-exit-btn" id="yhih-exit-btn" aria-label="허브로 나가기" style="position:absolute;top:calc(env(safe-area-inset-top, 0px) + 12px);left:calc(env(safe-area-inset-left, 0px) + 12px);z-index:20;min-height:36px;">
             &larr; ${ko ? "나가기" : "Exit"}
           </button>
-          <iframe src="your-home-is-here/index.html?v=${ASSET_VER}" title="Your Home Is Here" style="width:100%;height:100%;border:0;display:block;" allow="pointer-lock; fullscreen" allowfullscreen></iframe>
+          <iframe src="${escapeHtml(yhihSrc)}" title="Your Home Is Here" style="width:100%;height:100%;border:0;display:block;" allow="pointer-lock; fullscreen" allowfullscreen></iframe>
         </div>
       `;
     }
@@ -5799,7 +5669,7 @@
       });
     });
     if (state.route === "playground") {
-      PG_GAMES.filter((g) => g.playable).forEach((g) => fetchGameLikes(g.id));
+      getPlaygroundGames().filter((g) => g.playable).forEach((g) => fetchGameLikes(g.id));
     }
 
     // Playground Game Hub launcher cards & Back-to-Hub button
@@ -5897,7 +5767,29 @@
     asyncMountToken++;
     document.documentElement.lang = state.lang;
     syncSiteChromeFromData();
+
+    const ROUTE_LAZY_DOMAIN = {
+      photo: "photos",
+      software: "software",
+      playground: "games"
+    };
+    const lazyDomain = ROUTE_LAZY_DOMAIN[state.route];
+    const needLazyDomain = Boolean(lazyDomain && window.DILabContent && !window.DILabContent.isLoaded(lazyDomain));
+    const missingStyles = getRouteStyles(state.route).filter((href) => !loadedStyles.has(href));
+
+    // Clear stale or admin-disabled game IDs before applying immersive body/viewport lock
+    if (!needLazyDomain && state.route === "playground" && state.pgActiveGame) {
+      const enabledPlayable = getPlaygroundGames().some(
+        (g) => g.id === state.pgActiveGame && g.playable
+      );
+      if (!enabledPlayable) {
+        state.pgActiveGame = null;
+      }
+    }
+
     const isImmersivePg =
+      !needLazyDomain &&
+      missingStyles.length === 0 &&
       state.route === "playground" &&
       (state.pgActiveGame === "superliminal" || state.pgActiveGame === "proctor_race" || state.pgActiveGame === "your_home_is_here");
     const isMembersApp =
@@ -5942,6 +5834,31 @@
     if (headerCalLink) {
       headerCalLink.classList.toggle("active", state.route === "calendar" || state.route === "board");
       headerCalLink.setAttribute("href", "#calendar");
+    }
+
+    if (needLazyDomain || missingStyles.length > 0) {
+      const tokenAtStart = asyncMountToken;
+      const routeAtStart = state.route;
+      main.innerHTML = `<div class="container admin-shell"><div class="admin-gate-card"><div class="admin-gate-badge">DI LAB</div><p style="margin:0;color:var(--ink-secondary);">${
+        state.lang === "ko" ? "콘텐츠를 불러오는 중입니다..." : "Loading content..."
+      }</p></div></div>`;
+      const pending = missingStyles.map((href) => loadStyleOnce(href));
+      if (needLazyDomain) pending.push(window.DILabContent.loadDomain(lazyDomain));
+      Promise.all(pending)
+        .then(() => {
+          if (tokenAtStart === asyncMountToken && state.route === routeAtStart) render();
+        })
+        .catch((err) => {
+          if (tokenAtStart !== asyncMountToken || state.route !== routeAtStart) return;
+          main.innerHTML = `<div class="container admin-shell"><div class="admin-gate-card"><div class="admin-gate-badge">ERROR</div><p style="margin:0 0 14px;color:var(--ink-secondary);">${escapeHtml(
+            err && err.message ? err.message : "Failed to load route assets."
+          )}</p><button type="button" class="sim-btn" id="content-retry-load">${
+            state.lang === "ko" ? "다시 시도" : "Retry"
+          }</button></div></div>`;
+          const retry = document.getElementById("content-retry-load");
+          if (retry) retry.addEventListener("click", render);
+        });
+      return;
     }
 
     let html = "";
@@ -6816,8 +6733,6 @@
     }
   };
 
-  window.addEventListener("hashchange", syncRouteFromHash);
-  fetchOpenAlexMetrics();
   const initialSearchForBeacon = window.location.search || "";
   let skipVisitBeacon = false;
   try {
@@ -6914,6 +6829,38 @@
     } catch (_) {}
   }
 
-  syncRouteFromHash();
-  sendSiteVisitBeacon(initialSearchForBeacon);
+  const bootContentPromise =
+    window.DILabContent && window.DILabContent.ready
+      ? window.DILabContent.ready
+      : Promise.resolve();
+
+  let hashListenerBound = false;
+  function finishBoot() {
+    if (!hashListenerBound) {
+      hashListenerBound = true;
+      window.addEventListener("hashchange", syncRouteFromHash);
+    }
+    if (Array.isArray(D.publications) && D.publications.length) {
+      state.scholarMetrics.works = Math.max(Number(state.scholarMetrics.works) || 0, D.publications.length);
+    }
+    fetchOpenAlexMetrics();
+    syncRouteFromHash();
+    sendSiteVisitBeacon(initialSearchForBeacon);
+  }
+
+  function renderCoreBootError(err) {
+    main.innerHTML = `<div class="container admin-shell"><div class="admin-gate-card"><div class="admin-gate-badge">CONTENT ERROR</div><p style="margin:0 0 14px;color:var(--ink-secondary);">${escapeHtml(
+      (err && err.message) || "Failed to load site content."
+    )}</p><button type="button" class="sim-btn" id="core-retry-load">Retry</button></div></div>`;
+    const retryBtn = document.getElementById("core-retry-load");
+    if (retryBtn && window.DILabContent) {
+      retryBtn.addEventListener("click", () => {
+        retryBtn.disabled = true;
+        retryBtn.textContent = "Retrying...";
+        window.DILabContent.loadCore({ reload: true }).then(finishBoot).catch(renderCoreBootError);
+      });
+    }
+  }
+
+  bootContentPromise.then(finishBoot).catch(renderCoreBootError);
 })();

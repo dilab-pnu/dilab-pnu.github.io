@@ -1,4 +1,4 @@
-// Domain test suite: 311 Grand Prix pure simulation (src/games/race: data, track, core, draw-core, remote).
+// Domain test suite: 311 Grand Prix pure simulation (src/games/race: data, track, core, draw-core, remote) and net.js.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readRepoFile } from "./helpers/repo_sources.mjs";
@@ -17,6 +17,7 @@ import {
 } from "../../src/games/race/core.js";
 import { createDrawState, finalizeDraw, isPhotoFinishRecord, tickDraw } from "../../src/games/race/draw-core.js";
 import { applyRaceGrid, applyRemoteSnapshot, predictRemote } from "../../src/games/race/remote.js";
+import { createHistoryClient, resolveAccountName, retryUnsynced } from "../../src/games/race/net.js";
 
 const circuit = createCircuit();
 const L = circuit.length;
@@ -623,6 +624,211 @@ test("race draw #13d (B8): somebody always escapes; photo finish checks the podi
   assert.equal(isPhotoFinishRecord(record([30, 32, 32.1, 40], 3)), false);
   assert.equal(isPhotoFinishRecord([{ finishTime: 1 }]), false);
   assert.equal(isPhotoFinishRecord(null), false);
+});
+
+// --- net.js: race history sync and token handling ---
+
+const HISTORY_KEY = "dilab_proctor_race_history_v1";
+const RACE_URL = "https://relay.test/race";
+const unsynced = (name) => ({ id: `local_${name}`, title: name, durationSec: 30, rankings: [{ rank: 1, nameKo: name }] });
+const synced = (id) => ({ id, title: id, durationSec: 30, rankings: [] });
+const reply = (status, json = null) => ({ status, ok: status >= 200 && status < 300, json: async () => json });
+const ids = (records) => records.map((r) => r.id);
+
+/** Minimal window + fetch. respond(call) answers each request; every request is recorded in `calls`. */
+function fakeBrowser(t, { token = "dls_session", records = [], respond }) {
+  const store = new Map([[HISTORY_KEY, JSON.stringify(records)]]);
+  const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) };
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.window = {
+    localStorage: storage,
+    sessionStorage: storage,
+    DILAB_CONFIG: { oauthApiOrigin: "https://relay.test", yhihApiOrigin: "https://world.test" },
+    DILabAuth: { getHubToken: () => token, readToken: () => token, readCachedMember: () => null },
+    YHIHCore: {}
+  };
+  globalThis.fetch = async (url, init = {}) => {
+    const call = {
+      url,
+      method: init.method || "GET",
+      auth: (init.headers && init.headers.Authorization) || "",
+      body: init.body ? JSON.parse(init.body) : null,
+      signal: init.signal
+    };
+    calls.push(call);
+    return respond(call);
+  };
+  t.after(() => {
+    delete globalThis.window;
+    globalThis.fetch = realFetch;
+  });
+  return {
+    calls,
+    posts: () => calls.filter((c) => c.method === "POST"),
+    stored: () => JSON.parse(store.get(HISTORY_KEY)),
+    addRecord: (record) => store.set(HISTORY_KEY, JSON.stringify([record, ...JSON.parse(store.get(HISTORY_KEY))]))
+  };
+}
+
+function historyClient() {
+  const shown = {};
+  let updates = 0;
+  const client = createHistoryClient({
+    onChange(patch) {
+      updates++;
+      Object.assign(shown, patch);
+    }
+  });
+  return { client, shown, updates: () => updates };
+}
+
+test("race net (B2): load, save and delete never drop records that are still waiting for upload", async (t) => {
+  // Uploading "a" is refused as malformed, so it stays unsynced throughout
+  const browser = fakeBrowser(t, {
+    records: [unsynced("a"), synced("old")],
+    respond({ method, body }) {
+      if (method === "GET") {
+        browser.addRecord(unsynced("late")); // finished in another tab while this request was in flight
+        return reply(200, { results: [synced("s1")] });
+      }
+      if (body.action === "delete") return reply(200, { results: [synced("s2")] });
+      return body.title === "new" ? reply(200, { results: [synced("s2"), synced("s1")] }) : reply(400);
+    }
+  });
+  const { client, shown } = historyClient();
+
+  await client.load();
+  assert.deepEqual(ids(browser.stored()), ["local_late", "local_a", "s1"]);
+  assert.deepEqual(ids(shown.history), ["local_late", "local_a", "s1"]);
+
+  await client.save({ title: "new", durationSec: 31.234, rankings: [] });
+  assert.deepEqual(ids(browser.stored()), ["local_late", "local_a", "s2", "s1"]);
+  assert.equal(browser.posts().at(-1).body.durationSec, 31.23);
+
+  await client.remove("s1");
+  assert.deepEqual(browser.posts().at(-1).body, { action: "delete", id: "s1" });
+  assert.deepEqual(ids(browser.stored()), ["local_late", "local_a", "s2"]);
+
+  const before = browser.calls.length;
+  await client.remove("local_late");
+  assert.equal(browser.calls.length, before, "a local record is deleted without asking the server");
+  assert.deepEqual(ids(shown.history), ["local_a", "s2"]);
+});
+
+test("race net (B2): a refused or failed save is kept locally next to older unsynced records", async (t) => {
+  let answer = () => reply(401);
+  const browser = fakeBrowser(t, { token: "", records: [unsynced("a")], respond: () => answer() });
+  const { client, shown } = historyClient();
+  await client.save({ title: "first", durationSec: 30, rankings: [] });
+  assert.match(shown.saveStatus, /GitHub 로그인/);
+  answer = () => {
+    throw new TypeError("offline");
+  };
+  await client.save({ title: "second", durationSec: 30, rankings: [] });
+  assert.deepEqual(browser.stored().map((r) => r.title), ["second", "first", "a"]);
+  assert.ok(browser.stored().every((r) => r.id.startsWith("local_")));
+});
+
+test("race net (B3): concurrent loads share one upload run and post each record once", async (t) => {
+  const server = [];
+  const browser = fakeBrowser(t, {
+    records: [unsynced("a"), unsynced("b")],
+    async respond({ method, body }) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      if (method === "POST") server.unshift(synced(`s_${body.title}`));
+      return reply(200, { results: [...server] });
+    }
+  });
+  const [first, remounted] = [historyClient(), historyClient()];
+  const loading = first.client.load();
+  first.client.dispose();
+  await Promise.all([loading, remounted.client.load(), retryUnsynced(), retryUnsynced()]);
+
+  assert.deepEqual(browser.posts().map((c) => c.body.title), ["a", "b"]);
+  assert.ok(browser.posts().every((c) => c.url === RACE_URL && c.auth === "Bearer dls_session"));
+  assert.deepEqual(ids(browser.stored()), ["s_b", "s_a"]);
+  assert.deepEqual(ids(remounted.shown.history), ["s_b", "s_a"]);
+
+  browser.addRecord(unsynced("c"));
+  await retryUnsynced();
+  assert.equal(browser.posts().length, 3, "a finished run does not block the next one");
+});
+
+test("race net (B3): a record deleted while the upload run is busy is not posted", async (t) => {
+  const { client } = historyClient();
+  const browser = fakeBrowser(t, {
+    records: [unsynced("a"), unsynced("b")],
+    async respond() {
+      await client.remove("local_b");
+      return reply(200, { results: [synced("s_a")] });
+    }
+  });
+  await retryUnsynced();
+  assert.deepEqual(browser.posts().map((c) => c.body.title), ["a"]);
+  assert.deepEqual(ids(browser.stored()), ["s_a"]);
+});
+
+test("race net: the upload run stops at 401/403, 429, 5xx and network errors, and never starts without a token", async (t) => {
+  const answers = {
+    401: () => reply(401),
+    403: () => reply(403),
+    429: () => reply(429),
+    503: () => reply(503),
+    offline() {
+      throw new TypeError("offline");
+    }
+  };
+  for (const [name, respond] of Object.entries(answers)) {
+    await t.test(name, async (sub) => {
+      const browser = fakeBrowser(sub, { records: [unsynced("a"), unsynced("b")], respond });
+      await retryUnsynced();
+      assert.equal(browser.calls.length, 1);
+      assert.deepEqual(ids(browser.stored()), ["local_a", "local_b"]);
+    });
+  }
+  await t.test("no token", async (sub) => {
+    const browser = fakeBrowser(sub, { token: "", records: [unsynced("a")], respond: () => reply(200) });
+    await retryUnsynced();
+    assert.equal(browser.calls.length, 0);
+  });
+});
+
+test("race net: hub sessions (dls_) are never sent to the GitHub API", async (t) => {
+  const respond = () => reply(200, { login: "octo", name: "Octo Kim" });
+  const { signal } = new AbortController();
+  await t.test("dls_ session", async (sub) => {
+    const browser = fakeBrowser(sub, { token: "dls_secret", respond });
+    assert.equal(await resolveAccountName(signal), "");
+    assert.equal(browser.calls.length, 0);
+  });
+  await t.test("GitHub token", async (sub) => {
+    const browser = fakeBrowser(sub, { token: "gho_token", respond });
+    assert.equal(await resolveAccountName(signal), "Octo Kim");
+    assert.deepEqual(browser.calls.map((c) => [c.url, c.auth]), [["https://api.github.com/user", "Bearer gho_token"]]);
+  });
+});
+
+test("race net: dispose aborts reads, lets uploads finish and silences the view", async (t) => {
+  let finishUpload;
+  const browser = fakeBrowser(t, {
+    respond({ method, signal }) {
+      if (method === "POST") return new Promise((resolve) => (finishUpload = resolve));
+      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+    }
+  });
+  const { client, updates } = historyClient();
+  const loading = client.load();
+  const saving = client.save({ title: "new", durationSec: 30, rankings: [] });
+  const [read, upload] = browser.calls;
+  client.dispose();
+  const seen = updates();
+  assert.equal(read.signal.aborted, true);
+  assert.equal(upload.signal, undefined);
+  finishUpload(reply(200, { results: [synced("s1")] }));
+  await Promise.all([loading, saving]);
+  assert.deepEqual(ids(browser.stored()), ["s1"]);
+  assert.equal(updates(), seen, "no view updates after dispose");
 });
 
 // --- Structure gate ---

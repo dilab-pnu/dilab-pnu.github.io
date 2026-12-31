@@ -8,8 +8,11 @@
   const headerBrandSlot = document.getElementById("header-brand-mark");
   const footerBrandSlot = document.getElementById("footer-brand-mark");
 
-  const ASSET_VER = "ed73";
-  const LIKES_API = "https://dilab-oauth.pages.dev/likes";
+  const ASSET_VER = "00819084";
+  const CFG = window.DILAB_CONFIG || {};
+  const OAUTH_API_ORIGIN = String(CFG.oauthApiOrigin || "").replace(/\/+$/, "");
+  const YHIH_API_ORIGIN = String(CFG.yhihApiOrigin || "").replace(/\/+$/, "");
+  const LIKES_API = OAUTH_API_ORIGIN ? `${OAUTH_API_ORIGIN}/likes` : "";
 
   window.__dilabDeferredInstallPrompt = window.__dilabDeferredInstallPrompt || null;
   if (!window.__dilabInstallListenersBound) {
@@ -223,7 +226,8 @@
     }
     raceOnlineLastFetch = now;
     try {
-      const res = await fetch("https://yhih-multiplayer.core-deck.workers.dev/api/race-status?room=lab1", { cache: "no-store" });
+      if (!YHIH_API_ORIGIN) throw new Error("No YHIH origin");
+      const res = await fetch(`${YHIH_API_ORIGIN}/api/race-status?room=lab1`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const n = data && typeof data.online === "number" ? data.online : 0;
@@ -253,7 +257,8 @@
     }
     yhihOnlineLastFetch = now;
     try {
-      const res = await fetch("https://yhih-multiplayer.core-deck.workers.dev/api/state", { cache: "no-store" });
+      if (!YHIH_API_ORIGIN) throw new Error("No YHIH origin");
+      const res = await fetch(`${YHIH_API_ORIGIN}/api/state`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const n = data && data.players && typeof data.players === "object" ? Object.keys(data.players).length : 0;
@@ -292,6 +297,7 @@
   const likeInFlightByGame = {};
 
   async function fetchGameLikes(gameId) {
+    if (!LIKES_API) return;
     const seqAtReq = likeSeqByGame[gameId] || 0;
     try {
       const res = await fetch(`${LIKES_API}?id=${encodeURIComponent(gameId)}`, { cache: "no-store" });
@@ -306,7 +312,7 @@
   }
 
   async function toggleGameLike(gameId) {
-    if (likeInFlightByGame[gameId]) return;
+    if (!LIKES_API || likeInFlightByGame[gameId]) return;
     likeInFlightByGame[gameId] = true;
     const seq = (likeSeqByGame[gameId] || 0) + 1;
     likeSeqByGame[gameId] = seq;
@@ -810,13 +816,9 @@
     escapeHtml,
     safeUrl,
     getOAuthRelayUrl() {
-      if (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) {
-        return window.LAB_DATA.adminConfig.oauthRelayUrl;
+      if (window.DILAB_CONFIG && window.DILAB_CONFIG.oauthApiOrigin) {
+        return String(window.DILAB_CONFIG.oauthApiOrigin).replace(/\/+$/, "");
       }
-      try {
-        const local = window.localStorage.getItem("dilab_oauth_relay_url");
-        if (local) return local;
-      } catch (_) {}
       return "";
     },
     readCachedNotifications() {
@@ -3578,7 +3580,7 @@
   const PG_GAMES = [
     {
       id: "superliminal",
-      thumb: "assets/pg_game_room101.webp?v=orb43",
+      thumb: `assets/pg_game_room101.webp?v=${ASSET_VER}`,
       badgeEn: "Interactive 3D Lab Tour · No Sign-In",
       badgeKo: "인터랙티브 3D 연구실 투어 · 바로 입장",
       tagsEn: ["7 Research Zones", "First-Person", "Diorama View"],
@@ -3591,7 +3593,7 @@
     },
     {
       id: "proctor_race",
-      thumb: "assets/pg_game_race.webp?v=gp311v5",
+      thumb: `assets/pg_game_race.webp?v=${ASSET_VER}`,
       badgeEn: "Multiplayer Kart Racing · Instant AI Play",
       badgeKo: "실시간 카트 레이싱 · AI 즉시 플레이",
       tagsEn: ["Drift & Mini-Turbo", "Multiplayer", "Proctor Draw"],
@@ -3604,7 +3606,7 @@
     },
     {
       id: "your_home_is_here",
-      thumb: "assets/pg_game_yhih.webp?v=yhih4",
+      thumb: `assets/pg_game_yhih.webp?v=${ASSET_VER}`,
       badgeEn: "311 Building Digital Twin · Voxel World",
       badgeKo: "311동 디지털 트윈 · 멀티플레이 복셀",
       tagsEn: ["Building 311 Twin", "Personal World", "Google Pass"],
@@ -6072,7 +6074,7 @@
 
   // Shared Admin-Only Google Visitor Logs Modal (accessible from Lab Members Hub & Content Studio)
   window.openDILabVisitorLogsModal = function openDILabVisitorLogsModal(tokenOpt) {
-    const MP_WORKER_ORIGIN = "https://yhih-multiplayer.core-deck.workers.dev";
+    const MP_WORKER_ORIGIN = YHIH_API_ORIGIN;
     let tok = String(tokenOpt || "").trim();
     if (!tok) {
       try {
@@ -6240,6 +6242,10 @@
         btnRevoke.style.cssText = "font-size:11.5px;padding:5px 9px;border-color:#be123c;color:#be123c;";
         btnRevoke.textContent = "세션 차단";
         btnRevoke.addEventListener("click", async () => {
+          if (!MP_WORKER_ORIGIN) {
+            summaryEl.textContent = "YHIH API 주소가 설정되지 않았습니다 (js/config.js 확인).";
+            return;
+          }
           if (!window.confirm(`${item.name} (${item.email})의 활성 세션을 즉시 차단할까요?`)) return;
           btnRevoke.disabled = true;
           try {
@@ -6265,6 +6271,10 @@
         btnDel.style.cssText = "font-size:11.5px;padding:5px 9px;";
         btnDel.textContent = "기록 삭제";
         btnDel.addEventListener("click", async () => {
+          if (!MP_WORKER_ORIGIN) {
+            summaryEl.textContent = "YHIH API 주소가 설정되지 않았습니다 (js/config.js 확인).";
+            return;
+          }
           if (!window.confirm(`${item.name} (${item.email})의 방문 기록을 삭제할까요?`)) return;
           btnDel.disabled = true;
           try {
@@ -6294,6 +6304,11 @@
     }
 
     async function loadLogs() {
+      if (!MP_WORKER_ORIGIN) {
+        summaryEl.textContent = "YHIH API 주소가 설정되지 않았습니다 (js/config.js 확인).";
+        bodyEl.innerHTML = "";
+        return;
+      }
       if (!tok) {
         summaryEl.textContent = "관리자 GitHub 인증 토큰이 없습니다. GitHub 로그인 후 다시 시도하세요.";
         bodyEl.innerHTML = "";
@@ -6632,14 +6647,15 @@
         member
       };
     },
-    async exchangeHubSession(ghToken) {
+    async exchangeHubSession(ghToken, opts) {
       const cleanTok = String(ghToken || "").trim();
+      const force = Boolean(opts && opts.force);
       if (!cleanTok || this.isSessionToken(cleanTok)) return cleanTok;
       const existing = this.readHubSession();
-      if (existing) return existing;
+      if (existing && !force) return existing;
       const relay = this.getRelayUrl();
       if (!relay) return "";
-      if (authExchangeInFlight) return authExchangeInFlight;
+      if (authExchangeInFlight && !force) return authExchangeInFlight;
       const startGen = authGen;
       const p = (async () => {
         try {
@@ -6886,8 +6902,8 @@
       sessionStorage.setItem(key, marker);
       const rawHash = String(window.location.hash || "#home").split("?")[0];
       const route = /^#[a-z0-9_-]{1,32}$/i.test(rawHash) ? rawHash.toLowerCase() : "#home";
-      const relayBase =
-        (D && D.adminConfig && D.adminConfig.oauthRelayUrl) || "https://dilab-oauth.pages.dev";
+      const relayBase = OAUTH_API_ORIGIN;
+      if (!relayBase) return;
       const endpoint = `${String(relayBase).replace(/\/+$/, "")}/visits`;
       fetch(endpoint, {
         method: "POST",

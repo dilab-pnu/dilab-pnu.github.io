@@ -18,7 +18,10 @@ Official website of **Data Intelligence Lab**, Department of Nanoenergy Engineer
 4. **Lab-Members-Only Real-Name Suggestion Board (`#board`):**
    - Accessible exclusively to verified `dilab-pnu` Organization members (`js/board.js`), backed by shared Cloudflare D1 (`board_posts`, `board_comments`) with enforced real-name (`name` + `@login`) authorship.
 
-## Asset Generators & MetaLab 3D Object Modules
+## Asset Generators, Workers & Handover Documentation
 
+- **Operations & Handover Manual:** [`HANDOVER.md`](HANDOVER.md) covers account ownership, secret rotation, Cloudflare lab-account migration, and incident recovery.
+- **Maintainer & AI Agent Contract:** [`AGENTS.md`](AGENTS.md) documents non-negotiable operational invariants (`sw.js`, `your-home-is-here/`, `js/config.js`, `develop` branch rules) and [`docs/DECISIONS.md`](docs/DECISIONS.md) records architecture decisions.
+- **Cloudflare Workers & CI:** Worker IaC lives under `workers/dilab-oauth/` (including full D1 `schema.sql`) and `workers/yhih-multiplayer/`. Run `node tools/stamp.mjs --check` and `node --test workers/shared/auth.test.mjs tools/tests/audit_smoke.test.mjs tools/tests/identity_gate.test.mjs` before merging.
 - **3D MetaLab Object Library:** [`your-home-is-here/js/engine/yhih_lab_objects.js`](your-home-is-here/js/engine/yhih_lab_objects.js) consolidates the 3D lab room architecture, sliding atrium doors, HPC cluster racks, Research Zone rigs, and Alumni Hall of Fame builders (shared with `js/playground3d.js` and `your-home-is-here/js/props.js`).
 - **Figure, Portrait & Icon Scripts:** [`tools/README.md`](tools/README.md) indexes all Blender Cycles renders, Matplotlib composite scripts, portrait/3D face UV bakers, photo gallery sync scripts, and PWA icon generators.

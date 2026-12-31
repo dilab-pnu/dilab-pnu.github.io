@@ -1,0 +1,37 @@
+# Architecture Decision Records (DECISIONS)
+
+이 문서는 DI Lab 웹사이트의 장기 유지보수·인수인계 아키텍처 합의 사항을 기록합니다. (기존 작업 로그는 아카이브로 동결하고, 핵심 설계 결정만 이곳에서 관리합니다.)
+
+---
+
+## ADR-01: 무빌드 정적 서빙 유지 + `tools/stamp.mjs` 도입
+- **결정**: Vite/Webpack 등 번들러를 도입하지 않고 GitHub Pages 무빌드 정적 서빙을 유지하며, Node 내장 모듈만 사용하는 `tools/stamp.mjs`로 모든 `?v=` 캐시 스탬프를 단일화한다.
+- **근거**: `#admin` 웹 편집은 브라우저에서 `develop` 브랜치로 직접 커밋하므로, 번들러와 `npm ci`에 의존하면 2~3년 뒤 패키지 부식으로 논문·멤버 수정 같은 일상 운영까지 마비된다. `stamp.mjs`는 코드/스타일 파일만 LF 정규화 SHA-256으로 해싱하고 `js/data.js`와 `assets/`를 제외해 `#admin` 웹 편집이 CI 스탬프 검사를 깨뜨리지 않도록 분리한다.
+
+## ADR-02: `js/config.js` 단일 설정 SSOT 및 편집 가능 Relay URL 폐지
+- **결정**: 모든 Worker URL, GitHub Org/Repo, `publishBranch`를 `Object.freeze(window.DILAB_CONFIG)`로 집약하고, `js/data.js` 및 `#admin` UI의 `adminConfig.oauthRelayUrl` 편집 경로를 제거한다.
+- **근거**: 8개 파일에 분산된 URL 하드코딩을 1파일로 수렴시켜 추후 Cloudflare 계정 전환을 단일 커밋 컷오버로 축소한다. 또한 GitHub OAuth `repo admin:org` 토큰을 중계하는 Relay URL을 콘텐츠 편집자가 임의 수정할 수 있게 두면 토큰 탈취 표면이 열리므로 코드 리뷰 대상인 `js/config.js`로 고정한다.
+
+## ADR-03: `workers/shared/auth.js` 권한 통합 및 3대 보안 보정
+- **결정**: 양쪽 Cloudflare Worker가 순수 ESM 모듈 `workers/shared/auth.js`의 `resolveRole()`을 공유하며, `isOwner` / `isMaintainer` / `isMember` 3계층을 엄격히 분리한다.
+- **보정 사항**:
+  1. **Exact lowercase 비교**: `ADMIN_LOGINS` 판별 시 `-`/`_`를 제거하던 `normKey` 대신 정확한 소문자 문자열 일치를 사용해 유사 아이디(`polar-2251`) 우회를 차단한다.
+  2. **YHIH `isAdmin === isOwner` 고정**: 방문자 이메일(`visitor_logs`), 월드 초기화, Undo 권한은 GitHub Org Owner 전용으로 제한해 `website-editors` 팀 관리자 권한 승격을 방지한다.
+  3. **7일 역할 재검증 (`role_checked_at`) & Fail-Closed 503**: 180일 `lab_sessions`의 상승 권한(`isMaintainer`/`isOwner`)은 7일 경과 시 일반 멤버로 강등하며, GitHub 5xx/429/네트워크 오류 시 권한을 조용히 강등·캐싱하지 않고 `503`을 반환한다.
+
+## ADR-04: D1 완전 스키마(`schema.sql`) 및 Durable Object NDJSON 이관·Pages 프록시 폐지 경로
+- **결정**: 라이브 D1(`CALENDAR_DB`) 실측 기반 10개 테이블·9개 인덱스 전체를 `workers/dilab-oauth/schema.sql`과 `ensureCoreTablesSchema()`에 반영한다. `WorldRoom` DO에는 임시 `MIGRATION_TOKEN` 전용 `freeze`/`export`/`import` NDJSON 엔드포인트와 `tools/migrate/migrate_cloudflare.mjs`를 제공한다.
+- **근거**: 기존 저장소에는 4개 핵심 D1 테이블(`calendar_events`, `board_posts`, `board_comments`, `race_results`)의 DDL이 누락되어 있었고, DO 스냅샷은 `meta`·`member_links`·`metalab_booths`·`personal_worlds`를 포함하지 않았다. 추후 연구실 공용 Cloudflare 계정으로 이전할 때는 중복 계층인 `dilab-oauth.pages.dev` Pages 프록시를 폐지하고 `workers_dev = true` 직결로 단순화한다.
+
+## ADR-05: `your-home-is-here/` 경로 및 `sw.js` 루트·무가로채기 불변식
+- **결정**: `your-home-is-here/` 폴더 경로는 변경하지 않으며, 루트 `sw.js`는 `fetch` 이벤트 리스너를 절대 등록하지 않는다.
+- **근거**: `your-home-is-here/manifest.webmanifest`의 `start_url: "./"`로 이미 설치된 모바일 PWA가 경로 이동 시 GitHub Pages에서 404를 겪는다. `sw.js`가 `fetch`를 가로채면 정적 에셋 캐시 고착 장애를 유발한다. 두 불변식은 `tools/tests/identity_gate.test.mjs`로 CI에서 상시 검증한다.
+
+## ADR-06: 후속 단계 로드맵 (Phase 2 & Phase 3)
+- **Phase 2 (콘텐츠·운영 고도화)**:
+  1. `#admin` 저장 경로를 순차 파일 커밋에서 Git Data API 단일 원자 커밋(Blobs→Tree→Commit→Ref PATCH + dirty 파일 충돌 복구)으로 교체.
+  2. `js/data.js`를 Core 5개 + Lazy 3개 `content/*.json`으로 2-Tier 분리(`js/content-loader.js`로 `window.LAB_DATA` 하위 호환 유지).
+  3. 6곳에 중복된 연구실 명단을 `content/people.json` 단일 원천으로 통합(Worker는 권한 필드 제외 화이트리스트 프로젝션 + `POST /api/roster-refresh` 즉시 동기화).
+  4. `css/styles.css` 5분할(`tokens`/`site`/`hub`/`admin`/`playground`) 및 `content/games.json` 게임 ON/OFF 레지스트리 도입.
+- **Phase 3 (대형 모듈 경계 분할)**:
+  - `workers/*/src/` 라우트·액션 분할 → `js/admin.js` 탭 경계 분할 → `js/app.js` 라우트 분할 → `your-home-is-here/js/game.js`의 `net`/`auth-ui`/`world-layout` 경계만 선별 추출(물리·청크 메싱 유지) → `tools/tests/` 대상별 분할.

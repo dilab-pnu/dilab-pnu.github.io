@@ -22,7 +22,7 @@ def check_dns(domain: str) -> list[str]:
     try:
         infos = socket.getaddrinfo(domain, 443, type=socket.SOCK_STREAM)
         for info in infos:
-            ip = info[4][0]
+            ip = str(info[4][0])
             if ip not in ips:
                 ips.append(ip)
     except socket.gaierror:
@@ -108,7 +108,7 @@ def main() -> int:
     print("\nNext steps:")
     print(f"1. git add CNAME index.html && git commit -m \"Switch custom domain to {domain}\" && git push")
     print("2. GitHub Repo Settings -> Pages -> Custom domain 확인 및 Enforce HTTPS 체크")
-    print("3. dilab-oauth-worker가 이미 배포되어 있다면 Cloudflare Worker에서 최신 worker.js 재배포")
+    print("3. workers/dilab-oauth/src/index.js와 workers/yhih-multiplayer/src/index.js의 ALLOWED_ORIGINS 및 js/config.js siteOrigin 확인 후 `node tools/stamp.mjs --write` 실행")
     print("4. GitHub OAuth App 설정의 Homepage URL도 https://" + domain + "/ 로 확인")
     return 0
 

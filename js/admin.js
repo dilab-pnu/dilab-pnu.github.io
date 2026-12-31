@@ -1,7 +1,7 @@
 // DI Lab @ PNU — Built-in Web Admin Studio (#admin)
 // 1-Click GitHub OAuth Login + dilab-pnu Organization & Maintainer Approval System.
 // Role Hierarchy on GitHub Organization 'dilab-pnu':
-//   1) Maintainer (polar2251, or team 'website-editors' role === 'maintainer' / Org Owner):
+//   1) Maintainer (Org Owner or team 'website-editors' role === 'maintainer'):
 //      Can edit all content AND approve/revoke/promote dilab-pnu Organization members in 1 click.
 //   2) Approved Editor (dilab-pnu Org member approved into team 'website-editors'):
 //      Can edit all content (Publications, News, Members, Photos, Site Info) & publish in 1 click.
@@ -11,15 +11,21 @@
 //      Blocked automatically.
 
 (function () {
-  const ORG_NAME = "dilab-pnu";
-  const REPO_SLUG = "dilab-pnu/dilab-pnu.github.io";
-  const EDITORS_TEAM = "website-editors";
+  const CFG = window.DILAB_CONFIG || {};
+  const ORG_NAME = CFG.org || "dilab-pnu";
+  const REPO_SLUG = CFG.repo || "dilab-pnu/dilab-pnu.github.io";
+  const PUBLISH_BRANCH = CFG.publishBranch || "develop";
+  const EDITORS_TEAM = CFG.editorsTeam || "website-editors";
+  const SITE_ORIGIN = String(CFG.siteOrigin || "https://dilab-pnu.github.io").replace(/\/+$/, "");
 
   function getOAuthRelayUrl() {
     if (window.DILabUtil && typeof window.DILabUtil.getOAuthRelayUrl === "function") {
       return window.DILabUtil.getOAuthRelayUrl();
     }
-    return (window.LAB_DATA && window.LAB_DATA.adminConfig && window.LAB_DATA.adminConfig.oauthRelayUrl) || "";
+    if (window.DILAB_CONFIG && window.DILAB_CONFIG.oauthApiOrigin) {
+      return String(window.DILAB_CONFIG.oauthApiOrigin).replace(/\/+$/, "");
+    }
+    return "";
   }
 
   function utf8ToBase64(str) {
@@ -63,19 +69,6 @@
     if (!s) return "";
     if (/^(https?:\/\/|mailto:)/i.test(s)) return s;
     return "";
-  }
-
-  function validateRelayUrl(raw) {
-    const s = String(raw || "").trim().replace(/\/+$/, "");
-    if (!s) return { ok: true, value: "" };
-    try {
-      const u = new URL(s);
-      const isLocal = u.hostname === "localhost" || u.hostname === "127.0.0.1";
-      if (u.protocol === "https:" || (isLocal && u.protocol === "http:")) {
-        return { ok: true, value: s };
-      }
-    } catch (_) {}
-    return { ok: false, value: "" };
   }
 
   function makeUploadPath(prefix, origName) {
@@ -129,7 +122,7 @@
     stage: "logged_out", // logged_out | checking | unapproved_org_member | editor | local_preview
     token: "",
     repo: REPO_SLUG,
-    branch: "develop",
+    branch: PUBLISH_BRANCH,
     baseDataSha: "",
     syncFailed: false,
     user: null, // { login, avatar_url, name }
@@ -150,7 +143,7 @@
     memberPhotoRemoved: false,
     editingAlumIdx: -1,
     lastAutoCheckedToken: "",
-    orgMembers: [], // [{ login, avatar_url, editorRole: 'maintainer'|'member'|null, isOwner }]
+    orgMembers: [], // [{ login, avatar_url, editorRole: 'maintainer'|'member'|null }]
     pendingIssues: [], // [{ number, title, userLogin, createdAt }]
     teamLoaded: false,
     visitsLoaded: false,
@@ -160,6 +153,7 @@
     refDraftTag: "",
     refDraftRoute: "#playground",
     setupOpen: false,
+    isOwner: false,
     pendingUploads: {}
   };
 
@@ -205,6 +199,7 @@
     adminState.syncFailed = false;
     adminState.user = null;
     adminState.role = "none";
+    adminState.isOwner = false;
     adminState.requestSubmitted = false;
     adminState.tab = "publications";
     adminState.dirty = false;
@@ -251,7 +246,7 @@
       activeOAuthPopup = window.DILabAuth.openOAuth("admin", () => {
         adminState.setupOpen = true;
         setBanner(
-          "초기 1회 설정 안내: Maintainer(polar2251)가 아래 'Maintainer 초기 OAuth 연동 설정'에서 OAuth Worker 주소를 1회 연결하면 모든 조직원이 토큰 없이 1초 로그인할 수 있습니다.",
+          "OAuth 중계 주소가 설정되어 있지 않습니다. js/config.js의 oauthApiOrigin 설정을 확인해 주세요.",
           "info"
         );
         rerender();
@@ -262,7 +257,7 @@
     if (!relay) {
       adminState.setupOpen = true;
       setBanner(
-        "초기 1회 설정 안내: Maintainer(polar2251)가 아래 'Maintainer 초기 OAuth 연동 설정'에서 OAuth Worker 주소를 1회 연결하면 모든 조직원이 토큰 없이 1초 로그인할 수 있습니다.",
+        "OAuth 중계 주소가 설정되어 있지 않습니다. js/config.js의 oauthApiOrigin 설정을 확인해 주세요.",
         "info"
       );
       rerender();
@@ -335,10 +330,10 @@
         } catch (_) {}
       }
 
-      // 2. Check repository info & branch
+      // 2. Check repository info & explicit publish branch
       const repoInfo = await ghFetch(`/repos/${REPO_SLUG}`);
       if (isStale()) return;
-      adminState.branch = repoInfo.default_branch || "develop";
+      adminState.branch = PUBLISH_BRANCH;
       const perms = repoInfo.permissions || {};
 
       // 3. Check membership & role in 'website-editors' team (Maintainer vs Approved Member)
@@ -352,10 +347,10 @@
         }
       } catch (_) {}
 
-      const isMaintainer = Boolean(
-        isOrgAdmin || teamRole === "maintainer" || perms.admin || perms.maintain || user.login.toLowerCase() === "polar2251"
-      );
+      const isOwner = Boolean(isOrgAdmin || perms.admin);
+      const isMaintainer = Boolean(isOwner || teamRole === "maintainer" || perms.maintain);
       const isApprovedEditor = Boolean(isMaintainer || teamRole === "member" || perms.push);
+      adminState.isOwner = isOwner;
 
       if (!inOrg && !isApprovedEditor) {
         adminState.token = "";
@@ -508,7 +503,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: `[편집승인요청] @${adminState.user.login} 웹사이트 수정 권한 요청`,
-          body: `\`${ORG_NAME}\` 조직원 **@${adminState.user.login}** (${adminState.user.name}) 님이 연구실 웹사이트(\`https://dilab-pnu.github.io/#admin\`) 편집 승인을 요청했습니다.\n\nMaintainer가 \`#admin\` &rarr; **조직원 편집 승인** 탭에서 **[✓ 승인]** 버튼만 누르면 즉시 활성화됩니다.`
+          body: `\`${ORG_NAME}\` 조직원 **@${adminState.user.login}** (${adminState.user.name}) 님이 연구실 웹사이트(\`${SITE_ORIGIN}/#admin\`) 편집 승인을 요청했습니다.\n\nMaintainer가 \`#admin\` &rarr; **조직원 편집 승인** 탭에서 **[✓ 승인]** 버튼만 누르면 즉시 활성화됩니다.`
         })
       });
       adminState.requestSubmitted = true;
@@ -764,7 +759,7 @@
       }
       adminState.saving = false;
       adminState.dirty = false;
-      setBanner("✓ 저장 및 배포 완료! 약 30~60초 내에 https://dilab-pnu.github.io/ 전체에 반영됩니다.", "ok");
+      setBanner(`✓ 저장 및 배포 완료! 약 30~60초 내에 ${SITE_ORIGIN}/ 전체에 반영됩니다.`, "ok");
       rerender();
     } catch (e) {
       adminState.saving = false;
@@ -824,18 +819,14 @@
           </div>
 
           <details class="admin-help-box" id="adm-setup-details" ${adminState.setupOpen ? "open" : ""}>
-            <summary>Maintainer 초기 설정 / 비상용 관리자 접속 ${relayConfigured ? "(연동됨 ✓)" : "(최초 1회 설정 필요)"}</summary>
+            <summary>비상용 개인 토큰 접속 ${relayConfigured ? "(OAuth 연동됨 ✓)" : "(js/config.js 확인 필요)"}</summary>
             <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px;">
               <p style="margin:0;">
-                일반 연구원들이 토큰 없이 위 <strong>GitHub 계정으로 1초 로그인</strong> 버튼만 눌러 접속하려면,
-                Maintainer(<code>polar2251</code>)가 최초 1회 OAuth 중계 Worker 주소를 연결해 저장해 두면 됩니다.
+                OAuth 중계 주소는 보안상 <code>js/config.js</code>에서만 관리됩니다.
+                현재 설정: <code>${esc(getOAuthRelayUrl() || "미설정")}</code>
               </p>
               <label class="admin-field">
-                <span>OAuth 중계 Worker URL (설정 후 저장하면 모든 접속자에게 자동 적용)</span>
-                <input type="url" id="adm-relay-url-input" value="${esc(getOAuthRelayUrl())}" placeholder="https://dilab-oauth.pages.dev">
-              </label>
-              <label class="admin-field">
-                <span>Maintainer 비상용 토큰 접속 (초기 설정 시에만 사용)</span>
+                <span>Maintainer 비상용 토큰 접속 (OAuth 장애 시에만 사용)</span>
                 <input type="password" id="adm-token-input" placeholder="ghp_... 또는 github_pat_...">
               </label>
               <div>
@@ -2047,7 +2038,7 @@
   }
 
   function renderMaintainerAccessTab(D) {
-    const curRelay = (D.adminConfig && D.adminConfig.oauthRelayUrl) || getOAuthRelayUrl();
+    const curRelay = getOAuthRelayUrl();
     return `
       ${
         adminState.pendingIssues.length > 0
@@ -2101,7 +2092,7 @@
 
         ${
           adminState.stage === "local_preview"
-            ? `<div class="admin-alert info">로컬 미리보기 모드입니다. 실제 사이트에서 Maintainer(polar2251)로 로그인하면 조직원 실시간 승인·초대·Maintainer 위임이 즉시 작동합니다.</div>`
+            ? `<div class="admin-alert info">로컬 미리보기 모드입니다. 실제 사이트에서 Org Owner 또는 Maintainer로 로그인하면 조직원 실시간 승인·초대·Maintainer 위임이 즉시 작동합니다.</div>`
             : `
           <div class="admin-form-grid cols-2" style="align-items:end;margin-bottom:18px;">
             <label class="admin-field">
@@ -2161,18 +2152,12 @@
       </div>
 
       <div class="admin-card">
-        <h2 class="admin-sec-title">1초 GitHub 로그인(OAuth) 중계 주소 설정 (Maintainer 전용)</h2>
-        <p style="font-size:13.5px;color:var(--ink-secondary);margin-bottom:12px;">
-          여기에 OAuth Worker 주소를 입력하고 우측 상단 <strong>사이트에 저장·배포</strong>를 누르면, 모든 연구실 조직원이 토큰 없이 <strong>GitHub 계정으로 1초 로그인</strong> 버튼만으로 접속할 수 있습니다.
+        <h2 class="admin-sec-title">1초 GitHub 로그인(OAuth) 중계 주소 정보</h2>
+        <p style="font-size:13.5px;color:var(--ink-secondary);margin-bottom:8px;">
+          보안을 위해 OAuth Worker 주소는 웹 편집 화면이 아닌 코드 리뷰 대상 파일(<code>js/config.js</code>의 <code>oauthApiOrigin</code>)에서만 변경합니다.
         </p>
-        <div class="admin-form-grid cols-2" style="align-items:end;">
-          <label class="admin-field">
-            <span>OAuth Worker URL</span>
-            <input type="url" id="adm-cfg-relay" value="${esc(curRelay)}" placeholder="https://dilab-oauth.pages.dev">
-          </label>
-          <div>
-            <button type="button" class="sim-btn secondary" id="adm-cfg-relay-save">주소 적용 (저장·배포 필요)</button>
-          </div>
+        <div class="mono" style="font-size:13px;padding:10px 12px;border-radius:8px;background:var(--surface-soft, #f8fafc);border:1px solid var(--border-subtle, #e2e8f0);">
+          ${esc(curRelay || "미설정")}
         </div>
       </div>
     `;
@@ -2191,7 +2176,8 @@
     adminState.visitsError = "";
     if (typeof rerender === "function") rerender();
     try {
-      const relay = String(getOAuthRelayUrl() || "https://dilab-oauth.pages.dev").replace(/\/+$/, "");
+      const relay = String(getOAuthRelayUrl() || "").replace(/\/+$/, "");
+      if (!relay) throw new Error("OAuth API 주소가 설정되지 않았습니다.");
       const res = await fetch(`${relay}/visits`, {
         headers: { Authorization: `Bearer ${reqToken}` },
         cache: "no-store"
@@ -2243,8 +2229,8 @@
     const cleanTag = String(rawTag || "").trim().replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 48);
     const route = /^#[a-z0-9_-]{1,32}$/i.test(String(rawRoute || "")) ? rawRoute : "#playground";
     return cleanTag
-      ? `https://dilab-pnu.github.io/?ref=${encodeURIComponent(cleanTag)}${route}`
-      : `https://dilab-pnu.github.io/${route}`;
+      ? `${SITE_ORIGIN}/?ref=${encodeURIComponent(cleanTag)}${route}`
+      : `${SITE_ORIGIN}/${route}`;
   }
 
   function renderVisitorsTab() {
@@ -2422,7 +2408,7 @@
           <div class="admin-topbar-actions">
             <a href="#calendar" class="sim-btn secondary">연구실 캘린더</a>
             ${
-              adminState.user && String(adminState.user.login || "").toLowerCase() === "polar2251"
+              adminState.isOwner
                 ? `<button type="button" class="sim-btn secondary" id="adm-visitor-logs-btn" style="border-color:#0f766e;color:#0f766e;">Google 방문자 기록</button>`
                 : ""
             }
@@ -2490,20 +2476,6 @@
     const fallbackBtn = document.getElementById("adm-fallback-login-btn");
     if (fallbackBtn) {
       fallbackBtn.addEventListener("click", () => {
-        const relayInput = document.getElementById("adm-relay-url-input");
-        if (relayInput && relayInput.value.trim()) {
-          const check = validateRelayUrl(relayInput.value);
-          if (!check.ok) {
-            setBanner("유효한 https:// OAuth 중계 주소를 입력해 주세요.", "err");
-            rerender();
-            return;
-          }
-          try {
-            localStorage.setItem("dilab_oauth_relay_url", check.value);
-          } catch (_) {}
-          D.adminConfig = Object.assign({}, D.adminConfig || {}, { oauthRelayUrl: check.value });
-          adminState.dirty = true;
-        }
         const tok = document.getElementById("adm-token-input").value;
         authenticateWithToken(tok, rerender);
       });
@@ -2514,7 +2486,8 @@
       localBtn.addEventListener("click", () => {
         adminState.stage = "local_preview";
         adminState.role = "maintainer";
-        adminState.user = { login: "polar2251" };
+        adminState.isOwner = true;
+        adminState.user = { login: "local-maintainer" };
         setBanner("로컬 테스트 편집 모드로 열렸습니다.", "info");
         rerender();
       });
@@ -3711,25 +3684,6 @@
       orgInvBtn.addEventListener("click", () => {
         const u = document.getElementById("adm-org-invite-user").value;
         inviteOrgMember(u, true, rerender);
-      });
-    }
-
-    const saveRelayBtn = document.getElementById("adm-cfg-relay-save");
-    if (saveRelayBtn) {
-      saveRelayBtn.addEventListener("click", () => {
-        const check = validateRelayUrl(document.getElementById("adm-cfg-relay").value);
-        if (!check.ok) {
-          setBanner("유효한 https:// OAuth 중계 주소를 입력해 주세요.", "err");
-          rerender();
-          return;
-        }
-        D.adminConfig = Object.assign({}, D.adminConfig || {}, { oauthRelayUrl: check.value });
-        try {
-          localStorage.setItem("dilab_oauth_relay_url", check.value);
-        } catch (_) {}
-        adminState.dirty = true;
-        setBanner("OAuth 중계 주소가 적용되었습니다. 우측 상단 '사이트에 저장·배포'를 누르면 모든 접속자에게 영구 반영됩니다!", "ok");
-        rerender();
       });
     }
   };

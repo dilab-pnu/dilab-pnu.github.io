@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Syntax-check JavaScript and Worker sources
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const { execFileSync } = require("node:child_process");
+            const targets = [
+              "sw.js",
+              "js",
+              "your-home-is-here/js",
+              "workers",
+              "tools"
+            ];
+            const skip = new Set(["three.min.js", "leaflet.min.js", "node_modules"]);
+            const files = [];
+            function walk(p) {
+              if (!fs.existsSync(p)) return;
+              const st = fs.statSync(p);
+              if (st.isFile()) {
+                if (/\.(m?js)$/.test(p) && !skip.has(path.basename(p))) files.push(p);
+                return;
+              }
+              for (const entry of fs.readdirSync(p)) {
+                if (skip.has(entry)) continue;
+                walk(path.join(p, entry));
+              }
+            }
+            for (const t of targets) walk(t);
+            for (const f of files) {
+              execFileSync(process.execPath, ["--check", f], { stdio: "inherit" });
+            }
+            console.log(`Syntax OK (${files.length} files)`);
+          '
+
+      - name: Verify cache-stamp consistency
+        run: node tools/stamp.mjs --check
+
+      - name: Run unit, regression, and identity-gate tests
+        run: node --test workers/shared/auth.test.mjs tools/tests/audit_smoke.test.mjs tools/tests/identity_gate.test.mjs

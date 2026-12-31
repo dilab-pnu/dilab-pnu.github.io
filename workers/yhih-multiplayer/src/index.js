@@ -1,7 +1,8 @@
 // Your Home Is Here — Cloudflare Worker + Durable Object (WebSocket Hibernation + SQLite)
-// Deployed to: https://yhih-multiplayer.core-deck.workers.dev
+// Configured via workers/yhih-multiplayer/wrangler.toml
 
 import { DurableObject } from "cloudflare:workers";
+import { resolveRole, parseAdminLogins, constantTimeEqual } from "../../shared/auth.js";
 
 const WORLD_MIN_X = -64;
 const WORLD_MAX_X = 63;
@@ -303,8 +304,9 @@ function isSameVerifiedIdentity(att, auth) {
   return Boolean(expected) && String(att[field] || "").toLowerCase() === expected;
 }
 
-function isAdminIdentity(_name, ghLogin) {
-  return Boolean(ghLogin) && normKey(ghLogin) === "polar2251";
+function isAdminIdentity(_name, ghLogin, env) {
+  const adminSet = parseAdminLogins(env && env.ADMIN_LOGINS);
+  return Boolean(ghLogin) && adminSet.has(String(ghLogin).trim().toLowerCase());
 }
 
 function hashColorIndex(str) {
@@ -355,7 +357,10 @@ const METALAB_BOOTH_OWNERS = {
   pi: ["강준희", "profkang", "kangjunhee", "joonheekang"]
 };
 
-const GOOGLE_CLIENT_ID = "716572557778-cmtqb2o2krrsru78lcfvfeg07ldii14m.apps.googleusercontent.com";
+const DEFAULT_GOOGLE_CLIENT_ID = "716572557778-cmtqb2o2krrsru78lcfvfeg07ldii14m.apps.googleusercontent.com";
+function getGoogleClientId(env) {
+  return String((env && env.GOOGLE_CLIENT_ID) || DEFAULT_GOOGLE_CLIENT_ID).trim();
+}
 const GUEST_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const GH_TICKET_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_WS_PER_TOKEN = 2;
@@ -444,111 +449,57 @@ async function hashTokenKey(token) {
     .join("");
 }
 
-function isTransientGitHubRes(res) {
-  if (!res) return true;
-  if (res.status >= 500 || res.status === 429) return true;
-  if (res.status === 403) {
-    const rem = res.headers && typeof res.headers.get === "function" ? res.headers.get("x-ratelimit-remaining") : null;
-    const retryAfter = res.headers && typeof res.headers.get === "function" ? res.headers.get("retry-after") : null;
-    if (rem === "0" || retryAfter) return true;
-  }
-  return false;
-}
-
-async function verifyGithubBearer(request) {
+async function verifyGithubBearer(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const m = auth.match(/^Bearer\s+(.+)$/i);
   if (!m) return { ok: false, status: 401, error: "GitHub 로그인이 필요합니다." };
   const token = m[1].trim();
   if (!token) return { ok: false, status: 401, error: "유효한 토큰이 없습니다." };
 
+  const org = String((env && env.GITHUB_ORG) || GH_ORG_NAME).trim() || GH_ORG_NAME;
+  const repo = String((env && env.GITHUB_REPO) || GH_REPO_SLUG).trim() || GH_REPO_SLUG;
+  const editorsTeam = String((env && env.EDITORS_TEAM) || "website-editors").trim() || "website-editors";
+  const adminLogins = String((env && env.ADMIN_LOGINS) || "");
+
   const nowMs = Date.now();
-  const cacheKey = await hashTokenKey(token);
+  const cacheKey = await hashTokenKey(`${token}|${org}|${repo}|${editorsTeam}|${adminLogins}`);
   const cached = ghAuthCache.get(cacheKey);
   if (cached && cached.expiresAt > nowMs) {
     return cached.value;
   }
 
-  const ghHeaders = {
-    Authorization: `Bearer ${token}`,
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": "yhih-multiplayer-worker"
-  };
-
-  try {
-    const res = await fetch("https://api.github.com/user", { headers: ghHeaders });
-    if (isTransientGitHubRes(res)) {
-      return { ok: false, status: 503, error: "GitHub 인증 서버가 일시적으로 응답하지 않습니다." };
-    }
-    if (res.status === 401) return { ok: false, status: 401, error: "GitHub 인증이 만료되었습니다." };
-    if (!res.ok) return { ok: false, status: 503, error: "GitHub 인증 서버 응답 오류" };
-    const u = await res.json();
-    const login = String((u && u.login) || "").trim();
-    const name = String((u && u.name) || "").trim();
-    if (!login) return { ok: false, status: 401, error: "GitHub 계정을 확인할 수 없습니다." };
-
-    let isLabMember = false;
-    let upstreamError = false;
-    try {
-      const memRes = await fetch(`https://api.github.com/user/memberships/orgs/${GH_ORG_NAME}`, { headers: ghHeaders });
-      if (memRes.ok) {
-        const mem = await memRes.json();
-        if (mem && mem.state === "active") isLabMember = true;
-      } else if (isTransientGitHubRes(memRes)) {
-        upstreamError = true;
-      }
-    } catch (_) {
-      upstreamError = true;
-    }
-    if (!isLabMember) {
-      try {
-        const pubMem = await fetch(
-          `https://api.github.com/orgs/${GH_ORG_NAME}/members/${encodeURIComponent(login)}`,
-          { headers: ghHeaders }
-        );
-        if (pubMem.status === 204) isLabMember = true;
-        else if (isTransientGitHubRes(pubMem)) upstreamError = true;
-      } catch (_) {
-        upstreamError = true;
-      }
-    }
-    if (!isLabMember) {
-      try {
-        const repoRes = await fetch(`https://api.github.com/repos/${GH_REPO_SLUG}`, { headers: ghHeaders });
-        if (repoRes.ok) {
-          const repo = await repoRes.json();
-          const perms = (repo && repo.permissions) || {};
-          if (perms.admin || perms.maintain || perms.push) isLabMember = true;
-        } else if (isTransientGitHubRes(repoRes)) {
-          upstreamError = true;
-        }
-      } catch (_) {
-        upstreamError = true;
-      }
-    }
-
-    if (!isLabMember) {
-      if (upstreamError) {
-        return { ok: false, status: 503, error: "GitHub 인증 서버가 일시적으로 응답하지 않습니다." };
-      }
-      return {
-        ok: false,
-        status: 403,
-        error: `연구실 GitHub Organization(${GH_ORG_NAME}) 구성원만 이용할 수 있습니다.`
-      };
-    }
-
-    const value = { ok: true, login, name, isAdmin: normKey(login) === "polar2251" };
-    if (ghAuthCache.size >= 200) {
-      const firstKey = ghAuthCache.keys().next().value;
-      if (firstKey) ghAuthCache.delete(firstKey);
-    }
-    ghAuthCache.set(cacheKey, { value, expiresAt: nowMs + GH_AUTH_CACHE_TTL_MS });
-    return value;
-  } catch (_) {
-    return { ok: false, status: 503, error: "GitHub 인증 서버 연결 실패" };
+  const role = await resolveRole(token, {
+    org,
+    repo,
+    editorsTeam,
+    adminLogins,
+    userAgent: "yhih-multiplayer-worker"
+  });
+  if (!role.ok) {
+    const errMsg =
+      role.status === 401
+        ? "GitHub 인증이 만료되었습니다."
+        : role.status === 403
+          ? `연구실 GitHub Organization(${org}) 구성원만 이용할 수 있습니다.`
+          : "GitHub 인증 서버가 일시적으로 응답하지 않습니다.";
+    return { ok: false, status: role.status, error: errMsg };
   }
+
+  // Strictly map YHIH admin (visitor emails, world reset, undo) to Org Owner / ADMIN_LOGINS only.
+  const value = {
+    ok: true,
+    login: role.login,
+    name: role.name,
+    isAdmin: Boolean(role.isOwner),
+    isOwner: Boolean(role.isOwner),
+    isMaintainer: Boolean(role.isMaintainer)
+  };
+  if (ghAuthCache.size >= 200) {
+    const firstKey = ghAuthCache.keys().next().value;
+    if (firstKey) ghAuthCache.delete(firstKey);
+  }
+  ghAuthCache.set(cacheKey, { value, expiresAt: nowMs + GH_AUTH_CACHE_TTL_MS });
+  return value;
 }
 
 function canEditBooth(boothId, ghUser, customOwners, linkedMemberName) {
@@ -597,13 +548,60 @@ function publicPlayer(p) {
     smokeStyle: sanitizeSmokeStyle(p.smokeStyle),
     vehicle: ALLOWED_VEHICLES.has(p.vehicle) ? p.vehicle : "",
     vitaTier: Number.isInteger(p.vitaTier) ? Math.max(0, Math.min(3, p.vitaTier)) : 0,
-    isHuiyeol: Boolean(p.isHuiyeol)
+    isAdmin: Boolean(p.isAdmin || p.isHuiyeol),
+    isHuiyeol: Boolean(p.isAdmin || p.isHuiyeol)
   };
+}
+
+const DO_EXPORT_SPECS = {
+  meta: ["k", "v"],
+  diff_add: ["k", "block_id", "guest_cid", "expires_at", "author_key", "placed_at"],
+  diff_del: ["k"],
+  rooms: ["id", "owner", "owner_key"],
+  room_members: ["room_id", "member_key", "member_name", "added_at"],
+  props: ["id", "type_id", "x", "y", "z", "rot_y", "owner_key", "meta_json"],
+  prop_images: ["hash", "data", "created_at"],
+  doors: ["room_id", "is_open"],
+  world_uniques: ["type_id", "owner_key", "owner_name", "bought_at"],
+  guestbook: ["id", "author_key", "author_name", "is_guest", "message", "created_at"],
+  edit_log: ["seq", "ts", "actor_key", "op", "k", "prev_block", "prev_author", "next_block", "prev_expires_at"],
+  user_econ: ["gh_login", "econ_json", "updated_at"],
+  chat: ["seq", "id", "name", "color", "text"],
+  world_snapshots: ["id", "created_at", "created_by", "reason", "payload_json"],
+  world_snapshot_chunks: ["snapshot_id", "idx", "chunk"],
+  member_links: ["member_name", "gh_login", "linked_at"],
+  metalab_booths: ["booth_id", "items_json", "note", "owners_json", "updated_by", "updated_at"],
+  personal_worlds: ["world_id", "owner_key", "owner_name", "title", "allow_visitors", "visitor_access", "updated_at"],
+  visitor_logs: ["id", "email", "name", "affiliation", "ip_hash", "device", "world_id", "first_seen_at", "last_seen_at", "visit_count"]
+};
+const DO_WORLD_EXPORT_TABLES = [
+  "meta", "diff_add", "diff_del", "rooms", "room_members",
+  "props", "prop_images", "doors", "world_uniques", "guestbook",
+  "edit_log", "user_econ", "chat", "world_snapshots", "world_snapshot_chunks"
+];
+const DO_MAIN_GLOBAL_TABLES = ["member_links", "metalab_booths", "personal_worlds"];
+
+function stripInternalHeaders(headers) {
+  const h = new Headers(headers);
+  for (const name of [
+    "X-YHIH-DO-World",
+    "X-YHIH-Auth-Kind",
+    "X-YHIH-Auth-Token",
+    "X-YHIH-Auth-Gh",
+    "X-YHIH-Auth-Name",
+    "X-YHIH-Auth-OwnerKey",
+    "X-YHIH-Auth-Admin",
+    "X-YHIH-IP-Hash"
+  ]) {
+    h.delete(name);
+  }
+  return h;
 }
 
 export class WorldRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.env = env || {};
     this.sql = ctx.storage.sql;
     this.rateBuckets = new Map();
     this.raceChatHistory = [];
@@ -778,6 +776,13 @@ export class WorldRoom extends DurableObject {
         this.sql.exec("ALTER TABLE personal_worlds ADD COLUMN visitor_access TEXT NOT NULL DEFAULT ''");
       } catch (_) {}
       this.sql.exec("CREATE INDEX IF NOT EXISTS idx_diff_add_author ON diff_add (author_key)");
+      const migratedTickets = this.sql
+        .exec("SELECT v FROM meta WHERE k = 'tickets_owner_only_v1'")
+        .toArray()[0];
+      if (!migratedTickets) {
+        this.sql.exec("UPDATE gh_ws_tickets SET is_admin = 0");
+        this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('tickets_owner_only_v1', '1')");
+      }
     });
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -1235,6 +1240,163 @@ export class WorldRoom extends DurableObject {
     }
   }
 
+  isWorldReadOnly() {
+    const row = this.sql.exec("SELECT v FROM meta WHERE k = 'read_only'").toArray()[0];
+    return Boolean(row && row.v === "1");
+  }
+
+  checkMigrationToken(request) {
+    const expected = String((this.env && this.env.MIGRATION_TOKEN) || "").trim();
+    if (!expected) {
+      return { ok: false, status: 503, error: "MIGRATION_TOKEN secret is not configured" };
+    }
+    const provided = String(request.headers.get("X-YHIH-Migration-Token") || "").trim();
+    if (!constantTimeEqual(provided, expected)) {
+      return { ok: false, status: 403, error: "Invalid migration token" };
+    }
+    return { ok: true };
+  }
+
+  exportWorldNdjson(includeVisitorLogs) {
+    const worldMeta = this.getWorldMeta();
+    const isMain = !worldMeta.worldId || worldMeta.worldId === "main";
+    const tables = [...DO_WORLD_EXPORT_TABLES];
+    if (isMain) {
+      tables.push(...DO_MAIN_GLOBAL_TABLES);
+      if (includeVisitorLogs) tables.push("visitor_logs");
+    }
+    const rowCounts = {};
+    const recordLines = [];
+    for (const table of tables) {
+      const cols = DO_EXPORT_SPECS[table];
+      const whereClause = table === "meta" ? " WHERE k != 'read_only'" : "";
+      const rows = this.sql.exec(`SELECT ${cols.join(", ")} FROM ${table}${whereClause}`).toArray();
+      rowCounts[table] = rows.length;
+      for (const row of rows) {
+        recordLines.push(JSON.stringify({ table, row }));
+      }
+    }
+    const headerLine = JSON.stringify({
+      header: true,
+      version: 1,
+      worldId: worldMeta.worldId || "main",
+      tables,
+      rowCounts,
+      exportedAt: Date.now()
+    });
+    return [headerLine, ...recordLines].join("\n") + "\n";
+  }
+
+  importWorldNdjson(ndjsonText, replace, expectedWorldId) {
+    const rawLines = String(ndjsonText || "").split(/\r?\n/);
+    const grouped = new Map();
+    let hasHeader = false;
+    let headerWorldId = "";
+    let headerTables = null;
+    let headerRowCounts = null;
+    for (const line of rawLines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let rec;
+      try {
+        rec = JSON.parse(trimmed);
+      } catch (_) {
+        return { ok: false, status: 400, error: "Invalid NDJSON line" };
+      }
+      if (rec && rec.header) {
+        hasHeader = true;
+        if (typeof rec.worldId === "string") headerWorldId = rec.worldId.trim();
+        if (Array.isArray(rec.tables)) {
+          headerTables = rec.tables.filter((t) => typeof t === "string" && Object.hasOwn(DO_EXPORT_SPECS, t));
+        }
+        if (rec.rowCounts && typeof rec.rowCounts === "object" && !Array.isArray(rec.rowCounts)) {
+          headerRowCounts = rec.rowCounts;
+        }
+        continue;
+      }
+      if (
+        !rec ||
+        typeof rec.table !== "string" ||
+        !Object.hasOwn(DO_EXPORT_SPECS, rec.table) ||
+        !rec.row ||
+        typeof rec.row !== "object" ||
+        Array.isArray(rec.row)
+      ) {
+        return { ok: false, status: 400, error: `Unsupported or malformed table record: ${rec && rec.table}` };
+      }
+      if (rec.table === "meta" && rec.row.k === "read_only") continue;
+      if (!grouped.has(rec.table)) grouped.set(rec.table, []);
+      grouped.get(rec.table).push(rec.row);
+    }
+
+    const targetWorldId = expectedWorldId || this.getWorldMeta().worldId || "main";
+    if (replace && !hasHeader) {
+      return { ok: false, status: 400, error: "NDJSON header record is required when replace=1" };
+    }
+    if (replace && !headerRowCounts) {
+      return { ok: false, status: 400, error: "NDJSON header rowCounts is required when replace=1" };
+    }
+    if (hasHeader && (!headerWorldId || headerWorldId !== targetWorldId)) {
+      return {
+        ok: false,
+        status: 400,
+        error: `NDJSON worldId "${headerWorldId}" does not match target world "${targetWorldId}"`
+      };
+    }
+    if (headerRowCounts) {
+      const checkedTables = new Set([...Object.keys(headerRowCounts), ...grouped.keys()]);
+      for (const tbl of checkedTables) {
+        if (!Object.hasOwn(DO_EXPORT_SPECS, tbl)) {
+          return { ok: false, status: 400, error: `Unknown table in header rowCounts: ${tbl}` };
+        }
+        const expectedCnt = Number(headerRowCounts[tbl] || 0);
+        const actualCnt = grouped.has(tbl) ? grouped.get(tbl).length : 0;
+        if (!Number.isInteger(expectedCnt) || expectedCnt < 0 || actualCnt !== expectedCnt) {
+          return {
+            ok: false,
+            status: 400,
+            error: `NDJSON row count mismatch for ${tbl}: header expects ${expectedCnt}, payload has ${actualCnt}`
+          };
+        }
+      }
+    }
+
+    if (!this.ctx || !this.ctx.storage || typeof this.ctx.storage.transactionSync !== "function") {
+      return { ok: false, status: 503, error: "Transactional storage is unavailable" };
+    }
+
+    const counts = {};
+    try {
+      this.ctx.storage.transactionSync(() => {
+        if (replace) {
+          const toClear = new Set(headerTables && headerTables.length > 0 ? headerTables : grouped.keys());
+          for (const table of grouped.keys()) toClear.add(table);
+          for (const table of toClear) {
+            if (table === "meta") {
+              this.sql.exec("DELETE FROM meta WHERE k != 'read_only'");
+            } else {
+              this.sql.exec(`DELETE FROM ${table}`);
+            }
+          }
+        }
+        for (const [table, rows] of grouped.entries()) {
+          const cols = DO_EXPORT_SPECS[table];
+          const placeholders = cols.map(() => "?").join(", ");
+          const sqlText = `INSERT OR REPLACE INTO ${table} (${cols.join(", ")}) VALUES (${placeholders})`;
+          for (const row of rows) {
+            const vals = cols.map((c) => (row[c] === undefined ? null : row[c]));
+            this.sql.exec(sqlText, ...vals);
+          }
+          counts[table] = rows.length;
+        }
+      });
+    } catch (err) {
+      return { ok: false, status: 400, error: `Import failed: ${String(err && err.message ? err.message : err)}` };
+    }
+    this.authorZoneCounts.clear();
+    return { ok: true, status: 200, counts };
+  }
+
   findUnclaimedRoomAt(x, y, z) {
     const room = findRoomInteriorAt(x, y, z);
     if (!room) return null;
@@ -1463,6 +1625,7 @@ export class WorldRoom extends DurableObject {
   }
 
   async reapExpiredGuestBlocks() {
+    if (this.isWorldReadOnly()) return 0;
     const nowSec = Date.now() / 1000;
     const expired = this.sql
       .exec("SELECT k FROM diff_add WHERE expires_at IS NOT NULL AND expires_at <= ?", nowSec)
@@ -1478,6 +1641,10 @@ export class WorldRoom extends DurableObject {
   }
 
   async alarm() {
+    if (this.isWorldReadOnly()) {
+      await this.ctx.storage.setAlarm(Date.now() + 60000);
+      return;
+    }
     await this.reapExpiredGuestBlocks();
     await this.scheduleNextGuestAlarm();
   }
@@ -1501,19 +1668,73 @@ export class WorldRoom extends DurableObject {
         }
       }
     }
+    if (url.pathname === "/api/admin/freeze" && request.method === "POST") {
+      const auth = this.checkMigrationToken(request);
+      if (!auth.ok) return jsonResponse(request, auth.status, { error: auth.error });
+      let data = {};
+      try { data = await request.json(); } catch (_) {
+        return jsonResponse(request, 400, { error: "Invalid JSON" });
+      }
+      if (!data || typeof data.readOnly !== "boolean") {
+        return jsonResponse(request, 400, { error: "readOnly must be a boolean" });
+      }
+      const readOnly = data.readOnly;
+      this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('read_only', ?)", readOnly ? "1" : "0");
+      return jsonResponse(request, 200, { ok: true, worldId: this.getWorldMeta().worldId, readOnly });
+    }
+
+    if (url.pathname === "/api/admin/export" && request.method === "GET") {
+      const auth = this.checkMigrationToken(request);
+      if (!auth.ok) return jsonResponse(request, auth.status, { error: auth.error });
+      const includeVisitorLogs = url.searchParams.get("includeVisitorLogs") === "1";
+      const body = this.exportWorldNdjson(includeVisitorLogs);
+      return new Response(body, {
+        status: 200,
+        headers: {
+          ...buildCorsHeaders(request),
+          "Content-Type": "application/x-ndjson; charset=utf-8",
+          "Cache-Control": "no-store"
+        }
+      });
+    }
+
+    if (url.pathname === "/api/admin/import" && request.method === "POST") {
+      const auth = this.checkMigrationToken(request);
+      if (!auth.ok) return jsonResponse(request, auth.status, { error: auth.error });
+      const rawWorld = url.searchParams.get("world");
+      if (rawWorld !== null) {
+        const trimmed = String(rawWorld).trim();
+        const sanitized = sanitizeWorldId(trimmed);
+        if (trimmed && trimmed !== "main" && trimmed !== "main-311" && sanitized !== trimmed) {
+          return jsonResponse(request, 400, { error: `Invalid target world parameter: ${trimmed}` });
+        }
+      }
+      const replace = url.searchParams.get("replace") !== "0";
+      const text = await request.text();
+      const targetWorldId = this.getWorldMeta().worldId || "main";
+      const res = this.importWorldNdjson(text, replace, targetWorldId);
+      if (!res.ok) return jsonResponse(request, res.status, { error: res.error });
+      await this.scheduleNextGuestAlarm();
+      return jsonResponse(request, 200, { ok: true, worldId: this.getWorldMeta().worldId, counts: res.counts });
+    }
+
     if (url.pathname === "/api/auth-config" && request.method === "GET") {
       return jsonResponse(request, 200, {
         ok: true,
-        googleClientId: GOOGLE_CLIENT_ID
+        googleClientId: getGoogleClientId(this.env)
       });
     }
 
     if (url.pathname === "/api/google-login" && request.method === "POST") {
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
+      }
       const ipHash = request.headers.get("X-YHIH-IP-Hash") || (await hashIpAddr(request.headers.get("CF-Connecting-IP") || ""));
       if (!this.checkRateLimit(`ip:${ipHash}`, "google_login", 30, 600000)) {
         return jsonResponse(request, 429, { error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." });
       }
-      if (!GOOGLE_CLIENT_ID) {
+      const googleClientId = getGoogleClientId(this.env);
+      if (!googleClientId) {
         return jsonResponse(request, 503, { error: "Google 로그인이 아직 설정되지 않았습니다." });
       }
       let data = null;
@@ -1542,7 +1763,7 @@ export class WorldRoom extends DurableObject {
       const email = String((gInfo && gInfo.email) || "").trim().toLowerCase();
       const emailVerified = gInfo && (gInfo.email_verified === true || gInfo.email_verified === "true");
       const expMs = Number((gInfo && gInfo.exp) || 0) * 1000;
-      if (aud !== GOOGLE_CLIENT_ID) {
+      if (aud !== googleClientId) {
         return jsonResponse(request, 401, { error: "잘못된 Google 클라이언트 토큰입니다." });
       }
       if (!emailVerified || !isValidEmail(email)) {
@@ -1560,6 +1781,9 @@ export class WorldRoom extends DurableObject {
       const expiresAt = nowMs + GUEST_SESSION_TTL_MS;
       const device = detectDeviceLabel(request.headers.get("User-Agent") || "");
       const token = generateSessionToken("gst_");
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
+      }
 
       this.sql.exec("DELETE FROM guest_sessions WHERE expires_at < ?", nowMs - 86400000);
       this.sql.exec(
@@ -1644,7 +1868,7 @@ export class WorldRoom extends DurableObject {
     }
 
     if (url.pathname === "/api/ws-ticket" && request.method === "POST") {
-      const ghUser = await verifyGithubBearer(request);
+      const ghUser = await verifyGithubBearer(request, this.env);
       if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
       const nowMs = Date.now();
       const expiresAt = nowMs + GH_TICKET_TTL_MS;
@@ -1659,13 +1883,26 @@ export class WorldRoom extends DurableObject {
         nowMs,
         expiresAt
       );
-      return jsonResponse(request, 200, { ok: true, ticket, ghLogin: ghUser.login, expiresAt });
+      return jsonResponse(request, 200, {
+        ok: true,
+        ticket,
+        ghLogin: ghUser.login,
+        isAdmin: Boolean(ghUser.isAdmin),
+        isHuiyeol: Boolean(ghUser.isAdmin),
+        expiresAt
+      });
     }
 
     if (url.pathname === "/internal/verify-ws-token" && request.method === "GET") {
       const token = String(url.searchParams.get("gt") || "").trim();
       const wid = sanitizeWorldId(url.searchParams.get("world") || "main");
       const nowMs = Date.now();
+      if (wid !== "main" && this.isWorldReadOnly()) {
+        const reg = this.sql.exec("SELECT 1 FROM personal_worlds WHERE world_id = ?", wid).toArray()[0];
+        if (!reg) {
+          return jsonResponse(request, 503, { ok: false, error: "월드 이관 작업 중 새 개인 월드를 생성할 수 없습니다." });
+        }
+      }
       if (token.startsWith("gst_")) {
         const row = this.sql
           .exec("SELECT name, email, affiliation, expires_at, revoked FROM guest_sessions WHERE token = ?", token)
@@ -1673,12 +1910,14 @@ export class WorldRoom extends DurableObject {
         if (!row || row.revoked || row.expires_at <= nowMs) {
           return jsonResponse(request, 401, { ok: false, error: "방문자 임시 세션이 만료되었거나 차단되었습니다." });
         }
-        this.sql.exec(
-          "UPDATE visitor_logs SET last_seen_at = ?, world_id = ? WHERE email = ?",
-          nowMs,
-          wid,
-          row.email
-        );
+        if (!this.isWorldReadOnly()) {
+          this.sql.exec(
+            "UPDATE visitor_logs SET last_seen_at = ?, world_id = ? WHERE email = ?",
+            nowMs,
+            wid,
+            row.email
+          );
+        }
         const displayName = row.affiliation ? `${row.name} (${row.affiliation})` : row.name;
         const guestOwnerKey = await hashGuestOwnerKey(row.email);
         return jsonResponse(request, 200, {
@@ -1710,10 +1949,10 @@ export class WorldRoom extends DurableObject {
     }
 
     if (url.pathname === "/api/guest-logs" && request.method === "GET") {
-      const ghUser = await verifyGithubBearer(request);
+      const ghUser = await verifyGithubBearer(request, this.env);
       if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
       if (!ghUser.isAdmin) {
-        return jsonResponse(request, 403, { error: "방문자 기록은 관리자(이희열)만 조회할 수 있습니다." });
+        return jsonResponse(request, 403, { error: "방문자 기록은 관리자만 조회할 수 있습니다." });
       }
       const nowMs = Date.now();
       const rows = this.sql
@@ -1747,7 +1986,10 @@ export class WorldRoom extends DurableObject {
     }
 
     if (url.pathname === "/api/guest-logs" && request.method === "POST") {
-      const ghUser = await verifyGithubBearer(request);
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
+      }
+      const ghUser = await verifyGithubBearer(request, this.env);
       if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
       if (!ghUser.isAdmin) {
         return jsonResponse(request, 403, { error: "관리자만 방문자 기록을 관리할 수 있습니다." });
@@ -1757,6 +1999,9 @@ export class WorldRoom extends DurableObject {
         data = await request.json();
       } catch (_) {
         return jsonResponse(request, 400, { error: "Invalid JSON" });
+      }
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
       }
       const act = String((data && data.action) || "").trim();
       if (act === "revoke") {
@@ -1807,7 +2052,10 @@ export class WorldRoom extends DurableObject {
     }
 
     if (url.pathname === "/api/member-links" && request.method === "POST") {
-      const ghUser = await verifyGithubBearer(request);
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
+      }
+      const ghUser = await verifyGithubBearer(request, this.env);
       if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
       let data = null;
       try {
@@ -1815,12 +2063,15 @@ export class WorldRoom extends DurableObject {
       } catch (_) {
         return jsonResponse(request, 400, { error: "Invalid JSON" });
       }
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
+      }
       const act = String((data && data.action) || "link").trim();
       const memberName = String((data && data.memberName) || "").trim();
 
       if (act === "unlink") {
         if (!ghUser.isAdmin) {
-          return jsonResponse(request, 403, { error: "연동 해제는 관리자(이희열)만 가능합니다." });
+          return jsonResponse(request, 403, { error: "연동 해제는 관리자만 가능합니다." });
         }
         if (!OFFICIAL_MEMBER_SET.has(memberName)) {
           return jsonResponse(request, 400, { error: "등록된 연구실 멤버 이름이 아닙니다." });
@@ -1886,6 +2137,9 @@ export class WorldRoom extends DurableObject {
       });
     }
     if (url.pathname === "/api/worlds" && request.method === "POST") {
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
+      }
       const ticket = String(request.headers.get("X-YHIH-Ticket") || url.searchParams.get("gt") || "").trim();
       const verified = await this.verifyLocalTicket(ticket);
       if (!verified.ok) {
@@ -1893,6 +2147,9 @@ export class WorldRoom extends DurableObject {
       }
       let data = null;
       try { data = await request.json(); } catch (_) { return jsonResponse(request, 400, { error: "Invalid JSON" }); }
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
+      }
       const wid = sanitizeWorldId(data && data.worldId);
       if (wid === "main") return jsonResponse(request, 400, { error: "Invalid personal worldId" });
       const widSlug = wid.replace(/^home-/, "");
@@ -1939,6 +2196,10 @@ export class WorldRoom extends DurableObject {
       const verifiedGhLogin = request.headers.get("X-YHIH-Auth-Gh") || "";
       const verifiedName = decodeURIComponent(request.headers.get("X-YHIH-Auth-Name") || "");
       const verifiedOwnerKey = request.headers.get("X-YHIH-Auth-OwnerKey") || "";
+      const verifiedIsAdmin = authKind === "github" && (
+        request.headers.get("X-YHIH-Auth-Admin") === "1" ||
+        isAdminIdentity(verifiedName, verifiedGhLogin, this.env)
+      );
       const ipHash = request.headers.get("X-YHIH-IP-Hash") || "unknown";
       const incomingAuth = { authKind, verifiedGhLogin, verifiedOwnerKey };
 
@@ -2009,11 +2270,15 @@ export class WorldRoom extends DurableObject {
         verifiedGhLogin,
         verifiedName,
         verifiedOwnerKey,
+        verifiedIsAdmin,
         ipHash,
         imgRef
       });
 
-      server.send(JSON.stringify(this.buildInitPayload(cid, { omitInlineImages: imgRef })));
+      server.send(JSON.stringify({
+        ...this.buildInitPayload(cid, { omitInlineImages: imgRef }),
+        yourIsAdmin: Boolean(verifiedIsAdmin)
+      }));
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -2132,7 +2397,10 @@ export class WorldRoom extends DurableObject {
     }
 
     if (url.pathname === "/api/metalab-booths" && request.method === "POST") {
-      const ghUser = await verifyGithubBearer(request);
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
+      }
+      const ghUser = await verifyGithubBearer(request, this.env);
       if (!ghUser.ok) return jsonResponse(request, ghUser.status, { error: ghUser.error });
       let data = null;
       try {
@@ -2182,6 +2450,9 @@ export class WorldRoom extends DurableObject {
       const itemsJson = JSON.stringify(cleanItems);
       if (itemsJson.length > 1500000) {
         return jsonResponse(request, 413, { error: "부스 총 데이터 용량이 너무 큽니다(최대 1.5MB). 일부 이미지 크기를 줄여 주세요." });
+      }
+      if (this.isWorldReadOnly()) {
+        return jsonResponse(request, 503, { error: "월드 이관 작업 중 읽기 전용 상태입니다." });
       }
       this.sql.exec(
         "INSERT OR REPLACE INTO metalab_booths (booth_id, items_json, note, owners_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -2242,7 +2513,10 @@ export class WorldRoom extends DurableObject {
         verifiedName,
         verifiedOwnerKey,
         isGuest: authKind !== "github",
-        isAdmin: authKind === "github" && isAdminIdentity(verifiedName, verifiedGhLogin)
+        isAdmin: authKind === "github" && (
+          request.headers.get("X-YHIH-Auth-Admin") === "1" ||
+          isAdminIdentity(verifiedName, verifiedGhLogin, this.env)
+        )
       };
       const { status, body } = await this.handleAction(
         data && typeof data === "object" ? data : {},
@@ -2608,7 +2882,13 @@ export class WorldRoom extends DurableObject {
       (authSource && authSource.verifiedOwnerKey) ||
       (verifiedGh ? normKey(verifiedGh) : "");
     const verifiedIsGuest = verifiedKind ? verifiedKind !== "github" : !verifiedGh;
-    const verifiedIsAdmin = !verifiedIsGuest && isAdminIdentity(verifiedName, verifiedGh);
+    const verifiedIsAdmin = !verifiedIsGuest && Boolean(
+      (authSource && (authSource.isAdmin === true || authSource.verifiedIsAdmin === true)) ||
+      isAdminIdentity(verifiedName, verifiedGh, this.env)
+    );
+    if (this.isWorldReadOnly() && action !== "join" && action !== "move" && action !== "list_snapshots" && action !== "leave") {
+      return { status: 503, body: { error: "월드 이관 작업 중 읽기 전용 상태입니다." } };
+    }
     const actorGh = verifiedIsGuest ? "" : verifiedGh;
     const actorName = (
       (currentPlayer && currentPlayer.name) ||
@@ -3456,8 +3736,7 @@ export default {
     if (url.pathname === "/api/race-status" && request.method === "GET") {
       const roomRaw = String(url.searchParams.get("room") || "lab1").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lab1";
       const stub = env.WORLD_ROOM.getByName(`race-${roomRaw}`);
-      const fwdHeaders = new Headers(request.headers);
-      fwdHeaders.delete("X-YHIH-DO-World");
+      const fwdHeaders = stripInternalHeaders(request.headers);
       return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
     if (url.pathname === "/ws-race") {
@@ -3467,8 +3746,7 @@ export default {
       }
       const roomRaw = String(url.searchParams.get("room") || "lobby").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "lobby";
       const stub = env.WORLD_ROOM.getByName(`race-${roomRaw}`);
-      const fwdHeaders = new Headers(request.headers);
-      fwdHeaders.delete("X-YHIH-DO-World");
+      const fwdHeaders = stripInternalHeaders(request.headers);
       const ipHash = await hashIpAddr(request.headers.get("CF-Connecting-IP") || "");
       fwdHeaders.set("X-YHIH-IP-Hash", ipHash);
       return stub.fetch(new Request(request, { headers: fwdHeaders }));
@@ -3485,12 +3763,26 @@ export default {
       url.pathname === "/api/metalab-booths"
     ) {
       const stub = env.WORLD_ROOM.getByName("main-311");
-      const fwdHeaders = new Headers(request.headers);
-      fwdHeaders.delete("X-YHIH-DO-World");
+      const fwdHeaders = stripInternalHeaders(request.headers);
       if (url.pathname === "/api/google-login") {
         const ipHash = await hashIpAddr(request.headers.get("CF-Connecting-IP") || "");
         fwdHeaders.set("X-YHIH-IP-Hash", ipHash);
       }
+      return stub.fetch(new Request(request, { headers: fwdHeaders }));
+    }
+    if (
+      url.pathname === "/api/admin/freeze" ||
+      url.pathname === "/api/admin/export" ||
+      url.pathname === "/api/admin/import"
+    ) {
+      const rawWorld = String(url.searchParams.get("world") || "main").trim();
+      const wid = sanitizeWorldId(rawWorld);
+      if (rawWorld !== "main" && rawWorld !== "main-311" && wid !== rawWorld) {
+        return jsonResponse(request, 400, { error: `Invalid target world parameter: ${rawWorld}` });
+      }
+      const stub = env.WORLD_ROOM.getByName(wid === "main" ? "main-311" : wid);
+      const fwdHeaders = stripInternalHeaders(request.headers);
+      fwdHeaders.set("X-YHIH-DO-World", wid);
       return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
     if (url.pathname === "/ws") {
@@ -3507,17 +3799,18 @@ export default {
       );
       if (!verifyRes.ok) {
         const errBody = await verifyRes.json().catch(() => ({ error: "세션이 만료되었습니다." }));
-        return jsonResponse(request, 401, errBody);
+        return jsonResponse(request, verifyRes.status || 401, errBody);
       }
       const verified = await verifyRes.json();
       const ipHash = await hashIpAddr(request.headers.get("CF-Connecting-IP") || "");
-      const fwdHeaders = new Headers(request.headers);
+      const fwdHeaders = stripInternalHeaders(request.headers);
       fwdHeaders.set("X-YHIH-DO-World", wid);
       fwdHeaders.set("X-YHIH-Auth-Kind", String(verified.kind || "guest"));
       fwdHeaders.set("X-YHIH-Auth-Token", gt);
       fwdHeaders.set("X-YHIH-Auth-Gh", String(verified.ghLogin || ""));
       fwdHeaders.set("X-YHIH-Auth-Name", encodeURIComponent(String(verified.name || "Guest")));
       fwdHeaders.set("X-YHIH-Auth-OwnerKey", String(verified.ownerKey || ""));
+      fwdHeaders.set("X-YHIH-Auth-Admin", verified.isAdmin ? "1" : "0");
       fwdHeaders.set("X-YHIH-IP-Hash", ipHash);
       const doName = wid === "main" ? "main-311" : wid;
       const stub = env.WORLD_ROOM.getByName(doName);
@@ -3535,22 +3828,23 @@ export default {
       );
       if (!verifyRes.ok) {
         const errBody = await verifyRes.json().catch(() => ({ error: "세션이 만료되었습니다." }));
-        return jsonResponse(request, 401, errBody);
+        return jsonResponse(request, verifyRes.status || 401, errBody);
       }
       const verified = await verifyRes.json();
-      const fwdHeaders = new Headers(request.headers);
+      const fwdHeaders = stripInternalHeaders(request.headers);
       fwdHeaders.set("X-YHIH-DO-World", wid);
       fwdHeaders.set("X-YHIH-Auth-Kind", String(verified.kind || "guest"));
       fwdHeaders.set("X-YHIH-Auth-Gh", String(verified.ghLogin || ""));
       fwdHeaders.set("X-YHIH-Auth-Name", encodeURIComponent(String(verified.name || "Guest")));
       fwdHeaders.set("X-YHIH-Auth-OwnerKey", String(verified.ownerKey || ""));
+      fwdHeaders.set("X-YHIH-Auth-Admin", verified.isAdmin ? "1" : "0");
       const stub = env.WORLD_ROOM.getByName(wid === "main" ? "main-311" : wid);
       return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }
     if (url.pathname === "/api/state" || url.pathname === "/api/prop-image") {
       const wid = sanitizeWorldId(url.searchParams.get("world") || "main");
       const stub = env.WORLD_ROOM.getByName(wid === "main" ? "main-311" : wid);
-      const fwdHeaders = new Headers(request.headers);
+      const fwdHeaders = stripInternalHeaders(request.headers);
       fwdHeaders.set("X-YHIH-DO-World", wid);
       return stub.fetch(new Request(request, { headers: fwdHeaders }));
     }

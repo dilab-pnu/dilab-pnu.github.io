@@ -5,7 +5,7 @@
 // - Preserves Hangar Door, Pikmin Companion Squad (R/F/Q), Lab HUD sync, Radar Minimap, and Dream Wake sequence
 
 (function () {
-  const WORKER_ORIGIN = "https://yhih-multiplayer.core-deck.workers.dev";
+  const WORKER_ORIGIN = String((window.DILAB_CONFIG && window.DILAB_CONFIG.yhihApiOrigin) || "").replace(/\/+$/, "");
   const BOOTH_COORDS = {
     kg:    { x:  4.2, z:  8.5, side:  1, accent: "#005a9c", objId: "zone_kg" },
     robot: { x: -4.2, z:  4.5, side: -1, accent: "#ea580c", objId: "zone_robot" },
@@ -369,6 +369,7 @@
     let currentGhUser = null;
 
     async function loadServerBooths() {
+      if (!WORKER_ORIGIN) return;
       try {
         const res = await fetch(`${WORKER_ORIGIN}/api/metalab-booths`, { cache: "no-store" });
         if (disposed || !res.ok) return;
@@ -410,12 +411,26 @@
           const lk = core.normKey(u.login);
           const linkedName = (core.memberLinkCache && core.memberLinkCache.byLogin && core.memberLinkCache.byLogin[lk]) || "";
           const resolvedMember = typeof core.resolveLinkedMember === "function" ? core.resolveLinkedMember(u.login, u.name) : null;
+          let serverIsAdmin = false;
+          if (WORKER_ORIGIN) {
+            try {
+              const tRes = await fetch(`${WORKER_ORIGIN}/api/ws-ticket`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${tok}` }
+              });
+              if (tRes.ok) {
+                const tj = await tRes.json().catch(() => null);
+                serverIsAdmin = Boolean(tj && (tj.isAdmin || tj.isHuiyeol));
+              }
+            } catch (_) {}
+          }
+          if (disposed) return;
           currentGhUser = {
             login: String(u.login),
             name: String(u.name || u.login),
             linkedMemberName: linkedName,
             linkedMember: resolvedMember,
-            isAdmin: lk === "polar2251"
+            isAdmin: serverIsAdmin
           };
           if (playerAv) {
             const displayLabel = linkedName || (resolvedMember && resolvedMember.nameKo) || core.getStoredPlayerName() || u.login;
@@ -1303,6 +1318,10 @@
       beSaveBtn.addEventListener("click", async () => {
         beSaveBtn.blur();
         const tok = core.getStoredAuthToken();
+        if (!WORKER_ORIGIN) {
+          beStatus.textContent = L("서버 API 주소가 설정되지 않았습니다.", "Server API origin is not configured.");
+          return;
+        }
         if (!tok || !canCurrentUserEditBooth(activeBoothId)) return;
         const bdata = boothDataMap.get(activeBoothId);
         beStatus.textContent = L("서버에 저장 중...", "Saving to server...");

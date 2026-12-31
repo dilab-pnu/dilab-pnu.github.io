@@ -37,6 +37,15 @@ import {
   teleportPlayer
 } from "../../your-home-is-here/src/core/physics.js";
 import { createYhihState, dispatch, getActiveSlot, getPropById } from "../../your-home-is-here/src/core/state.js";
+import { createInteractions } from "../../your-home-is-here/src/input/interactions.js";
+import {
+  buildWsUrl,
+  createActionTransport,
+  createNetClient,
+  resolveOrigins
+} from "../../your-home-is-here/src/net/client.js";
+import { loadAdminVisitorLogs, renderMemberLinkBox } from "../../your-home-is-here/src/ui/auth-ui.js";
+import { createModals } from "../../your-home-is-here/src/ui/modals.js";
 
 const PROP_DEFS = {
   desk: { name: "책상", halfX: 0.8, halfZ: 0.4, height: 0.75 },
@@ -751,4 +760,486 @@ test("YHIH core: client world layout matches workers/shared/world-layout.js", ()
   for (const raw of [undefined, null, "", "main", "MAIN-311", "home-", "home-alice", " Home-Al!ce ", "elsewhere", `home-${"a".repeat(60)}`]) {
     assert.equal(clientLayout.sanitizeWorldId(raw), workerLayout.sanitizeWorldId(raw), String(raw));
   }
+});
+
+// ---------------------------------------------------------------------------
+// Whole client: 22 modules, network, UI and input
+// ---------------------------------------------------------------------------
+
+test("YHIH client: all 22 modules are layered, acyclic and free of hard-coded services", () => {
+  const SRC = "your-home-is-here/src";
+  const files = listJsFilesRecursive(SRC);
+  assert.deepEqual(files.map((file) => file.slice(SRC.length + 1)), [
+    "core/permissions.js", "core/physics.js", "core/state.js", "core/world-data.js",
+    "data/constants.js", "data/world-layout.js",
+    "engine.js", "index.js",
+    "input/controls.js", "input/interactions.js",
+    "net/client.js", "net/sync.js",
+    "render/campus.js", "render/chunks.js", "render/effects.js", "render/entities.js",
+    "render/environment.js", "render/materials.js", "render/scene.js",
+    "ui/auth-ui.js", "ui/hud.js", "ui/modals.js"
+  ]);
+
+  const layerOf = (file) => file.slice(SRC.length + 1).split("/")[0];
+  const pureLayers = ["data", "core"];
+  const allowed = {
+    "data": ["data"],
+    "core": pureLayers,
+    "engine.js": [],
+    "render": [...pureLayers, "engine.js", "render"],
+    "input": pureLayers,
+    "net": pureLayers,
+    "ui": pureLayers,
+    "index.js": [...pureLayers, "engine.js", "render", "input", "net", "ui"]
+  };
+  const forbidden = [
+    /\?v=/, /polar2251/, /workers\.dev/, /pages\.dev/, /\bimport\s*\(/, /DILAB_CONFIG\s*=/,
+    /ALLOWED_HUIYEOL_KEYS/, /_preferDesktopAA/, /findRoomXZFloor/, /getNaturalTreeBlockAt/, /healSavedBuildingDiff/
+  ];
+  const importsOf = new Map();
+  for (const file of files) {
+    const source = readRepoFile(file);
+    for (const token of forbidden) assert.doesNotMatch(source, token, file);
+    const specifiers = [...source.matchAll(/^(?:import|export)\b[^;"]*?(?:\bfrom\s*)?"([^"]+)";/gm)].map((m) => m[1]);
+    assert.equal(specifiers.length, (source.match(/^import\b/gm) || []).length, `${file}: every import is recognised`);
+    const targets = specifiers.map((specifier) => path.posix.join(path.posix.dirname(file), specifier));
+    for (const target of targets) {
+      assert.ok(files.includes(target), `${file} imports unknown module ${target}`);
+      assert.ok(allowed[layerOf(file)].includes(layerOf(target)), `${file} must not import ${target}`);
+    }
+    importsOf.set(file, targets);
+  }
+
+  const finished = new Set();
+  const visit = (file, trail) => {
+    assert.ok(!trail.includes(file), `Import cycle: ${[...trail, file].join(" -> ")}`);
+    if (finished.has(file)) return;
+    importsOf.get(file).forEach((target) => visit(target, [...trail, file]));
+    finished.add(file);
+  };
+  visit(`${SRC}/index.js`, []);
+  assert.deepEqual([...finished].sort(), files, "index.js reaches every module");
+});
+
+test("YHIH client: every named import exists in the module it comes from", () => {
+  const SRC = "your-home-is-here/src";
+  const splitNames = (list) => list.split(",").map((name) => name.trim()).filter(Boolean);
+  const exportsOf = (file) => {
+    const block = readRepoFile(file).match(/^export \{([^}]*)\};/m);
+    assert.ok(block, `${file} ends with an export list`);
+    return splitNames(block[1]).map((name) => name.split(/\s+as\s+/).at(-1));
+  };
+  let checked = 0;
+  for (const file of listJsFilesRecursive(SRC)) {
+    for (const [, names, specifier] of readRepoFile(file).matchAll(/^import \{([^}]*)\} from "([^"]+)";/gm)) {
+      const target = path.posix.join(path.posix.dirname(file), specifier);
+      const available = exportsOf(target);
+      for (const name of splitNames(names)) {
+        assert.ok(available.includes(name.split(/\s+as\s+/)[0]), `${file}: ${target} has no export ${name}`);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 100);
+});
+
+// Replaces browser globals for one test and puts the originals back afterwards.
+function stubGlobals(t, stubs) {
+  for (const [name, value] of Object.entries(stubs)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else delete globalThis[name];
+    });
+  }
+}
+
+function createStorage(initial = {}) {
+  const items = new Map(Object.entries(initial));
+  return {
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => { items.set(key, String(value)); },
+    removeItem: (key) => { items.delete(key); }
+  };
+}
+
+// The part of a DOM element that the UI modules use.
+function createFakeElement(tagName = "div") {
+  const classes = new Set();
+  const listeners = [];
+  let text = "";
+  const el = {
+    tagName: tagName.toUpperCase(),
+    children: [],
+    style: {},
+    value: "",
+    disabled: false,
+    classList: {
+      add: (name) => { classes.add(name); },
+      remove: (name) => { classes.delete(name); },
+      contains: (name) => classes.has(name),
+      toggle: (name, force = !classes.has(name)) => { classes[force ? "add" : "delete"](name); }
+    },
+    get textContent() { return text + el.children.map((child) => child.textContent).join(""); },
+    set textContent(value) {
+      el.children = [];
+      text = String(value);
+    },
+    set innerHTML(value) { el.textContent = value; },
+    appendChild: (child) => { el.children.push(child); },
+    setAttribute() {},
+    removeAttribute() {},
+    focus() {},
+    blur() {},
+    addEventListener: (type, handler) => { listeners.push({ type, handler }); },
+    fire: (type) => Promise.all(
+      listeners.filter((l) => l.type === type).map((l) => l.handler({ target: el, stopPropagation() {}, preventDefault() {} }))
+    )
+  };
+  return el;
+}
+
+// Every id resolves to an element; windows and overlays start closed, as in index.html.
+function createFakeDocument() {
+  const byId = new Map();
+  return {
+    createElement: createFakeElement,
+    getElementById(id) {
+      if (!byId.has(id)) {
+        const el = createFakeElement();
+        if (/-(modal|overlay|card)$/.test(id)) el.classList.add("hidden");
+        byId.set(id, el);
+      }
+      return byId.get(id);
+    }
+  };
+}
+
+const jsonResponse = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+
+test("YHIH net: service origins come from the config and the action transport settles every request", async (t) => {
+  const config = { yhihApiOrigin: "https://mp.example/", oauthApiOrigin: "https://oauth.example/" };
+  const origins = resolveOrigins(config, { hostname: "lab.example", search: "" });
+  assert.equal(origins.mpWorkerOrigin, "https://mp.example");
+  assert.equal(origins.mpWsOrigin, "wss://mp.example");
+  assert.equal(origins.githubOAuthRelay, "https://oauth.example");
+  assert.equal(origins.useWsMultiplayer, true);
+  assert.equal(resolveOrigins(config, { hostname: "localhost", search: "" }).useWsMultiplayer, false);
+  assert.equal(resolveOrigins(config, { hostname: "localhost", search: "?mp=ws" }).useWsMultiplayer, true);
+  assert.equal(resolveOrigins(undefined, { hostname: "lab.example", search: "" }).mpWorkerOrigin, "");
+
+  assert.equal(
+    buildWsUrl({ wsOrigin: "wss://mp.example/", clientId: "c 1", worldId: "home-alice", ticket: "a&b" }),
+    "wss://mp.example/ws?cid=c%201&world=home-alice&gt=a%26b&imgRef=1"
+  );
+  assert.equal(buildWsUrl({ wsOrigin: "wss://mp.example", ticket: "" }), "");
+
+  const posted = [];
+  stubGlobals(t, {
+    WebSocket: { OPEN: 1 },
+    fetch: async (url, init) => {
+      posted.push({ url, init });
+      return jsonResponse({ ok: true });
+    }
+  });
+  const sent = [];
+  let socket = { readyState: 1, send: (data) => sent.push(JSON.parse(data)) };
+  const transport = createActionTransport({
+    getClientId: () => "me",
+    useWsMultiplayer: true,
+    getWs: () => socket,
+    getWsAuthTicket: () => "ticket",
+    mpWorkerOrigin: "https://mp.example",
+    getWorldId: () => "main"
+  });
+
+  const answered = transport.postAction({ action: "block" });
+  assert.equal(transport.handleAckMessage({ type: "ack", reqId: sent[0].reqId, ok: false, status: 403, data: { error: "no" } }), true);
+  const refusal = await answered;
+  assert.deepEqual([refusal.ok, refusal.status, await refusal.json()], [false, 403, { error: "no" }]);
+
+  assert.equal((await transport.postAction({ action: "move", x: 1 })).ok, true);
+  assert.equal(transport.getPendingCount(), 0, "Pose packets do not wait for an ack");
+  const dropped = transport.postAction({ action: "chat", text: "hi" });
+  transport.clearPending("월드 전환");
+  assert.equal((await dropped).status, 503);
+
+  socket = null;
+  assert.equal(await transport.postAction({ action: "move", x: 2 }), null, "Pose packets never use HTTP");
+  assert.equal((await transport.postAction({ action: "chat", text: "hi" })).ok, true);
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].url, "https://mp.example/api/action?world=main");
+  assert.equal(posted[0].init.headers["X-YHIH-Ticket"], "ticket");
+});
+
+test("YHIH net: one login per token opens one socket, and an old world's socket is ignored", async (t) => {
+  const requests = [];
+  const sockets = [];
+  class FakeWebSocket {
+    static OPEN = 1;
+    constructor(url) {
+      this.url = url;
+      this.readyState = 1;
+      this.sent = [];
+      sockets.push(this);
+    }
+    send(data) { this.sent.push(data); }
+    close() { this.readyState = 3; }
+  }
+  const localStorage = createStorage();
+  stubGlobals(t, {
+    localStorage,
+    window: {
+      location: { hostname: "lab.example", search: "", origin: "https://lab.example" },
+      DILAB_CONFIG: { yhihApiOrigin: "https://mp.example", oauthApiOrigin: "https://oauth.example" },
+      localStorage,
+      sessionStorage: createStorage(),
+      addEventListener() {}
+    },
+    BroadcastChannel: undefined,
+    WebSocket: FakeWebSocket,
+    fetch: async (url) => {
+      requests.push(url);
+      if (url.endsWith("/user")) return jsonResponse({ login: "alice", name: "Alice" });
+      return jsonResponse({ ok: true, ticket: "t1", isAdmin: false });
+    }
+  });
+  const state = createYhihState({ clientId: "me" });
+  const messages = [];
+  const net = createNetClient({
+    clientId: "me",
+    signal: new AbortController().signal,
+    timers: { after: () => 1, every: () => 1, cancel() {} },
+    getState: () => state,
+    dispatch: (action) => { dispatch(state, action); },
+    onMessage: (msg) => messages.push(msg),
+    onStatusChange() {},
+    onIdentityChange() {},
+    onLoggedIn() {},
+    onSessionLost() {},
+    showToast() {},
+    setGoogleStatus() {}
+  });
+
+  // The popup message, the storage event and the poll can report the same login at once.
+  const logins = await Promise.all([1, 2, 3].map(() => net.authenticateGitHubToken("tok")));
+  assert.deepEqual(logins, [true, true, true]);
+  assert.equal(await net.authenticateGitHubToken("tok"), true);
+  assert.deepEqual(requests, ["https://api.github.com/user", "https://mp.example/api/ws-ticket"]);
+  assert.equal(sockets.length, 1);
+  assert.equal(state.authState.ghLogin, "alice");
+  assert.equal(state.authState.isGuest, false);
+  assert.equal(net.hasVerifiedAccess(), true);
+
+  const [mainSocket] = sockets;
+  mainSocket.onmessage({ data: JSON.stringify({ type: "init" }) });
+  assert.equal(net.isConnected(), true);
+  assert.equal(messages.length, 1);
+
+  dispatch(state, { type: "world/switch", worldId: "home-alice" });
+  net.reconnectForWorld();
+  assert.equal(mainSocket.readyState, 3);
+  assert.equal(sockets.length, 2);
+  assert.match(sockets[1].url, /world=home-alice&gt=t1/);
+  mainSocket.onmessage({ data: JSON.stringify({ type: "init" }) });
+  mainSocket.onclose({ code: 1000 });
+  assert.equal(messages.length, 1, "A late message of the previous world is dropped");
+  assert.equal(sockets.length, 2);
+
+  net.dispose();
+  assert.deepEqual(JSON.parse(sockets[1].sent.at(-1)), { cid: "me", action: "leave" });
+  assert.equal(sockets[1].readyState, 3);
+});
+
+test("YHIH auth UI: only the latest visitor-log request fills the list, and the roster size is counted", async (t) => {
+  stubGlobals(t, {
+    document: createFakeDocument(),
+    window: {
+      YHIHCore: {
+        OFFICIAL_LAB_ROSTER: [{ nameKo: "가", nameEn: "A" }, { nameKo: "나", nameEn: "B" }],
+        memberLinkCache: { byMember: { "나": "bob" } },
+        getLinkedMemberName: () => ""
+      }
+    }
+  });
+  const pending = [];
+  const ctx = {
+    authState: makeState("admin").authState,
+    visitorLogsBody: createFakeElement(),
+    visitorLogsSummary: createFakeElement(),
+    readToken: () => "tok",
+    fetchLogs: () => new Promise((resolve) => { pending.push(resolve); }),
+    postLogAction: async () => jsonResponse({ ok: true }),
+    showToast() {}
+  };
+  const logsWith = (name) => jsonResponse({ ok: true, totalVisitors: 1, totalVisits: 1, logs: [{ id: 1, name, email: "v@example.org" }] });
+  const loads = [loadAdminVisitorLogs(ctx), loadAdminVisitorLogs(ctx)];
+  pending[1](logsWith("newer"));
+  pending[0](logsWith("older"));
+  await Promise.all(loads);
+  assert.equal(ctx.visitorLogsBody.children.length, 1);
+  assert.match(ctx.visitorLogsBody.textContent, /newer/);
+  assert.doesNotMatch(ctx.visitorLogsBody.textContent, /older/);
+
+  await loadAdminVisitorLogs({ ...ctx, authState: makeState("alice").authState });
+  assert.equal(pending.length, 2, "Members cannot request the visitor log");
+
+  const memberLinkSelect = createFakeElement("select");
+  renderMemberLinkBox({
+    authState: makeState("alice").authState,
+    memberLinkBox: createFakeElement(),
+    memberLinkSelect
+  });
+  assert.match(memberLinkSelect.children[0].textContent, /2명/);
+  assert.deepEqual(memberLinkSelect.children.map((opt) => opt.disabled), [false, false, true]);
+});
+
+test("YHIH modals: the display editor follows its prop by id, and a reset needs the typed confirmation", async (t) => {
+  const document = createFakeDocument();
+  const byId = document.getElementById;
+  let typed = null;
+  const localStorage = createStorage();
+  stubGlobals(t, {
+    document,
+    localStorage,
+    window: { prompt: () => typed, YHIHProps: { isAllowedScreenImageUrl: () => true } }
+  });
+  const state = makeHome("alice");
+  const toasts = [];
+  const posted = [];
+  const modals = createModals({
+    signal: new AbortController().signal,
+    timers: { after: () => 1, cancel() {} },
+    getState: () => state,
+    dispatch: (action) => { toasts.push(...toastsOf(dispatch(state, action).effects)); },
+    postAction: async (payload) => {
+      posted.push(payload);
+      return jsonResponse({ ok: true });
+    },
+    showToast: (text) => toasts.push(text),
+    isPlaying: () => true,
+    isConnected: () => true,
+    OFFLINE_DEV_PREVIEW: false,
+    MP_WORKER_ORIGIN: "",
+    getTicket: () => "",
+    releasePointer() {},
+    relockPointerIfPlaying() {},
+    closeMenus() {},
+    getDisplayImage: () => "",
+    switchWorld() {},
+    getMyPersonalWorldId: () => "home-alice"
+  });
+
+  const tv = { id: "t1", typeId: "tv", x: 5, y: 3, z: 5, rotY: 0, ownerKey: "alice", meta: { screenText: "first" } };
+  putProp(state, "t1", "tv", 5, 3, 5, { ownerKey: "alice", meta: tv.meta });
+  putProp(state, "d1", "desk", 8, 3, 8);
+  modals.openSamtanModal("d1");
+  assert.equal(modals.isSamtanModalOpen(), false, "A desk has no screen");
+  modals.openSamtanModal("t1");
+  assert.equal(modals.isSamtanModalOpen(), true);
+  assert.equal(byId("samtan-input-text").value, "first");
+
+  // A reconnect rebuilds the prop list while the window is open.
+  const before = getPropById(state, "t1");
+  dispatch(state, { type: "world/init", props: [tv] });
+  assert.notEqual(getPropById(state, "t1"), before);
+  modals.syncDisplayModal();
+  assert.equal(modals.isSamtanModalOpen(), true);
+  byId("samtan-input-text").value = "second";
+  await byId("btn-samtan-save").fire("click");
+  assert.equal(getPropById(state, "t1").meta.screenText, "second", "Saving reaches the live prop");
+  assert.equal(modals.isSamtanModalOpen(), false);
+
+  modals.openSamtanModal("t1");
+  dispatch(state, { type: "prop/remoteRemove", id: "t1", cid: "someone" });
+  modals.syncDisplayModal();
+  assert.equal(modals.isSamtanModalOpen(), false, "The window closes with its prop");
+
+  modals.maybeShowPatchNotes();
+  assert.equal(modals.isAnyModalOpen(), true);
+  assert.equal(modals.closeTopModal(), true);
+  assert.equal(modals.closeTopModal(), false);
+  modals.maybeShowPatchNotes();
+  assert.equal(modals.isAnyModalOpen(), false, "Seen notes stay closed");
+
+  const reset = byId("btn-portal-reset-mine");
+  for (const answer of [null, "", "home-bob"]) {
+    typed = answer;
+    await reset.fire("click");
+  }
+  assert.deepEqual(posted, []);
+  typed = "초기화";
+  await reset.fire("click");
+  assert.deepEqual(posted.map((p) => p.action), ["reset"]);
+});
+
+test("YHIH interactions: a held button never repeats a refusal, and personal worlds have no elevator", () => {
+  const setup = (state, hit, elevatorButton = null) => {
+    const log = { toasts: [], actions: [] };
+    let isActive = true;
+    const interactions = createInteractions({
+      getState: () => state,
+      dispatch: (action) => {
+        log.actions.push(action);
+        dispatch(state, action);
+      },
+      showToast: (text) => log.toasts.push(text),
+      playSfx() {},
+      isActive: () => isActive,
+      aim: { getAim: () => ({ hit, prop: null, seat: null }), castRay: () => hit, pickElevatorButton: () => elevatorButton },
+      entities: { cancelHoldDelete() {} },
+      effects: { tryUseHeldTool: () => false, tryAttackRemotePlayer: () => false },
+      campus: { setElevatorDoorState() {} },
+      dialogs: {},
+      setBreakProgress() {},
+      setHoldProgress() {},
+      renderPropActionBar() {},
+      selectInventoryBlock() {}
+    });
+    const hold = (frames) => {
+      for (let i = 1; i <= frames; i++) interactions.update(performance.now() + i * 1000);
+    };
+    const countOf = (type) => log.actions.filter((a) => a.type === type).length;
+    return { interactions, log, hold, countOf, setActive: (value) => { isActive = value; } };
+  };
+
+  const guest = makeState("guest");
+  const floorOf311 = hitTopOf(0, 2, 0);
+  assert.equal(canEditAt(guest, 0, 2, 0, "del").ok, false);
+  const refused = setup(guest, floorOf311);
+  refused.interactions.primaryAction();
+  refused.hold(20);
+  assert.equal(refused.log.toasts.length, 1, "One explanation per press");
+  assert.equal(refused.countOf("block/mine"), 0);
+  refused.interactions.stopMining();
+  refused.interactions.primaryAction();
+  assert.equal(refused.log.toasts.length, 2, "A new press explains again");
+
+  // The ray keeps reporting the block, as it does when the server puts a mined block back.
+  const makeBuilder = () => {
+    const state = makeState("alice");
+    placeInField(state);
+    return state;
+  };
+  const allowed = setup(makeBuilder(), FIELD_CELL_HIT);
+  allowed.interactions.primaryAction();
+  allowed.hold(20);
+  assert.equal(allowed.countOf("block/mine"), 1);
+
+  const interrupted = setup(makeBuilder(), FIELD_CELL_HIT);
+  interrupted.interactions.primaryAction();
+  interrupted.setActive(false);
+  interrupted.hold(1);
+  interrupted.setActive(true);
+  interrupted.hold(5);
+  assert.equal(interrupted.countOf("block/mine"), 0, "Losing the input releases the held button");
+
+  const button = { action: { type: "floor", floor: 2 }, dist: 1 };
+  const inMain = setup(makeState("alice"), null, button);
+  inMain.interactions.primaryAction();
+  assert.equal(inMain.countOf("elevator/call"), 1);
+  const inHome = setup(makeHome("alice"), null, button);
+  inHome.interactions.primaryAction();
+  assert.equal(inHome.countOf("elevator/call"), 0);
 });

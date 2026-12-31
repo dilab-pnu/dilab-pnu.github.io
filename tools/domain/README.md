@@ -32,6 +32,6 @@ python tools/domain/activate_pnu_domain.py --domain dilab.pusan.ac.kr
 1. `dilab.pusan.ac.kr` DNS가 실제로 응답하는지 먼저 검증합니다(미개통 시 중단하여 기존 사이트 보호).
 2. 개통이 확인되면 저장소 루트 `CNAME`을 생성하고 `index.html`의 `canonical` / `og:url` / `og:image`를 `https://dilab.pusan.ac.kr`로 갱신합니다.
 3. 이후 아래 3가지를 확인하면 전환이 완료됩니다:
-   - `workers/dilab-oauth/src/index.js`와 `workers/yhih-multiplayer/src/index.js`의 `ALLOWED_ORIGINS`에 `https://dilab.pusan.ac.kr`이 포함되어 있는지 확인(기본 포함됨).
+   - `workers/dilab-oauth/src/lib/http.js`와 `workers/yhih-multiplayer/src/lib/constants.js`의 `ALLOWED_ORIGINS`에 `https://dilab.pusan.ac.kr`이 포함되어 있는지 확인(기본 포함됨).
    - `js/config.js`의 `siteOrigin`을 `https://dilab.pusan.ac.kr`로 갱신하고 `node tools/stamp.mjs --write` 실행.
    - GitHub Repo Settings → Pages에서 Custom domain 및 **Enforce HTTPS** 활성화, GitHub OAuth App의 Homepage URL을 `https://dilab.pusan.ac.kr/`로 갱신.

@@ -33,12 +33,19 @@
   2. `js/data.js`를 Core 5개 + Lazy 3개 `content/*.json`으로 2-Tier 분리(`js/content-loader.js`로 `window.LAB_DATA` 하위 호환 유지).
   3. 6곳에 중복된 연구실 명단을 `content/people.json` 단일 원천으로 통합(Worker는 권한 필드 제외 화이트리스트 프로젝션 + `POST /api/roster-refresh` 즉시 동기화).
   4. `css/styles.css` 5분할(`tokens`/`site`/`hub`/`admin`/`playground`) 및 `content/games.json` 게임 ON/OFF 레지스트리 도입.
-- **Phase 3 (대형 모듈 경계 분할)**:
-  - `workers/*/src/` 라우트·액션 분할 → `js/admin.js` 탭 경계 분할 → `js/app.js` 라우트 분할 → `your-home-is-here/js/game.js`의 `net`/`auth-ui`/`world-layout` 경계만 선별 추출(물리·청크 메싱 유지) → `tools/tests/` 대상별 분할.
+- **Phase 3 (대형 모듈 경계 분할 — 완료, ADR-08 참조)**:
+  - `workers/*/src/` 라우트·액션 분할 → `src/admin/` 탭 경계 분할 → `src/site/` 라우트 분할(무빌드 Native ESM + `index.html` `importmap`) → `your-home-is-here/js/game.js`의 `world-layout`/`net`/`auth-ui` 3경계 선별 추출(물리·청크 메싱 유지) → `tools/tests/` 도메인별 분할.
 
 ## ADR-07: Phase 2 구현 확정 — 원자 커밋 · 2-Tier JSON · 단일 명단 SSOT · 5분할 CSS
 - **결정**:
   1. **Git Data API 단일 원자 커밋 (`js/admin.js` `window.DILabAdminGit`)**: dirty 도메인 JSON 및 업로드 이미지를 `POST /git/blobs` → `POST /git/trees` → `POST /git/commits` → `PATCH /git/refs/heads/<branch>`(`force: false`) 1커밋으로 반영하며, non-fast-forward 시 dirty 파일 blob SHA 충돌이 없으면 최대 3회 자동 리베이스 재시도한다(진행 중 사용자의 추가 편집·업로드 상태 보존, branch protection `422` 등 HEAD 미변동 오류는 즉시 중단).
   2. **2-Tier 순수 JSON + `js/content-loader.js`**: `js/data.js`를 폐기하고 `content/{site,people,publications,news,research}.json`(Core 5, `<head>` 프리페치 + all-or-nothing `localStorage` 폴백)과 `content/{photos,software,games}.json`(Lazy 3)으로 분리한다. `window.LAB_DATA` 참조를 제자리(in-place) 유지하며, `content/games.json` + `#admin` `게임` 탭으로 플레이그라운드 게임의 공개 ON/OFF와 순서를 제어한다.
   3. **`content/people.json` 단일 명단 SSOT (`workers/shared/roster.js`)**: `WorldRoom`은 생성자 `blockConcurrencyWhile` 안에서 외부 `fetch`를 호출하지 않고 첫 요청 시 lazy single-flight로 `people.json`을 읽어 6키 화이트리스트(`active`, `boothIds`, `faceUv`, `id`, `nameEn`, `nameKo`)만 프로젝션·검증(`>50%` 급감 차단) 후 DO SQLite `meta['roster_cache_v1']`에 캐시한다. `#admin`에서 `people` 저장 직후 `POST /api/roster-refresh`로 GitHub 최신 `people.json`을 즉시 반영하며, 프론트엔드 전 파일에서 개인 GitHub 로그인(`polar2251`) 하드코딩을 제거했다.
-  4. **5분할 라우트 스코프 CSS (`css/{tokens,site,hub,admin,playground}.css`)**: 기존 13,070줄 `css/styles.css`를 `@import` 체인 없이 캐스케이드 순서를 100% 보존해 분리하고, `index.html`은 `tokens.css` + `site.css`만 선로딩(초기 CSS ~241 KB → ~118 KB)하며 `hub`/`admin`/`playground`는 `js/app.js`의 `loadStyleOnce()`로 라우트 진입 시 지연 로드한다.
+  4. **5분할 라우트 스코프 CSS (`css/{tokens,site,hub,admin,playground}.css`)**: 기존 13,070줄 `css/styles.css`를 `@import` 체인 없이 캐스케이드 순서를 100% 보존해 분리하고, `index.html`은 `tokens.css` + `site.css`만 선로딩(초기 CSS ~241 KB → ~118 KB)하며 `hub`/`admin`/`playground`는 `src/site/index.js` *(Phase 2 당시 `js/app.js`)* 의 `loadStyleOnce()`로 라우트 진입 시 지연 로드한다.
+
+## ADR-08: Phase 3 구현 확정 — 무빌드 Native ESM + `importmap` · Worker/Admin/Site/YHIH/Test 경계 분할
+- **결정**:
+  1. **Cloudflare Workers 모듈 분할 (`workers/dilab-oauth/src/` 12모듈, `workers/yhih-multiplayer/src/` 11모듈, `workers/shared/world-layout.js`)**: `dilab-oauth`를 `lib/{http,auth}`, `push/webpush`, `routes/*`(8종)로 분리하고 모든 D1 스키마 초기화 캐시를 `db` 키 `WeakMap`으로 격리한다. `yhih-multiplayer`를 `world-room.js`, `migration.js`, `lib/{constants,auth}`, `routes/http`, `actions/*`(5종)로 분리하고 311동 레이아웃 상수·기하 함수를 `workers/shared/world-layout.js`로 단일화한다.
+  2. **무빌드 Native ESM + `index.html` `<script type="importmap">` (`src/admin/` 13모듈, `src/site/` 16모듈)**: `js/admin.js`(4,582줄)와 `js/app.js`(6,866줄)를 폐기하고 순수 Native ESM으로 전환한다. ESM `import` 문 내부에는 `?v=` 쿼리를 절대 하드코딩하지 않으며, `tools/stamp.mjs`가 `src/**/*.js`를 자동 탐색해 `index.html` 최상단 `<script type="importmap">`과 `src/site/state.js` `ASSET_VER`를 결정론적으로 동기화한다(`identity_gate.test.mjs`가 상대 import URL 해석 및 importmap 선행 배치를 상시 검증).
+  3. **YHIH 3경계 클래식 스크립트 추출 (`your-home-is-here/js/{world-layout,net,auth-ui}.js`)**: `your-home-is-here/`의 경로와 클래식 스크립트 구조(3D 렌더·물리·청크 메싱)를 보존하면서 `YHIHWorldLayout`(Worker `world-layout.js`와 자동 패리티 테스트 검증), `YHIHNet`(WS `reqId` 멀티플렉싱·HTTP 폴백·티켓/세션 API), `YHIHAuthUI`(메뉴/멤버 연동/얼굴 선택/방문자 로그 UI)만 선별 추출한다.
+  4. **테스트 현대화 (`tools/tests/`)**: Node 22 `module.register` 기반 `tools/tests/helpers/cf_workers_runtime.mjs`로 `cloudflare:workers`를 네이티브 스텁해 `vm` 문자열 스플라이싱을 제거하고, 4,900줄 단일 `audit_smoke.test.mjs`를 `workers_oauth`, `workers_yhih`, `site_routes`, `yhih_client` 4개 도메인 스위트(+ `helpers/{repo_sources,yhih_fixtures}.mjs`)로 분할하며 `.github/workflows/ci.yml`에 `src` 문법 검사를 추가한다.

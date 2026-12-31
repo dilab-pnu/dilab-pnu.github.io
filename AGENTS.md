@@ -27,16 +27,16 @@ Follow the invariants below strictly before editing code, config, or workflows.
 | :--- | :--- |
 | `js/config.js` | Single frozen runtime config (`window.DILAB_CONFIG`: org, repo, `publishBranch`, Worker origins) |
 | `content/*.json` + `js/content-loader.js` | 2-Tier pure JSON content (`site`, `people`, `publications`, `news`, `research` Core + `photos`, `software`, `games` Lazy; `content/people.json` is single roster SSOT; excluded from `stamp.mjs` hash inputs) |
-| `css/{tokens,site,hub,admin,playground}.css` | 5 cascade-exact route-scoped stylesheets (`tokens` + `site` eager in `index.html`; `hub`/`admin`/`playground` lazy-loaded on demand in `js/app.js`; zero `@import`) |
-| `js/app.js` | Main public site router, lazy CSS/content loader, i18n, shared `window.DILabAuth` / `window.DILabUtil`, `ASSET_VER` |
-| `js/admin.js`, `js/calendar.js`, `js/board.js` | Lab Members Hub & Web Admin Studio (`#admin` uses Git Data API atomic commits + Games ON/OFF tab + `POST /api/roster-refresh` trigger) |
-| `js/playground3d.js`, `js/race.js`, `your-home-is-here/` | 3D MetaLab, 311 Grand Prix, and Your Home Is Here (128x128 Building 311 digital twin) |
-| `workers/shared/auth.js`, `workers/shared/roster.js` | Pure-ESM GitHub Org role resolver (`resolveRole`, `parseAdminLogins`, `constantTimeEqual`) and `content/people.json` roster projection / booth-auth helpers — zero `cloudflare:*` imports so Node tests import them directly |
-| `workers/dilab-oauth/` | OAuth relay, D1 calendar/board/likes/race/visits, Web Push + 2 crons, complete 10-table `schema.sql`, `wrangler.toml` |
-| `workers/yhih-multiplayer/` | `WorldRoom` Durable Object (SQLite) multiplayer server + dynamic `people.json` roster cache (`POST /api/roster-refresh`) + `MIGRATION_TOKEN`-gated `freeze`/`export`/`import`, `wrangler.toml` |
-| `tools/stamp.mjs` | Zero-dependency deterministic LF-normalized cache stamp tool (`--write` / `--check` / `--print`) |
+| `css/{tokens,site,hub,admin,playground}.css` | 5 cascade-exact route-scoped stylesheets (`tokens` + `site` eager in `index.html`; `hub`/`admin`/`playground` lazy-loaded on demand in `src/site/index.js`; zero `@import`) |
+| `src/site/` | Pure Native ESM public SPA router (`index.js`), shared state/util/auth/i18n/dossier/visitor-logs (`state.js` holds `ASSET_VER`), and 9 route modules under `src/site/routes/` (cache-busted via inline `<script type="importmap">` in `index.html`) |
+| `src/admin/`, `js/calendar.js`, `js/board.js` | Lab Members Hub & modular Native ESM Web Admin Studio (`src/admin/{index,store,auth,github,media}.js` + 8 pluggable `src/admin/tabs/*.js` contracts loaded lazily via `import("../admin/index.js")`) |
+| `js/playground3d.js`, `js/race.js`, `your-home-is-here/` | 3D MetaLab, 311 Grand Prix, and Your Home Is Here (128x128 Building 311 digital twin; classic-script `world-layout.js`, `net.js`, `auth-ui.js` extracted cleanly ahead of `game.js`) |
+| `workers/shared/{auth,roster,world-layout}.js` | Pure-ESM GitHub Org role resolver, `content/people.json` roster projection/booth-auth helpers, and Building 311/campus layout SSOT — zero `cloudflare:*` imports so Workers and Node tests share them directly |
+| `workers/dilab-oauth/` | Modular ESM Worker (`src/index.js`, `src/lib/{http,auth}.js`, `src/push/webpush.js`, 8 `src/routes/*.js`), complete 10-table `schema.sql`, `wrangler.toml` |
+| `workers/yhih-multiplayer/` | Modular ESM `WorldRoom` Durable Object (`src/{index,world-room,migration}.js`, `src/lib/{constants,auth}.js`, `src/routes/http.js`, 5 `src/actions/*.js`), dynamic `people.json` roster cache, `MIGRATION_TOKEN` endpoints, `wrangler.toml` |
+| `tools/stamp.mjs` | Zero-dependency deterministic LF-normalized cache stamp + `index.html` `<script type="importmap">` auto-discovery tool (`--write` / `--check` / `--print`; enforces zero `?v=` in `src/**/*.js` ESM imports) |
 | `tools/migrate/migrate_cloudflare.mjs` | Zero-dependency D1/DO account migration orchestrator (`--dry-run` / `--execute`) |
-| `tools/tests/` | `admin_commit.test.mjs`, `content_schema.test.mjs`, `audit_smoke.test.mjs` (regression & SQLite behavioral suite), and `identity_gate.test.mjs` (hardcode & invariant gates) |
+| `tools/tests/` | Domain-scoped suites (`admin_commit`, `content_schema`, `identity_gate`, `workers_oauth`, `workers_yhih`, `site_routes`, `yhih_client`) + `helpers/` (Node 22 native `cloudflare:workers` stub) |
 
 ---
 

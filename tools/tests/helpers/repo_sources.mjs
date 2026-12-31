@@ -46,6 +46,14 @@ export function readSiteSources() {
   return readWorkerSources("src/site");
 }
 
+export function readMetalabSources() {
+  return readWorkerSources("src/games/metalab");
+}
+
+export function readRaceSources() {
+  return readWorkerSources("src/games/race");
+}
+
 export function readYhihClientSources() {
   return [
     "your-home-is-here/js/world-layout.js",

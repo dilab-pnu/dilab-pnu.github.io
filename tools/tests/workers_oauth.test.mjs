@@ -11,6 +11,8 @@ import {
   readWorkerSources,
   readAdminSources,
   readSiteSources,
+  readMetalabSources,
+  readRaceSources,
   loadFunctionFromSource
 } from "./helpers/repo_sources.mjs";
 
@@ -642,7 +644,7 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
   const calSrc = readRepoFile("js/calendar.js");
   const boardSrc = readRepoFile("js/board.js");
   const adminSrc = readAdminSources();
-  const raceSrc = readRepoFile("js/race.js");
+  const raceSrc = readRaceSources();
 
   assert.match(appSrc, /const AUTH_HUB_KEY = "dilab_hub_session"/);
   assert.match(appSrc, /const AUTH_IDB_NAME = "dilab_auth_store_v1"/);
@@ -833,7 +835,7 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   const manifest = JSON.parse(readRepoFile("manifest.webmanifest"));
   const gameSrc = readRepoFile("your-home-is-here/js/game.js");
   const propsSrc = readRepoFile("your-home-is-here/js/props.js");
-  const raceSrc = readRepoFile("js/race.js");
+  const raceSrc = readRaceSources();
 
   // #1: /ws-race redacts ipHash, excludes replaced sockets, validates Origin, rate-limits & cleans rateBuckets
   const yhihLoaded = await loadYhihWorkerModule();
@@ -976,7 +978,7 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   vm.runInNewContext(readRepoFile("js/config.js"), cfgSandbox);
   assert.equal(Object.isFrozen(cfgSandbox.window.DILAB_CONFIG), true);
   assert.equal(cfgSandbox.window.DILAB_CONFIG.publishBranch, "develop");
-  const pg3dAuthChunk = readRepoFile("js/playground3d.js").match(/async function resolveCurrentGithubIdentity[\s\S]{0,1600}/);
+  const pg3dAuthChunk = readMetalabSources().match(/async function resolveCurrentGithubIdentity[\s\S]{0,1600}/);
   assert.ok(pg3dAuthChunk && pg3dAuthChunk[0].includes("Bearer ${tok}") && !pg3dAuthChunk[0].includes("Bearer ${token}"));
   assert.match(gameSrc, /const MP_WS_ORIGIN =/);
   assert.match(gameSrc, /if \(!wsAuthTicket \|\| !MP_WS_ORIGIN\) return;/);

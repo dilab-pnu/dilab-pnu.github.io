@@ -538,7 +538,7 @@ export function bindDynamicEvents() {
         (async () => {
           await ensureYHIHEngineLoaded();
           if (typeof window.initDILabProctorRace !== "function") {
-            await loadScriptOnce(`js/race.js?v=${ASSET_VER}`);
+            await import("../games/race/index.js");
           }
         })()
           .then(() => {

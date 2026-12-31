@@ -29,7 +29,7 @@
       "enabled": true,
       "playable": true,
       "order": 2,
-      "entryPath": "js/race.js",
+      "entryPath": "src/games/race/index.js",
       "thumb": "assets/pg_game_race.webp",
       "badgeEn": "Multiplayer Kart Racing · Instant AI Play",
       "badgeKo": "실시간 카트 레이싱 · AI 즉시 플레이",

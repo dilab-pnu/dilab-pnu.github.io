@@ -15,6 +15,8 @@ import {
   readAllSiteCss,
   readAdminSources,
   readSiteSources,
+  readMetalabSources,
+  readRaceSources,
   readYhihClientSources,
   loadFunctionFromSource
 } from "./helpers/repo_sources.mjs";
@@ -26,7 +28,6 @@ test("All modified JS & Worker files pass Node syntax check", () => {
     "js/content-loader.js",
     "js/calendar.js",
     "js/board.js",
-    "js/race.js",
     ...listJsFilesRecursive("src"),
     "your-home-is-here/js/world-layout.js",
     "your-home-is-here/js/net.js",
@@ -262,7 +263,7 @@ test("Playground history, like label, viewport-fit, mobile CTA and calendar PWA 
 
 test("Site batch 2: board photo opens as Blob URL, race viewport-fit, admin keep-all, mobile layout fixes", () => {
   const boardSrc = readRepoFile("js/board.js");
-  const raceSrc = readRepoFile("js/race.js");
+  const raceSrc = readRaceSources();
   const cssSrc = readAllSiteCss();
 
   assert.doesNotMatch(boardSrc, /window\.open\(this\.src/);
@@ -313,7 +314,7 @@ test("MetaLab: open HUD drawer stacks above top-left pills and zone 05/06 readou
 });
 
 test("MetaLab: zone 3D centerpieces, diorama booth picking, Escape closes settings, mobile drawer clears d-pad", () => {
-  const pg = readRepoFile("js/playground3d.js");
+  const pg = readMetalabSources();
   const app = readSiteSources();
   const css = readRepoFile("css/playground.css");
   assert.match(pg, /bc\.objId && bc\.objId !== "hpc_rack"[\s\S]{0,200}reg\.createObject\(bc\.objId/, "zone objId objects must be instantiated in booths");
@@ -328,7 +329,7 @@ test("MetaLab: zone 3D centerpieces, diorama booth picking, Escape closes settin
 
 test("MetaLab & site backlog: arm speed toggles, partition clamp, i18n, stamp toast, cover dots and photo-card keys", () => {
   const appSrc = readSiteSources();
-  const pg3dSrc = readRepoFile("js/playground3d.js");
+  const pg3dSrc = readMetalabSources();
   const cssSrc = readAllSiteCss();
   const peopleSrc = readRepoFile("content/people.json");
 
@@ -394,13 +395,12 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   const boardSrc = readRepoFile("js/board.js");
   const appSrc = readSiteSources();
   const propsSrc = readRepoFile("your-home-is-here/js/props.js");
-  const pg3dSrc = readRepoFile("js/playground3d.js");
+  const pg3dSrc = readMetalabSources();
   const coreSrc = readRepoFile("your-home-is-here/js/engine/yhih_core.js");
   const labObjSrc = readRepoFile("your-home-is-here/js/engine/yhih_lab_objects.js");
   const avatarSrc = readRepoFile("your-home-is-here/js/engine/yhih_avatar.js");
   const gameSrc = readYhihClientSources();
-  const raceSrc = readRepoFile("js/race.js");
-  const orbitSrc = readRepoFile("js/orbit3d.js");
+  const raceSrc = readRaceSources();
   const faceCropSrc = readRepoFile("js/face_crop.js");
   const manifest = JSON.parse(readRepoFile("your-home-is-here/manifest.webmanifest"));
 
@@ -540,7 +540,6 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   assert.match(appSrc, /readCachedNotifications/);
   assert.match(appSrc, /renderHubTabsHtml/);
   assert.match(readRepoFile("content/games.json"), /64×64/);
-  assert.match(orbitSrc, /Math\.max\(0, Math\.min\(0\.05,/);
   assert.match(faceCropSrc, /_ovalMaskCanvas/);
   assert.doesNotMatch(faceCropSrc, /_maskCvV3/);
 

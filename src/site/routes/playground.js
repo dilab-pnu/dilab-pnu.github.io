@@ -1397,7 +1397,7 @@ export async function initPlaygroundCanvas() {
   try {
     await ensureYHIHEngineLoaded();
     if (typeof window.initDILabPlayground3D !== "function") {
-      await loadScriptOnce(`js/playground3d.js?v=${ASSET_VER}`);
+      await import("../../games/metalab/index.js");
     }
   } catch (err) {
     if (loadingEl) {

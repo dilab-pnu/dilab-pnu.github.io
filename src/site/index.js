@@ -751,10 +751,6 @@ export function render() {
   if (!isImmersivePg && document.fullscreenElement) {
     document.exitFullscreen?.().catch(() => {});
   }
-  if (runtime.heroCleanupFn) {
-    runtime.heroCleanupFn();
-    runtime.heroCleanupFn = null;
-  }
   if (runtime.pgCleanupFn) {
     runtime.pgCleanupFn();
     runtime.pgCleanupFn = null;

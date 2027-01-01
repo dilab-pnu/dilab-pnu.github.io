@@ -4,16 +4,15 @@ import { state, dom, getLabData } from "./state.js";
 
 export function syncShellTranslations() {
   document.documentElement.lang = state.lang;
-  const ko = state.lang === "ko";
   const LABELS = {
-    home: ko ? "홈" : "Home",
-    members: ko ? "멤버" : "Members",
-    research: ko ? "연구" : "Research",
-    publications: ko ? "논문" : "Publications",
-    software: ko ? "소프트웨어" : "Software",
-    news: ko ? "소식" : "News",
-    photo: ko ? "사진" : "Photo",
-    location: ko ? "위치" : "Location"
+    home: "Home",
+    members: "Members",
+    research: "Research",
+    publications: "Publications",
+    software: "Software",
+    news: "News",
+    photo: "Photo",
+    location: "Location"
   };
   dom.getNavLinks().forEach((link) => {
     const r = link.getAttribute("data-route");

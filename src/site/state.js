@@ -1,6 +1,6 @@
 // Shared site configuration, runtime handles, and SPA UI state (pure Native ESM).
 
-export const ASSET_VER = "e528b2a5";
+export const ASSET_VER = "9ea9fb1b";
 export const OPENALEX_CACHE_KEY = "dilab_openalex_metrics_v1";
 export const OPENALEX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
@@ -32,7 +32,6 @@ export const OFFICIAL_LOGO_DARK_BG_SVG = `<svg xmlns="http://www.w3.org/2000/svg
 export const runtime = {
   pgCleanupFn: null,
   orbCleanupFn: null,
-  heroCleanupFn: null,
   locMapCleanupFn: null,
   revealObserver: null,
   activeDossierMemberId: null,

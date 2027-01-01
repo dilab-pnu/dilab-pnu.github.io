@@ -198,10 +198,10 @@ export function renderLocation() {
   const labPlace = places.find((p) => p.id === "lab") || places[0];
   const officePlace = places.find((p) => p.id === "office") || places[1] || places[0];
   return `
-    <div class="container">
-      <div class="page-header">
-        <h1 class="page-title">Location</h1>
-        <p class="page-desc">${escapeHtml(
+    <div class="container jn jn-page">
+      <div class="jn-pagehead">
+        <h1>Location</h1>
+        <p>${escapeHtml(
           getPageDesc(
             "location",
             ko,
@@ -216,14 +216,14 @@ export function renderLocation() {
           <div class="loc-map-card">
             <div id="loc-leaflet-map" class="loc-leaflet-map" role="region" aria-label="${ko ? "Data Intelligence Lab 위치 지도" : "Data Intelligence Lab Campus Map"}"></div>
             <div class="seg-track loc-map-switcher" role="group" aria-label="${ko ? "건물 선택" : "Select location"}">
-              <button type="button" class="seg-btn active" data-loc-focus="all">${ko ? "전체" : "All"}</button>
+              <button type="button" class="seg-btn active" data-loc-focus="all">All</button>
               <button type="button" class="seg-btn" data-loc-focus="lab">
                 <span class="loc-dot loc-dot-lab" aria-hidden="true"></span>
-                <span>${ko ? "연구실 · 410B" : "Lab · 410B"}</span>
+                <span>Lab · 410B</span>
               </button>
               <button type="button" class="seg-btn" data-loc-focus="office">
                 <span class="loc-dot loc-dot-office" aria-hidden="true"></span>
-                <span>${ko ? "교수님 사무실 · 101" : "PI Office · 101"}</span>
+                <span>PI Office · 101</span>
               </button>
             </div>
             <div class="loc-map-attrib" id="loc-map-attrib">
@@ -247,11 +247,11 @@ export function renderLocation() {
                     <div class="loc-place-links">
                       <a class="loc-map-btn loc-map-btn-naver" href="${escapeHtml(safeUrl(p.naverMapUrl || getLabData().location.naverMapUrl))}" target="_blank" rel="noopener noreferrer">
                         <span class="loc-naver-badge" aria-hidden="true">N</span>
-                        <span>${ko ? "네이버 지도" : "Naver"} &nearr;</span>
+                        <span>Naver &nearr;</span>
                       </a>
                       <a class="loc-map-btn loc-map-btn-google" href="${escapeHtml(safeUrl(p.googleMapUrl || getLabData().location.googleMapUrl))}" target="_blank" rel="noopener noreferrer">
                         <span class="loc-google-badge" aria-hidden="true">G</span>
-                        <span>${ko ? "Google 지도" : "Google"} &nearr;</span>
+                        <span>Google &nearr;</span>
                       </a>
                     </div>
                   </div>
@@ -264,12 +264,12 @@ export function renderLocation() {
         <div class="contact-card">
           <h2>Data Intelligence Lab @ PNU</h2>
           <div class="contact-row">
-            <strong>${ko ? "연구실 · Research Lab (공동연구기기동 311동 410B호)" : "Research Lab (Joint Research Bldg. Rm 410B)"}</strong>
+            <strong>Research Lab (Joint Research Bldg. Rm 410B)</strong>
             <div>${escapeHtml(getLabData().location.addressKo || (labPlace && labPlace.detailKo) || "")}</div>
             <div class="contact-addr-sub">${escapeHtml(getLabData().location.addressEn || (labPlace && labPlace.detailEn) || "")}</div>
           </div>
           <div class="contact-row">
-            <strong>${ko ? "교수님 사무실 · PI Office (삼성산학협력관 508동 101호)" : "PI Office (Samsung Coop. Bldg. Rm 101)"}</strong>
+            <strong>PI Office (Samsung Coop. Bldg. Rm 101)</strong>
             <div>${escapeHtml(getLabData().location.officeAddressKo || (officePlace && officePlace.detailKo) || "")}</div>
             <div class="contact-addr-sub">${escapeHtml(getLabData().location.officeAddressEn || (officePlace && officePlace.detailEn) || "")}</div>
           </div>
@@ -279,7 +279,7 @@ export function renderLocation() {
           </div>
           <div class="contact-row">
             <strong>Open Positions</strong>
-            <div style="font-size:14.5px;color:var(--ink-secondary);">${escapeHtml(
+            <div>${escapeHtml(
               ko ? getLabData().home.openPositionsKo : getLabData().home.openPositionsEn
             )}</div>
           </div>

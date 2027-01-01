@@ -42,7 +42,7 @@ export function buildPubResultsHtml() {
   return groupKeys
     .map(
       (gk) => `
-      <h2 class="pub-year-heading">${gk === "2021 & Earlier" && state.lang === "ko" ? "2021년 이전" : gk}</h2>
+      <h2 class="pub-year-heading">${escapeHtml(gk)}</h2>
       <ol class="pub-list">
         ${grouped[gk]
           .map(
@@ -79,10 +79,10 @@ export function renderPublications() {
 
   const totalWorks = getLabData().publications.length;
   return `
-    <div class="container">
-      <div class="page-header">
-        <h1 class="page-title">Publications</h1>
-        <p class="page-desc">${escapeHtml(
+    <div class="container jn jn-page">
+      <div class="jn-pagehead">
+        <h1>Publications</h1>
+        <p>${escapeHtml(
           getPageDesc(
             "publications",
             ko,
@@ -96,11 +96,11 @@ export function renderPublications() {
       <div class="pub-metrics-bar">
         <div class="pub-metric-cell">
           <div class="pub-metric-val">${totalWorks}+</div>
-          <div class="pub-metric-lbl">${ko ? "SCI 학술 논문" : "Journal Articles"}</div>
+          <div class="pub-metric-lbl">Journal Articles</div>
         </div>
         <div class="pub-metric-cell">
           <div class="pub-metric-val" data-metric="citations">${state.scholarMetrics.citations.toLocaleString()}+</div>
-          <div class="pub-metric-lbl">${ko ? "누적 피인용 (OpenAlex)" : "Citations (OpenAlex)"}</div>
+          <div class="pub-metric-lbl">Citations (OpenAlex)</div>
         </div>
         <div class="pub-metric-cell">
           <div class="pub-metric-val" data-metric="hindex">${state.scholarMetrics.hIndex}</div>
@@ -108,11 +108,11 @@ export function renderPublications() {
         </div>
         <div class="pub-metric-cell">
           <div class="pub-metric-val">${getLabData().covers.length}</div>
-          <div class="pub-metric-lbl">${ko ? "선정 저널 표지" : "Journal Covers"}</div>
+          <div class="pub-metric-lbl">Journal Covers</div>
         </div>
       </div>
 
-      <h2 class="group-heading">${ko ? "표지 선정 논문 (Journal Covers)" : "Selected Journal Covers"}</h2>
+      <h2 class="group-heading">Selected Journal Covers</h2>
       ${renderCoverCarouselHtml(false)}
 
       <div class="filter-bar">
@@ -121,7 +121,7 @@ export function renderPublications() {
             .map(
               (y) => `
             <button type="button" class="seg-btn ${state.pubYear === y ? "active" : ""}" data-pub-year="${y}">
-              ${y === "all" ? (ko ? "전체" : "All") : y === "earlier" ? (ko ? "2021년 이전" : "2021 & Earlier") : y}
+              ${y === "all" ? "All" : y === "earlier" ? "2021 &amp; Earlier" : y}
             </button>
           `
             )

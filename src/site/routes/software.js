@@ -177,7 +177,7 @@ export function renderSoftware() {
           <div class="sw-title-row">
             <img src="assets/atmos_logo.webp?v=${ASSET_VER}" alt="ATMOS Icon" class="sw-app-icon">
             <div>
-              <h2 class="sw-app-name">${escapeHtml(swAtmos.name || "ATMOS")} <span style="font-weight:500;font-size:0.62em;color:#94a3b8;">· ${escapeHtml(swAtmos.subtitle || "Atomic Modeling Studio")}</span></h2>
+              <h2 class="sw-app-name">${escapeHtml(swAtmos.name || "ATMOS")} <span>· ${escapeHtml(swAtmos.subtitle || "Atomic Modeling Studio")}</span></h2>
               <div class="sw-badge-row">
                 <span class="sw-badge">${escapeHtml(swAtmos.version || "v1.0.0")}</span>
                 <span class="sw-badge">${escapeHtml(swAtmos.license || "MIT License")}</span>
@@ -197,7 +197,7 @@ export function renderSoftware() {
 
           <div class="sw-cmd-bar">
             <code>${escapeHtml(pipCmd)}</code>
-            <button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(pipCmd)}">${ko ? "복사" : "Copy"}</button>
+            <button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(pipCmd)}">Copy</button>
           </div>
 
           <div class="sw-cta-row">
@@ -210,7 +210,7 @@ export function renderSoftware() {
           <img src="assets/atmos_gui.webp?v=${ASSET_VER}" alt="ATMOS Desktop Studio Screenshot">
           <div class="sw-gui-caption">
             <span>atmos gui · Desktop Studio</span>
-            <span>${ko ? "클릭해 확대" : "Click to enlarge"}</span>
+            <span>Click to enlarge</span>
           </div>
         </div>
       </section>
@@ -235,7 +235,7 @@ export function renderSoftware() {
       </div>
 
       <section class="sw-workflow-card">
-        <h2 class="group-heading" style="margin-top:0;">${ko ? "설치 및 실행 가이드 (4가지 워크플로우)" : "Installation & Usage Workflows"}</h2>
+        <h2 class="group-heading">Installation & Usage Workflows</h2>
         <div class="seg-track sw-tabs" role="tablist" aria-label="ATMOS workflows">
           ${Object.entries(tabData)
             .map(
@@ -246,11 +246,11 @@ export function renderSoftware() {
             )
             .join("")}
         </div>
-        <pre class="sw-code-block"><code>${escapeHtml(activeTab.code)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(activeTab.code)}">${ko ? "복사" : "Copy"}</button></pre>
+        <pre class="sw-code-block"><code>${escapeHtml(activeTab.code)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(activeTab.code)}">Copy</button></pre>
         <p style="margin:12px 0 0;font-size:13.5px;color:var(--ink-secondary);line-height:1.6;">${escapeHtml(ko ? activeTab.noteKo : activeTab.noteEn)}</p>
       </section>
 
-      <h2 class="group-heading">${ko ? "주요 기능" : "Core Capabilities"}</h2>
+      <h2 class="group-heading">Core Capabilities</h2>
       <div class="sw-feature-grid">
         ${features
           .map(
@@ -266,9 +266,7 @@ export function renderSoftware() {
       <section class="sw-packs-section" id="sw-specimen-packs">
         <div class="sw-packs-head">
           <div>
-            <h2 class="group-heading" style="margin:0 0 6px;">${
-              ko ? "홈 스페시맨 100% 재현 예제 패키지 (다운로드)" : "Reproducible Hero Specimen Packs"
-            }</h2>
+            <h2 class="group-heading">Reproducible Hero Specimen Packs</h2>
             <p class="sw-packs-sub">${
               ko
                 ? "메인 페이지의 3가지 원자구조 그림은 모두 아래 배포 파일(.extxyz + .style.json + .view.json)을 ATMOS로 직접 렌더링한 결과물입니다. ZIP을 받아 .extxyz 파일을 GUI 창에 끌어다 놓거나 아래 1줄 CLI 명령으로 똑같이 재현할 수 있습니다."
@@ -276,7 +274,7 @@ export function renderSoftware() {
             }</p>
           </div>
           <a href="examples/atmos/dilab_atmos_specimens_all.zip" download class="btn-primary sw-pack-all-btn">
-            ${ko ? "전체 3종 번들 (.zip)" : "Download All 3 Packs (.zip)"} &darr;
+            Download All 3 Packs (.zip) &darr;
           </a>
         </div>
 
@@ -294,10 +292,10 @@ export function renderSoftware() {
                 <p class="sw-pack-desc">${escapeHtml(ko ? p.descKo : p.descEn)}</p>
                 <div class="sw-pack-cli">
                   <code>${escapeHtml(p.cli)}</code>
-                  <button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(p.cli)}">${ko ? "복사" : "Copy"}</button>
+                  <button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(p.cli)}">Copy</button>
                 </div>
                 <div class="sw-pack-actions">
-                  <a href="${escapeHtml(p.zipUrl)}" download class="sim-btn sw-pack-zip-btn">${ko ? "예제 ZIP 받기" : "Download ZIP"} &darr;</a>
+                  <a href="${escapeHtml(p.zipUrl)}" download class="sim-btn sw-pack-zip-btn">Download ZIP &darr;</a>
                   <div class="sw-pack-files">
                     ${p.files
                       .map(
@@ -313,7 +311,7 @@ export function renderSoftware() {
         </div>
       </section>
 
-      <h2 class="group-heading">${ko ? "기능 & 렌더링 쇼케이스" : "Feature & Render Showcase"}</h2>
+      <h2 class="group-heading">Feature & Render Showcase</h2>
       <div class="sw-gallery-grid">
         ${gallery
           .map(
@@ -329,14 +327,14 @@ export function renderSoftware() {
           .join("")}
       </div>
 
-      <section class="sw-workflow-card" style="margin-top:28px;">
-        <h2 class="group-heading" style="margin-top:0;">${ko ? "논문 인용 안내 (How to Cite ATMOS)" : "Citation (How to Cite ATMOS)"}</h2>
+      <section class="sw-workflow-card">
+        <h2 class="group-heading">Citation (How to Cite ATMOS)</h2>
         <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);line-height:1.6;">${
           ko
             ? "연구·논문 그림 작성이나 구조 시각화에 ATMOS를 사용하신 경우, 아래와 같이 인용해 주시기 바랍니다:"
             : "If you use ATMOS in a scientific publication or figure preparation, please cite:"
         }<br><em style="color:var(--ink);">${escapeHtml(citeSentence)}</em></p>
-        <pre class="sw-code-block"><code>${escapeHtml(citeBibtex)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(citeBibtex)}">${ko ? "복사" : "Copy"}</button></pre>
+        <pre class="sw-code-block"><code>${escapeHtml(citeBibtex)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(citeBibtex)}">Copy</button></pre>
       </section>
   `;
 
@@ -346,7 +344,7 @@ export function renderSoftware() {
           <div class="sw-title-row">
             ${kdLogoMark}
             <div>
-              <h2 class="sw-app-name">${escapeHtml(swKd.name || "KANG-D3")} <span style="font-weight:500;font-size:0.60em;color:#94a3b8;">· ${escapeHtml(swKd.subtitle || "GPU DFT-D3 Engine")}</span></h2>
+              <h2 class="sw-app-name">${escapeHtml(swKd.name || "KANG-D3")} <span>· ${escapeHtml(swKd.subtitle || "GPU DFT-D3 Engine")}</span></h2>
               <div class="sw-badge-row">
                 <span class="sw-badge">${escapeHtml(swKd.version || "v0.1.2")}</span>
                 <span class="sw-badge">${escapeHtml(swKd.license || "GPL-2.0")}</span>
@@ -366,7 +364,7 @@ export function renderSoftware() {
 
           <div class="sw-cmd-bar">
             <code>${escapeHtml(kdPipCmd)}</code>
-            <button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(kdPipCmd)}">${ko ? "복사" : "Copy"}</button>
+            <button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(kdPipCmd)}">Copy</button>
           </div>
 
           <div class="sw-cta-row">
@@ -379,7 +377,7 @@ export function renderSoftware() {
           <img src="assets/kangd3_arch.webp?v=${ASSET_VER}" alt="KANG-D3 Architecture, Autotuning, and Cross-GPU Scaling">
           <div class="sw-gui-caption">
             <span>Architecture · Autotuning &amp; Scaling</span>
-            <span>${ko ? "클릭해 확대" : "Click to enlarge"}</span>
+            <span>Click to enlarge</span>
           </div>
         </div>
       </section>
@@ -404,7 +402,7 @@ export function renderSoftware() {
       </div>
 
       <section class="sw-workflow-card">
-        <h2 class="group-heading" style="margin-top:0;">${ko ? "설치 및 사용 가이드 (4가지 방법)" : "Installation & Usage"}</h2>
+        <h2 class="group-heading">Installation & Usage</h2>
         <div class="seg-track sw-tabs" role="tablist" aria-label="KANG-D3 workflows">
           ${Object.entries(kdTabData)
             .map(
@@ -415,11 +413,11 @@ export function renderSoftware() {
             )
             .join("")}
         </div>
-        <pre class="sw-code-block"><code>${escapeHtml(activeKdTab.code)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(activeKdTab.code)}">${ko ? "복사" : "Copy"}</button></pre>
+        <pre class="sw-code-block"><code>${escapeHtml(activeKdTab.code)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(activeKdTab.code)}">Copy</button></pre>
         <p style="margin:12px 0 0;font-size:13.5px;color:var(--ink-secondary);line-height:1.6;">${escapeHtml(ko ? activeKdTab.noteKo : activeKdTab.noteEn)}</p>
       </section>
 
-      <h2 class="group-heading">${ko ? "주요 특징" : "Key Features"}</h2>
+      <h2 class="group-heading">Key Features</h2>
       <div class="sw-feature-grid">
         ${kdFeatures
           .map(
@@ -432,7 +430,7 @@ export function renderSoftware() {
           .join("")}
       </div>
 
-      <h2 class="group-heading">${ko ? "속도 및 메모리 벤치마크" : "Speed & Memory Benchmarks"}</h2>
+      <h2 class="group-heading">Speed & Memory Benchmarks</h2>
       <div class="sw-bench-grid">
         ${kdBenchmarks
           .map(
@@ -448,22 +446,22 @@ export function renderSoftware() {
           .join("")}
       </div>
 
-      <section class="sw-workflow-card" style="margin-top:28px;">
-        <h2 class="group-heading" style="margin-top:0;">${ko ? "논문 인용 안내 (How to Cite KANG-D3)" : "Citation (How to Cite KANG-D3)"}</h2>
+      <section class="sw-workflow-card">
+        <h2 class="group-heading">Citation (How to Cite KANG-D3)</h2>
         <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);line-height:1.6;">${
           ko
             ? "분자동역학이나 MLIP 시뮬레이션에 KANG-D3를 사용했다면 원 DFT-D3 논문(Grimme et al., J. Chem. Phys. 2010; J. Comput. Chem. 2011)과 함께 아래 소프트웨어 아카이브를 인용해 주세요."
             : "If KANG-D3 contributes to your simulations, please cite this release along with the original DFT-D3 papers (Grimme et al., J. Chem. Phys. 2010; J. Comput. Chem. 2011):"
         }<br><em style="color:var(--ink);">${escapeHtml(kdCiteSentence)}</em></p>
-        <pre class="sw-code-block"><code>${escapeHtml(kdCiteBibtex)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(kdCiteBibtex)}">${ko ? "복사" : "Copy"}</button></pre>
+        <pre class="sw-code-block"><code>${escapeHtml(kdCiteBibtex)}</code><button type="button" class="sw-copy-btn" data-copy-text="${escapeHtml(kdCiteBibtex)}">Copy</button></pre>
       </section>
   `;
 
   return `
-    <div class="container">
-      <div class="page-header">
-        <h1 class="page-title">Software</h1>
-        <p class="page-desc">${escapeHtml(
+    <div class="container jn jn-page">
+      <div class="jn-pagehead">
+        <h1>Software</h1>
+        <p>${escapeHtml(
           getPageDesc(
             "software",
             ko,

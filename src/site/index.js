@@ -34,11 +34,10 @@ import { syncShellTranslations, syncSiteChromeFromData } from "./i18n.js";
 import { openMemberDossier, closeMemberDossier } from "./dossier.js";
 import {
   renderHome,
-  initOrbitalChronicleCanvas,
   initHeroInteractiveShowcase
 } from "./routes/home.js";
 import { renderMembers } from "./routes/members.js";
-import { renderResearch } from "./routes/research.js";
+import { initResearchOrbit, renderResearch } from "./routes/research.js";
 import { renderPublications, buildPubResultsHtml } from "./routes/publications.js";
 import { renderSoftware } from "./routes/software.js";
 import { renderNews } from "./routes/news.js";
@@ -231,7 +230,6 @@ export function bindDynamicEvents() {
   document.querySelectorAll("[data-copy-text]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const txt = btn.getAttribute("data-copy-text") || "";
-      const koNow = state.lang === "ko";
       let copied = false;
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -252,10 +250,10 @@ export function bindDynamicEvents() {
         document.body.removeChild(ta);
       }
       btn.classList.add("copied");
-      btn.textContent = koNow ? "복사됨!" : "Copied!";
+      btn.textContent = "Copied!";
       setTimeout(() => {
         btn.classList.remove("copied");
-        btn.textContent = state.lang === "ko" ? "복사" : "Copy";
+        btn.textContent = "Copy";
       }, 1600);
     });
   });
@@ -496,7 +494,7 @@ export function bindDynamicEvents() {
   if (state.route === "home") {
     initHeroInteractiveShowcase();
   } else if (state.route === "research") {
-    initOrbitalChronicleCanvas();
+    initResearchOrbit();
   } else if (state.route === "playground" && state.pgActiveGame === "proctor_race") {
     runtime.pgCleanupFn = () => {
       if (typeof window.disposeDILabProctorRace === "function") {

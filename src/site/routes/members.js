@@ -12,10 +12,10 @@ export function renderMembers() {
   const piAwards = getMemberAwards(getLabData().pi);
 
   return `
-    <div class="container">
-      <div class="page-header">
-        <h1 class="page-title">${ko ? "멤버" : "Members"}</h1>
-        <p class="page-desc">${escapeHtml(
+    <div class="container jn jn-page">
+      <div class="jn-pagehead">
+        <h1>Members</h1>
+        <p>${escapeHtml(
           getPageDesc(
             "members",
             ko,
@@ -44,15 +44,15 @@ export function renderMembers() {
           <div class="pi-affil">${escapeHtml(ko ? getLabData().pi.deptKo : getLabData().pi.deptEn)}</div>
           ${
             piKeywords.length
-              ? `<div class="member-tags" style="margin-bottom:14px;">${piKeywords.map((k) => `<span class="member-tag">${escapeHtml(k)}</span>`).join("")}</div>`
+              ? `<div class="member-tags">${piKeywords.map((k) => `<span class="member-tag">${escapeHtml(k)}</span>`).join("")}</div>`
               : ""
           }
           <ul class="pi-meta-list">
-            <li><strong>${ko ? "이메일" : "Email"}</strong> <span class="mono">${escapeHtml(getLabData().pi.email)}</span></li>
-            <li><strong>${ko ? "연구실" : "Office"}</strong> ${escapeHtml(piOffice)}</li>
-            <li><strong>${ko ? "성과" : "Metrics"}</strong> ${state.scholarMetrics.works}+ ${ko ? "편 SCI 논문" : "SCI Papers"} &middot; ${state.scholarMetrics.citations.toLocaleString()}+ ${ko ? "피인용" : "Citations"} &middot; h-index ${state.scholarMetrics.hIndex} &middot; ${piAwards.length} ${ko ? "건 수상" : "Honors"}</li>
+            <li><strong>Email</strong> <span class="mono">${escapeHtml(getLabData().pi.email)}</span></li>
+            <li><strong>Office</strong> ${escapeHtml(piOffice)}</li>
+            <li><strong>Metrics</strong> ${state.scholarMetrics.works}+ SCI Papers &middot; <span data-metric="citations">${state.scholarMetrics.citations.toLocaleString()}+</span> Citations &middot; h-index <span data-metric="hindex">${state.scholarMetrics.hIndex}</span> &middot; ${piAwards.length} Honors</li>
           </ul>
-          <div class="pi-profile-cta">${ko ? "이력 · 대표 논문 · 수상 실적 전체 보기" : "View Full CV, Publications & Honors"} &rarr;</div>
+          <div class="pi-profile-cta">View Full CV, Publications & Honors &rarr;</div>
         </div>
       </section>
 
@@ -60,7 +60,7 @@ export function renderMembers() {
         .map(
           (g, gi) => `
         <section class="member-group">
-          <h2 class="group-heading">${escapeHtml(ko ? g.titleKo : g.titleEn)} <span class="group-count">${g.members.length}</span></h2>
+          <h2 class="group-heading">${escapeHtml(g.titleEn)} <span class="group-count">${g.members.length}</span></h2>
           <div class="member-grid">
             ${g.members
               .map((m, mi) => {
@@ -95,8 +95,8 @@ export function renderMembers() {
                       }
                     </div>
                     <div class="member-stats-row">
-                      <span>${pubCnt} ${ko ? "논문" : "Papers"} &middot; ${awdCnt} ${ko ? "수상" : "Honors"}</span>
-                      <span class="member-more-cta">${ko ? "상세 보기" : "Profile"} &rarr;</span>
+                      <span>${pubCnt} Papers &middot; ${awdCnt} Honors</span>
+                      <span class="member-more-cta">Profile &rarr;</span>
                     </div>
                   </div>
                 </article>
@@ -110,14 +110,14 @@ export function renderMembers() {
         .join("")}
 
       <section class="member-group">
-        <h2 class="group-heading">${ko ? "졸업생" : "Alumni"}</h2>
+        <h2 class="group-heading">Alumni</h2>
         <div class="alumni-table-wrap">
         <table class="alumni-table">
           <thead>
             <tr>
-              <th>${ko ? "이름" : "Name"}</th>
-              <th>${ko ? "학위" : "Degree"}</th>
-              <th>${ko ? "현 소속" : "Current Affiliation"}</th>
+              <th>Name</th>
+              <th>Degree</th>
+              <th>Current Affiliation</th>
             </tr>
           </thead>
           <tbody>

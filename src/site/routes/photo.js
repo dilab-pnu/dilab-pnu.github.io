@@ -22,10 +22,10 @@ export function renderPhoto() {
   const totalSlidesCount = filtered.reduce((acc, { ph }) => acc + getPhotoSlides(ph).length, 0);
 
   return `
-    <div class="container">
-      <div class="page-header">
-        <h1 class="page-title">Photo</h1>
-        <p class="page-desc">${escapeHtml(
+    <div class="container jn jn-page">
+      <div class="jn-pagehead">
+        <h1>Photo</h1>
+        <p>${escapeHtml(
           getPageDesc(
             "photo",
             ko,
@@ -41,13 +41,13 @@ export function renderPhoto() {
             .map(
               (y) => `
             <button type="button" class="seg-btn ${state.photoYear === y ? "active" : ""}" data-photo-year="${y}">
-              ${y === "all" ? (ko ? "전체" : "All") : y === "earlier" ? "2022–2023" : y}
+              ${y === "all" ? "All" : y === "earlier" ? "2022–2023" : y}
             </button>
           `
             )
             .join("")}
         </div>
-        <div class="filter-count">${ko ? `${filtered.length}개 행사 · 총 ${totalSlidesCount}장` : `${filtered.length} Events · ${totalSlidesCount} Photos`}</div>
+        <div class="filter-count">${filtered.length} events · ${totalSlidesCount} photos</div>
       </div>
 
       <div class="photo-grid">
@@ -71,7 +71,7 @@ export function renderPhoto() {
             </div>
             <div class="photo-meta">
               <div class="photo-title">${escapeHtml(ph.title)}</div>
-              <div class="photo-date">${escapeHtml(ph.date)}${multi ? ` · ${slides.length}${ko ? "장" : " photos"}` : ""}</div>
+              <div class="photo-date">${escapeHtml(ph.date)}${multi ? ` · ${slides.length} photos` : ""}</div>
             </div>
           </div>
         `;

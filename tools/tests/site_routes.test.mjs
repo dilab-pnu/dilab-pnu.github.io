@@ -380,7 +380,7 @@ test("MetaLab & site backlog: arm speed toggles, partition clamp, i18n, stamp to
   const unChunk = json.slice(unIdx, json.indexOf("}", unIdx));
   assert.match(unChunk, /"keywordsKo":\["계산 재료과학","머신러닝 포텐셜","AI 기반 소재 설계"\]/);
   assert.match(unChunk, /"educationEn":\["Integrated M\.S\.\/Ph\.D\. Student, Dept\. of Nano Fusion Technology, PNU"\]/);
-  assert.match(appSrc, /\(ko \? "전체" : "All"\) : y === "earlier" \? \(ko \? "2021년 이전" : "2021 & Earlier"\)/);
+  assert.match(appSrc, /y === "all" \? "All" : y === "earlier" \? "2021 &amp; Earlier" : y/);
   assert.match(appSrc, /state\.lang === "ko" \? "조건에 맞는 논문이 없습니다\." : "No publications matched your filter\."/);
 });
 
@@ -703,6 +703,24 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
       }
       stateMod.state.pgActiveGame = null;
     }
+    // Research orbit: only papers with a first or co-first (†) author on the roster; the PI's own go to the core.
+    const { getOrbitModel } = await import(pathToFileURL(path.join(ROOT, "src/site/routes/research.js")).href);
+    const roster = JSON.parse(readRepoFile("content/people.json"));
+    const bare = (n) => n.replace(/\(.*?\)|[*†]/g, "").trim();
+    const labNames = new Set([...roster.memberGroups.flatMap((g) => g.members), ...roster.alumni].flatMap((m) => [m.name, ...(m.aliases || [])].map(bare)));
+    const orbit = getOrbitModel();
+    const firstAuthors = (p) => {
+      const names = p.authors.split(/,| and /).map((n) => n.replace(/^\s*and /, "").trim()).filter(Boolean);
+      return (names[0].includes("†") ? names.filter((n, i) => !i || n.includes("†")) : names.slice(0, 1)).map(bare);
+    };
+    const labLed = (p) => firstAuthors(p).some((n) => labNames.has(n));
+    assert.ok(orbit.nodes.length > 0 && orbit.core.length > 0);
+    assert.ok(orbit.nodes.every((n) => labLed(n.paper) && n.shell >= 1 && n.shell <= 3));
+    assert.ok(orbit.core.every((p) => firstAuthors(p).includes(roster.pi.nameEn)));
+    const pubs = JSON.parse(readRepoFile("content/publications.json"));
+    const expected = (pubs.publications || pubs).filter(labLed).length;
+    assert.equal(orbit.nodes.length, expected, "No lab-led paper may be missing from the orbit");
+
     const npcs = pgMod.buildActivePlaygroundNpcs();
     assert.ok(Array.isArray(npcs) && npcs.length > 0, "buildActivePlaygroundNpcs() must resolve via getLabData() without bare LAB_DATA");
     for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));

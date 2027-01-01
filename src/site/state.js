@@ -1,6 +1,6 @@
 // Shared site configuration, runtime handles, and SPA UI state (pure Native ESM).
 
-export const ASSET_VER = "9ea9fb1b";
+export const ASSET_VER = "4e068b79";
 export const OPENALEX_CACHE_KEY = "dilab_openalex_metrics_v1";
 export const OPENALEX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
@@ -60,10 +60,9 @@ export const state = {
   newsFilter: "all",
   photoYear: "all",
   heroSpecimen: 0,
-  orbSelected: "e9",
+  orbSelected: "",
   orbFilterShell: "all",
-  orbMode: "3d",
-  orbPaused: false,
+  orbPaused: null, // null until first shown: follows prefers-reduced-motion
   swTool: "atmos",
   swTab: "gui",
   kdTab: "python",

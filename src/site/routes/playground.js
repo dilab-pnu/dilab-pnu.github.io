@@ -928,10 +928,10 @@ export function renderPlayground() {
   }
   if (!state.pgActiveGame) {
     return `
-      <div class="container playground-shell">
-        <div class="page-header" style="margin-bottom:28px;">
-          <h1 class="page-title">DI Lab Playground</h1>
-          <p class="page-desc">${escapeHtml(
+      <div class="container jn jn-page">
+        <div class="jn-pagehead">
+          <h1>DI Lab Playground</h1>
+          <p>${escapeHtml(
             getPageDesc(
               "playground",
               ko,
@@ -959,7 +959,7 @@ export function renderPlayground() {
                       <div class="pg-game-tags">
                         ${tags.map((t) => `<span class="pg-game-tag">${escapeHtml(t)}</span>`).join("")}
                       </div>
-                      <span class="pg-play-cta disabled">${ko ? "준비 중" : "Coming Soon"}</span>
+                      <span class="pg-play-cta disabled">Coming Soon</span>
                     </div>
                   </div>
                 </article>
@@ -981,7 +981,7 @@ export function renderPlayground() {
                     <div class="pg-game-tags">
                       ${tags.map((t) => `<span class="pg-game-tag">${escapeHtml(t)}</span>`).join("")}
                     </div>
-                    <span class="pg-play-cta">${ko ? "▶ 게임 시작" : "▶ Play Now"}</span>
+                    <span class="pg-play-cta">Play</span>
                   </div>
                 </div>
               </article>

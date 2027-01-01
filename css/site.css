@@ -3451,7 +3451,7 @@ video.pillar-fig {
 }
 
 
-/* ═══ Location Leaflet Map & Collapsible Attribution ═══ */
+/* ═══ Location Leaflet Map & Attribution ═══ */
 .loc-map-column {
   min-width: 0;
 }
@@ -3619,7 +3619,7 @@ video.pillar-fig {
   color: #475569;
 }
 
-.loc-map-attrib a {
+.loc-map-card .loc-map-attrib a {
   color: inherit;
 }
 

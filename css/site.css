@@ -3476,30 +3476,28 @@ video.pillar-fig {
 }
 
 .loc-leaflet-map .leaflet-tile-pane {
-  filter: saturate(0.84) contrast(1.02) brightness(1.01);
+  filter: saturate(0.3) brightness(1.05);
 }
 
 .loc-leaflet-map .leaflet-control-zoom {
-  border: 1px solid rgba(15, 41, 66, 0.14) !important;
-  border-radius: 10px !important;
-  overflow: hidden;
-  box-shadow: 0 6px 18px rgba(15, 41, 66, 0.12) !important;
+  border: 1px solid var(--rule) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
 
 .loc-leaflet-map .leaflet-control-zoom a {
-  width: 32px !important;
-  height: 32px !important;
-  line-height: 30px !important;
-  font-size: 16px !important;
-  font-weight: 600;
-  color: #0f2942 !important;
-  background: rgba(255, 255, 255, 0.92) !important;
-  backdrop-filter: blur(8px);
+  width: 44px !important;
+  height: 44px !important;
+  line-height: 44px !important;
+  border-radius: 0 !important;
+  font-size: 18px !important;
+  font-weight: 400;
+  color: #1a1f27 !important;
+  background: #ffffff !important;
 }
 
 .loc-leaflet-map .leaflet-control-zoom a:hover {
-  background: #ffffff !important;
-  color: #0284c7 !important;
+  color: var(--accent) !important;
 }
 
 .loc-pin-wrapper {
@@ -3516,9 +3514,12 @@ video.pillar-fig {
   height: 24px;
   transform: translate(-50%, 0);
   border-radius: 50%;
-  background: rgba(56, 189, 248, 0.4);
-  animation: locPinPulse 2.4s ease-out infinite;
+  background: rgba(91, 155, 213, 0.4);
   pointer-events: none;
+}
+
+.loc-pin-pulse-office {
+  background: rgba(86, 168, 157, 0.4);
 }
 
 .loc-pin-svg {
@@ -3528,21 +3529,10 @@ video.pillar-fig {
   filter: drop-shadow(0 6px 10px rgba(15, 41, 66, 0.32));
 }
 
-@keyframes locPinPulse {
-  0% {
-    transform: translate(-50%, 0) scale(0.55);
-    opacity: 0.85;
-  }
-  100% {
-    transform: translate(-50%, 0) scale(2.0);
-    opacity: 0;
-  }
-}
-
 .loc-pin-tooltip.leaflet-tooltip {
   background: rgba(15, 41, 66, 0.94);
   color: #f8fafc;
-  border: 1px solid rgba(56, 189, 248, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 10px;
   padding: 6px 11px;
   box-shadow: 0 8px 22px rgba(15, 41, 66, 0.24);
@@ -3551,6 +3541,27 @@ video.pillar-fig {
 
 .loc-pin-tooltip.leaflet-tooltip-top::before {
   border-top-color: rgba(15, 41, 66, 0.94);
+}
+
+.loc-pin-tooltip.leaflet-tooltip-bottom::before {
+  border-bottom-color: rgba(15, 41, 66, 0.94);
+}
+
+.loc-pin-tip-role {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  margin-bottom: 2px;
+}
+
+.loc-role-lab {
+  color: #9cc4ea;
+}
+
+.loc-role-office {
+  color: #9ed0c8;
 }
 
 .loc-pin-tip-title {
@@ -3598,71 +3609,18 @@ video.pillar-fig {
 
 .loc-map-attrib {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  right: 0;
+  bottom: 0;
   z-index: 1050;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px 0 3px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(15, 41, 66, 0.12);
-  box-shadow: 0 2px 10px rgba(15, 41, 66, 0.08);
-  backdrop-filter: blur(6px);
+  margin: 0;
+  padding: 2px 7px;
+  background: rgba(255, 255, 255, 0.86);
   font-size: 11px;
   color: #475569;
-  transition: background 0.2s ease, opacity 0.2s ease, padding 0.2s ease;
 }
 
-.loc-map-attrib-btn {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: none;
-  background: rgba(15, 41, 66, 0.09);
-  color: #0f2942;
-  font-family: Georgia, serif;
-  font-style: italic;
-  font-weight: 700;
-  font-size: 11px;
-  line-height: 18px;
-  text-align: center;
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-}
-
-.loc-map-attrib-text {
-  white-space: nowrap;
-  overflow: hidden;
-  max-width: 220px;
-  opacity: 1;
-  transition: max-width 0.22s ease, opacity 0.18s ease;
-}
-
-.loc-map-attrib-text a {
-  color: #334155;
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.loc-map-attrib-text a:hover {
-  color: #0284c7;
-  text-decoration: underline;
-}
-
-.loc-map-attrib.is-collapsed:not(:hover):not(:focus-within):not(.is-pinned) {
-  padding: 0 3px;
-  gap: 0;
-  opacity: 0.72;
-}
-
-.loc-map-attrib.is-collapsed:not(:hover):not(:focus-within):not(.is-pinned) .loc-map-attrib-text {
-  max-width: 0;
-  opacity: 0;
-  pointer-events: none;
+.loc-map-attrib a {
+  color: inherit;
 }
 
 .loc-map-actions {
@@ -3726,56 +3684,11 @@ video.pillar-fig {
   color: var(--ink-secondary);
 }
 
-.loc-pin-pulse-office {
-  background: rgba(16, 185, 129, 0.34);
-}
-
-.loc-pin-tooltip.leaflet-tooltip-bottom::before {
-  border-bottom-color: rgba(15, 41, 66, 0.94);
-}
-
-.loc-pin-tip-role {
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  line-height: 1.2;
-  margin-bottom: 2px;
-}
-
-.loc-role-lab {
-  color: #38bdf8;
-}
-
-.loc-role-office {
-  color: #34d399;
-}
-
-.loc-map-switcher {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 1050;
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  max-width: calc(100% - 62px);
-}
-
 .loc-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
-}
-
-.loc-dot-lab {
-  background: #38bdf8;
-}
-
-.loc-dot-office {
-  background: #10b981;
 }
 
 .loc-place-list {
@@ -3884,16 +3797,6 @@ video.pillar-fig {
     flex: 1;
     justify-content: center;
   }
-  .loc-pin-tooltip.leaflet-tooltip {
-    padding: 4px 8px;
-  }
-  .loc-pin-tip-role {
-    font-size: 8.5px;
-    margin-bottom: 1px;
-  }
-  .loc-pin-tip-title {
-    font-size: 11px;
-  }
 }
 
 
@@ -3920,9 +3823,7 @@ body {
 
 /* Disable flashy pulse / bounce animations site-wide */
 .vlab-pulse-dot,
-.vlab-pulse-dot::after,
-.loc-pin-pulse,
-.loc-pin-pulse::after {
+.vlab-pulse-dot::after {
   animation: none !important;
 }
 
@@ -5792,11 +5693,6 @@ html[lang="en"] .lang-en {
   box-shadow: none;
 }
 
-.loc-map-switcher.seg-track {
-  background: rgba(238, 242, 246, 0.96);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .seg-btn:hover {
     color: var(--ink);
@@ -5814,16 +5710,6 @@ html[lang="en"] .lang-en {
 
   .seg-btn {
     min-height: 44px;
-  }
-
-  .loc-map-switcher.seg-track {
-    gap: 2px;
-    max-width: calc(100% - 66px);
-  }
-
-  .loc-map-switcher .seg-btn {
-    padding: 6px 8px;
-    font-size: 12px;
   }
 
   .lang-btn {
@@ -6083,8 +5969,6 @@ html[lang="ko"] .jn { --jserif: "Noto Serif KR", "Source Serif 4", serif; }
 /* Location */
 .jn-page .location-grid { gap: 56px; align-items: start; }
 .jn-page .loc-map-card { border: 0; border-radius: 0; box-shadow: none; }
-.jn-page .loc-map-switcher { gap: 0 18px; padding: 0 14px; border: 0; background: rgba(255, 255, 255, .94); }
-.jn-page .loc-map-switcher .seg-btn { margin: 0; }
 .jn-page .loc-place-list { gap: 0; margin-top: 8px; }
 .jn-page .loc-place-row { padding: 16px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; box-shadow: none; }
 .jn-page .loc-place-badge { padding: 0; border-radius: 0; background: none; font-size: 14px; font-weight: 400; color: var(--ink-muted); }
@@ -6209,4 +6093,10 @@ html[lang="ko"] .jn-page .sw-pack-title, html[lang="ko"] .jn-page .sw-feature-ti
   .jn-stack.news-thumbs { width: 100%; max-width: 440px; }
   .jn-stack.news-thumbs[data-n="1"] { justify-content: flex-start; }
   .jn-stack.news-thumbs[data-n="1"] img { max-width: 100%; max-height: 340px; }
+}
+@media (max-width: 600px) {
+  .loc-leaflet-map .leaflet-control-zoom { display: none; }
+  .loc-pin-tooltip.leaflet-tooltip { padding: 4px 8px; }
+  .loc-pin-tip-role { font-size: 8.5px; margin-bottom: 1px; }
+  .loc-pin-tip-title { font-size: 11px; }
 }

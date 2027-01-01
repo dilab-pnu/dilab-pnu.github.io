@@ -19,7 +19,7 @@ export function getLocationPlaces() {
       detailEn: "Joint Research Bldg. (311) · Rm 410B",
       lat: 35.2345002,
       lng: 129.0827275,
-      accent: "#38bdf8",
+      accent: "#5b9bd5",
       naverMapUrl: getLabData().location && getLabData().location.naverMapUrl,
       googleMapUrl: getLabData().location && getLabData().location.googleMapUrl
     },
@@ -33,7 +33,7 @@ export function getLocationPlaces() {
       detailEn: "Samsung Coop. Bldg. (508) · Rm 101",
       lat: 35.2328327,
       lng: 129.078178,
-      accent: "#10b981",
+      accent: "#56a89d",
       naverMapUrl: "https://map.naver.com/v5/search/%EB%B6%80%EC%82%B0%EB%8C%80%ED%95%99%EA%B5%90%20%EC%82%BC%EC%84%B1%EC%82%B0%ED%95%99%ED%98%91%EB%8F%99%EA%B4%80",
       googleMapUrl: "https://www.google.com/maps/search/?api=1&query=35.2328327,129.078178"
     }
@@ -85,6 +85,7 @@ export async function mountLocationMap() {
 
   const bounds = L.latLngBounds([]);
   const focusHandlers = [];
+  const markers = [];
 
   function focusLocation(targetId, animate) {
     document.querySelectorAll("[data-loc-focus]").forEach((el) => {
@@ -110,7 +111,7 @@ export async function mountLocationMap() {
 
   places.forEach((p) => {
     const isOffice = p.id === "office";
-    const accent = p.accent || (isOffice ? "#10b981" : "#38bdf8");
+    const accent = p.accent || (isOffice ? "#56a89d" : "#5b9bd5");
     const pinIcon = L.divIcon({
       className: `loc-pin-wrapper ${isOffice ? "loc-pin-office" : "loc-pin-lab"}`,
       iconSize: [40, 40],
@@ -136,6 +137,7 @@ export async function mountLocationMap() {
         className: `loc-pin-tooltip ${isOffice ? "loc-pin-tooltip-office" : "loc-pin-tooltip-lab"}`
       }
     );
+    markers.push(marker);
     marker.on("click", () => focusLocation(p.id, true));
     bounds.extend([p.lat, p.lng]);
   });
@@ -153,25 +155,11 @@ export async function mountLocationMap() {
   map.on("click", () => map.scrollWheelZoom.enable());
   map.on("mouseout", () => map.scrollWheelZoom.disable());
 
-  const attribEl = document.getElementById("loc-map-attrib");
-  const attribBtn = document.getElementById("loc-map-attrib-btn");
-  const collapseAttrib = () => {
-    const el = document.getElementById("loc-map-attrib");
-    if (el) el.classList.add("is-collapsed");
-  };
-  const collapseTimer = window.setTimeout(collapseAttrib, 4500);
-  map.once("movestart", collapseAttrib);
-  map.once("zoomstart", collapseAttrib);
-
-  if (attribBtn && attribEl) {
-    attribBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (attribEl.classList.contains("is-collapsed")) {
-        attribEl.classList.toggle("is-pinned");
-      } else {
-        attribEl.classList.add("is-collapsed");
-        attribEl.classList.remove("is-pinned");
-      }
+  // Labels are centred by measured width, so place them again once the web font has loaded.
+  let removed = false;
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (!removed) markers.forEach((m) => m.getTooltip().update());
     });
   }
 
@@ -184,7 +172,7 @@ export async function mountLocationMap() {
   });
 
   runtime.locMapCleanupFn = () => {
-    window.clearTimeout(collapseTimer);
+    removed = true;
     focusHandlers.forEach((off) => off());
     try {
       map.remove();
@@ -213,23 +201,20 @@ export function renderLocation() {
 
       <div class="location-grid">
         <div class="loc-map-column">
+          <div class="seg-track loc-map-switcher" role="group" aria-label="${ko ? "건물 선택" : "Select location"}">
+            <button type="button" class="seg-btn active" data-loc-focus="all">All</button>
+            <button type="button" class="seg-btn" data-loc-focus="lab">
+              <span class="loc-dot" style="background:${escapeHtml(labPlace.accent || "")}" aria-hidden="true"></span>
+              <span>Lab · 410B</span>
+            </button>
+            <button type="button" class="seg-btn" data-loc-focus="office">
+              <span class="loc-dot" style="background:${escapeHtml(officePlace.accent || "")}" aria-hidden="true"></span>
+              <span>PI Office · 101</span>
+            </button>
+          </div>
           <div class="loc-map-card">
             <div id="loc-leaflet-map" class="loc-leaflet-map" role="region" aria-label="${ko ? "Data Intelligence Lab 위치 지도" : "Data Intelligence Lab Campus Map"}"></div>
-            <div class="seg-track loc-map-switcher" role="group" aria-label="${ko ? "건물 선택" : "Select location"}">
-              <button type="button" class="seg-btn active" data-loc-focus="all">All</button>
-              <button type="button" class="seg-btn" data-loc-focus="lab">
-                <span class="loc-dot loc-dot-lab" aria-hidden="true"></span>
-                <span>Lab · 410B</span>
-              </button>
-              <button type="button" class="seg-btn" data-loc-focus="office">
-                <span class="loc-dot loc-dot-office" aria-hidden="true"></span>
-                <span>PI Office · 101</span>
-              </button>
-            </div>
-            <div class="loc-map-attrib" id="loc-map-attrib">
-              <button type="button" class="loc-map-attrib-btn" id="loc-map-attrib-btn" aria-label="${ko ? "지도 저작권 정보" : "Map attribution"}" title="${ko ? "지도 출처 보기" : "Map attribution"}">i</button>
-              <span class="loc-map-attrib-text">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></span>
-            </div>
+            <p class="loc-map-attrib">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></p>
           </div>
 
           <div class="loc-place-list">

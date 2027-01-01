@@ -200,7 +200,6 @@ export function renderLocation() {
   return `
     <div class="container">
       <div class="page-header">
-        <div class="page-eyebrow">${ko ? "오시는 길 및 지원" : "Contact"}</div>
         <h1 class="page-title">Location</h1>
         <p class="page-desc">${escapeHtml(
           getPageDesc(
@@ -216,13 +215,13 @@ export function renderLocation() {
         <div class="loc-map-column">
           <div class="loc-map-card">
             <div id="loc-leaflet-map" class="loc-leaflet-map" role="region" aria-label="${ko ? "Data Intelligence Lab 위치 지도" : "Data Intelligence Lab Campus Map"}"></div>
-            <div class="loc-map-switcher" role="group" aria-label="${ko ? "건물 선택" : "Select location"}">
-              <button type="button" class="loc-switch-btn active" data-loc-focus="all">${ko ? "전체" : "All"}</button>
-              <button type="button" class="loc-switch-btn" data-loc-focus="lab">
+            <div class="seg-track loc-map-switcher" role="group" aria-label="${ko ? "건물 선택" : "Select location"}">
+              <button type="button" class="seg-btn active" data-loc-focus="all">${ko ? "전체" : "All"}</button>
+              <button type="button" class="seg-btn" data-loc-focus="lab">
                 <span class="loc-dot loc-dot-lab" aria-hidden="true"></span>
                 <span>${ko ? "연구실 · 410B" : "Lab · 410B"}</span>
               </button>
-              <button type="button" class="loc-switch-btn" data-loc-focus="office">
+              <button type="button" class="seg-btn" data-loc-focus="office">
                 <span class="loc-dot loc-dot-office" aria-hidden="true"></span>
                 <span>${ko ? "교수님 사무실 · 101" : "PI Office · 101"}</span>
               </button>

@@ -14,7 +14,6 @@ export function renderMembers() {
   return `
     <div class="container">
       <div class="page-header">
-        <div class="page-eyebrow">${ko ? "연구진 소개 · 클릭 시 상세 이력·논문·수상 보기" : "PEOPLE · CLICK ANY PROFILE FOR PUBLICATIONS & HONORS"}</div>
         <h1 class="page-title">${ko ? "멤버" : "Members"}</h1>
         <p class="page-desc">${escapeHtml(
           getPageDesc(

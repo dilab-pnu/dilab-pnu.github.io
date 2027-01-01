@@ -10,7 +10,6 @@ export function renderResearch() {
   return `
     <div class="container">
       <div class="page-header">
-        <div class="page-eyebrow">${ko ? "연구 분야" : "Research Overview"}</div>
         <h1 class="page-title">Research Areas</h1>
         <p class="page-desc">${escapeHtml(
           getPageDesc(

@@ -81,7 +81,6 @@ export function renderPublications() {
   return `
     <div class="container">
       <div class="page-header">
-        <div class="page-eyebrow">${ko ? "연구 성과" : "Academic Output"}</div>
         <h1 class="page-title">Publications</h1>
         <p class="page-desc">${escapeHtml(
           getPageDesc(
@@ -117,11 +116,11 @@ export function renderPublications() {
       ${renderCoverCarouselHtml(false)}
 
       <div class="filter-bar">
-        <div class="year-tabs">
+        <div class="seg-track">
           ${years
             .map(
               (y) => `
-            <button type="button" class="filter-btn ${state.pubYear === y ? "active" : ""}" data-pub-year="${y}">
+            <button type="button" class="seg-btn ${state.pubYear === y ? "active" : ""}" data-pub-year="${y}">
               ${y === "all" ? (ko ? "전체" : "All") : y === "earlier" ? (ko ? "2021년 이전" : "2021 & Earlier") : y}
             </button>
           `

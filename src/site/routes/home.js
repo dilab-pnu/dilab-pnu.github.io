@@ -362,9 +362,6 @@ export function renderOrbitalChronicleSection() {
       <div class="container">
         <div class="section-head" style="margin-bottom:16px;">
           <div>
-            <div class="hero-eyebrow" style="margin-bottom:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.08em;">
-              2014 – 2026 · DATA INTELLIGENCE LAB
-            </div>
             <h2 class="section-title">Research Chronicle Orbit</h2>
           </div>
           <p style="margin:0;max-width:480px;font-size:13.5px;color:var(--ink-muted);line-height:1.58;">
@@ -377,25 +374,14 @@ export function renderOrbitalChronicleSection() {
         </div>
 
         <div class="orbital-toolbar">
-          <div class="orbital-shell-tabs">
+          <div class="seg-track">
             ${ORBITAL_SHELLS.map(
               (s) => `
-              <button type="button" class="orbital-tab ${state.orbFilterShell === s.id ? "active" : ""}" data-orb-shell="${s.id}">
+              <button type="button" class="seg-btn ${state.orbFilterShell === s.id ? "active" : ""}" data-orb-shell="${s.id}">
                 ${escapeHtml(ko ? s.labelKo : s.labelEn)}
               </button>
             `
             ).join("")}
-          </div>
-          <div class="orbital-view-controls">
-            <button type="button" class="filter-btn ${state.orbMode === "3d" ? "active" : ""}" data-orb-mode="3d">
-              ${ko ? "3D 뷰" : "3D View"}
-            </button>
-            <button type="button" class="filter-btn ${state.orbMode === "shells" ? "active" : ""}" data-orb-mode="shells">
-              ${ko ? "연도별 링 뷰" : "Timeline Rings"}
-            </button>
-            <button type="button" class="filter-btn" id="orb-pause-btn">
-              ${state.orbPaused ? (ko ? "재생" : "Resume") : ko ? "일시정지" : "Pause"}
-            </button>
           </div>
         </div>
 
@@ -404,6 +390,13 @@ export function renderOrbitalChronicleSection() {
             <div class="orbital-canvas-wrap">
               <canvas id="orbital-canvas" aria-label="Research Chronicle Orbit 3D Hologram Canvas"></canvas>
               <canvas id="orbital-labels-canvas" class="orbital-labels-canvas" aria-hidden="true"></canvas>
+              <div class="orbital-view-controls">
+                <div class="seg-track seg-dark" role="group" aria-label="${ko ? "보기 방식" : "View mode"}">
+                  <button type="button" class="seg-btn ${state.orbMode === "3d" ? "active" : ""}" data-orb-mode="3d">${ko ? "3D 뷰" : "3D View"}</button>
+                  <button type="button" class="seg-btn ${state.orbMode === "shells" ? "active" : ""}" data-orb-mode="shells">${ko ? "연도별 링" : "Timeline Rings"}</button>
+                </div>
+                <button type="button" class="orbital-pause-btn" id="orb-pause-btn"></button>
+              </div>
             </div>
             <div class="orbital-stage-foot">
               <div class="orbital-legend">
@@ -473,16 +466,19 @@ export async function initOrbitalChronicleCanvas() {
 
   const pauseBtn = document.getElementById("orb-pause-btn");
   if (pauseBtn) {
+    const syncPauseBtn = () => {
+      const ko = state.lang === "ko";
+      const label = state.orbPaused ? (ko ? "재생" : "Resume") : ko ? "일시정지" : "Pause";
+      pauseBtn.innerHTML = state.orbPaused
+        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"></path></svg>'
+        : '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"></rect><rect x="14" y="5" width="4" height="14" rx="1"></rect></svg>';
+      pauseBtn.setAttribute("aria-label", label);
+      pauseBtn.title = label;
+    };
+    syncPauseBtn();
     pauseBtn.addEventListener("click", () => {
       state.orbPaused = !state.orbPaused;
-      const ko = state.lang === "ko";
-      pauseBtn.textContent = state.orbPaused
-        ? ko
-          ? "재생"
-          : "Resume"
-        : ko
-        ? "일시정지"
-        : "Pause";
+      syncPauseBtn();
     });
   }
 
@@ -679,9 +675,6 @@ export function renderHome() {
 
         <div class="hero-showcase-deck" id="hero-showcase-deck">
           <div class="hero-deck-header">
-            <div class="hero-deck-brand">
-              <span id="hero-spec-idx">SPECIMEN ${escapeHtml(activeSpec.idx)} / 03</span>
-            </div>
             <span class="hero-deck-tag" id="hero-spec-tag">${escapeHtml(activeSpec.tag)}</span>
           </div>
 
@@ -699,13 +692,12 @@ export function renderHome() {
             <div class="hero-spec-metric" id="hero-spec-metric">${escapeHtml(activeSpec.metric)}</div>
           </div>
 
-          <div class="hero-spec-tabs" role="tablist" aria-label="Featured atomic specimens">
+          <div class="seg-track seg-dark seg-fill" role="tablist" aria-label="Featured atomic specimens">
             ${heroSpecimens
               .map(
                 (sp, idx) => `
-              <button type="button" class="hero-spec-tab ${idx === (state.heroSpecimen || 0) ? "active" : ""}" data-hero-tab="${idx}" role="tab" aria-selected="${idx === (state.heroSpecimen || 0)}">
-                <span class="hero-tab-idx">${sp.idx}</span>
-                <span class="hero-tab-name">${escapeHtml(sp.tabLabel || sp.code)}</span>
+              <button type="button" class="seg-btn ${idx === (state.heroSpecimen || 0) ? "active" : ""}" data-hero-tab="${idx}" role="tab" aria-selected="${idx === (state.heroSpecimen || 0)}">
+                <span class="seg-label">${escapeHtml(sp.tabLabel || sp.code)}</span>
               </button>`
               )
               .join("")}
@@ -755,7 +747,6 @@ export function renderHome() {
       <div class="container">
         <div class="band-header">
           <div>
-            <div class="band-eyebrow">${ko ? "연구 아키텍처 · 01–04" : "RESEARCH ARCHITECTURE · 01–04"}</div>
             <h2 class="band-title">${ko ? "네 가지 핵심 연구 축" : "Four Core Research Pillars"}</h2>
           </div>
           <a href="#research" class="band-link">${ko ? "전체 연구 및 궤적 보기" : "Full Research & Orbit"} &rarr;</a>
@@ -793,7 +784,6 @@ export function renderHome() {
       <div class="container">
         <div class="band-header">
           <div>
-            <div class="obsidian-eyebrow">SELECTED JOURNAL COVERS · ${getLabData().covers.length} ISSUES</div>
             <h2 class="obsidian-title">${ko ? "선정 저널 표지" : "Selected Journal Covers"}</h2>
           </div>
           <a href="#publications" class="obsidian-more">${ko ? `전체 ${state.scholarMetrics.works}편 논문 보기` : "All Publications"} &rarr;</a>
@@ -808,7 +798,6 @@ export function renderHome() {
       <div class="container">
         <div class="band-header">
           <div>
-            <div class="band-eyebrow">RECENT HIGHLIGHTS · 2026</div>
             <h2 class="band-title">${ko ? "주요 최신 논문" : "Recent Highlighted Works"}</h2>
           </div>
           <a href="#publications" class="band-link">${ko ? "전체 목록" : "View All"} &rarr;</a>
@@ -847,7 +836,6 @@ export function renderHome() {
         <div class="interactive-callout-grid">
           <a href="#research" class="callout-card light">
             <div>
-              <div class="callout-eyebrow">INTERACTIVE VISUALIZATION · 2014–2026</div>
               <div class="callout-title">Research Chronicle Orbit</div>
               <p class="callout-desc">${
                 ko
@@ -860,7 +848,6 @@ export function renderHome() {
 
           <a href="#playground" class="callout-card light">
             <div>
-              <div class="callout-eyebrow">3D DIGITAL TWIN · ROOM 101</div>
               <div class="callout-title">Superliminal Meta Laboratory</div>
               <p class="callout-desc">${
                 ko
@@ -886,7 +873,6 @@ export function renderHome() {
         <div class="home-news-panel">
           <div class="band-header" style="margin-bottom:20px;">
             <div>
-              <div class="band-eyebrow">${ko ? "연구실 소식 · 수상 및 과제" : "UPDATES · AWARDS & GRANTS"}</div>
               <h2 class="band-title" style="font-size:26px;">${ko ? "최근 소식" : "Recent News"}</h2>
             </div>
             <a href="#news" class="band-link">${ko ? "전체 소식" : "All news"} &rarr;</a>
@@ -906,7 +892,6 @@ export function renderHome() {
         </div>
 
         <div class="open-box">
-          <div class="band-eyebrow" style="margin-bottom:8px;">JOIN OUR GROUP</div>
           <h3>Open Positions</h3>
           <p>${escapeHtml(ko ? getLabData().home.openPositionsKo : getLabData().home.openPositionsEn)}</p>
           <div class="open-contact">
@@ -977,8 +962,6 @@ export function initHeroInteractiveShowcase() {
         const tEl = document.getElementById("hero-spec-title");
         const mEl = document.getElementById("hero-spec-metric");
         const tagEl = document.getElementById("hero-spec-tag");
-        const idxEl = document.getElementById("hero-spec-idx");
-        if (idxEl) idxEl.textContent = `SPECIMEN 0${idx + 1} / 03`;
         if (imgEl) {
           imgEl.src = sp.img;
           imgEl.alt = sp.alt;

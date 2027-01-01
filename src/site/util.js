@@ -505,7 +505,73 @@ export function safeUrl(u) {
   return "#";
 }
 
+// Full-screen phone panels of the Members Hub (event form, menu, board compose). Each open panel owns one
+// history entry, so the phone's Back button/gesture closes the panel instead of leaving the app.
+let hubPanelOnBack = null;
+let hubPanelId = ""; // unique per entry: a leftover entry (reload, link out of a panel) must not pass for the open one
+let hubPanelHash = "";
+let hubPanelScroll = 0;
+let hubPanelRestore = false;
+
+function isPhoneHub() {
+  return Boolean(window.matchMedia && window.matchMedia("(max-width: 768px)").matches);
+}
+
+function onHubPanelEntry() {
+  return Boolean(window.history.state && window.history.state.hubPanel === hubPanelId);
+}
+
+function pushHubPanelEntry() {
+  hubPanelId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  window.history.pushState({ hubPanel: hubPanelId }, "");
+}
+
+// Call before re-rendering rootEl; run the returned function right after the new markup is in place.
+function syncHubPanel(rootEl, panel, onBack) {
+  rootEl.dataset.panel = panel || "";
+  const open = Boolean(panel) && isPhoneHub();
+  let scrollTo = -1;
+  if (open && !hubPanelOnBack) {
+    hubPanelScroll = window.scrollY;
+    hubPanelHash = window.location.hash;
+    pushHubPanelEntry();
+    scrollTo = 0;
+  } else if (!open && (hubPanelOnBack || hubPanelRestore)) {
+    scrollTo = hubPanelScroll;
+    if (hubPanelOnBack && onHubPanelEntry()) window.history.back();
+  }
+  hubPanelRestore = false;
+  hubPanelOnBack = open ? onBack : null;
+  return () => {
+    if (scrollTo >= 0) window.scrollTo({ top: scrollTo, behavior: "instant" });
+  };
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("popstate", () => {
+    const onBack = hubPanelOnBack;
+    if (!onBack || onHubPanelEntry()) return;
+    hubPanelOnBack = null;
+    if (window.location.hash !== hubPanelHash) return;
+    hubPanelRestore = true;
+    if (onBack() === false) {
+      hubPanelRestore = false;
+      pushHubPanelEntry();
+      hubPanelOnBack = onBack;
+    }
+  });
+}
+
+// Panels are full-screen only on phones, so crossing the breakpoint (rotation, resize) needs a re-render.
+function onPhoneHubChange(fn) {
+  const mq = window.matchMedia && window.matchMedia("(max-width: 768px)");
+  if (mq && mq.addEventListener) mq.addEventListener("change", (e) => fn(e.matches));
+}
+
 export const DILabUtil = {
+  onPhoneHubChange,
+  isPhoneHub,
+  syncHubPanel,
   esc: escapeHtml,
   escapeHtml,
   safeUrl,

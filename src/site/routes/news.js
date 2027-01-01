@@ -19,7 +19,6 @@ export function renderNews() {
   return `
     <div class="container">
       <div class="page-header">
-        <div class="page-eyebrow">${ko ? "연구실 소식 · 수상 및 과제" : "LAB UPDATES · AWARDS & PROJECTS"}</div>
         <h1 class="page-title">${ko ? "뉴스 & 연구과제" : "News & Grants"}</h1>
         <p class="page-desc">${escapeHtml(
           getPageDesc(
@@ -32,11 +31,11 @@ export function renderNews() {
       </div>
 
       <div class="filter-bar">
-        <div class="year-tabs">
+        <div class="seg-track">
           ${tabs
             .map(
               (t) => `
-            <button type="button" class="filter-btn ${state.newsFilter === t.id ? "active" : ""}" data-news-filter="${t.id}">
+            <button type="button" class="seg-btn ${state.newsFilter === t.id ? "active" : ""}" data-news-filter="${t.id}">
               ${t.label}
             </button>
           `

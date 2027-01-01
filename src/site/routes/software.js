@@ -11,9 +11,9 @@ export function renderSoftware() {
   const swKd = (getLabData().software && getLabData().software.kangd3) || {};
 
   // --- ATMOS data (editable via #admin -> content/software.json) ---
-  const orgRepoUrl = swAtmos.repoUrl || "https://github.com/dilab-pnu/atmos";
-  const authorRepoUrl = swAtmos.secondaryUrl || orgRepoUrl;
-  const pipCmd = swAtmos.pipCmd || `pip install git+${orgRepoUrl}.git`;
+  const atmosRepoUrl = swAtmos.repoUrl || "https://pypi.org/project/atmos-studio/";
+  const releasesUrl = swAtmos.secondaryUrl || atmosRepoUrl;
+  const pipCmd = swAtmos.pipCmd || "pip install atmos-studio";
   const citeSentence = swAtmos.citeSentence || "";
   const citeBibtex = swAtmos.citeBibtex || "";
   const tabData = (swAtmos.tabs && typeof swAtmos.tabs === "object" && Object.keys(swAtmos.tabs).length)
@@ -37,8 +37,8 @@ export function renderSoftware() {
     {
       src: `assets/atmos_chgdiff.webp?v=${ASSET_VER}`,
       title: "CO / Pt(111) Δρ Charge-Density Isosurface",
-      subKo: "Gaussian .cube · 양/음 등치면 ±0.015 e/Bohr³ · Cycles 투명 그림자",
-      subEn: "Volumetric .cube · Dual ±0.015 e/Bohr³ lobes · Transparent Shadow",
+      subKo: "Gaussian .cube · 양/음 등치면 ±0.015 e/Å³ · Cycles 투명 그림자",
+      subEn: "Volumetric .cube · Dual ±0.015 e/Å³ lobes · Transparent Shadow",
       dark: false
     },
     {
@@ -56,10 +56,10 @@ export function renderSoftware() {
       dark: true
     },
     {
-      src: `assets/atmos_agent_gui.webp?v=${ASSET_VER}`,
-      title: "AI-Led Studio Agent (FINDINGS + Guide Me)",
-      subKo: "CoN₄ 활성점 자동 감지 · Guide Me 제안 카드 · 참고 그림 스타일 복제",
-      subEn: "Auto-detected CoN₄ active site · Guide Me cards · Ref style cloning",
+      src: `assets/atmos_gui.webp?v=${ASSET_VER}`,
+      title: "Desktop App (Optional)",
+      subKo: "구조를 직접 돌려 보고 에이전트의 편집 결과를 확인하는 화면",
+      subEn: "For rotating structures and reviewing an agent's edits",
       dark: true
     }
   ];
@@ -179,10 +179,10 @@ export function renderSoftware() {
             <div>
               <h2 class="sw-app-name">${escapeHtml(swAtmos.name || "ATMOS")} <span>· ${escapeHtml(swAtmos.subtitle || "Atomic Modeling Studio")}</span></h2>
               <div class="sw-badge-row">
-                <span class="sw-badge">${escapeHtml(swAtmos.version || "v1.0.0")}</span>
+                <span class="sw-badge">${escapeHtml(swAtmos.version || "v0.1.1")}</span>
                 <span class="sw-badge">${escapeHtml(swAtmos.license || "MIT License")}</span>
-                <span class="sw-badge muted">${escapeHtml(swAtmos.badge3 || "GUI · CLI · MCP · Blender")}</span>
-                <span class="sw-badge muted">${escapeHtml(swAtmos.badge4 || "AI-Led Studio Agent")}</span>
+                <span class="sw-badge muted">${escapeHtml(swAtmos.badge3 || "MCP · CLI · Desktop")}</span>
+                <span class="sw-badge muted">${escapeHtml(swAtmos.badge4 || "Claude Code · Codex · Cursor · Antigravity")}</span>
               </div>
             </div>
           </div>
@@ -190,9 +190,9 @@ export function renderSoftware() {
           <p class="sw-hero-desc">${escapeHtml(
             ko
               ? swAtmos.heroDescKo ||
-                  "VASP(POSCAR), CIF, XYZ, LAMMPS 파일을 끌어다 놓으면 3D 화면에서 바로 돌려보고, 재질·다면체·조명·심도(Bokeh)를 조절해 투명 배경 논문용 고해상도 PNG로 저장하는 원자구조 시각화 스튜디오입니다. 자연어 AI 제어와 CLI 일괄 렌더링도 지원합니다."
+                  "AI 에이전트가 MCP로 조작하는 원자구조 시각화 도구입니다."
               : swAtmos.heroDescEn ||
-                  "Drop VASP (POSCAR), CIF, XYZ, or LAMMPS files to inspect in 3D, tune materials, polyhedra, lighting, and depth of field, and export publication-grade transparent PNGs—via desktop GUI, natural-language AI, or batch CLI."
+                  "An atomic-structure visualization tool that AI agents operate through MCP."
           )}</p>
 
           <div class="sw-cmd-bar">
@@ -201,16 +201,15 @@ export function renderSoftware() {
           </div>
 
           <div class="sw-cta-row">
-            <a href="${escapeHtml(safeUrl(orgRepoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-primary">DI Lab GitHub &nearr;</a>
-            <a href="${escapeHtml(safeUrl(authorRepoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">${escapeHtml(swAtmos.secondaryLabel || "Author Repo")} &nearr;</a>
+            <a href="${escapeHtml(safeUrl(atmosRepoUrl))}" target="_blank" rel="noopener noreferrer" class="btn-primary">GitHub &nearr;</a>
+            <a href="${escapeHtml(safeUrl(releasesUrl))}" target="_blank" rel="noopener noreferrer" class="btn-obsidian-secondary">${escapeHtml(swAtmos.secondaryLabel || "Releases")} &nearr;</a>
           </div>
         </div>
 
-        <div class="sw-gui-frame" data-cover-img="assets/atmos_gui.webp?v=${ASSET_VER}" data-cover-title="ATMOS — Atomic Modeling Studio" role="button" tabindex="0">
-          <img src="assets/atmos_gui.webp?v=${ASSET_VER}" alt="ATMOS Desktop Studio Screenshot">
+        <div class="sw-gui-frame" data-cover-img="assets/atmos_mcp_demo.webp?v=${ASSET_VER}" data-cover-title="ATMOS: Li2MnO3 before and after an MCP edit" role="button" tabindex="0">
+          <img src="assets/atmos_mcp_demo.webp?v=${ASSET_VER}" alt="${ko ? "MCP 편집 전과 후의 Li₂MnO₃ 렌더링" : "Li₂MnO₃ rendered before and after an MCP edit"}">
           <div class="sw-gui-caption">
-            <span>atmos gui · Desktop Studio</span>
-            <span>Click to enlarge</span>
+            <span>${ko ? "위: 기본 렌더링. 아래: MCP로 MnO₆ 팔면체와 Li 자리별 색을 적용한 결과." : "Top: default render. Bottom: after MCP calls added MnO₆ octahedra and Li site colors."}</span>
           </div>
         </div>
       </section>
@@ -222,15 +221,15 @@ export function renderSoftware() {
         </div>
         <div class="sw-req-cell">
           <div class="sw-req-lbl">Physics &amp; Export</div>
-          <div class="sw-req-val">Δρ Iso · 3D Forces · PNG · Multi-Panel</div>
+          <div class="sw-req-val">Polyhedra · Δρ · Forces · Multi-Panel</div>
         </div>
         <div class="sw-req-cell">
           <div class="sw-req-lbl">Interfaces</div>
-          <div class="sw-req-val">Desktop GUI · Headless CLI · MCP · Blender</div>
+          <div class="sw-req-val">MCP · CLI · Desktop App</div>
         </div>
         <div class="sw-req-cell">
-          <div class="sw-req-lbl">AI Studio Agent</div>
-          <div class="sw-req-val">Guide Me · Ref Clone · Gemini · Codex · Claude</div>
+          <div class="sw-req-lbl">Works With</div>
+          <div class="sw-req-val">Claude Code · Codex · Cursor · Antigravity</div>
         </div>
       </div>
 
@@ -475,7 +474,7 @@ export function renderSoftware() {
         <button type="button" role="tab" aria-selected="${activeTool === "atmos"}" class="sw-tool-card ${activeTool === "atmos" ? "active" : ""}" data-sw-tool="atmos">
           <div class="sw-tool-card-head">
             <div class="sw-tool-title">${escapeHtml(swAtmos.name || "ATMOS")} <span class="sw-tool-sub">${escapeHtml(swAtmos.subtitle || "Atomic Modeling Studio")}</span></div>
-            <span class="sw-tool-ver">${escapeHtml(swAtmos.version || "v1.0.0")} · ${escapeHtml((swAtmos.license || "MIT").replace(/\s+License$/i, ""))}</span>
+            <span class="sw-tool-ver">${escapeHtml(swAtmos.version || "v0.1.1")} · ${escapeHtml((swAtmos.license || "MIT").replace(/\s+License$/i, ""))}</span>
           </div>
           <p class="sw-tool-desc">${escapeHtml(
             ko

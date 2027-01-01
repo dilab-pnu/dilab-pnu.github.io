@@ -3,78 +3,71 @@
     "atmos": {
       "name": "ATMOS",
       "subtitle": "Atomic Modeling Studio",
-      "version": "v1.0.0",
+      "version": "v0.1.1",
       "license": "MIT License",
-      "badge3": "GUI · CLI · MCP · Blender",
-      "badge4": "AI-Led Studio Agent",
-      "switcherDescKo": "CIF · POSCAR · XYZ · CUBE 파일을 끌어다 놓으면 3D 시각화·전하밀도·힘 벡터·AI 가이드로 논문 그림을 완성하는 스튜디오",
-      "switcherDescEn": "Drag-and-drop 3D atomic studio for publication figures, charge-density isosurfaces, force vectors, and AI-led styling.",
-      "heroDescKo": "VASP(POSCAR/CHGCAR), CIF, XYZ/extxyz, LAMMPS, Gaussian .cube 파일을 끌어다 놓으면 실시간 OpenGL 3.3과 Blender Cycles 프리뷰로 돌려보고, 재질·배위 다면체·전하밀도 등치면(Δρ)·3D 힘 벡터를 조절해 논문용 고해상도 PNG와 멀티패널 그림으로 출력하는 원자구조 스튜디오입니다. 내장 AI 디렉터(Guide Me · 참고 그림 스타일 복제), 헤드리스 atmos look 2×2 검수, MCP 연동을 지원합니다.",
-      "heroDescEn": "Drop VASP (POSCAR/CHGCAR), CIF, XYZ/extxyz, LAMMPS, or Gaussian .cube files to inspect with live OpenGL 3.3 and Blender Cycles previews, style coordination polyhedra, volumetric charge-density isosurfaces, and 3D force vectors, and export publication-grade PNGs or multi-panel figures—with an AI-led Studio Agent, zero-Blender atmos look diagnostics, and native MCP support.",
-      "pipCmd": "pip install git+https://github.com/dilab-pnu/atmos.git",
-      "repoUrl": "https://github.com/dilab-pnu/atmos",
-      "secondaryUrl": "https://github.com/polar2251/atmos-studio",
-      "secondaryLabel": "Author Repo (polar2251/atmos-studio)",
-      "citeSentence": "H. Lee and J. Kang, ATMOS: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization, Data Intelligence Lab, Pusan National University (2026), https://github.com/polar2251/atmos-studio",
-      "citeBibtex": "@software{lee2026atmos,\n  author       = {Lee, Huiyeol and Kang, Joonhee},\n  title        = {{ATMOS}: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization},\n  year         = {2026},\n  organization = {Data Intelligence Lab, Pusan National University},\n  url          = {https://github.com/polar2251/atmos-studio},\n  note         = {Organization mirror: https://github.com/dilab-pnu/atmos}\n}",
+      "badge3": "MCP · CLI · Desktop",
+      "badge4": "Claude Code · Codex · Cursor · Antigravity",
+      "switcherDescKo": "AI 에이전트에게 말로 요청하면 구조를 확인하고 편집해 논문용 그림으로 렌더링하는 원자구조 시각화 도구",
+      "switcherDescEn": "Ask your AI agent for a figure. ATMOS inspects, edits, and renders the atomic structure through MCP.",
+      "heroDescKo": "ATMOS는 AI 에이전트가 MCP로 조작하는 원자구조 시각화 도구입니다. Claude Code, Codex, Cursor, Antigravity에 연결하고 원하는 그림을 말로 요청하면, 에이전트가 구조를 확인하고 스타일을 고친 뒤 Blender Cycles로 논문용 그림을 렌더링합니다. VASP, CIF, XYZ/extxyz, LAMMPS, Gaussian .cube 파일을 읽으며, 창을 띄우지 않고 동작합니다. 직접 돌려 보고 싶을 때는 데스크탑 앱을 함께 쓸 수 있습니다.",
+      "heroDescEn": "ATMOS is an atomic-structure visualization tool that AI agents operate through MCP. Connect it to Claude Code, Codex, Cursor, or Antigravity and describe the figure you want. The agent inspects the structure, edits the style, and renders a publication figure with Blender Cycles. It reads VASP, CIF, XYZ/extxyz, LAMMPS, and Gaussian .cube files and runs without opening a window. A desktop app is available when you want to look for yourself.",
+      "pipCmd": "pip install atmos-studio",
+      "repoUrl": "https://github.com/polar2251/atmos-studio",
+      "secondaryUrl": "https://github.com/polar2251/atmos-studio/releases",
+      "secondaryLabel": "Releases",
+      "citeSentence": "H. Lee and J. Kang, ATMOS: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization, version 0.1.1, Data Intelligence Lab, Pusan National University (2027), https://github.com/polar2251/atmos-studio",
+      "citeBibtex": "@software{lee2027atmos,\n  author       = {Lee, Huiyeol and Kang, Joonhee},\n  title        = {{ATMOS}: Atomic Modeling Studio for Scriptable Crystal and Atomistic Visualization},\n  version      = {0.1.1},\n  year         = {2027},\n  organization = {Data Intelligence Lab, Pusan National University},\n  url          = {https://github.com/polar2251/atmos-studio}\n}",
       "features": [
         {
-          "kicker": "REAL-TIME 3D & CYCLES PARITY",
-          "titleKo": "OpenGL 3.3 실시간 뷰포트 ↔ Blender Cycles 자동 프리뷰",
-          "titleEn": "Live OpenGL 3.3 Viewport ↔ Blender Cycles Parity",
-          "descKo": "POSCAR, CIF, XYZ/extxyz, LAMMPS, .cube 파일을 창에 끌어다 놓으면 60 Hz로 부드럽게 회전·측정하고, 화면을 멈추면 논문용 Blender Cycles 프리뷰가 자동 업데이트됩니다(IoU ≥ 0.97 정합).",
-          "descEn": "Drop POSCAR, CIF, XYZ/extxyz, LAMMPS, or .cube files to orbit and measure at 60 Hz, with automatic Blender Cycles raytraced previews matched to sub-pixel parity (IoU ≥ 0.97)."
+          "kicker": "MCP SERVER",
+          "titleKo": "AI 에이전트가 직접 조작",
+          "titleEn": "Operated by Your AI Agent",
+          "descKo": "도구 9개를 갖춘 MCP 서버로 구조 확인, 슬랩·분자 생성, 원자 편집, 스타일 수정, 분석, 렌더링을 에이전트가 이어서 처리합니다. 별도의 추가 패키지가 필요 없습니다.",
+          "descEn": "An MCP server with nine tools lets the agent inspect structures, build slabs and molecules, edit atoms, adjust styles, run analyses, and render, with no extra dependencies."
         },
         {
-          "kicker": "VOLUMETRICS, VECTORS & POLYHEDRA",
-          "titleKo": "전하밀도 등치면(Δρ) · 3D 힘 벡터 · 배위 다면체",
-          "titleEn": "Charge-Density Isosurfaces, 3D Forces & Polyhedra",
-          "descKo": "Gaussian .cube와 VASP CHGCAR에서 양/음 전하밀도 등치면을 순수 NumPy Marching Cubes로 추출하고, MLIP 힘·자기모멘트 3D 화살표, 베벨 배위 다면체, 원자별 재질·발광·심도(Bokeh)를 정밀 제어합니다.",
-          "descEn": "Extract dual ± charge-density isosurfaces from .cube and CHGCAR via pure-NumPy Marching Cubes, render 3D MLIP force/magmom vector arrows, beveled polyhedra, per-atom finishes, atom glow, and Bokeh DoF."
+          "kicker": "PREVIEW & CHECKS",
+          "titleKo": "렌더링 전에 구조부터 점검",
+          "titleEn": "Structure Checks Before Rendering",
+          "descKo": "atmos_look은 Blender 없이 위·옆·입체·확대 시점을 한 장에 그리고, 원자 겹침, 얇은 진공층, 셀 경계에서 잘린 원자를 찾아 알려 줍니다.",
+          "descEn": "Without Blender, atmos_look draws top, side, isometric, and close-up views on one sheet and flags atomic clashes, thin vacuum, and atoms split across cell boundaries."
         },
         {
-          "kicker": "AI-LED STUDIO AGENT & GUIDE ME",
-          "titleKo": "AI 주도 스튜디오 에이전트 (FINDINGS · Guide Me · Ref)",
-          "titleEn": "AI-Led Studio Agent, Guide Me & Style Cloning",
-          "descKo": "흡착물·표면층·단일원자 활성점(CoN₄)·고힘 원자를 50 ms 이내 자동 진단하고, 맞춤형 Guide Me 제안 카드, 참고 그림(Ctrl+V) 스타일 복제, 연구 프로필 기억, 1단계 Ctrl+Z 되돌리기를 제공합니다.",
-          "descEn": "Auto-detects adsorbates, surface layers, SAC metal centers (CoN₄), and high-force atoms in < 50 ms, then drives tailored Guide Me proposal cards, Ctrl+V reference style cloning, and Research Profile memory with 1-step Ctrl+Z undo."
+          "kicker": "VALIDATED STYLES",
+          "titleKo": "잘못된 설정은 렌더링 전에 거절",
+          "titleEn": "Invalid Settings Are Rejected Early",
+          "descKo": "그림 설정은 .style.json과 .view.json에 저장됩니다. 오타나 잘못된 값은 렌더링 전에 걸러지고, 같은 파일로 그림을 다시 만들 수 있습니다.",
+          "descEn": "Figure settings live in .style.json and .view.json. Typos and invalid values are caught before rendering, and the same files reproduce the figure later."
         },
         {
-          "kicker": "HEADLESS LOOK, MCP & MULTI-PANEL",
-          "titleKo": "헤드리스 atmos look · MCP 서버 · 멀티패널 조합",
-          "titleEn": "Zero-Blender atmos look, MCP & Multi-Panel Export",
-          "descKo": "Blender 없는 Linux/HPC 환경에서도 atmos look --auto --check로 2×2 물리 진단 시트를 생성하고, atmos mcp로 외부 AI 도구와 연동하며, 300–600 DPI PNG·Top+Side·atmos compose 멀티패널을 일괄 출력합니다.",
-          "descEn": "Generate 2×2 physics-annotated inspection sheets headlessly via atmos look --auto --check without Blender, connect Antigravity/Claude/Codex/Cursor via atmos mcp, and export 300–600 DPI PNGs, Top+Side views, or multi-panel figures."
+          "kicker": "CYCLES RENDERING",
+          "titleKo": "다면체 · 전하밀도 · 힘 벡터",
+          "titleEn": "Polyhedra, Charge Density, and Forces",
+          "descKo": "배위 다면체, 양/음 전하밀도 등치면, 힘과 자기모멘트 화살표를 Blender Cycles로 렌더링하고, 여러 구조를 같은 시점의 멀티패널 그림으로 묶습니다.",
+          "descEn": "Render coordination polyhedra, dual-sign charge-density isosurfaces, and force or magnetic-moment arrows with Blender Cycles, or combine structures into multi-panel figures with a shared camera."
         }
       ],
       "tabs": {
-        "gui": {
-          "labelKo": "데스크탑 GUI",
-          "labelEn": "Desktop GUI",
-          "code": "pip install \"atmos-studio[gui] @ git+https://github.com/polar2251/atmos-studio.git\"\natmos gui\n# Windows standalone executable & desktop shortcut:\natmos install-desktop --build-exe",
-          "noteKo": "CIF · POSCAR · XYZ/extxyz · LAMMPS · .cube/CHGCAR 파일을 끌어다 놓으면 60 Hz OpenGL 3.3 뷰포트와 자동 Blender Cycles 프리뷰로 편집하고, 투명 배경 고해상도 PNG나 Top+Side 2면 그림으로 저장합니다.",
-          "noteEn": "Drag and drop CIF, POSCAR, XYZ/extxyz, LAMMPS, or .cube/CHGCAR files to edit with a 60 Hz OpenGL 3.3 viewport and automatic Blender Cycles preview, then export transparent PNGs or Top+Side panels."
-        },
         "agent": {
-          "labelKo": "AI 에이전트 & MCP",
-          "labelEn": "AI Agent & MCP",
-          "code": "# Zero-Blender headless 2x2 physics inspection sheet (~100 ms)\natmos look structure.vasp --auto --check\n\n# Start zero-dependency MCP server (Antigravity · Claude Code · Codex · Cursor)\natmos mcp\n\n# Install Agent Skill for external AI tools\natmos install-skill",
-          "noteKo": "GUI 내 Agent 탭의 자동 구조 진단(FINDINGS), Guide Me 제안 카드, 참고 그림(Ctrl+V) 스타일 복제, 연구 프로필 기억으로 그림을 완성하며, 외부 AI 도구는 atmos look과 atmos mcp로 직접 연동됩니다.",
-          "noteEn": "Use automatic Structure Findings, interactive Guide Me cards, Ctrl+V reference style cloning, and Research Profile memory inside the GUI Agent tab, or connect external AI tools via atmos look and atmos mcp."
+          "labelKo": "AI 에이전트 (MCP)",
+          "labelEn": "AI Agent (MCP)",
+          "code": "pip install atmos-studio\n\n# Connect to your agent: claude | cursor | antigravity\natmos install-mcp --target claude\n# For Codex, this prints the lines to add to its config\natmos install-mcp --target codex\n\n# Optional usage guide (Claude Code, Codex, Antigravity)\natmos install-skill",
+          "noteKo": "연결한 뒤에는 에이전트에게 그냥 말하면 됩니다. 예: \"이 POSCAR에 문제가 없는지 보고, MnO₆ 팔면체가 보이게 흰 배경으로 렌더링해 줘.\" 렌더링에는 Blender 4.x 또는 5.x가 필요합니다.",
+          "noteEn": "Once connected, just ask. For example: \"Check this POSCAR for problems, then render it on white with the MnO₆ octahedra visible.\" Rendering needs Blender 4.x or 5.x."
         },
         "cli": {
-          "labelKo": "CLI 일괄 · 패널 조합",
-          "labelEn": "Batch CLI & Compose",
-          "code": "# Validate strict v1.0 style/view schemas & render with Cycles\natmos validate --strict style.json view.json\natmos render structure.extxyz --style style.json --view view.json -o fig.png\n\n# Stitch multi-panel (a)-(d) figures with locked camera & scale (no Blender)\natmos compose ./traj_frames/ --layout 2x2 -o panel_300dpi.png",
-          "noteKo": "v1.0 스키마로 검증된 .style.json · .view.json을 여러 구조와 궤적에 일괄 적용하거나, atmos patch 1줄 편집과 atmos compose 멀티패널 조합으로 논문 그림을 자동 생성합니다.",
-          "noteEn": "Reuse schema-validated .style.json and .view.json files across structures and trajectories, apply 1-line atmos patch edits, or stitch aligned (a)–(d) multi-panel figures headlessly with atmos compose."
+          "labelKo": "명령줄 (CLI)",
+          "labelEn": "Command Line",
+          "code": "# 2x2 preview and structure checks, no Blender needed\natmos look structure.vasp --auto --check -o look.png\n\n# Validate the settings, then render\natmos validate --strict style.json view.json\natmos render structure.extxyz --style style.json --view view.json -o fig.png\n\n# Multi-panel figure from a folder or trajectory\natmos compose ./frames/ --grid 2x2 -o panels.png",
+          "noteKo": "에이전트가 쓰는 기능을 명령줄에서도 그대로 쓸 수 있어, 여러 구조를 한꺼번에 처리하거나 서버에서 돌리기 좋습니다.",
+          "noteEn": "The same functions are available from the command line, which suits batch jobs and servers."
         },
-        "addon": {
-          "labelKo": "Blender 애드온",
-          "labelEn": "Blender Add-on",
-          "code": "# Install 'Atomic Studio' sidebar panel into Blender 4.x / 5.x\natmos install-addon\n\n# Or export a ZIP archive for manual installation\natmos install-addon --zip atmos_studio.zip",
-          "noteKo": "Blender 사이드바(N)에 'Atomic Studio' 패널을 추가해, 기존 Blender 작업 환경 안에서 원자구조를 바로 불러오고 편집할 수 있습니다.",
-          "noteEn": "Adds an 'Atomic Studio' panel to Blender's Sidebar (N) so you can import and style atomic structures directly inside your Blender scenes."
+        "gui": {
+          "labelKo": "데스크탑 앱 (선택)",
+          "labelEn": "Desktop App (Optional)",
+          "code": "pip install \"atmos-studio[gui]\"\natmos gui structure.cif",
+          "noteKo": "구조를 직접 돌려 보거나, 에이전트가 고친 결과를 전후로 비교해 승인할 때 씁니다.",
+          "noteEn": "Use it to rotate a structure yourself, or to compare an agent's edit side by side and approve it."
         }
       }
     },

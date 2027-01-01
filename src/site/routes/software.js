@@ -220,8 +220,8 @@ export function renderSoftware() {
           <div class="sw-req-val">POSCAR · CIF · XYZ · LAMMPS · .cube</div>
         </div>
         <div class="sw-req-cell">
-          <div class="sw-req-lbl">Physics &amp; Export</div>
-          <div class="sw-req-val">Polyhedra · Δρ · Forces · Multi-Panel</div>
+          <div class="sw-req-lbl">Platforms</div>
+          <div class="sw-req-val">Windows · macOS</div>
         </div>
         <div class="sw-req-cell">
           <div class="sw-req-lbl">Interfaces</div>

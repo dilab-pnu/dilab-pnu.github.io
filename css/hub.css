@@ -1,5 +1,43 @@
 /* DI Lab @ PNU — Lab Members Hub (#calendar, #board & Mobile PWA Bar; Lazy Loaded) */
 
+/* Card / field primitives shared with css/admin.css, which is not loaded on #calendar and #board. */
+.admin-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 22px 24px;
+  margin-bottom: 22px;
+  box-shadow: 0 4px 14px rgba(15, 41, 66, 0.03);
+}
+
+.admin-sec-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 14px;
+}
+
+.admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.admin-field input,
+.admin-field select,
+.admin-field textarea {
+  padding: 8px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  color: var(--ink);
+  background: #ffffff;
+}
+
 /* ==========================================================================
    Lab Members-Only Calendar (#calendar)
    ========================================================================== */
@@ -80,14 +118,14 @@
 
 .cal-view-switch {
   display: inline-flex;
-  gap: 6px;
+  gap: 2px;
 }
 
 .cal-cat-chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 
 .cal-cat-dot {
@@ -1229,10 +1267,10 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px;
+  padding: 3px;
   margin: 0 0 18px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
+  background: var(--bg-muted);
+  border: 0;
   border-radius: var(--radius-sm);
 }
 
@@ -1377,8 +1415,6 @@
   margin-left: 1px;
 }
 
-.cal-cat-chips .filter-btn,
-.cal-view-switch .filter-btn,
 .cal-month-nav .filter-btn {
   border-radius: var(--radius-xs);
 }
@@ -1568,11 +1604,6 @@
     margin-bottom: 12px;
   }
 
-  .cal-top-bar .page-eyebrow {
-    font-size: 10.5px;
-    margin-bottom: 2px;
-  }
-
   .cal-top-bar .page-title {
     font-size: 22px;
     line-height: 1.2;
@@ -1606,7 +1637,7 @@
     gap: 8px;
   }
 
-  .cal-cat-chips .filter-btn {
+  .cal-cat-chips .seg-btn {
     flex-shrink: 0;
     min-height: 44px;
     padding: 8px 12px;
@@ -1645,11 +1676,6 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-  }
-
-  .cal-view-switch .filter-btn {
-    min-height: 44px;
-    justify-content: center;
   }
 
   .cal-layout {
@@ -2362,5 +2388,526 @@
   }
   .cal-pwa-opt-label {
     min-height: 44px;
+  }
+}
+
+/* ==========================================================================
+   Phone app layout (<= 768px): one thing per screen.
+   Main screen = month + selected day + upcoming (board: feed).
+   [data-panel="form"] = full-screen editor, [data-panel="menu"] = full-screen menu.
+   ========================================================================== */
+#calendar-app-root .hub-phone-only,
+#board-app-root .hub-phone-only {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  #calendar-app-root .hub-desk-only,
+  #board-app-root .hub-desk-only {
+    display: none;
+  }
+
+  #calendar-app-root span.hub-phone-only {
+    display: inline;
+  }
+
+  #calendar-app-root a.hub-phone-only,
+  #board-app-root a.hub-phone-only,
+  #calendar-app-root button.hub-phone-only,
+  #board-app-root button.hub-phone-only {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  body.members-app-mode:has(.cal-toolbar, .hub-appbar) {
+    background: #ffffff;
+  }
+
+  body.members-app-mode:has(.cal-toolbar, .hub-appbar) .site-header {
+    display: none;
+  }
+
+  body.members-app-mode:has(.cal-toolbar, .hub-appbar) :is(.main-content, .section-view, .admin-shell) {
+    padding-top: 0;
+    margin-top: 0;
+  }
+
+  .members-bottom-nav .mbn-item:hover {
+    text-decoration: none;
+  }
+
+  /* App bar */
+  #calendar-app-root .cal-toolbar,
+  #board-app-root .hub-appbar,
+  #calendar-app-root .hub-panel-head,
+  #board-app-root .hub-panel-head {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    margin: 0 -14px;
+    padding: calc(4px + env(safe-area-inset-top)) 8px 4px 14px;
+    background: #ffffff;
+    border: 0;
+    border-radius: 0;
+  }
+
+  #calendar-app-root .cal-month-nav {
+    justify-content: flex-start;
+    gap: 0;
+  }
+
+  #calendar-app-root .cal-month-label,
+  #board-app-root .hub-appbar h1 {
+    order: -1;
+    flex: 1 1 auto;
+    margin: 0;
+    text-align: left;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  #calendar-app-root .cal-month-nav .filter-btn,
+  #calendar-app-root .hub-icon-btn,
+  #board-app-root .hub-icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .hub-appbar .hub-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #calendar-app-root .cal-month-nav #cal-prev-month,
+  #calendar-app-root .cal-month-nav #cal-next-month {
+    font-size: 24px;
+    line-height: 1;
+  }
+
+  #calendar-app-root .cal-month-nav #cal-today-btn {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  #calendar-app-root .cal-month-nav .filter-btn:active,
+  #calendar-app-root .hub-icon-btn:active,
+  #board-app-root .hub-icon-btn:active,
+  #board-app-root .hub-icon-btn.active {
+    background: var(--bg-muted);
+  }
+
+  /* Hidden on the main screen; the menu panel brings these back */
+  #calendar-app-root .cal-top-bar,
+  #board-app-root .cal-top-bar,
+  #calendar-app-root .cal-toolbar > .cal-cat-chips,
+  #calendar-app-root .cal-view-switch,
+  #calendar-app-root .cal-push-card,
+  #calendar-app-root .cal-pwa-details,
+  #calendar-app-root #cal-add-card,
+  #calendar-app-root .cal-store-note,
+  #calendar-app-root #cal-open-pwa-guide-btn,
+  #calendar-app-root .hub-menu-head,
+  #board-app-root .hub-menu-head,
+  #board-app-root .board-toolbar,
+  #board-app-root .cal-footnote {
+    display: none;
+  }
+
+  /* Month grid: flat, edge to edge */
+  #calendar-app-root .cal-grid-wrap {
+    margin: 0 -14px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    touch-action: pan-y;
+  }
+
+  #calendar-app-root .cal-weekdays {
+    background: transparent;
+    border: 0;
+  }
+
+  #calendar-app-root .cal-day-cell {
+    min-height: 50px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  #calendar-app-root .cal-day-cell.selected {
+    outline: none;
+  }
+
+  #calendar-app-root .cal-day-cell:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  #calendar-app-root .cal-day-num {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  #calendar-app-root .cal-day-cell.today .cal-day-num {
+    background: transparent;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  #calendar-app-root .cal-day-cell.selected .cal-day-num {
+    background: var(--navy);
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  #calendar-app-root .cal-day-dots {
+    margin-top: 2px;
+  }
+
+  /* Sections under the grid */
+  #calendar-app-root .cal-layout {
+    gap: 0;
+  }
+
+  #calendar-app-root .cal-side-panel .admin-card,
+  #calendar-app-root .cal-list-card,
+  #board-app-root .board-compose-card {
+    margin: 0;
+    padding: 18px 0 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  #calendar-app-root #cal-coming-card {
+    display: block;
+    margin-top: 18px;
+    border-top: 1px solid var(--border);
+  }
+
+  #calendar-app-root .cal-layout[data-view="list"] #cal-selected-card,
+  #calendar-app-root .cal-layout[data-view="list"] #cal-coming-card {
+    display: none;
+  }
+
+  #calendar-app-root .admin-sec-title {
+    margin: 0 0 10px;
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  #calendar-app-root .cal-empty-msg {
+    margin: 0;
+    padding: 0;
+    text-align: left;
+    font-size: 14px;
+    border: 0;
+    background: transparent;
+  }
+
+  #calendar-app-root .cal-agenda-row.compact {
+    position: relative;
+    gap: 3px;
+    padding: 6px 28px 6px 13px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: inset 3px 0 0 var(--cat-col, var(--border-strong));
+  }
+
+  #calendar-app-root .cal-agenda-row.compact::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    width: 8px;
+    height: 8px;
+    border: solid var(--ink-muted, #94a3b8);
+    border-width: 1.5px 1.5px 0 0;
+    transform: translateY(-50%) rotate(45deg);
+  }
+
+  #calendar-app-root button.cal-row-open {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  #calendar-app-root button.cal-row-open:active {
+    background: rgba(15, 41, 66, 0.05);
+  }
+
+  #calendar-app-root .cal-row-actions,
+  #calendar-app-root .cal-agenda-author,
+  #calendar-app-root .cal-agenda-row .cal-cat-dot,
+  #calendar-app-root .cal-pres-add-btn {
+    display: none;
+  }
+
+  #calendar-app-root .cal-agenda-title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  #calendar-app-root .cal-view-note {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  /* Full-screen panels */
+  #calendar-app-root .hub-panel-head,
+  #board-app-root .hub-panel-head {
+    justify-content: space-between;
+    padding-left: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  #calendar-app-root .hub-panel-head.hub-menu-head,
+  #board-app-root .hub-panel-head.hub-menu-head {
+    display: none;
+  }
+
+  .hub-panel-head > :first-child,
+  .hub-panel-head > :last-child {
+    min-width: 64px;
+  }
+
+  .hub-panel-head strong {
+    font-size: 16px;
+  }
+
+  .hub-head-btn {
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font-family: var(--sans);
+    font-size: 15px;
+    cursor: pointer;
+  }
+
+  .hub-head-btn.primary {
+    font-weight: 700;
+  }
+
+  .hub-head-btn:disabled {
+    opacity: 0.45;
+  }
+
+  #calendar-app-root:is([data-panel="form"], [data-panel="menu"]) :is(.cal-primary, #cal-selected-card, #cal-coming-card, .board-notif-banner, .members-bottom-nav),
+  #board-app-root:is([data-panel="form"], [data-panel="menu"]) :is(.hub-appbar, .board-feed, .board-toolbar, .board-notif-banner, .members-bottom-nav),
+  #calendar-app-root[data-panel="form"] .cal-toolbar,
+  #board-app-root[data-panel="menu"] .board-compose-card {
+    display: none;
+  }
+
+  #calendar-app-root[data-panel="form"] #cal-add-card {
+    display: block;
+    padding-top: 0;
+  }
+
+  #board-app-root[data-panel="form"] .board-compose-card {
+    padding-top: 0;
+  }
+
+  #calendar-app-root #cal-add-card > .admin-sec-title,
+  #calendar-app-root #cal-submit-btn,
+  #calendar-app-root #cal-cancel-edit-btn,
+  #board-app-root .board-compose-head,
+  #board-app-root .board-form-actions {
+    display: none;
+  }
+
+  #calendar-app-root .cal-add-form,
+  #calendar-app-root .cal-edit-collab-note,
+  #board-app-root .board-post-form {
+    margin-top: 16px;
+  }
+
+  /* What, when, where first; presenters last */
+  #calendar-app-root .cal-add-form {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #calendar-app-root .cal-add-form > .admin-field:has(#cal-in-title) {
+    order: -1;
+  }
+
+  #calendar-app-root .cal-add-form > .cal-presenter-box {
+    order: 1;
+  }
+
+  #calendar-app-root .cal-form-row2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #calendar-app-root .cal-form-row2 :is(input, select) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #calendar-app-root .cal-form-extra {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-top: 24px;
+  }
+
+  #calendar-app-root .cal-form-extra .filter-btn {
+    min-height: 46px;
+  }
+
+  #calendar-app-root[data-panel="menu"] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #calendar-app-root[data-panel="menu"] .hub-panel-head.hub-menu-head,
+  #board-app-root[data-panel="menu"] .hub-panel-head.hub-menu-head {
+    display: flex;
+  }
+
+  #calendar-app-root[data-panel="menu"] .cal-toolbar {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin: 0;
+    padding: 18px 0 0;
+  }
+
+  #calendar-app-root[data-panel="menu"] .cal-toolbar > .cal-month-nav {
+    display: none;
+  }
+
+  #calendar-app-root[data-panel="menu"] .cal-toolbar > .cal-cat-chips {
+    display: flex;
+  }
+
+  #calendar-app-root[data-panel="menu"] .cal-view-switch {
+    display: grid;
+  }
+
+  #calendar-app-root[data-panel="menu"] :is(.cal-push-card, .cal-pwa-details) {
+    display: block;
+  }
+
+  #calendar-app-root[data-panel="menu"] .cal-top-bar,
+  #board-app-root[data-panel="menu"] .cal-top-bar {
+    order: 5;
+    display: flex;
+    margin: 22px 0 0;
+    padding: 18px 0 0;
+    border-top: 1px solid var(--border);
+  }
+
+  #board-app-root[data-panel="menu"] .cal-top-bar {
+    margin-top: 0;
+    border-top: 0;
+  }
+
+  #calendar-app-root .cal-top-bar .page-title,
+  #board-app-root .cal-top-bar .page-title {
+    display: none;
+  }
+
+  #calendar-app-root .cal-top-actions,
+  #board-app-root .cal-top-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Board */
+  #board-app-root .hub-appbar {
+    border-bottom: 1px solid var(--border);
+  }
+
+  #board-app-root .board-toolbar.phone-open {
+    display: flex;
+    margin: 0;
+    padding: 12px 0;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+  }
+
+  #board-app-root .board-feed {
+    gap: 0;
+  }
+
+  #board-app-root .board-post-card,
+  #board-app-root .board-empty-card {
+    margin: 0;
+    padding: 16px 0;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  #board-app-root .board-manage-btn {
+    margin: -8px -8px -8px auto;
+  }
+
+  #board-app-root .board-post-head:not(.manage-open) .board-head-controls {
+    display: none;
+  }
+
+  /* Result messages: short toast above the tab bar; errors stay until replaced */
+  #calendar-app-root .hub-toast,
+  #board-app-root .hub-toast {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    z-index: 96;
+    margin: 0;
+    box-shadow: 0 6px 20px rgba(15, 41, 66, 0.14);
+  }
+
+  #calendar-app-root .hub-toast:not(.err),
+  #board-app-root .hub-toast:not(.err) {
+    pointer-events: none;
+    animation: hubToastOut 0.3s ease 3.6s forwards;
+  }
+
+  #calendar-app-root:is([data-panel="form"], [data-panel="menu"]) .hub-toast,
+  #board-app-root:is([data-panel="form"], [data-panel="menu"]) .hub-toast {
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+
+  #calendar-app-root .hub-toast.stale,
+  #board-app-root .hub-toast.stale {
+    display: none;
+  }
+}
+
+@keyframes hubToastOut {
+  to {
+    opacity: 0;
+    visibility: hidden;
   }
 }

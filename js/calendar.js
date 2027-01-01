@@ -435,6 +435,9 @@
     editingId: "",
     draft: null,
     formPresenters: [],
+    mobilePanel: "", // phone only: "" | form | menu
+    panelBase: "",
+    statusAt: 0,
     notifications: readCachedNotifications(),
     events: [],
     push: {
@@ -908,6 +911,86 @@
   function setStatus(msg, type) {
     calState.statusMsg = msg || "";
     calState.statusType = type || "info";
+    calState.statusAt = Date.now();
+  }
+
+  const MORE_ICON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"></circle><circle cx="12" cy="12" r="1.9"></circle><circle cx="19" cy="12" r="1.9"></circle></svg>`;
+
+  function isPhoneView() {
+    return window.DILabUtil.isPhoneHub();
+  }
+
+  function readFormSnapshot() {
+    const ids = ["cal-in-date", "cal-in-end-date", "cal-in-cat", "cal-in-time", "cal-in-title", "cal-in-loc", "cal-in-presenter"];
+    const vals = ids.map((id) => {
+      const el = document.getElementById(id);
+      return el ? el.value.trim() : "";
+    });
+    return JSON.stringify(vals.concat(normalizePresenters(calState.formPresenters)));
+  }
+
+  function openMobileForm() {
+    calState.mobilePanel = "form";
+    renderCalendar(true);
+    calState.panelBase = readFormSnapshot();
+  }
+
+  // Entering the phone layout with an unfinished edit/draft shows its form; closing it then always asks first.
+  function resumeMobileForm(isPhone) {
+    calState.mobilePanel = isPhone && (calState.editingId || hasUnsavedFormInput()) ? "form" : "";
+    calState.panelBase = "";
+  }
+
+  // Returns false when the user chooses to keep writing.
+  function requestCloseMobilePanel() {
+    if (calState.mobilePanel === "form") {
+      if (calState.busy) return false;
+      if (readFormSnapshot() !== calState.panelBase && !window.confirm("작성 중인 내용을 지우고 닫을까요?")) return false;
+      // Blur first: removing a focused, edited input fires "change", which would re-capture the discarded draft.
+      if (document.activeElement) document.activeElement.blur();
+      calState.editingId = "";
+      calState.draft = null;
+      calState.formPresenters = [];
+      setStatus("", "info");
+    }
+    calState.mobilePanel = "";
+    renderCalendar(true);
+    return true;
+  }
+
+  function formatDayLabel(iso, short) {
+    const d = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return iso;
+    const wd = "일월화수목금토"[d.getDay()];
+    return `${d.getMonth() + 1}월 ${d.getDate()}일 ${short ? `(${wd})` : `${wd}요일`}`;
+  }
+
+  function renderAgendaRowHtml(ev, dateHtml) {
+    const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
+    return `
+      <div class="cal-agenda-row compact" style="--cat-col:${cat.color}">
+        <button type="button" class="hub-phone-only cal-row-open" data-cal-edit="${esc(ev.id)}" aria-label="${esc(ev.title)} 열기"></button>
+        <div class="cal-agenda-top">
+          <div class="cal-agenda-meta">
+            <span class="cal-cat-dot" style="background:${cat.color}"></span>
+            <span class="cal-cat-tag" style="color:${cat.color}">${esc(cat.label)}</span>
+            ${dateHtml}
+            ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
+          </div>
+          <div class="cal-row-actions">
+            <button type="button" class="filter-btn" data-cal-ics="${esc(ev.id)}" title="아이폰·구글 캘린더(.ics)에 추가">ICS</button>
+            <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
+            <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
+          </div>
+        </div>
+        <div class="cal-agenda-main">
+          <div class="cal-agenda-title">${esc(ev.title)}</div>
+          ${renderPresentersRowHtml(ev)}
+          ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
+          ${renderAuthorMetaHtml(ev)}
+        </div>
+      </div>
+    `;
   }
 
   async function ghFetch(path) {
@@ -1176,7 +1259,6 @@
 
     return `
       <div class="page-header">
-        <div class="page-eyebrow">DI Lab Members Only · Shared Cloud Workspace</div>
         <h1 class="page-title">Lab Members Hub</h1>
         <p class="page-desc">랩미팅·학회 일정 공유 캘린더와 연구실 건의사항 실명 게시판을 연구실 구성원만 이용할 수 있는 비공개 공간입니다.</p>
       </div>
@@ -1351,6 +1433,10 @@
       return s <= monthEnd && e >= monthStart && e >= todayIso;
     });
 
+    const comingEvents = visibleEvents
+      .filter((ev) => String(ev.endDate || ev.date || "") >= todayIso && !selectedEvents.includes(ev))
+      .slice(0, 5);
+
     const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
     const calendarMainHtml =
@@ -1415,37 +1501,15 @@
             <h2 class="admin-sec-title">${calState.viewYear}년 ${calState.viewMonth + 1}월 남은 일정 (${upcomingMonthEvents.length}건)</h2>
             ${
               upcomingMonthEvents.length === 0
-                ? `<div class="cal-empty-msg">이번 달에 남은 일정이 없습니다. 우측 폼에서 새 일정을 추가해 보세요.</div>`
+                ? `<div class="cal-empty-msg">이번 달에 남은 일정이 없습니다.</div>`
                 : `<div class="cal-agenda-list">
                     ${upcomingMonthEvents
-                      .map((ev) => {
-                        const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
-                        const dateRange =
-                          ev.endDate && ev.endDate > ev.date ? `${ev.date} ~ ${ev.endDate}` : ev.date;
-                        return `
-                          <div class="cal-agenda-row compact">
-                            <div class="cal-agenda-top">
-                              <div class="cal-agenda-meta">
-                                <span class="cal-cat-dot" style="background:${cat.color}"></span>
-                                <span class="cal-cat-tag" style="color:${cat.color}">${esc(cat.label)}</span>
-                                <span class="mono">${esc(dateRange)}</span>
-                                ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
-                              </div>
-                              <div class="cal-row-actions">
-                                <button type="button" class="filter-btn" data-cal-ics="${esc(ev.id)}" title="아이폰·구글 캘린더(.ics)에 추가">ICS</button>
-                                <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
-                                <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
-                              </div>
-                            </div>
-                            <div class="cal-agenda-main">
-                              <div class="cal-agenda-title">${esc(ev.title)}</div>
-                              ${renderPresentersRowHtml(ev)}
-                              ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
-                              ${renderAuthorMetaHtml(ev)}
-                            </div>
-                          </div>
-                        `;
-                      })
+                      .map((ev) =>
+                        renderAgendaRowHtml(
+                          ev,
+                          `<span class="mono">${esc(ev.endDate && ev.endDate > ev.date ? `${ev.date} ~ ${ev.endDate}` : ev.date)}</span>`
+                        )
+                      )
                       .join("")}
                   </div>`
             }
@@ -1471,10 +1535,17 @@
         ? editingEv.author
         : "";
 
+    const statusStale = calState.statusType !== "err" && Date.now() - calState.statusAt > 4000;
+    const filterCat = CALENDAR_CATEGORIES[calState.catFilter];
+
     return `
+      <div class="hub-phone-only hub-panel-head hub-menu-head">
+        <span></span>
+        <strong>메뉴</strong>
+        <button type="button" class="hub-head-btn" data-hub-close>닫기</button>
+      </div>
       <div class="cal-top-bar">
         <div class="cal-top-heading">
-          <div class="page-eyebrow">DI Lab Members Only · Shared Workspace</div>
           <h1 class="page-title" style="margin-bottom:4px;">Lab Members Hub</h1>
           <div class="cal-auth-sub">
             <span class="cal-sync-indicator ${calState.stage === "authorized" ? "live" : ""}" aria-hidden="true"></span>
@@ -1504,6 +1575,7 @@
               ? `<button type="button" class="filter-btn cal-visitor-btn" id="cal-visitor-logs-btn">방문자 기록</button>`
               : ""
           }
+          <a href="#home" class="filter-btn hub-phone-only">연구실 홈페이지</a>
           <a href="#admin" class="filter-btn">웹 관리자</a>
           <button type="button" class="filter-btn" id="cal-logout-btn">${calState.stage === "local_preview" ? "미리보기 종료" : "로그아웃"}</button>
         </div>
@@ -1515,7 +1587,7 @@
 
       ${
         calState.statusMsg
-          ? `<div class="admin-banner ${esc(calState.statusType)}" role="status" aria-live="polite">${esc(calState.statusMsg)}</div>`
+          ? `<div class="admin-banner hub-toast ${statusStale ? "stale" : ""} ${esc(calState.statusType)}" role="status" aria-live="polite">${esc(calState.statusMsg)}</div>`
           : ""
       }
 
@@ -1525,14 +1597,15 @@
           <strong class="cal-month-label">${calState.viewYear}년 ${calState.viewMonth + 1}월</strong>
           <button type="button" class="filter-btn" id="cal-next-month" aria-label="다음 달">&rsaquo;</button>
           <button type="button" class="filter-btn" id="cal-today-btn">오늘</button>
+          <button type="button" class="hub-phone-only hub-icon-btn" id="cal-menu-btn" aria-label="메뉴">${MORE_ICON}</button>
         </div>
 
-        <div class="cal-cat-chips">
-          <button type="button" class="filter-btn ${calState.catFilter === "all" ? "active" : ""}" data-cal-cat="all">전체</button>
+        <div class="cal-cat-chips seg-track">
+          <button type="button" class="seg-btn ${calState.catFilter === "all" ? "active" : ""}" data-cal-cat="all">전체</button>
           ${Object.entries(CALENDAR_CATEGORIES)
             .map(
               ([k, c]) => `
-            <button type="button" class="filter-btn ${calState.catFilter === k ? "active" : ""}" data-cal-cat="${k}">
+            <button type="button" class="seg-btn ${calState.catFilter === k ? "active" : ""}" data-cal-cat="${k}">
               <span class="cal-cat-dot" style="background:${c.color}"></span>${esc(c.label)}
             </button>
           `
@@ -1540,61 +1613,72 @@
             .join("")}
         </div>
 
-        <div class="cal-view-switch">
-          <button type="button" class="filter-btn ${calState.viewMode === "month" ? "active" : ""}" data-cal-view="month">월간</button>
-          <button type="button" class="filter-btn ${calState.viewMode === "list" ? "active" : ""}" data-cal-view="list">목록</button>
+        <div class="cal-view-switch seg-track">
+          <button type="button" class="seg-btn ${calState.viewMode === "month" ? "active" : ""}" data-cal-view="month">월간</button>
+          <button type="button" class="seg-btn ${calState.viewMode === "list" ? "active" : ""}" data-cal-view="list">목록</button>
         </div>
       </div>
 
-      <div class="cal-layout">
+      <div class="cal-layout" data-view="${calState.viewMode}">
         <div class="cal-primary">
+          ${
+            filterCat || calState.viewMode === "list"
+              ? `<div class="hub-phone-only cal-view-note">
+                  ${filterCat ? `<button type="button" class="hub-head-btn" data-cal-cat="all">${esc(filterCat.label)}만 표시 중 · 전체 보기</button>` : ""}
+                  ${calState.viewMode === "list" ? `<button type="button" class="hub-head-btn" data-cal-view="month">달력으로 보기</button>` : ""}
+                </div>`
+              : ""
+          }
           ${calendarMainHtml}
         </div>
 
         <aside class="cal-side-panel">
           <div class="admin-card" id="cal-selected-card">
-            <h2 class="admin-sec-title">선택일 일정 · <span class="mono">${esc(calState.selectedDate)}</span></h2>
+            <h2 class="admin-sec-title"><span class="hub-desk-only">선택일 일정 · <span class="mono">${esc(calState.selectedDate)}</span></span><span class="hub-phone-only">${esc(formatDayLabel(calState.selectedDate))}</span></h2>
             ${
               selectedEvents.length === 0
                 ? `<p class="cal-empty-msg">선택한 날짜에 등록된 일정이 없습니다.</p>`
                 : `<div class="cal-agenda-list">
                     ${selectedEvents
-                      .map((ev) => {
-                        const cat = CALENDAR_CATEGORIES[ev.category] || CALENDAR_CATEGORIES.general;
-                        return `
-                          <div class="cal-agenda-row compact">
-                            <div class="cal-agenda-top">
-                              <div class="cal-agenda-meta">
-                                <span class="cal-cat-dot" style="background:${cat.color}"></span>
-                                <span class="cal-cat-tag" style="color:${cat.color}">${esc(cat.label)}</span>
-                                ${
-                                  ev.endDate && ev.endDate > ev.date
-                                    ? `<span class="mono">· ${esc(ev.date)} ~ ${esc(ev.endDate)}</span>`
-                                    : ""
-                                }
-                                ${ev.time ? `<span class="mono">· ${esc(ev.time)}</span>` : ""}
-                              </div>
-                              <div class="cal-row-actions">
-                                <button type="button" class="filter-btn" data-cal-ics="${esc(ev.id)}" title="아이폰·구글 캘린더(.ics)에 추가">ICS</button>
-                                <button type="button" class="filter-btn" data-cal-edit="${esc(ev.id)}">수정</button>
-                                <button type="button" class="filter-btn danger" data-cal-del="${esc(ev.id)}">삭제</button>
-                              </div>
-                            </div>
-                            <div class="cal-agenda-main">
-                              <div class="cal-agenda-title">${esc(ev.title)}</div>
-                              ${renderPresentersRowHtml(ev)}
-                              ${ev.location ? `<div class="cal-agenda-sub">${esc(ev.location)}</div>` : ""}
-                              ${renderAuthorMetaHtml(ev)}
-                            </div>
-                          </div>
-                        `;
-                      })
+                      .map((ev) =>
+                        renderAgendaRowHtml(
+                          ev,
+                          ev.endDate && ev.endDate > ev.date
+                            ? `<span class="mono">· ${esc(ev.date)} ~ ${esc(ev.endDate)}</span>`
+                            : ""
+                        )
+                      )
+                      .join("")}
+                  </div>`
+            }
+          </div>
+
+          <div class="admin-card hub-phone-only" id="cal-coming-card">
+            <h2 class="admin-sec-title">다가오는 일정</h2>
+            ${
+              comingEvents.length === 0
+                ? `<p class="cal-empty-msg">예정된 일정이 없습니다.</p>`
+                : `<div class="cal-agenda-list">
+                    ${comingEvents
+                      .map((ev) =>
+                        renderAgendaRowHtml(
+                          ev,
+                          `<span class="mono">${esc(formatDayLabel(ev.date, true))}${
+                            ev.endDate && ev.endDate > ev.date ? ` ~ ${esc(formatDayLabel(ev.endDate, true))}` : ""
+                          }</span>`
+                        )
+                      )
                       .join("")}
                   </div>`
             }
           </div>
 
           <div class="admin-card" id="cal-add-card">
+            <div class="hub-phone-only hub-panel-head">
+              <button type="button" class="hub-head-btn" data-hub-close>취소</button>
+              <strong>${editingEv ? "일정 수정" : "새 일정"}</strong>
+              <button type="submit" form="cal-add-form" class="hub-head-btn primary" ${calState.busy ? "disabled" : ""}>저장</button>
+            </div>
             <h2 class="admin-sec-title">${editingEv ? "일정 수정" : "새 일정 등록"}</h2>
             ${
               editingOtherAuthor
@@ -1707,6 +1791,14 @@
                 }
               </div>
             </form>
+            ${
+              editingEv
+                ? `<div class="hub-phone-only cal-form-extra">
+                    <button type="button" class="filter-btn" data-cal-ics="${esc(editingEv.id)}">내 휴대폰 캘린더에 추가</button>
+                    <button type="button" class="filter-btn danger" data-cal-del="${esc(editingEv.id)}">일정 삭제</button>
+                  </div>`
+                : ""
+            }
             <p class="cal-store-note ${calState.stage === "authorized" ? "synced" : ""}">
               ${
                 calState.stage === "authorized"
@@ -1858,6 +1950,7 @@
     const cancelEditBtn = document.getElementById("cal-cancel-edit-btn");
     if (cancelEditBtn) {
       cancelEditBtn.addEventListener("click", () => {
+        calState.mobilePanel = "";
         calState.editingId = "";
         calState.draft = null;
         calState.formPresenters = [];
@@ -1915,7 +2008,26 @@
       });
     }
 
+    activeRoot.querySelectorAll("[data-hub-close]").forEach((btn) => btn.addEventListener("click", requestCloseMobilePanel));
+    const menuBtn = document.getElementById("cal-menu-btn");
+    if (menuBtn) {
+      menuBtn.addEventListener("click", () => {
+        calState.mobilePanel = "menu";
+        renderCalendar();
+      });
+    }
+
     const focusAddForm = () => {
+      if (isPhoneView()) {
+        // "Add" always starts a new event, never a forgotten edit.
+        if (calState.editingId) {
+          calState.editingId = "";
+          calState.draft = null;
+          calState.formPresenters = [];
+        }
+        openMobileForm();
+        return;
+      }
       const addCard = document.getElementById("cal-add-card");
       if (addCard) addCard.scrollIntoView({ behavior: "smooth", block: "start" });
       const titleInput = document.getElementById("cal-in-title");
@@ -1928,27 +2040,46 @@
     const mobileAddBtn = document.getElementById("cal-mobile-add-btn");
     if (mobileAddBtn) mobileAddBtn.addEventListener("click", focusAddForm);
 
+    const shiftMonth = (delta) => {
+      const target = new Date(calState.viewYear, calState.viewMonth + delta, 1);
+      calState.viewYear = target.getFullYear();
+      calState.viewMonth = target.getMonth();
+      if (!isPhoneView()) {
+        renderCalendar();
+        return;
+      }
+      // On phones the day list sits right under the grid, so the selected day follows the visible month.
+      const now = new Date();
+      const isThisMonth = now.getFullYear() === calState.viewYear && now.getMonth() === calState.viewMonth;
+      calState.selectedDate = formatDateISO(isThisMonth ? now : target);
+      if (!calState.editingId && calState.draft) calState.draft.date = calState.selectedDate;
+      renderCalendar(true);
+    };
     const prevBtn = document.getElementById("cal-prev-month");
-    if (prevBtn) {
-      prevBtn.addEventListener("click", () => {
-        calState.viewMonth -= 1;
-        if (calState.viewMonth < 0) {
-          calState.viewMonth = 11;
-          calState.viewYear -= 1;
-        }
-        renderCalendar();
-      });
-    }
-
+    if (prevBtn) prevBtn.addEventListener("click", () => shiftMonth(-1));
     const nextBtn = document.getElementById("cal-next-month");
-    if (nextBtn) {
-      nextBtn.addEventListener("click", () => {
-        calState.viewMonth += 1;
-        if (calState.viewMonth > 11) {
-          calState.viewMonth = 0;
-          calState.viewYear += 1;
-        }
-        renderCalendar();
+    if (nextBtn) nextBtn.addEventListener("click", () => shiftMonth(1));
+
+    const gridWrap = activeRoot.querySelector(".cal-grid-wrap");
+    if (gridWrap) {
+      let start = null;
+      gridWrap.addEventListener(
+        "touchstart",
+        (e) => {
+          const t = e.touches[0];
+          // Leave the screen edges to the system back gesture.
+          start = e.touches.length === 1 && t.clientX > 24 && t.clientX < window.innerWidth - 24 ? { x: t.clientX, y: t.clientY } : null;
+        },
+        { passive: true }
+      );
+      gridWrap.addEventListener("touchend", (e) => {
+        if (!start) return;
+        const dx = e.changedTouches[0].clientX - start.x;
+        const dy = e.changedTouches[0].clientY - start.y;
+        start = null;
+        if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) / 2) return;
+        e.preventDefault();
+        shiftMonth(dx < 0 ? 1 : -1);
       });
     }
 
@@ -1970,6 +2101,7 @@
     activeRoot.querySelectorAll("[data-cal-cat]").forEach((btn) => {
       btn.addEventListener("click", () => {
         calState.catFilter = btn.getAttribute("data-cal-cat") || "all";
+        calState.mobilePanel = "";
         renderCalendar();
       });
     });
@@ -1977,6 +2109,7 @@
     activeRoot.querySelectorAll("[data-cal-view]").forEach((btn) => {
       btn.addEventListener("click", () => {
         calState.viewMode = btn.getAttribute("data-cal-view") === "list" ? "list" : "month";
+        calState.mobilePanel = "";
         renderCalendar();
       });
     });
@@ -2003,6 +2136,10 @@
       if (parts.length === 3) {
         calState.viewYear = Number(parts[0]) || calState.viewYear;
         calState.viewMonth = (Number(parts[1]) || 1) - 1;
+      }
+      if (isPhoneView()) {
+        openMobileForm();
+        return;
       }
       renderCalendar(true);
       const targetEl = focusPresenter
@@ -2204,6 +2341,7 @@
         if (!window.confirm(`${label}을(를) 삭제하시겠습니까?`)) return;
         const wasEditingDeleted = calState.editingId === id;
         if (wasEditingDeleted) {
+          calState.mobilePanel = "";
           calState.editingId = "";
           calState.draft = null;
           calState.formPresenters = [];
@@ -2295,6 +2433,7 @@
               calState.selectedDate = dateVal;
             }
             savedOk = true;
+            calState.mobilePanel = "";
             setStatus(
               isEdit ? `'${titleVal}' 일정이 수정되었습니다.` : `'${titleVal}' 일정이 공유 DB에 저장되었습니다.`,
               "ok"
@@ -2320,6 +2459,7 @@
         }
 
         calState.events = CalendarStore.upsertLocal(item);
+        calState.mobilePanel = "";
         calState.editingId = "";
         calState.draft = null;
         calState.formPresenters = [];
@@ -2416,7 +2556,10 @@
     if (!skipDraftCapture) {
       captureFormDraft();
     }
-    if (calState.stage === "authorized" || calState.stage === "local_preview") {
+    const inWorkspace = calState.stage === "authorized" || calState.stage === "local_preview";
+    if (!inWorkspace) calState.mobilePanel = "";
+    const settlePanel = window.DILabUtil.syncHubPanel(activeRoot, calState.mobilePanel, requestCloseMobilePanel);
+    if (inWorkspace) {
       activeRoot.innerHTML = renderWorkspaceHtml();
     } else {
       activeRoot.innerHTML = renderGateHtml();
@@ -2426,6 +2569,7 @@
       if (detailsEl) detailsEl.open = true;
     }
     bindEvents();
+    settlePanel();
   }
 
   window.__resetDILabCalendarAuth = function resetDILabCalendarAuth() {
@@ -2459,9 +2603,16 @@
   let visibilityHooked = false;
   window.initDILabCalendar = function initDILabCalendar(rootEl) {
     activeRoot = rootEl;
+    resumeMobileForm(isPhoneView());
     bindGlobalOAuthMessageOnce();
     if (!visibilityHooked) {
       visibilityHooked = true;
+      window.DILabUtil.onPhoneHubChange((isPhone) => {
+        if (!activeRoot || !activeRoot.isConnected) return;
+        captureFormDraft();
+        resumeMobileForm(isPhone);
+        renderCalendar(true);
+      });
       document.addEventListener("visibilitychange", () => {
         if (
           document.visibilityState === "visible" &&

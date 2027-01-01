@@ -236,11 +236,11 @@ export function renderSoftware() {
 
       <section class="sw-workflow-card">
         <h2 class="group-heading" style="margin-top:0;">${ko ? "설치 및 실행 가이드 (4가지 워크플로우)" : "Installation & Usage Workflows"}</h2>
-        <div class="sw-tabs" role="tablist" aria-label="ATMOS workflows">
+        <div class="seg-track sw-tabs" role="tablist" aria-label="ATMOS workflows">
           ${Object.entries(tabData)
             .map(
               ([key, item]) => `
-            <button type="button" role="tab" aria-selected="${activeSwTabKey === key}" class="filter-btn ${activeSwTabKey === key ? "active" : ""}" data-sw-tab="${escapeHtml(key)}">
+            <button type="button" role="tab" aria-selected="${activeSwTabKey === key}" class="seg-btn ${activeSwTabKey === key ? "active" : ""}" data-sw-tab="${escapeHtml(key)}">
               ${escapeHtml(ko ? item.labelKo : item.labelEn)}
             </button>`
             )
@@ -256,7 +256,6 @@ export function renderSoftware() {
           .map(
             (f) => `
           <div class="sw-feature-card">
-            <div class="sw-feature-kicker">${escapeHtml(f.kicker)}</div>
             <h3 class="sw-feature-title">${escapeHtml(ko ? f.titleKo : f.titleEn)}</h3>
             <p class="sw-feature-desc">${escapeHtml(ko ? f.descKo : f.descEn)}</p>
           </div>`
@@ -406,11 +405,11 @@ export function renderSoftware() {
 
       <section class="sw-workflow-card">
         <h2 class="group-heading" style="margin-top:0;">${ko ? "설치 및 사용 가이드 (4가지 방법)" : "Installation & Usage"}</h2>
-        <div class="sw-tabs" role="tablist" aria-label="KANG-D3 workflows">
+        <div class="seg-track sw-tabs" role="tablist" aria-label="KANG-D3 workflows">
           ${Object.entries(kdTabData)
             .map(
               ([key, item]) => `
-            <button type="button" role="tab" aria-selected="${activeKdTabKey === key}" class="filter-btn ${activeKdTabKey === key ? "active" : ""}" data-kd-tab="${escapeHtml(key)}">
+            <button type="button" role="tab" aria-selected="${activeKdTabKey === key}" class="seg-btn ${activeKdTabKey === key ? "active" : ""}" data-kd-tab="${escapeHtml(key)}">
               ${escapeHtml(ko ? item.labelKo : item.labelEn)}
             </button>`
             )
@@ -426,7 +425,6 @@ export function renderSoftware() {
           .map(
             (f) => `
           <div class="sw-feature-card">
-            <div class="sw-feature-kicker">${escapeHtml(f.kicker)}</div>
             <h3 class="sw-feature-title">${escapeHtml(ko ? f.titleKo : f.titleEn)}</h3>
             <p class="sw-feature-desc">${escapeHtml(ko ? f.descKo : f.descEn)}</p>
           </div>`
@@ -464,7 +462,6 @@ export function renderSoftware() {
   return `
     <div class="container">
       <div class="page-header">
-        <div class="page-eyebrow">${ko ? "오픈소스 연구 소프트웨어 · TOOLS" : "OPEN-SOURCE RESEARCH TOOLS"}</div>
         <h1 class="page-title">Software</h1>
         <p class="page-desc">${escapeHtml(
           getPageDesc(
@@ -479,10 +476,9 @@ export function renderSoftware() {
       <div class="sw-tool-switcher" role="tablist" aria-label="DI Lab Open-Source Software">
         <button type="button" role="tab" aria-selected="${activeTool === "atmos"}" class="sw-tool-card ${activeTool === "atmos" ? "active" : ""}" data-sw-tool="atmos">
           <div class="sw-tool-card-head">
-            <span class="sw-tool-idx">01 · VISUALIZATION STUDIO</span>
+            <div class="sw-tool-title">${escapeHtml(swAtmos.name || "ATMOS")} <span class="sw-tool-sub">${escapeHtml(swAtmos.subtitle || "Atomic Modeling Studio")}</span></div>
             <span class="sw-tool-ver">${escapeHtml(swAtmos.version || "v1.0.0")} · ${escapeHtml((swAtmos.license || "MIT").replace(/\s+License$/i, ""))}</span>
           </div>
-          <div class="sw-tool-title">${escapeHtml(swAtmos.name || "ATMOS")} <span class="sw-tool-sub">${escapeHtml(swAtmos.subtitle || "Atomic Modeling Studio")}</span></div>
           <p class="sw-tool-desc">${escapeHtml(
             ko
               ? swAtmos.switcherDescKo || "CIF · POSCAR · XYZ 파일을 끌어다 놓으면 논문용 3D 원자구조 그림을 바로 렌더링하는 시각화 스튜디오"
@@ -492,10 +488,9 @@ export function renderSoftware() {
 
         <button type="button" role="tab" aria-selected="${activeTool === "kangd3"}" class="sw-tool-card ${activeTool === "kangd3" ? "active" : ""}" data-sw-tool="kangd3">
           <div class="sw-tool-card-head">
-            <span class="sw-tool-idx">02 · GPU DISPERSION ENGINE</span>
+            <div class="sw-tool-title">${escapeHtml(swKd.name || "KANG-D3")} <span class="sw-tool-sub">${escapeHtml(swKd.subtitle || "GPU DFT-D3 Engine")}</span></div>
             <span class="sw-tool-ver">${escapeHtml(swKd.version || "v0.1.2")} · ${escapeHtml(swKd.license || "GPL-2.0")}</span>
           </div>
-          <div class="sw-tool-title">${escapeHtml(swKd.name || "KANG-D3")} <span class="sw-tool-sub">${escapeHtml(swKd.subtitle || "GPU DFT-D3 Engine")}</span></div>
           <p class="sw-tool-desc">${escapeHtml(
             ko
               ? swKd.switcherDescKo || "100만 원자 이상 분자동역학과 MLIP 시뮬레이션에 바로 붙는 저메모리 GPU DFT-D3 엔진 (LAMMPS · Python/ASE)"

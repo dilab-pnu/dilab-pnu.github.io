@@ -361,6 +361,9 @@
     statusFilter: "all",
     searchQuery: "",
     composeOpen: false,
+    menuOpen: false, // phone only
+    filterOpen: false, // phone only
+    statusAt: 0,
     editingPostId: "",
     draft: null,
     expandedComments: {},
@@ -397,6 +400,34 @@
   function setStatus(msg, type) {
     boardState.statusMsg = msg || "";
     boardState.statusType = type || "info";
+    boardState.statusAt = Date.now();
+  }
+
+  // Returns false when the user chooses to keep writing.
+  function requestCloseBoardPanel() {
+    if (boardState.menuOpen) {
+      boardState.menuOpen = false;
+      renderBoard();
+      return true;
+    }
+    if (boardState.busy) return false;
+    captureBoardDraft();
+    const post = boardState.posts.find((p) => p.id === boardState.editingPostId) || null;
+    const d = boardState.draft || { title: "", body: "" };
+    const dirty = post
+      ? d.title !== post.title ||
+        d.body.trim() !== stripBoardImages(post.body).trim() ||
+        d.category !== post.category ||
+        boardState.pendingImageData !== extractBoardImage(post.body)
+      : Boolean(d.title.trim() || d.body.trim() || boardState.pendingImageData);
+    if (dirty && !window.confirm("작성 중인 내용을 지우고 닫을까요?")) return false;
+    boardState.composeOpen = false;
+    boardState.editingPostId = "";
+    boardState.draft = null;
+    boardState.pendingImageData = "";
+    setStatus("", "info");
+    renderBoard(true);
+    return true;
   }
 
   async function verifyLabMemberToken(rawToken, opts) {
@@ -632,7 +663,6 @@
 
     return `
       <div class="page-header">
-        <div class="page-eyebrow">DI Lab Members Only · Shared Cloud Workspace</div>
         <h1 class="page-title">Lab Members Hub</h1>
         <p class="page-desc">랩미팅·학회 일정 공유 캘린더와 연구실 건의사항 실명 게시판을 연구실 구성원만 이용할 수 있는 비공개 공간입니다.</p>
       </div>
@@ -729,7 +759,7 @@
           <p class="board-empty-msg">
             ${
               boardState.posts.length === 0
-                ? "등록된 건의사항이 아직 없습니다. 상단의 '+ 건의사항 작성' 버튼으로 첫 의견을 남겨보세요."
+                ? "등록된 건의사항이 아직 없습니다. 첫 의견을 남겨보세요."
                 : "선택한 필터 또는 검색어에 해당하는 건의사항이 없습니다."
             }
           </p>
@@ -778,7 +808,10 @@
               </div>
               ${
                 canModify || canPin
-                  ? `<div class="board-head-controls">
+                  ? `<button type="button" class="hub-phone-only hub-icon-btn board-manage-btn" data-board-manage aria-label="글 관리" aria-expanded="false">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"></circle><circle cx="12" cy="12" r="1.9"></circle><circle cx="19" cy="12" r="1.9"></circle></svg>
+                    </button>
+                    <div class="board-head-controls">
                       ${
                         canModify
                           ? `<select class="board-status-select" data-board-status="${esc(post.id)}" aria-label="처리 상태 변경">
@@ -991,10 +1024,30 @@
       : null;
     const showCompose = boardState.composeOpen || Boolean(editingPost);
 
+    const statusStale = boardState.statusType !== "err" && Date.now() - boardState.statusAt > 4000;
+    const filtersOn =
+      boardState.filterOpen ||
+      boardState.catFilter !== "all" ||
+      boardState.statusFilter !== "all" ||
+      Boolean(boardState.searchQuery);
+
     return `
+      <div class="hub-phone-only hub-appbar">
+        <h1>건의 게시판</h1>
+        <button type="button" class="hub-icon-btn ${filtersOn ? "active" : ""}" id="board-filter-btn" aria-label="검색 및 필터" aria-expanded="${filtersOn}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg>
+        </button>
+        <button type="button" class="hub-icon-btn" id="board-menu-btn" aria-label="메뉴">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"></circle><circle cx="12" cy="12" r="1.9"></circle><circle cx="19" cy="12" r="1.9"></circle></svg>
+        </button>
+      </div>
+      <div class="hub-phone-only hub-panel-head hub-menu-head">
+        <span></span>
+        <strong>메뉴</strong>
+        <button type="button" class="hub-head-btn" data-hub-close>닫기</button>
+      </div>
       <div class="cal-top-bar">
         <div class="cal-top-heading">
-          <div class="page-eyebrow">DI Lab Members Only · Shared Workspace</div>
           <h1 class="page-title" style="margin-bottom:4px;">Lab Members Hub</h1>
           <div class="cal-auth-sub">
             <span class="cal-sync-indicator ${boardState.stage === "authorized" ? "live" : ""}" aria-hidden="true"></span>
@@ -1023,6 +1076,7 @@
               ? `<button type="button" class="filter-btn cal-visitor-btn" id="board-visitor-logs-btn">방문자 기록</button>`
               : ""
           }
+          <a href="#home" class="filter-btn hub-phone-only">연구실 홈페이지</a>
           <a href="#admin" class="filter-btn">웹 관리자</a>
           <button type="button" class="filter-btn" id="board-logout-btn">${
             boardState.stage === "local_preview" ? "미리보기 종료" : "로그아웃"
@@ -1036,13 +1090,18 @@
 
       ${
         boardState.statusMsg
-          ? `<div class="admin-banner ${esc(boardState.statusType)}" role="status" aria-live="polite">${esc(boardState.statusMsg)}</div>`
+          ? `<div class="admin-banner hub-toast ${statusStale ? "stale" : ""} ${esc(boardState.statusType)}" role="status" aria-live="polite">${esc(boardState.statusMsg)}</div>`
           : ""
       }
 
       ${
         showCompose
           ? `<div class="admin-card board-compose-card" id="board-compose-card">
+              <div class="hub-phone-only hub-panel-head">
+                <button type="button" class="hub-head-btn" data-hub-close>취소</button>
+                <strong>${editingPost ? "글 수정" : "새 글"}</strong>
+                <button type="submit" form="board-post-form" class="hub-head-btn primary" ${boardState.busy ? "disabled" : ""}>${editingPost ? "저장" : "등록"}</button>
+              </div>
               <div class="board-compose-head">
                 <h2 class="admin-sec-title" style="margin:0;">${editingPost ? "건의사항 수정" : "새 건의사항 작성"}</h2>
                 <span class="board-realname-pill">실명 등록: <strong>${esc(user.name)}</strong> (@${esc(user.login)})</span>
@@ -1109,13 +1168,13 @@
           : ""
       }
 
-      <div class="board-toolbar">
-        <div class="cal-cat-chips">
-          <button type="button" class="filter-btn ${boardState.catFilter === "all" ? "active" : ""}" data-board-cat="all">전체</button>
+      <div class="board-toolbar ${filtersOn ? "phone-open" : ""}">
+        <div class="cal-cat-chips seg-track">
+          <button type="button" class="seg-btn ${boardState.catFilter === "all" ? "active" : ""}" data-board-cat="all">전체</button>
           ${Object.entries(BOARD_CATEGORIES)
             .map(
               ([k, c]) => `
-            <button type="button" class="filter-btn ${boardState.catFilter === k ? "active" : ""}" data-board-cat="${k}">
+            <button type="button" class="seg-btn ${boardState.catFilter === k ? "active" : ""}" data-board-cat="${k}">
               <span class="cal-cat-dot" style="background:${c.color}"></span>${esc(c.label)}
             </button>
           `
@@ -1305,6 +1364,13 @@
       });
     });
 
+    feedEl.querySelectorAll("[data-board-manage]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const open = btn.parentElement.classList.toggle("manage-open");
+        btn.setAttribute("aria-expanded", String(open));
+      });
+    });
+
     feedEl.querySelectorAll("[data-board-edit]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-board-edit") || "";
@@ -1316,7 +1382,7 @@
         boardState.composeOpen = true;
         renderBoard(true);
         const card = document.getElementById("board-compose-card");
-        if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        if (card && !window.DILabUtil.isPhoneHub()) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
       });
     });
 
@@ -1425,6 +1491,27 @@
       });
     });
 
+    activeRoot.querySelectorAll("[data-hub-close]").forEach((btn) => btn.addEventListener("click", requestCloseBoardPanel));
+    const menuBtn = document.getElementById("board-menu-btn");
+    if (menuBtn) {
+      menuBtn.addEventListener("click", () => {
+        boardState.menuOpen = true;
+        renderBoard();
+      });
+    }
+    const filterBtn = document.getElementById("board-filter-btn");
+    if (filterBtn) {
+      filterBtn.addEventListener("click", () => {
+        boardState.filterOpen = filterBtn.getAttribute("aria-expanded") !== "true";
+        if (!boardState.filterOpen) {
+          boardState.catFilter = "all";
+          boardState.statusFilter = "all";
+          boardState.searchQuery = "";
+        }
+        renderBoard();
+      });
+    }
+
     const toggleCompose = (focusAfter) => {
       let skipDraft = false;
       if (boardState.editingPostId) {
@@ -1442,7 +1529,7 @@
         }
       }
       renderBoard(skipDraft);
-      if (focusAfter && boardState.composeOpen) {
+      if (focusAfter && boardState.composeOpen && !window.DILabUtil.isPhoneHub()) {
         const composeCard = document.getElementById("board-compose-card");
         if (composeCard) composeCard.scrollIntoView({ behavior: "smooth", block: "start" });
         const titleInput = document.getElementById("board-in-title");
@@ -1665,12 +1752,23 @@
     if (!skipDraftCapture) {
       captureBoardDraft();
     }
-    if (boardState.stage === "authorized" || boardState.stage === "local_preview") {
+    const inWorkspace = boardState.stage === "authorized" || boardState.stage === "local_preview";
+    if (!inWorkspace) boardState.menuOpen = false;
+    const panel = !inWorkspace
+      ? ""
+      : boardState.menuOpen
+        ? "menu"
+        : boardState.composeOpen || boardState.editingPostId
+          ? "form"
+          : "";
+    const settlePanel = window.DILabUtil.syncHubPanel(activeRoot, panel, requestCloseBoardPanel);
+    if (inWorkspace) {
       activeRoot.innerHTML = renderWorkspaceHtml();
     } else {
       activeRoot.innerHTML = renderGateHtml();
     }
     bindEvents();
+    settlePanel();
   }
 
   window.__resetDILabBoardAuth = function resetDILabBoardAuth() {
@@ -1694,9 +1792,13 @@
 
   window.initDILabBoard = function initDILabBoard(rootEl) {
     activeRoot = rootEl;
+    boardState.menuOpen = false;
     bindGlobalOAuthMessageOnce();
     if (!visibilityHooked) {
       visibilityHooked = true;
+      window.DILabUtil.onPhoneHubChange(() => {
+        if (activeRoot && activeRoot.isConnected) renderBoard();
+      });
       document.addEventListener("visibilitychange", () => {
         if (
           document.visibilityState === "visible" &&

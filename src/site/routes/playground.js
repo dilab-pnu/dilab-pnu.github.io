@@ -930,7 +930,6 @@ export function renderPlayground() {
     return `
       <div class="container playground-shell">
         <div class="page-header" style="margin-bottom:28px;">
-          <div class="page-eyebrow">${ko ? "인터랙티브 플레이그라운드 · 아케이드" : "Interactive Playground · Lab Arcade"}</div>
           <h1 class="page-title">DI Lab Playground</h1>
           <p class="page-desc">${escapeHtml(
             getPageDesc(

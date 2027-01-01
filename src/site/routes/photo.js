@@ -24,7 +24,6 @@ export function renderPhoto() {
   return `
     <div class="container">
       <div class="page-header">
-        <div class="page-eyebrow">${ko ? `연구실 활동 · ${filtered.length}개 행사 · 총 ${totalSlidesCount}장` : `Gallery · ${filtered.length} Events · ${totalSlidesCount} Photos`}</div>
         <h1 class="page-title">Photo</h1>
         <p class="page-desc">${escapeHtml(
           getPageDesc(
@@ -37,18 +36,18 @@ export function renderPhoto() {
       </div>
 
       <div class="filter-bar">
-        <div class="year-tabs">
+        <div class="seg-track">
           ${years
             .map(
               (y) => `
-            <button type="button" class="filter-btn ${state.photoYear === y ? "active" : ""}" data-photo-year="${y}">
+            <button type="button" class="seg-btn ${state.photoYear === y ? "active" : ""}" data-photo-year="${y}">
               ${y === "all" ? (ko ? "전체" : "All") : y === "earlier" ? "2022–2023" : y}
             </button>
           `
             )
             .join("")}
         </div>
-        <div class="photo-total-pill">${ko ? `${filtered.length}개 행사 · 총 ${totalSlidesCount}장` : `${filtered.length} Events · ${totalSlidesCount} Photos`}</div>
+        <div class="filter-count">${ko ? `${filtered.length}개 행사 · 총 ${totalSlidesCount}장` : `${filtered.length} Events · ${totalSlidesCount} Photos`}</div>
       </div>
 
       <div class="photo-grid">

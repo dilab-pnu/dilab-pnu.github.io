@@ -4,7 +4,6 @@ import { state, dom, getLabData } from "./state.js";
 
 export function syncShellTranslations() {
   document.documentElement.lang = state.lang;
-  const _lb = dom.getLangBtn(); if (_lb) _lb.textContent = state.lang === "en" ? "KO" : "EN";
   const ko = state.lang === "ko";
   const LABELS = {
     home: ko ? "홈" : "Home",

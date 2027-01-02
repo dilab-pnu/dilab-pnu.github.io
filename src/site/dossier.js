@@ -177,7 +177,7 @@ export function openMemberDossier(memberId) {
                     const pubHref = safeUrl(p.link);
                     return `
                       <li class="dossier-pub-item">
-                        <div class="dossier-pub-num">#${escapeHtml(p.num)}</div>
+                        <div class="dossier-pub-num">${escapeHtml(p.num)}.</div>
                         <div>
                           <div class="dossier-pub-title">${escapeHtml(p.title)}</div>
                           <div class="dossier-pub-authors">${formatAuthorsHtml(p.authors)}</div>

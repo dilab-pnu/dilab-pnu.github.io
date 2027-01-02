@@ -38,7 +38,10 @@ import {
 } from "./routes/home.js";
 import { renderMembers } from "./routes/members.js";
 import { initResearchOrbit, renderResearch } from "./routes/research.js";
-import { renderPublications, buildPubResultsHtml } from "./routes/publications.js";
+import {
+  renderPublications,
+  initPubSearchAutocomplete
+} from "./routes/publications.js";
 import { renderSoftware } from "./routes/software.js";
 import { renderNews } from "./routes/news.js";
 import { renderPhoto, getPhotoSlides } from "./routes/photo.js";
@@ -177,14 +180,7 @@ export function bindDynamicEvents() {
     });
   });
 
-  const pubSearch = document.getElementById("pub-search");
-  if (pubSearch) {
-    pubSearch.addEventListener("input", (e) => {
-      state.pubQuery = e.target.value;
-      const resultsEl = document.getElementById("pub-results");
-      if (resultsEl) resultsEl.innerHTML = buildPubResultsHtml();
-    });
-  }
+  initPubSearchAutocomplete();
 
   // News filters
   document.querySelectorAll("[data-news-filter]").forEach((btn) => {

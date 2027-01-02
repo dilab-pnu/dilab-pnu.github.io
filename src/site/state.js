@@ -1,6 +1,6 @@
 // Shared site configuration, runtime handles, and SPA UI state (pure Native ESM).
 
-export const ASSET_VER = "83b52aa2";
+export const ASSET_VER = "fa624e8a";
 export const OPENALEX_CACHE_KEY = "dilab_openalex_metrics_v1";
 export const OPENALEX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 

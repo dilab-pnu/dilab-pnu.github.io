@@ -218,7 +218,7 @@ export function initHeroInteractiveShowcase() {
     state.heroSpecimen = i;
     $$("[data-jn-spec]").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
     $$(".jn-stage img").forEach((x, k) => x.classList.toggle("on", k === i));
-    cap.innerHTML = `<b>${escapeHtml(caps[i][0])}.</b> <em>${escapeHtml(caps[i][1])}</em>. <a class="hero-software-link" href="#software">Rendered with ATMOS</a>`;
+    cap.innerHTML = `<b>${escapeHtml(caps[i][0])}.</b> <em>${escapeHtml(caps[i][1])}</em>.<a class="hero-software-link" href="#software"><img src="assets/atmos_logo.webp?v=${ASSET_VER}" alt="" class="hero-sw-mini-icon" aria-hidden="true"><span>Rendered with ATMOS</span></a>`;
   };
   $$("[data-jn-spec]").forEach((b, i) => b.addEventListener("click", () => pick(i)));
   pick(state.heroSpecimen || 0);

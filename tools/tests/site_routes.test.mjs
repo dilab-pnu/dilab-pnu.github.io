@@ -739,9 +739,16 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
     const indexHtml = readRepoFile("index.html");
     const siteIndexSrc = readRepoFile("src/site/index.js");
     const siteCss = readRepoFile("css/site.css");
+    const homeSrc = readRepoFile("src/site/routes/home.js");
     assert.match(indexHtml, /<meta name="theme-color" content="#ffffff">/, "index.html theme-color must match white journal header");
     assert.doesNotMatch(siteIndexSrc, /themeMeta\.setAttribute\("content",[^)]*#0b111a/, "src/site/index.js must not revert theme-color to #0b111a");
-    assert.doesNotMatch(siteCss, /\.hero-software-link:hover\b|\.hero-obsidian\b|\.flagship-pub/, "css/site.css must not retain dark hero-software-link hover or dead pre-journal rules");
+    assert.doesNotMatch(siteCss, /\.hero-obsidian\b|\.flagship-pub/, "css/site.css must not retain dead pre-journal rules");
+    assert.doesNotMatch(siteCss, /\.hero-software-link:hover\s*\{[^}]*(?:#f1f5f9|#7dd3fc)/, "hero-software-link hover must not use dark-theme light colors");
+    assert.match(siteCss, /\.jn figcaption \.hero-software-link\s*\{\s*display:\s*flex;/, "hero-software-link must sit on its own row below caption text");
+    assert.match(siteCss, /\.jn figcaption \.hero-software-link:hover\s*\{[^}]*color:\s*var\(--accent-hover\);/, "hero-software-link hover must enforce high-contrast var(--accent-hover)");
+    assert.match(siteCss, /\.jn figcaption \.hero-sw-mini-icon\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/, "ATMOS mini icon must stay constrained to 18x18");
+    assert.match(siteCss, /@media \(max-width:\s*900px\)[\s\S]*?\.jn figcaption \.hero-software-link\s*\{[^}]*min-height:\s*44px;/, "mobile hero-software-link must preserve 44px tap target");
+    assert.match(homeSrc, /class="hero-software-link"[^>]*><img src="assets\/atmos_logo\.webp\?v=\$\{ASSET_VER\}"/, "Home caption link must include ATMOS mini icon");
     assert.match(siteCss, /\.jn-page \.sw-title-row\s*\{\s*align-items:\s*flex-start;\s*\}/, "css/site.css must top-align .sw-title-row icons");
     assert.match(siteCss, /@media \(max-width:\s*600px\)[\s\S]*?\.jn-page \.sw-badge:not\(:last-child\)::after\s*\{\s*display:\s*none;\s*\}/, "mobile badge rule must match :not(:last-child) specificity");
 

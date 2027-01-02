@@ -670,6 +670,7 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
   const prevSetTimeout = globalThis.setTimeout;
   const prevLang = stateMod.state.lang;
   const prevPg = stateMod.state.pgActiveGame;
+  const prevSwTool = stateMod.state.swTool;
   const storeMap = new Map();
   globalThis.setTimeout = () => 0;
   globalThis.window = {
@@ -721,12 +722,36 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
     const expected = (pubs.publications || pubs).filter(labLed).length;
     assert.equal(orbit.nodes.length, expected, "No lab-led paper may be missing from the orbit");
 
+    // Software badge4 regression: ATMOS omits empty badge4 (no duplicate Works With), KANG-D3 keeps Zenodo DOI
+    stateMod.state.lang = "en";
+    stateMod.state.swTool = "atmos";
+    const atmosHtml = routeModules.software();
+    const atmosBadgeRow = atmosHtml.match(/<div class="sw-badge-row">([\s\S]*?)<\/div>/)?.[1] || "";
+    assert.ok(atmosBadgeRow.length > 0, "ATMOS must render .sw-badge-row");
+    assert.doesNotMatch(atmosBadgeRow, /<span class="sw-badge[^"]*">\s*<\/span>/, "ATMOS must not render empty sw-badge spans");
+    assert.doesNotMatch(atmosBadgeRow, /Claude Code/, "ATMOS badge row must not duplicate Works With tools");
+    stateMod.state.swTool = "kangd3";
+    const kdHtml = routeModules.software();
+    const kdBadgeRow = kdHtml.match(/<div class="sw-badge-row">([\s\S]*?)<\/div>/)?.[1] || "";
+    assert.match(kdBadgeRow, /Zenodo DOI/, "KANG-D3 badge row must retain Zenodo DOI");
+
+    // Theme-color & journal CSS regression guards
+    const indexHtml = readRepoFile("index.html");
+    const siteIndexSrc = readRepoFile("src/site/index.js");
+    const siteCss = readRepoFile("css/site.css");
+    assert.match(indexHtml, /<meta name="theme-color" content="#ffffff">/, "index.html theme-color must match white journal header");
+    assert.doesNotMatch(siteIndexSrc, /themeMeta\.setAttribute\("content",[^)]*#0b111a/, "src/site/index.js must not revert theme-color to #0b111a");
+    assert.doesNotMatch(siteCss, /\.hero-software-link:hover\b|\.hero-obsidian\b|\.flagship-pub/, "css/site.css must not retain dark hero-software-link hover or dead pre-journal rules");
+    assert.match(siteCss, /\.jn-page \.sw-title-row\s*\{\s*align-items:\s*flex-start;\s*\}/, "css/site.css must top-align .sw-title-row icons");
+    assert.match(siteCss, /@media \(max-width:\s*600px\)[\s\S]*?\.jn-page \.sw-badge:not\(:last-child\)::after\s*\{\s*display:\s*none;\s*\}/, "mobile badge rule must match :not(:last-child) specificity");
+
     const npcs = pgMod.buildActivePlaygroundNpcs();
     assert.ok(Array.isArray(npcs) && npcs.length > 0, "buildActivePlaygroundNpcs() must resolve via getLabData() without bare LAB_DATA");
     for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
   } finally {
     stateMod.state.lang = prevLang;
     stateMod.state.pgActiveGame = prevPg;
+    stateMod.state.swTool = prevSwTool;
     globalThis.setTimeout = prevSetTimeout;
     if (prevWin === undefined) delete globalThis.window;
     else globalThis.window = prevWin;

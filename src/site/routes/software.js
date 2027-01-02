@@ -182,7 +182,7 @@ export function renderSoftware() {
                 <span class="sw-badge">${escapeHtml(swAtmos.version || "v0.1.1")}</span>
                 <span class="sw-badge">${escapeHtml(swAtmos.license || "MIT License")}</span>
                 <span class="sw-badge muted">${escapeHtml(swAtmos.badge3 || "MCP · CLI · Desktop")}</span>
-                <span class="sw-badge muted">${escapeHtml(swAtmos.badge4 || "Claude Code · Codex · Cursor · Antigravity")}</span>
+                ${swAtmos.badge4 ? `<span class="sw-badge muted">${escapeHtml(swAtmos.badge4)}</span>` : ""}
               </div>
             </div>
           </div>
@@ -348,7 +348,7 @@ export function renderSoftware() {
                 <span class="sw-badge">${escapeHtml(swKd.version || "v0.1.2")}</span>
                 <span class="sw-badge">${escapeHtml(swKd.license || "GPL-2.0")}</span>
                 <span class="sw-badge muted">${escapeHtml(swKd.badge3 || "LAMMPS · Python / ASE · C")}</span>
-                <span class="sw-badge muted">${escapeHtml(swKd.badge4 || "Zenodo DOI")}</span>
+                ${swKd.badge4 ? `<span class="sw-badge muted">${escapeHtml(swKd.badge4)}</span>` : ""}
               </div>
             </div>
           </div>

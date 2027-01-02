@@ -6,7 +6,7 @@
       "version": "v0.1.1",
       "license": "MIT License",
       "badge3": "MCP · CLI · Desktop",
-      "badge4": "Claude Code · Codex · Cursor · Antigravity",
+      "badge4": "",
       "switcherDescKo": "AI 에이전트에게 말로 요청하면 구조를 확인하고 편집해 논문용 그림으로 렌더링하는 원자구조 시각화 도구",
       "switcherDescEn": "Ask your AI agent for a figure. ATMOS inspects, edits, and renders the atomic structure through MCP.",
       "heroDescKo": "ATMOS는 AI 에이전트가 MCP로 조작하는 원자구조 시각화 도구입니다. Claude Code, Codex, Cursor, Antigravity에 연결하고 원하는 그림을 말로 요청하면, 에이전트가 구조를 확인하고 스타일을 고친 뒤 Blender Cycles로 논문용 그림을 렌더링합니다. VASP, CIF, XYZ/extxyz, LAMMPS, Gaussian .cube 파일을 읽으며, 창을 띄우지 않고 동작합니다. 직접 돌려 보고 싶을 때는 데스크탑 앱을 함께 쓸 수 있습니다.",

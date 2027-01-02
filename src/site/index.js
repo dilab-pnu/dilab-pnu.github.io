@@ -743,7 +743,7 @@ export function render() {
   document.body.classList.toggle("members-app-mode", isMembersApp);
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   if (themeMeta) {
-    themeMeta.setAttribute("content", isMembersApp ? "#ffffff" : "#0b111a");
+    themeMeta.setAttribute("content", "#ffffff");
   }
   setImmersiveViewportLock(isImmersivePg);
   if (!isImmersivePg && document.fullscreenElement) {

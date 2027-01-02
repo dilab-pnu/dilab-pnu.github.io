@@ -269,11 +269,11 @@ export async function fetchOpenAlexMetrics() {
     if (raw) {
       const cached = JSON.parse(raw);
       if (cached && Date.now() - (cached.ts || 0) < OPENALEX_CACHE_TTL_MS) {
-        if (typeof cached.citations === "number" && cached.citations > 0) {
-          state.scholarMetrics.citations = cached.citations;
+        if (typeof cached.citations === "number" && Number.isFinite(cached.citations) && cached.citations > 0) {
+          state.scholarMetrics.citations = Math.max(state.scholarMetrics.citations, cached.citations);
         }
-        if (typeof cached.hIndex === "number" && cached.hIndex > 0) {
-          state.scholarMetrics.hIndex = cached.hIndex;
+        if (typeof cached.hIndex === "number" && Number.isFinite(cached.hIndex) && cached.hIndex > 0) {
+          state.scholarMetrics.hIndex = Math.max(state.scholarMetrics.hIndex, cached.hIndex);
         }
         applyOpenAlexMetricsDom();
         return;
@@ -288,11 +288,11 @@ export async function fetchOpenAlexMetrics() {
     );
     if (!res.ok) return;
     const data = await res.json();
-    if (typeof data.cited_by_count === "number" && data.cited_by_count > 0) {
-      state.scholarMetrics.citations = data.cited_by_count;
+    if (typeof data.cited_by_count === "number" && Number.isFinite(data.cited_by_count) && data.cited_by_count > 0) {
+      state.scholarMetrics.citations = Math.max(state.scholarMetrics.citations, data.cited_by_count);
     }
-    if (data.summary_stats && typeof data.summary_stats.h_index === "number" && data.summary_stats.h_index > 0) {
-      state.scholarMetrics.hIndex = data.summary_stats.h_index;
+    if (data.summary_stats && typeof data.summary_stats.h_index === "number" && Number.isFinite(data.summary_stats.h_index) && data.summary_stats.h_index > 0) {
+      state.scholarMetrics.hIndex = Math.max(state.scholarMetrics.hIndex, data.summary_stats.h_index);
     }
     try {
       window.localStorage.setItem(

@@ -144,28 +144,28 @@ export function renderSoftware() {
 
   const kdBenchmarks = [
     {
-      src: `assets/kangd3_lammps.webp?v=${ASSET_VER}`,
-      title: "LAMMPS Two-Body Speed (up to 1.05M Atoms)",
-      subKo: "RTX 4090 기준 105만 원자 204–432 ms/스텝 (Al-알케인·물·CrMnFeCoNi HEA, mixed)",
-      subEn: "204–432 ms/step at 1,048,576 atoms on RTX 4090 across Al-alkane, water, and HEA (mixed)"
+      src: `assets/kangd3_speed.webp?v=${ASSET_VER}`,
+      title: "LAMMPS Two-Body Speed",
+      subKo: "CrMnFeCoNi 합금 105만 원자에서 스텝당 432 ms (mixed, RTX 4090)",
+      subEn: "432 ms/step at 1.05M atoms of CrMnFeCoNi alloy (mixed, RTX 4090)"
     },
     {
       src: `assets/kangd3_memory.webp?v=${ASSET_VER}`,
-      title: "GPU Memory & Maximum System Reach",
-      subKo: "105만 원자에서 397–697 MiB(mixed) / 397–879 MiB(fp64) 유지, 타 GPU 코드 OOM 구간 돌파",
-      subEn: "397–697 MiB (mixed) and 397–879 MiB (fp64) at 1.05M atoms, past the OOM limits of pair-list codes"
-    },
-    {
-      src: `assets/kangd3_atm.webp?v=${ASSET_VER}`,
-      title: "Three-Body ATM Dispersion Scaling",
-      subKo: "11만~13만 원자 3체 ATM 2.10–5.26초/스텝(LAMMPS), 437–607 MiB VRAM (LASP-D3 대비 107–253배)",
-      subEn: "2.10–5.26 s/step (LAMMPS) at 112k–131k atoms in 437–607 MiB VRAM (107–253x faster than LASP-D3 ATM)"
+      title: "Peak GPU Memory",
+      subKo: "CrMnFeCoNi 합금 105만 원자에서 697 MiB (mixed). LASP-D3는 517 MiB로 더 적지만 호출당 80초가 걸리고, KANG-D3는 0.49초입니다 (Python)",
+      subEn: "697 MiB (mixed) at 1.05M atoms of CrMnFeCoNi alloy. LASP-D3 uses less (517 MiB) but takes 80 s per call, against 0.49 s for KANG-D3 (Python)"
     },
     {
       src: `assets/kangd3_mace.webp?v=${ASSET_VER}`,
-      title: "Coupled MACE-MPA-0 MD Overhead",
-      subKo: "11만~13만 원자 MACE-MPA-0 MD 결합 시 2B +11.9–13.9% 시간, 추가 VRAM 0–70 MiB",
-      subEn: "+11.9–13.9% step time and 0–70 MiB extra VRAM on 112k–131k atom MACE-MPA-0 NVE MD"
+      title: "MACE-MPA-0 Molecular Dynamics with D3",
+      subKo: "CrMnFeCoNi 합금 13만 원자에서 2체 D3를 더하면 스텝 시간이 13.9% 늘고, 3체까지 더하면 MACE 단독의 11.1배입니다",
+      subEn: "At 131k atoms of CrMnFeCoNi alloy, two-body D3 adds 13.9% to the step time; adding three-body brings it to 11.1x MACE alone"
+    },
+    {
+      src: `assets/kangd3_atm.webp?v=${ASSET_VER}`,
+      title: "Three-Body ATM Speed",
+      subKo: "CrMnFeCoNi 합금 2천 원자에서 LASP-D3보다 107배 빠르고, 13만 원자도 호출당 6.9초에 계산합니다 (mixed, Python)",
+      subEn: "107x faster than LASP-D3 at 2k atoms of CrMnFeCoNi alloy, and 6.9 s per call at 131k atoms (mixed, Python)"
     }
   ];
 
@@ -372,10 +372,10 @@ export function renderSoftware() {
           </div>
         </div>
 
-        <div class="sw-gui-frame sw-gui-frame-light" data-cover-img="assets/kangd3_arch.webp?v=${ASSET_VER}" data-cover-title="KANG-D3 · Architecture, Autotuning & Cross-GPU Scaling" role="button" tabindex="0">
-          <img src="assets/kangd3_arch.webp?v=${ASSET_VER}" alt="KANG-D3 Architecture, Autotuning, and Cross-GPU Scaling">
+        <div class="sw-gui-frame sw-gui-frame-light" data-cover-img="assets/kangd3_cell_index.webp?v=${ASSET_VER}" data-cover-title="KANG-D3 · Cell Index vs. Pair List" role="button" tabindex="0">
+          <img src="assets/kangd3_cell_index.webp?v=${ASSET_VER}" alt="A pair list stores every neighbor; the KANG-D3 cell index stores sorted atoms and cell starts">
           <div class="sw-gui-caption">
-            <span>Architecture · Autotuning &amp; Scaling</span>
+            <span>Cell Index vs. Pair List</span>
             <span>Click to enlarge</span>
           </div>
         </div>

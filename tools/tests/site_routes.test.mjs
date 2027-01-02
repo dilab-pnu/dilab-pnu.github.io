@@ -671,6 +671,8 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
   const prevLang = stateMod.state.lang;
   const prevPg = stateMod.state.pgActiveGame;
   const prevSwTool = stateMod.state.swTool;
+  const prevPubYear = stateMod.state.pubYear;
+  const prevPubQuery = stateMod.state.pubQuery;
   const storeMap = new Map();
   globalThis.setTimeout = () => 0;
   globalThis.window = {
@@ -752,6 +754,136 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
     assert.match(siteCss, /\.jn-page \.sw-title-row\s*\{\s*align-items:\s*flex-start;\s*\}/, "css/site.css must top-align .sw-title-row icons");
     assert.match(siteCss, /@media \(max-width:\s*600px\)[\s\S]*?\.jn-page \.sw-badge:not\(:last-child\)::after\s*\{\s*display:\s*none;\s*\}/, "mobile badge rule must match :not(:last-child) specificity");
 
+    // Journal Dossier Modal style guards (no legacy dark gradient header or rounded cyan pills)
+    assert.match(siteCss, /\.dossier-head\s*\{[^}]*background:\s*#ffffff;/, "dossier header must use light journal white background");
+    assert.doesNotMatch(siteCss, /\.dossier-head\s*\{[^}]*linear-gradient\(/, "dossier header must not use legacy dark navy gradient");
+    assert.match(siteCss, /\.dossier-dialog\s*\{[^}]*--jserif:/, "dossier dialog must bind journal serif font token");
+    assert.match(siteCss, /\.dossier-sec-title\s*\{[^}]*border-top:\s*2px solid #1a1f27;/, "dossier sections must use 2px top editorial rule");
+    assert.match(siteCss, /\.dossier-pub-meta \.pub-if-badge[\s\S]*?\.dossier-pub-meta \.pub-link\s*\{[^}]*border:\s*0;/, "dossier pub badges and DOI link must be flat inline links");
+    assert.doesNotMatch(siteCss, /\.dossier-pub-meta \.pub-if-badge,\s*\r?\n\.dossier-pub-meta \.dossier-role-pill,\s*\r?\n\.dossier-pub-meta \.pub-link\s*\{[^}]*display:\s*inline;/, "dossier .pub-link must not override mobile inline-flex 44px touch target");
+    assert.match(siteCss, /@media \(max-height:\s*600px\)[\s\S]*?\.dossier-dialog\s*\{[^}]*overflow-y:\s*auto;/, "short/landscape viewports must scroll full dossier dialog");
+    assert.match(siteCss, /\.jn-page \.search-input:focus-visible\s*\{[^}]*outline:\s*2px solid transparent;/, "search input focus must preserve forced-colors transparent outline");
+    assert.match(siteCss, /\.jn-page \.pub-suggest-list\s*\{[^}]*position:\s*absolute;/, "pub-suggest-list must be positioned below search wrap");
+    assert.match(siteCss, /\.jn-page \.pub-suggest-list\[hidden\]\s*\{\s*display:\s*none;\s*\}/, "hidden pub-suggest-list must stay hidden");
+    assert.match(siteCss, /@media \(forced-colors:\s*active\)[\s\S]*?\.jn-page \.pub-suggest-item\.active\s*\{[^}]*Highlight/, "forced-colors active option must use Highlight system colors");
+    assert.match(siteCss, /@media \(max-width:\s*600px\)[\s\S]*?\.jn-page \.pub-suggest-item\s*\{[^}]*min-height:\s*44px;/, "mobile pub-suggest-item must meet 44px touch target");
+
+    // Publications search autocomplete behavior: authors (EN + KO + alias), co-authors, title keywords, journals, count parity, XSS, and combobox DOM lifecycle
+    const pubMod = await import(pathToFileURL(path.join(ROOT, "src/site/routes/publications.js")).href);
+    assert.doesNotMatch(pubMod.renderPublications(), /aria-activedescendant=""/, "initial #pub-search must not emit invalid empty aria-activedescendant");
+    assert.deepEqual(pubMod.getPubSearchSuggestions("", 8, "all"), [], "empty query yields no suggestions");
+    const koAuthorSugg = pubMod.getPubSearchSuggestions("김민경", 8, "all");
+    assert.ok(koAuthorSugg.some((s) => s.type === "author" && s.value === "Min Kyung Kim" && s.sub === "김민경" && s.count >= 1), "Korean member name must resolve to English author suggestion");
+    const aliasSugg = pubMod.getPubSearchSuggestions("Hyeon Ji Shin", 8, "all");
+    assert.ok(aliasSugg.some((s) => s.type === "author" && s.value === "Hyeonji Shin" && s.count >= 1), "Member alias must suggest canonical author name");
+    stateMod.state.pubYear = "all";
+    stateMod.state.pubQuery = "Hyeon Ji Shin";
+    const aliasDirectCount = (pubMod.buildPubResultsHtml().match(/class="pub-item"/g) || []).length;
+    assert.equal(aliasDirectCount, aliasSugg.find((s) => s.value === "Hyeonji Shin").count, "Direct alias query must match suggestion count instead of returning 0");
+    const journalSugg = pubMod.getPubSearchSuggestions("Nature", 8, "all");
+    assert.ok(journalSugg.some((s) => s.type === "journal" && /Nature/i.test(s.value) && s.count >= 1), "Journal query must yield journal suggestions");
+    const coAuthorSugg = pubMod.getPubSearchSuggestions("Jong Hun Sung", 8, "all");
+    assert.ok(coAuthorSugg.some((s) => s.type === "author" && s.sub === "" && s.count >= 1), "Non-lab co-author must be suggested with empty sub");
+    const titleSugg = pubMod.getPubSearchSuggestions("electroly", 8, "all");
+    assert.ok(titleSugg.some((s) => s.type === "title" && /electrolyte/i.test(s.value) && s.count >= 1), "Title prefix must yield keyword suggestions");
+    const enAuthorSugg = pubMod.getPubSearchSuggestions("Huiyeol", 8, "all");
+    assert.ok(enAuthorSugg.length > 0 && enAuthorSugg[0].value === "Huiyeol Lee", "English lab author must rank first");
+    for (const s of [koAuthorSugg[0], titleSugg[0], enAuthorSugg[0], journalSugg.find((x) => x.type === "journal")]) {
+      stateMod.state.pubYear = "all";
+      stateMod.state.pubQuery = s.value;
+      const renderedItems = (pubMod.buildPubResultsHtml().match(/class="pub-item"/g) || []).length;
+      assert.equal(renderedItems, s.count, `Suggestion "${s.value}" count (${s.count}) must match rendered pub-item count (${renderedItems})`);
+    }
+    stateMod.state.pubYear = "all";
+    stateMod.state.pubQuery = "김민경";
+    assert.ok((pubMod.buildPubResultsHtml().match(/class="pub-item"/g) || []).length >= 1, "Korean author query must directly filter publications");
+    const y2026Sugg = pubMod.getPubSearchSuggestions("Kang", 8, "2026");
+    if (y2026Sugg.length) {
+      stateMod.state.pubYear = "2026";
+      stateMod.state.pubQuery = y2026Sugg[0].value;
+      const count2026 = (pubMod.buildPubResultsHtml().match(/class="pub-item"/g) || []).length;
+      assert.equal(count2026, y2026Sugg[0].count, "2026-scoped suggestion count must match 2026 rendered results");
+    }
+    const xssHtml = pubMod.renderPubSuggestionsHtml(
+      [{ type: "title", value: `<img src=x onerror=alert(1)>`, display: `<img src=x onerror=alert(1)>`, sub: "", count: 1 }],
+      "onerror",
+      0,
+      false
+    );
+    assert.doesNotMatch(xssHtml, /<img\b/i, "Suggestion HTML must escape raw angle brackets");
+    assert.match(xssHtml, /<mark>onerror<\/mark>/, "Suggestion HTML must highlight matched slice safely");
+
+    // Behavioral combobox DOM wiring: keyboard nav, IME guard, scrollbar mousedown, and refocus suppression
+    const listeners = (el) => {
+      const map = new Map();
+      el.addEventListener = (type, fn) => {
+        if (!map.has(type)) map.set(type, []);
+        map.get(type).push(fn);
+      };
+      el.dispatch = (type, ev = {}) => {
+        const event = { prevented: false, preventDefault() { this.prevented = true; }, target: el, ...ev };
+        for (const fn of map.get(type) || []) fn(event);
+        return event;
+      };
+      return el;
+    };
+    const attrs = new Map();
+    const mockResults = { innerHTML: "" };
+    const mockInput = listeners({
+      value: "",
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      removeAttribute: (k) => attrs.delete(k),
+      focus() { this.dispatch("focus"); }
+    });
+    const mockList = listeners({
+      hidden: true,
+      innerHTML: "",
+      contains: () => false,
+      querySelectorAll() {
+        const matches = [...this.innerHTML.matchAll(/data-suggest-val="([^"]+)"/g)];
+        return matches.map(() => ({
+          classList: { toggle() {} },
+          setAttribute() {}
+        }));
+      }
+    });
+    const prevGetById = globalThis.document.getElementById;
+    globalThis.document.getElementById = (id) => (id === "pub-results" ? mockResults : null);
+    try {
+      stateMod.state.pubYear = "all";
+      stateMod.state.pubQuery = "";
+      pubMod.initPubSearchAutocomplete(mockInput, mockList);
+      mockInput.value = "Kim";
+      mockInput.dispatch("input", { target: mockInput });
+      assert.equal(mockList.hidden, false, "typing 'Kim' must open suggestion list");
+      assert.equal(attrs.get("aria-expanded"), "true");
+      assert.equal(attrs.has("aria-activedescendant"), false, "no active option -> aria-activedescendant omitted");
+      // Scrollbar/list-padding mousedown must prevent blur
+      const scrollMd = mockList.dispatch("mousedown", { target: mockList });
+      assert.equal(scrollMd.prevented, true, "mousedown on scrollable list must preventDefault to keep input focused");
+      // ArrowDown selects option 0; IME Enter must be ignored
+      mockInput.dispatch("keydown", { key: "ArrowDown" });
+      assert.equal(attrs.get("aria-activedescendant"), "pub-opt-0");
+      mockInput.dispatch("keydown", { key: "Enter", isComposing: true });
+      assert.equal(mockInput.value, "Kim", "IME composing Enter must not apply suggestion");
+      assert.equal(mockList.hidden, false);
+      // Real Enter applies suggestion and refocus must NOT re-open the dropdown even for multi-match values
+      mockInput.dispatch("keydown", { key: "Enter", isComposing: false });
+      assert.equal(mockList.hidden, true, "applying suggestion + refocus must keep dropdown closed");
+      assert.equal(attrs.get("aria-expanded"), "false");
+      assert.equal(attrs.has("aria-activedescendant"), false);
+      assert.ok(mockResults.innerHTML.includes("pub-item"), "applying suggestion must render filtered results");
+      // Escape closes an open list
+      mockInput.value = "Li";
+      mockInput.dispatch("input", { target: mockInput });
+      assert.equal(mockList.hidden, false);
+      mockInput.dispatch("keydown", { key: "Escape" });
+      assert.equal(mockList.hidden, true);
+    } finally {
+      globalThis.document.getElementById = prevGetById;
+    }
+
     const npcs = pgMod.buildActivePlaygroundNpcs();
     assert.ok(Array.isArray(npcs) && npcs.length > 0, "buildActivePlaygroundNpcs() must resolve via getLabData() without bare LAB_DATA");
     for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
@@ -759,6 +891,8 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
     stateMod.state.lang = prevLang;
     stateMod.state.pgActiveGame = prevPg;
     stateMod.state.swTool = prevSwTool;
+    stateMod.state.pubYear = prevPubYear;
+    stateMod.state.pubQuery = prevPubQuery;
     globalThis.setTimeout = prevSetTimeout;
     if (prevWin === undefined) delete globalThis.window;
     else globalThis.window = prevWin;

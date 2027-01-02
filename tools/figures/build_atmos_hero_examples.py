@@ -1,8 +1,8 @@
-"""Generate reproducible Atomic Blender Studio specimen packs and render DI Lab hero figures.
+"""Generate reproducible ATMOS specimen packs and render DI Lab hero figures.
 
-Outputs 3 self-contained example directories under ``examples/atomic_blender_studio/``
+Outputs 3 self-contained example directories under ``examples/atmos/``
 using companion naming (``<stem>.extxyz`` + ``<stem>.style.json`` + ``<stem>.view.json``),
-renders all 3 via ``atomic-blender render`` (Cycles), converts the PNGs into
+renders all 3 via ``atmos render`` (Cycles), converts the PNGs into
 ``assets/home_q3.webp``, ``assets/home_argyrodite.webp``, and ``assets/home_sac.webp``,
 and packages downloadable ``.zip`` archives for the ``#software`` page.
 """
@@ -26,10 +26,10 @@ from ase import Atoms
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-ATOMIC_BLENDER_REPO = REPO_ROOT.parent / "atomic-blender"
-EXAMPLES_ROOT = REPO_ROOT / "examples" / "atomic_blender_studio"
+ATMOS_REPO = REPO_ROOT.parent / "Atmos"
+EXAMPLES_ROOT = REPO_ROOT / "examples" / "atmos"
 ASSETS_DIR = REPO_ROOT / "assets"
-BUILD_RENDERS_DIR = REPO_ROOT / "tools" / "_build" / "abs_hero_renders"
+BUILD_RENDERS_DIR = REPO_ROOT / "tools" / "_build" / "atmos_hero_renders"
 
 
 def _lin_to_srgb_ch(v: float) -> int:
@@ -434,9 +434,9 @@ def build_pack_01(pack_dir: Path) -> None:
     }
     _write_json(pack_dir / f"{stem}.view.json", view)
 
-    readme = """# 01 — Monoclinic Li2MnO3 (C2/m) Layered Cathode
+    readme = """# 01 — Monoclinic Li₂MnO₃ (C2/m) Layered Cathode
 
-Publication figure from **Chem. Mater. 2024, 36, 11065** reproduced cleanly via **Atomic Blender Studio**.
+Deterministic **ATMOS** Cycles visualization rendered from atomic coordinates reported by DI Lab (Son et al., *Chem. Mater.* **2024**, *36*, 11065–11074).
 
 ## Highlights
 - Wyckoff site-specific coloring (`Li_4h` blue, `Li_2c` orange, `Li_2b` green) via `site_label` + `site_colors`
@@ -447,13 +447,13 @@ Publication figure from **Chem. Mater. 2024, 36, 11065** reproduced cleanly via 
 
 ### Option A — 1-Drag Desktop GUI
 ```bash
-atomic-blender-gui 01_li2mno3_c2m.extxyz
+atmos gui 01_li2mno3_c2m.extxyz
 ```
-*(Or drag & drop `01_li2mno3_c2m.extxyz` onto the Atomic Blender Studio window — companion `.style.json` and `.view.json` load automatically.)*
+*(Or drag & drop `01_li2mno3_c2m.extxyz` onto the ATMOS window — companion `.style.json` and `.view.json` load automatically.)*
 
 ### Option B — 1-Line Headless CLI
 ```bash
-atomic-blender render 01_li2mno3_c2m.extxyz --style 01_li2mno3_c2m.style.json --view 01_li2mno3_c2m.view.json --no-cell -o li2mno3_c2m.png
+atmos render 01_li2mno3_c2m.extxyz --style 01_li2mno3_c2m.style.json --view 01_li2mno3_c2m.view.json --no-cell -o li2mno3_c2m.png
 ```
 """
     (pack_dir / "README.md").write_text(readme, encoding="utf-8")
@@ -791,9 +791,9 @@ def build_pack_02(pack_dir: Path) -> None:
     }
     _write_json(pack_dir / f"{stem}.view.json", view)
 
-    readme = """# 02 — Li2S + PxSy Reactive Melt Synthesis MD
+    readme = """# 02 — Li₂S + PₓSᵧ Reactive Melt Synthesis MD
 
-MLIP molecular dynamics snapshot from **Chem. Eng. J. 2026** reproduced cleanly via **Atomic Blender Studio**.
+Deterministic **ATMOS** Cycles visualization rendered from MLIP MD atomic coordinates reported by DI Lab (Park & Kang, *Chem. Eng. J.* **2026**, *549*, 183130).
 
 ## Highlights
 - Physical Ångström coordinates with `site_label` differentiation (`Li`, crystalline `S_cryst`, melt `S_melt`/`S_bridge`, `P`)
@@ -804,12 +804,12 @@ MLIP molecular dynamics snapshot from **Chem. Eng. J. 2026** reproduced cleanly 
 
 ### Option A — 1-Drag Desktop GUI
 ```bash
-atomic-blender-gui 02_lips_synthesis_md.extxyz
+atmos gui 02_lips_synthesis_md.extxyz
 ```
 
 ### Option B — 1-Line Headless CLI
 ```bash
-atomic-blender render 02_lips_synthesis_md.extxyz --style 02_lips_synthesis_md.style.json --view 02_lips_synthesis_md.view.json --no-cell -o lips_md.png
+atmos render 02_lips_synthesis_md.extxyz --style 02_lips_synthesis_md.style.json --view 02_lips_synthesis_md.view.json --no-cell -o lips_md.png
 ```
 """
     (pack_dir / "README.md").write_text(readme, encoding="utf-8")
@@ -1038,9 +1038,9 @@ def build_pack_03(pack_dir: Path) -> None:
     }
     _write_json(pack_dir / f"{stem}.view.json", view)
 
-    readme = """# 03 — Planar Co-N4 Single-Atom Catalyst on Graphene
+    readme = """# 03 — Planar Co-N₄ Single-Atom Catalyst on Graphene
 
-Spin-polarized active site figure from **Nanoscale 2026** / **Adv. Sci. 2025** reproduced cleanly via **Atomic Blender Studio**.
+Deterministic **ATMOS** Cycles visualization rendered from DFT atomic coordinates reported by DI Lab (Yang et al., *Nanoscale* **2026**, *18*, 8720–8730; Jeong et al., *Adv. Sci.* **2025**, *12*, 2502230).
 
 ## Highlights
 - Central `Co` atom highlighted with metallic clearcoat + dedicated pin-spotlight + soft blue radial emitter halo
@@ -1051,12 +1051,12 @@ Spin-polarized active site figure from **Nanoscale 2026** / **Adv. Sci. 2025** r
 
 ### Option A — 1-Drag Desktop GUI
 ```bash
-atomic-blender-gui 03_con4_graphene_sac.extxyz
+atmos gui 03_con4_graphene_sac.extxyz
 ```
 
 ### Option B — 1-Line Headless CLI
 ```bash
-atomic-blender render 03_con4_graphene_sac.extxyz --style 03_con4_graphene_sac.style.json --view 03_con4_graphene_sac.view.json --no-cell -o con4_sac.png
+atmos render 03_con4_graphene_sac.extxyz --style 03_con4_graphene_sac.style.json --view 03_con4_graphene_sac.view.json --no-cell -o con4_sac.png
 ```
 """
     (pack_dir / "README.md").write_text(readme, encoding="utf-8")
@@ -1064,9 +1064,9 @@ atomic-blender render 03_con4_graphene_sac.extxyz --style 03_con4_graphene_sac.s
 
 
 def _write_root_readme() -> None:
-    txt = """# DI Lab @ PNU — Reproducible Atomic Blender Studio Specimen Packs
+    txt = """# DI Lab @ PNU — Reproducible ATMOS Specimen Packs
 
-Every specimen card featured on the [Data Intelligence Lab homepage](https://dilab-pnu.github.io/) can be reproduced 100% identically in **Atomic Blender Studio** (`v0.1+` with Specimen Parity update).
+Every specimen card featured on the [Data Intelligence Lab homepage](https://dilab-pnu.github.io/) can be reproduced 100% identically in **ATMOS** (`atmos-studio`, `v0.1.1+`).
 
 | Pack | Structure | Style Features | Output Asset |
 |---|---|---|---|
@@ -1075,10 +1075,10 @@ Every specimen card featured on the [Data Intelligence Lab homepage](https://dil
 | `03_con4_graphene_sac` | `03_con4_graphene_sac.extxyz` | Co emitter glow halo, `bicolor_split: "surface"`, `pair_radii`, `MetalPinSpot` | `assets/home_sac.webp` |
 
 ## Reproduce Any Pack
-1. Install Atomic Blender Studio: `pip install git+https://github.com/polar2251/atomic-blender-studio.git`
-2. Open the Desktop GUI (`atomic-blender gui`) and drag any `.extxyz` file onto the window (companion `.style.json` & `.view.json` are detected automatically), **or** run headless CLI:
+1. Install ATMOS: `pip install atmos-studio`
+2. Open the Desktop GUI (`atmos gui`) and drag any `.extxyz` file onto the window (companion `.style.json` & `.view.json` are detected automatically), **or** run headless CLI:
    ```bash
-   atomic-blender render 01_li2mno3_c2m/01_li2mno3_c2m.extxyz --style 01_li2mno3_c2m/01_li2mno3_c2m.style.json --view 01_li2mno3_c2m/01_li2mno3_c2m.view.json --no-cell -o home_q3.png
+   atmos render 01_li2mno3_c2m/01_li2mno3_c2m.extxyz --style 01_li2mno3_c2m/01_li2mno3_c2m.style.json --view 01_li2mno3_c2m/01_li2mno3_c2m.view.json --no-cell -o home_q3.png
    ```
 """
     (EXAMPLES_ROOT / "README.md").write_text(txt, encoding="utf-8")
@@ -1092,14 +1092,14 @@ def _render_pack(pack_dir: Path, stem: str, out_webp: Path) -> None:
     view_file = pack_dir / f"{stem}.view.json"
 
     env = os.environ.copy()
-    if ATOMIC_BLENDER_REPO.is_dir():
+    if ATMOS_REPO.is_dir():
         prev_pp = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = f"{ATOMIC_BLENDER_REPO}{os.pathsep}{prev_pp}" if prev_pp else str(ATOMIC_BLENDER_REPO)
+        env["PYTHONPATH"] = f"{ATMOS_REPO}{os.pathsep}{prev_pp}" if prev_pp else str(ATMOS_REPO)
 
     cmd = [
         sys.executable,
         "-m",
-        "atomic_blender.cli",
+        "atmos_studio.cli",
         "render",
         str(struct_file),
         "--style",
@@ -1113,7 +1113,7 @@ def _render_pack(pack_dir: Path, stem: str, out_webp: Path) -> None:
     print(f"[Render] Running: {' '.join(cmd)}")
     proc = subprocess.run(cmd, env=env, check=False)
     if proc.returncode != 0 or not out_png.is_file():
-        raise RuntimeError(f"atomic-blender render failed for {stem} (rc={proc.returncode})")
+        raise RuntimeError(f"atmos render failed for {stem} (rc={proc.returncode})")
 
     out_webp.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(out_png) as im:
@@ -1131,15 +1131,15 @@ def _build_zips(pack_dirs: list[Path]) -> None:
                     zf.write(f, (Path(pd.name) / f.relative_to(pd)).as_posix())
         print(f"[Zip] Wrote {zip_path.name} ({zip_path.stat().st_size:,} bytes)")
 
-    all_zip = EXAMPLES_ROOT / "dilab_abs_specimens_all.zip"
+    all_zip = EXAMPLES_ROOT / "dilab_atmos_specimens_all.zip"
     with zipfile.ZipFile(all_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         readme = EXAMPLES_ROOT / "README.md"
         if readme.is_file():
-            zf.write(readme, "dilab_abs_specimens/README.md")
+            zf.write(readme, "dilab_atmos_specimens/README.md")
         for pd in pack_dirs:
             for f in sorted(pd.rglob("*")):
                 if f.is_file():
-                    zf.write(f, (Path("dilab_abs_specimens") / pd.name / f.relative_to(pd)).as_posix())
+                    zf.write(f, (Path("dilab_atmos_specimens") / pd.name / f.relative_to(pd)).as_posix())
     print(f"[Zip] Wrote {all_zip.name} ({all_zip.stat().st_size:,} bytes)")
 
 
@@ -1165,7 +1165,7 @@ def main() -> int:
     _render_pack(p2, "02_lips_synthesis_md", ASSETS_DIR / "home_argyrodite.webp")
     _render_pack(p3, "03_con4_graphene_sac", ASSETS_DIR / "home_sac.webp")
 
-    print("ALL 3 ATOMIC BLENDER STUDIO SPECIMENS BUILT & RENDERED SUCCESSFULLY")
+    print("ALL 3 ATMOS SPECIMENS BUILT & RENDERED SUCCESSFULLY")
     return 0
 
 

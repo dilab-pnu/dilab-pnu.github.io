@@ -480,7 +480,7 @@ function createKartGame({ root, roster, audio, hostActions }) {
 
   function frame(dt, nowMs) {
     if (!root.isConnected) {
-      disposeDILabProctorRace();
+      disposeDILabGrandPrix();
       return;
     }
     const { player } = state;
@@ -794,7 +794,7 @@ function createDrawGame({ root, roster, audio, selectedIds, hostActions }) {
 
   function frame(dt, nowMs) {
     if (!root.isConnected) {
-      disposeDILabProctorRace();
+      disposeDILabGrandPrix();
       return;
     }
     const alpha = simulate(dt);
@@ -851,7 +851,7 @@ function mountApp(root) {
     hostActions: {
       onMode: switchMode,
       onExit() {
-        disposeDILabProctorRace();
+        disposeDILabGrandPrix();
         if (typeof window.__dilabExitPlaygroundGame === "function") window.__dilabExitPlaygroundGame();
       },
       onToggleGraphics() {
@@ -914,14 +914,14 @@ function mountApp(root) {
 }
 
 /** opts.npcs: 3D characters prepared by the host; remembered for later mounts that omit them. */
-export function initDILabProctorRace(rootEl, opts) {
-  disposeDILabProctorRace();
+export function initDILabGrandPrix(rootEl, opts) {
+  disposeDILabGrandPrix();
   if (opts && Array.isArray(opts.npcs)) knownNpcs = opts.npcs;
   if (!prefs.vehicle) prefs.vehicle = net.readSavedVehicle();
   activeApp = mountApp(rootEl);
 }
 
-export function disposeDILabProctorRace() {
+export function disposeDILabGrandPrix() {
   if (!activeApp) return;
   const app = activeApp;
   activeApp = null;
@@ -930,6 +930,6 @@ export function disposeDILabProctorRace() {
 
 // The site shell still looks these up on window
 if (typeof window !== "undefined") {
-  window.initDILabProctorRace = initDILabProctorRace;
-  window.disposeDILabProctorRace = disposeDILabProctorRace;
+  window.initDILabGrandPrix = initDILabGrandPrix;
+  window.disposeDILabGrandPrix = disposeDILabGrandPrix;
 }

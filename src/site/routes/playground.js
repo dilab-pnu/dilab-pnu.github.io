@@ -1,4 +1,4 @@
-// Playground route: game hub, MetaLab 3D (superliminal), Proctor Sprint, and YHIH launcher/HUD.
+// Playground route: game hub, MetaLab 3D (superliminal), 311 Grand Prix, and YHIH launcher/HUD.
 
 import { ASSET_VER, getLabData, state, runtime } from "../state.js";
 import {
@@ -928,8 +928,8 @@ export function renderPlayground() {
   }
   if (!state.pgActiveGame) {
     return `
-      <div class="container jn jn-page">
-        <div class="jn-pagehead">
+      <div class="container journal journal-page">
+        <div class="journal-pagehead">
           <h1>DI Lab Playground</h1>
           <p>${escapeHtml(
             getPageDesc(
@@ -1254,16 +1254,16 @@ export function bindPlaygroundPanelControls() {
       refreshPlaygroundPanelOnly();
     });
   }
-  document.querySelectorAll("#metaverse-panel [data-cover-img]").forEach((el) => {
+  document.querySelectorAll("#metaverse-panel [data-lightbox-img]").forEach((el) => {
     el.addEventListener("click", () => {
-      openLightbox(el.getAttribute("data-cover-img"), el.getAttribute("data-cover-title"), "");
+      openLightbox(el.getAttribute("data-lightbox-img"), el.getAttribute("data-lightbox-title"), "");
     });
   });
 }
 
 export async function ensureYHIHEngineLoaded() {
   if (typeof window.DILabFaceCrop !== "object") {
-    await loadScriptOnce(`js/face_crop.js?v=${ASSET_VER}`);
+    await loadScriptOnce(`js/face-crop.js?v=${ASSET_VER}`);
   }
   if (typeof THREE === "undefined") {
     await loadScriptOnce(`js/three.min.js?v=${ASSET_VER}`);

@@ -1,9 +1,9 @@
-// Shared DOM, loader, sanitization, likes, OpenAlex, citation-matching, and lightbox utilities.
+// Shared DOM, loader, sanitization, likes, scholar metrics, citation-matching, and lightbox utilities.
 
 import {
   ASSET_VER,
-  OPENALEX_CACHE_KEY,
-  OPENALEX_CACHE_TTL_MS,
+  SCHOLAR_METRICS_CACHE_KEY,
+  SCHOLAR_METRICS_CACHE_TTL_MS,
   getSiteConfig,
   getLabData,
   state,
@@ -254,7 +254,7 @@ export async function toggleGameLike(gameId) {
   }
 }
 
-export function applyOpenAlexMetricsDom() {
+export function applyScholarMetricsDom() {
   document.querySelectorAll('[data-metric="citations"]').forEach((el) => {
     el.textContent = `${state.scholarMetrics.citations.toLocaleString()}+`;
   });
@@ -263,19 +263,19 @@ export function applyOpenAlexMetricsDom() {
   });
 }
 
-export async function fetchOpenAlexMetrics() {
+export async function fetchScholarMetrics() {
   try {
-    const raw = window.localStorage.getItem(OPENALEX_CACHE_KEY);
+    const raw = window.localStorage.getItem(SCHOLAR_METRICS_CACHE_KEY);
     if (raw) {
       const cached = JSON.parse(raw);
-      if (cached && Date.now() - (cached.ts || 0) < OPENALEX_CACHE_TTL_MS) {
+      if (cached && Date.now() - (cached.ts || 0) < SCHOLAR_METRICS_CACHE_TTL_MS) {
         if (typeof cached.citations === "number" && Number.isFinite(cached.citations) && cached.citations > 0) {
           state.scholarMetrics.citations = Math.max(state.scholarMetrics.citations, cached.citations);
         }
         if (typeof cached.hIndex === "number" && Number.isFinite(cached.hIndex) && cached.hIndex > 0) {
           state.scholarMetrics.hIndex = Math.max(state.scholarMetrics.hIndex, cached.hIndex);
         }
-        applyOpenAlexMetricsDom();
+        applyScholarMetricsDom();
         return;
       }
     }
@@ -296,7 +296,7 @@ export async function fetchOpenAlexMetrics() {
     }
     try {
       window.localStorage.setItem(
-        OPENALEX_CACHE_KEY,
+        SCHOLAR_METRICS_CACHE_KEY,
         JSON.stringify({
           ts: Date.now(),
           citations: state.scholarMetrics.citations,
@@ -304,7 +304,7 @@ export async function fetchOpenAlexMetrics() {
         })
       );
     } catch (_) {}
-    applyOpenAlexMetricsDom();
+    applyScholarMetricsDom();
   } catch (_) {}
 }
 

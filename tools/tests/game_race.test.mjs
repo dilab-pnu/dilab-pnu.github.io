@@ -112,9 +112,9 @@ test("race track: projection inverts sampling, frames are orthonormal, scratch o
   Object.keys(wrapped).forEach((key) => near(behind[key], wrapped[key], 1e-9, key));
 });
 
-// --- Blueprint #1–#3: time model ---
+// --- Time model ---
 
-test("race core #1: 30/60/120 Hz frames give identical state after 20 s (1200 ticks)", () => {
+test("race core: 30/60/120 Hz frames give identical state after 20 s (1200 ticks)", () => {
   const results = [30, 60, 120].map((hz) => {
     const run = scriptedRun();
     const clock = createClock();
@@ -128,7 +128,7 @@ test("race core #1: 30/60/120 Hz frames give identical state after 20 s (1200 ti
   assert.deepEqual(results[2], results[0]);
 });
 
-test("race core #2: 144 Hz and irregular frames match at equal tick numbers with 0 <= alpha < 1", () => {
+test("race core: 144 Hz and irregular frames match at equal tick numbers with 0 <= alpha < 1", () => {
   const trace = (nextFrame) => {
     const run = scriptedRun();
     const clock = createClock();
@@ -147,7 +147,7 @@ test("race core #2: 144 Hz and irregular frames match at equal tick numbers with
   for (let i = 0; i < 600; i++) assert.equal(irregular[i], steady[i], `tick ${i + 1}`);
 });
 
-test("race core #3: spikes are capped, a cleared clock owes nothing, GO overshoot is carried, rate scales tick count", () => {
+test("race core: spikes are capped, a cleared clock owes nothing, GO overshoot is carried, rate scales tick count", () => {
   const noop = () => {};
   const clock = createClock();
   const spike = advance(clock, 5, noop);
@@ -185,9 +185,9 @@ test("race core: interpolation takes the short way round and grid resets have pr
   near(state.curr.player.x, circuit.sample(0).x + circuit.sample(0).rx * 2.6, 1e-12, "grid x");
 });
 
-// --- Blueprint #4–#6: start boost and drift ---
+// --- Start boost and drift ---
 
-test("race core #4: rocket start needs the last 0.85 s; 60 ticks later 28.0 vs 15.0 m/s", () => {
+test("race core: rocket start needs the last 0.85 s; 60 ticks later 28.0 vs 15.0 m/s", () => {
   const speedAfter = (state) => {
     ticks(state, 60);
     return state.player.speed;
@@ -218,7 +218,7 @@ test("race core #4: rocket start needs the last 0.85 s; 60 ticks later 28.0 vs 1
   assert.deepEqual([1.2, 0.5].map(itemKeyAt), [false, true], "the item button is one press, so it follows the same window");
 });
 
-test("race core #4b: countdown beeps 3-2-1 once each, then GO starts the race", () => {
+test("race core: countdown beeps 3-2-1 once each, then GO starts the race", () => {
   const state = createArcadeState({ circuit, seed: 1 });
   dispatch(state, { type: "start" });
   for (let i = 0; i <= 61; i++) dispatch(state, { type: "countdown", remaining: 3 - i * 0.05 });
@@ -228,7 +228,7 @@ test("race core #4b: countdown beeps 3-2-1 once each, then GO starts the race", 
   assert.throws(() => dispatch(state, { type: "typo" }), /unknown action/);
 });
 
-test("race core #5: two-stage mini-turbo by drift length", () => {
+test("race core: two-stage mini-turbo by drift length", () => {
   const rewardAfter = (driftTicks) => {
     const state = racingState();
     ticks(state, 60, autopilot);
@@ -239,7 +239,7 @@ test("race core #5: two-stage mini-turbo by drift length", () => {
   assert.deepEqual([25, 26, 68, 70].map(rewardAfter), [0, 0.85, 0.85, 1.45]);
 });
 
-test("race core #6 (B5): a banana hit cancels the drift and never pays a mini-turbo", () => {
+test("race core: a banana hit cancels the drift and never pays a mini-turbo", () => {
   const state = racingState();
   ticks(state, 60, autopilot);
   ticks(state, 72, holdDrift);
@@ -258,9 +258,9 @@ test("race core #6 (B5): a banana hit cancels the drift and never pays a mini-tu
   assert.ok(!types.includes("mini_turbo"));
 });
 
-// --- Blueprint #7–#8: collisions ---
+// --- Collisions ---
 
-test("race core #7: guardrails hold |d| <= 7.18 and turn the normal velocity inward", () => {
+test("race core: guardrails hold |d| <= 7.18 and turn the normal velocity inward", () => {
   for (const steer of [-1, 1]) {
     const state = racingState({ start: { useAi: true } });
     let hits = 0;
@@ -279,7 +279,7 @@ test("race core #7: guardrails hold |d| <= 7.18 and turn the normal velocity inw
   }
 });
 
-test("race core #7b: the rail returns speed in proportion to the impact, however light", () => {
+test("race core: the rail returns speed in proportion to the impact, however light", () => {
   // Full speed, already at the right-hand rail, heading `angle` rad into it
   const railHit = (angle) => {
     const state = racingState();
@@ -312,7 +312,7 @@ test("race core #7b: the rail returns speed in proportion to the impact, however
   assert.equal(crash.cue, true);
 });
 
-test("race core #8: kart contact separates, pushes once per 0.22 s, and a shield softens it to 3.5", () => {
+test("race core: kart contact separates, pushes once per 0.22 s, and a shield softens it to 3.5", () => {
   const remoteBeside = (state) => {
     const f = circuit.sample(state.player.s);
     return { id: "r", contending: true, finished: false, finishSec: 0, dist: 0, x: state.player.x + f.rx, z: state.player.z + f.rz };
@@ -350,9 +350,9 @@ test("race core #8: kart contact separates, pushes once per 0.22 s, and a shield
   assert.ok(rival.ai[bump.index].vd < 0, "the rival on the left is knocked further left");
 });
 
-// --- Blueprint #9–#10: laps, finish, distance ---
+// --- Laps, finish, and distance ---
 
-test("race core #9: checkpoints gate laps and the finish fires once", () => {
+test("race core: checkpoints gate laps and the finish fires once", () => {
   const cheat = racingState();
   putPlayer(cheat, L * 0.97, 0);
   ticks(cheat, 180, autopilot);
@@ -370,7 +370,7 @@ test("race core #9: checkpoints gate laps and the finish fires once", () => {
   assert.equal(state.player.finishSec, finishSec);
 });
 
-test("race core #9b (B7): online finishes use wall time when it is longer, offline ones never do", () => {
+test("race core: online finishes use wall time when it is longer, offline ones never do", () => {
   const finishWith = (online, elapsed) => {
     const state = racingState({ start: { online } });
     driveUntil(state, "lap");
@@ -385,7 +385,7 @@ test("race core #9b (B7): online finishes use wall time when it is longer, offli
   assert.equal(offline.player.finishSec, offline.simTime);
 });
 
-test("race core #9c (B9): rivals finishing after the player get their own later times", () => {
+test("race core: rivals finishing after the player get their own later times", () => {
   const state = racingState({ start: { useAi: true } });
   // Three rivals slow enough to be behind the player whatever the seed does
   state.ai.slice(2).forEach((ai, i) => {
@@ -411,7 +411,7 @@ test("race core #9c (B9): rivals finishing after the player get their own later 
   assert.equal(computeRank(state).rank, 1 + finishes.filter((f) => f.sec < playerSec).length);
 });
 
-test("race core #9d: a finished kart rolls to a stop over 1.5 s without changing its result", () => {
+test("race core: a finished kart rolls to a stop over 1.5 s without changing its result", () => {
   const state = racingState();
   driveUntil(state, "finish");
   const p = state.player;
@@ -438,7 +438,7 @@ test("race core #9d: a finished kart rolls to a stop over 1.5 s without changing
   assert.deepEqual(drainEvents(state).filter((e) => ["finish", "lap", "kart_bump"].includes(e.type)), []);
 });
 
-test("race core #10 (B4): reversing over the line on lap 2 never adds distance or rank", () => {
+test("race core: reversing over the line on lap 2 never adds distance or rank", () => {
   const state = racingState();
   driveUntil(state, "lap");
   ticks(state, 5, autopilot);
@@ -509,7 +509,7 @@ test("race core: item boxes and bananas run on ticks; a shield absorbs one banan
   assert.equal(drainEvents(state).find((e) => e.type === "banana_hit").blocked, true);
 });
 
-test("race core (B10): a peer's banana_hit removes the matching banana only", () => {
+test("race core: a peer's banana_hit removes the matching banana only", () => {
   const state = racingState();
   dispatch(state, { type: "race_item", kind: "banana", s: 100.123, d: 2.456 });
   dispatch(state, { type: "race_item", kind: "banana", s: 101, d: -2 });
@@ -563,14 +563,14 @@ test("race core: rivals steer around a banana seen in time, deterministically an
   }
 });
 
-// --- Blueprint #11–#12: remote karts ---
+// --- Remote karts ---
 
 const startFrame = circuit.sample(0);
 const live = { localCid: "me", startFrame, source: "state" };
 const lobby = { ...live, source: "lobby" };
 const cruising = (x, extra = {}) => ({ cid: "a", name: "가", x, y: x, z: 50, yaw: 1, speed: 28, state: "racing", ...extra });
 
-test("race remote #11: malformed coordinates never move a kart; new karts fall back to the start line", () => {
+test("race remote: malformed coordinates never move a kart; new karts fall back to the start line", () => {
   const map = new Map();
   assert.equal(applyRemoteSnapshot(map, { cid: "me", x: 1, z: 1 }, 0, live), null);
   assert.equal(applyRemoteSnapshot(map, null, 0, live), null);
@@ -596,7 +596,7 @@ test("race remote #11: malformed coordinates never move a kart; new karts fall b
   assert.equal(entry.name, "가", "a record without a name keeps the known one");
 });
 
-test("race remote #12 (B6): prediction is capped, teleports zero velocity, re-sent records change metadata only", () => {
+test("race remote: prediction is capped, teleports zero velocity, re-sent records change metadata only", () => {
   const map = new Map();
   let entry = null;
   for (let i = 0; i <= 10; i++) entry = applyRemoteSnapshot(map, cruising(10 + i * 1.4), i * 50, live);
@@ -652,7 +652,7 @@ test("race remote: the grid is symmetric, excludes outsiders and feeds ranking",
   assert.deepEqual(computeRank(state), { rank: 3, total: 3 }, "finisher and leader ahead, lobby newcomer ignored");
 });
 
-// --- Blueprint #13: quick draw ---
+// --- Quick draw ---
 
 const roster = (n) => Array.from({ length: n }, (_, i) => ({ id: `mem_${i}`, nameKo: `이름${i}`, nameEn: `Name${i}`, photo: "" }));
 
@@ -663,7 +663,7 @@ function runDraw(entries, opts, seed, rate = 1) {
   return { state, record: finalizeDraw(state) };
 }
 
-test("race draw #13 (B1): same-tick finishers rank by crossing time, not roster order", () => {
+test("race draw: same-tick finishers rank by crossing time, not roster order", () => {
   const entries = roster(2);
   for (const order of [entries, [...entries].reverse()]) {
     const state = createDrawState(order, { pickMode: "bottom", pickCount: 1 }, 5);
@@ -679,7 +679,7 @@ test("race draw #13 (B1): same-tick finishers rank by crossing time, not roster 
   }
 });
 
-test("race draw #13b (B1): exact ties are settled by the seed, independent of roster order", () => {
+test("race draw: exact ties are settled by the seed, independent of roster order", () => {
   const winner = (order, seed) => {
     const state = createDrawState(order, {}, seed);
     state.runners.forEach((r) => Object.assign(r, { x: 999.9, baseSpeed: 33, wobblePhase: 0 }));
@@ -696,7 +696,7 @@ test("race draw #13b (B1): exact ties are settled by the seed, independent of ro
   assert.ok(firstWins > 65 && firstWins < 135, `mem_0 won ${firstWins}/200`);
 });
 
-test("race draw #13c: full races ignore roster order and fast-forward, and last place is evenly spread", () => {
+test("race draw: full races ignore roster order and fast-forward, and last place is evenly spread", () => {
   const entries = roster(8);
   const opts = { pickMode: "bottom", pickCount: 2 };
   const base = runDraw(entries, opts, 42);
@@ -721,7 +721,7 @@ test("race draw #13c: full races ignore roster order and fast-forward, and last 
   lastPlaces.forEach((n, id) => assert.ok(n >= 45 && n <= 105, `${id} was last ${n}/300 times`));
 });
 
-test("race draw #13d (B8): somebody always escapes; photo finish checks the podium and the pick boundary", () => {
+test("race draw: somebody always escapes; photo finish checks the podium and the pick boundary", () => {
   for (const [n, pickCount, expected] of [[2, 2, 1], [3, 99, 2], [5, 2, 2], [4, 0, 1]]) {
     for (const pickMode of ["bottom", "top"]) {
       const { rankings } = runDraw(roster(n), { pickMode, pickCount }, 7).record;
@@ -795,7 +795,7 @@ function historyClient() {
   return { client, shown, updates: () => updates };
 }
 
-test("race net (B2): load, save and delete never drop records that are still waiting for upload", async (t) => {
+test("race net: load, save and delete never drop records that are still waiting for upload", async (t) => {
   // Uploading "a" is refused as malformed, so it stays unsynced throughout
   const browser = fakeBrowser(t, {
     records: [unsynced("a"), synced("old")],
@@ -828,7 +828,7 @@ test("race net (B2): load, save and delete never drop records that are still wai
   assert.deepEqual(ids(shown.history), ["local_a", "s2"]);
 });
 
-test("race net (B2): a refused or failed save is kept locally next to older unsynced records", async (t) => {
+test("race net: a refused or failed save is kept locally next to older unsynced records", async (t) => {
   let answer = () => reply(401);
   const browser = fakeBrowser(t, { token: "", records: [unsynced("a")], respond: () => answer() });
   const { client, shown } = historyClient();
@@ -842,7 +842,7 @@ test("race net (B2): a refused or failed save is kept locally next to older unsy
   assert.ok(browser.stored().every((r) => r.id.startsWith("local_")));
 });
 
-test("race net (B3): concurrent loads share one upload run and post each record once", async (t) => {
+test("race net: concurrent loads share one upload run and post each record once", async (t) => {
   const server = [];
   const browser = fakeBrowser(t, {
     records: [unsynced("a"), unsynced("b")],
@@ -867,7 +867,7 @@ test("race net (B3): concurrent loads share one upload run and post each record 
   assert.equal(browser.posts().length, 3, "a finished run does not block the next one");
 });
 
-test("race net (B3): a record deleted while the upload run is busy is not posted", async (t) => {
+test("race net: a record deleted while the upload run is busy is not posted", async (t) => {
   const { client } = historyClient();
   const browser = fakeBrowser(t, {
     records: [unsynced("a"), unsynced("b")],

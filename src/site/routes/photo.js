@@ -22,8 +22,8 @@ export function renderPhoto() {
   const totalSlidesCount = filtered.reduce((acc, { ph }) => acc + getPhotoSlides(ph).length, 0);
 
   return `
-    <div class="container jn jn-page">
-      <div class="jn-pagehead">
+    <div class="container journal journal-page">
+      <div class="journal-pagehead">
         <h1>Photo</h1>
         <p>${escapeHtml(
           getPageDesc(

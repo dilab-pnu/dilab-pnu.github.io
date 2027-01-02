@@ -186,8 +186,8 @@ export function renderLocation() {
   const labPlace = places.find((p) => p.id === "lab") || places[0];
   const officePlace = places.find((p) => p.id === "office") || places[1] || places[0];
   return `
-    <div class="container jn jn-page">
-      <div class="jn-pagehead">
+    <div class="container journal journal-page">
+      <div class="journal-pagehead">
         <h1>Location</h1>
         <p>${escapeHtml(
           getPageDesc(

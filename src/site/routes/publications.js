@@ -331,8 +331,8 @@ export function renderPublications() {
 
   const totalWorks = getLabData().publications.length;
   return `
-    <div class="container jn jn-page">
-      <div class="jn-pagehead">
+    <div class="container journal journal-page">
+      <div class="journal-pagehead">
         <h1>Publications</h1>
         <p>${escapeHtml(
           getPageDesc(

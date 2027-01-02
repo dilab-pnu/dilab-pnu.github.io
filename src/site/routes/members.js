@@ -12,8 +12,8 @@ export function renderMembers() {
   const piAwards = getMemberAwards(getLabData().pi);
 
   return `
-    <div class="container jn jn-page">
-      <div class="jn-pagehead">
+    <div class="container journal journal-page">
+      <div class="journal-pagehead">
         <h1>Members</h1>
         <p>${escapeHtml(
           getPageDesc(

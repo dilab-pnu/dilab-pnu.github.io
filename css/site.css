@@ -4085,7 +4085,9 @@ html[lang="ko"] .jn { --jserif: "Noto Serif KR", "Source Serif 4", serif; }
 .jn-stage img.on { opacity: 1; visibility: visible; }
 .jn figcaption { padding-top: 10px; border-top: 1px solid var(--rule); font-size: 13.5px; line-height: 1.6; color: #4a5463; }
 .jn figcaption b { color: #1a1f27; }
-.jn figcaption .hero-software-link { white-space: nowrap; }
+.jn figcaption .hero-software-link { display: flex; width: fit-content; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; font-weight: 500; color: var(--accent); white-space: nowrap; }
+.jn figcaption .hero-software-link:hover { color: var(--accent-hover); text-decoration: underline; }
+.jn figcaption .hero-sw-mini-icon { width: 18px; height: 18px; border-radius: 4px; flex-shrink: 0; }
 .jn-stats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 20px 32px; }
 .jn-stats > div { font-size: 14px; color: var(--ink-muted); }
 .jn-stats b { display: block; font-size: 30px; line-height: 1.25; color: #1a1f27; font-variant-numeric: lining-nums; }
@@ -4167,6 +4169,7 @@ html[lang="ko"] .jn { --jserif: "Noto Serif KR", "Source Serif 4", serif; }
   .jn-sec { padding-top: 60px; }
   .jn-three { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .jn-tabs button, .jn-links a { min-height: 44px; display: inline-flex; align-items: center; }
+  .jn figcaption .hero-software-link { margin-top: 2px; min-height: 44px; }
   .jn-year { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .jn-year h2 { position: static; }
 }

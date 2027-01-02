@@ -1,7 +1,7 @@
 // Shared site configuration, runtime handles, and SPA UI state (pure Native ESM).
 
-export const ASSET_VER = "fa624e8a";
-export const OPENALEX_CACHE_KEY = "dilab_openalex_metrics_v1";
+export const ASSET_VER = "4995989c";
+export const OPENALEX_CACHE_KEY = "dilab_openalex_metrics_v2";
 export const OPENALEX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
 export function getSiteConfig() {
@@ -71,8 +71,8 @@ export const state = {
   pgLikes: {},
   scholarMetrics: {
     works: (() => { const d = getLabData(); return Array.isArray(d.publications) && d.publications.length ? d.publications.length : 94; })(),
-    citations: 2851,
-    hIndex: 30
+    citations: 3792,
+    hIndex: 32
   },
   pgStation: "kg",
   pgVisitedZones: [],

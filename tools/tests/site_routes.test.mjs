@@ -884,6 +884,59 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
       globalThis.document.getElementById = prevGetById;
     }
 
+    // Google Scholar profile links & monotonic scholarMetrics floor (OpenAlex never downgrades Google Scholar baseline)
+    const peopleJson = readRepoFile("content/people.json");
+    assert.match(indexHtml, /https:\/\/scholar\.google\.com\/citations\?user=4ggvV9oAAAAJ/, "Footer must link to Prof. Kang's Google Scholar profile");
+    assert.match(peopleJson, /https:\/\/scholar\.google\.com\/citations\?user=4ggvV9oAAAAJ/, "PI profile must link to Google Scholar");
+    assert.doesNotMatch(indexHtml, /OpenAlex Profile/, "Footer must not show OpenAlex Profile label");
+    assert.doesNotMatch(pubMod.renderPublications(), /Citations \(OpenAlex\)/, "Publications metrics must not show OpenAlex label");
+    const utilMod = await import(pathToFileURL(path.join(ROOT, "src/site/util.js")).href);
+    const prevCitations = stateMod.state.scholarMetrics.citations;
+    const prevHIndex = stateMod.state.scholarMetrics.hIndex;
+    const prevFetchLocal = globalThis.fetch;
+    assert.equal(stateMod.OPENALEX_CACHE_KEY, "dilab_openalex_metrics_v2", "Cache key must be bumped to v2 to clear stale lower OpenAlex caches");
+    assert.ok(prevCitations >= 3792, `Default citations (${prevCitations}) must meet Google Scholar baseline`);
+    assert.ok(prevHIndex >= 32, `Default hIndex (${prevHIndex}) must meet Google Scholar baseline`);
+    try {
+      let fetchCalls = 0;
+      globalThis.fetch = async () => { fetchCalls++; return { ok: true, status: 200, json: async () => ({ cited_by_count: 2934, summary_stats: { h_index: 31 } }) }; };
+      // 1) Cache hit with lower / invalid entries must hold floor without calling fetch
+      storeMap.set(stateMod.OPENALEX_CACHE_KEY, JSON.stringify({ ts: Date.now(), citations: 2934, hIndex: 31 }));
+      stateMod.state.scholarMetrics.citations = 3792;
+      stateMod.state.scholarMetrics.hIndex = 32;
+      await utilMod.fetchOpenAlexMetrics();
+      assert.equal(fetchCalls, 0, "Fresh localStorage cache must skip OpenAlex fetch");
+      assert.equal(stateMod.state.scholarMetrics.citations, 3792, "Lower cached citations must not downgrade Google Scholar floor");
+      assert.equal(stateMod.state.scholarMetrics.hIndex, 32, "Lower cached h-index must not downgrade Google Scholar floor");
+      storeMap.set(stateMod.OPENALEX_CACHE_KEY, JSON.stringify({ ts: Date.now(), citations: "9999", hIndex: null }));
+      await utilMod.fetchOpenAlexMetrics();
+      assert.equal(fetchCalls, 0);
+      assert.equal(stateMod.state.scholarMetrics.citations, 3792, "Non-numeric cached citations must be ignored");
+      assert.equal(stateMod.state.scholarMetrics.hIndex, 32, "Null cached h-index must be ignored");
+      // 2) Live lower fetch & non-finite payload must preserve floor
+      storeMap.clear();
+      await utilMod.fetchOpenAlexMetrics();
+      assert.equal(fetchCalls, 1);
+      assert.equal(stateMod.state.scholarMetrics.citations, 3792, "Lower OpenAlex citations must not downgrade Google Scholar floor");
+      assert.equal(stateMod.state.scholarMetrics.hIndex, 32, "Lower OpenAlex h-index must not downgrade Google Scholar floor");
+      storeMap.clear();
+      globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ cited_by_count: NaN, summary_stats: { h_index: Infinity } }) });
+      await utilMod.fetchOpenAlexMetrics();
+      assert.equal(stateMod.state.scholarMetrics.citations, 3792, "NaN citations must not corrupt scholarMetrics");
+      assert.equal(stateMod.state.scholarMetrics.hIndex, 32, "Infinity h-index must not corrupt scholarMetrics");
+      // 3) Higher live OpenAlex fetch upgrades monotonically
+      storeMap.clear();
+      globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ cited_by_count: 4200, summary_stats: { h_index: 35 } }) });
+      await utilMod.fetchOpenAlexMetrics();
+      assert.equal(stateMod.state.scholarMetrics.citations, 4200, "Higher OpenAlex citations must monotonically upgrade metrics");
+      assert.equal(stateMod.state.scholarMetrics.hIndex, 35, "Higher OpenAlex h-index must monotonically upgrade metrics");
+    } finally {
+      stateMod.state.scholarMetrics.citations = prevCitations;
+      stateMod.state.scholarMetrics.hIndex = prevHIndex;
+      globalThis.fetch = prevFetchLocal;
+      storeMap.clear();
+    }
+
     const npcs = pgMod.buildActivePlaygroundNpcs();
     assert.ok(Array.isArray(npcs) && npcs.length > 0, "buildActivePlaygroundNpcs() must resolve via getLabData() without bare LAB_DATA");
     for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));

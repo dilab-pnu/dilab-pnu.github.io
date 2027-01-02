@@ -352,7 +352,7 @@ export function renderPublications() {
         </div>
         <div class="pub-metric-cell">
           <div class="pub-metric-val" data-metric="citations">${state.scholarMetrics.citations.toLocaleString()}+</div>
-          <div class="pub-metric-lbl">Citations (OpenAlex)</div>
+          <div class="pub-metric-lbl">Citations</div>
         </div>
         <div class="pub-metric-cell">
           <div class="pub-metric-val" data-metric="hindex">${state.scholarMetrics.hIndex}</div>

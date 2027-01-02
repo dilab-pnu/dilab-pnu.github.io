@@ -135,7 +135,7 @@
     }
   }
 
-  function applyUnifiedRoster(entries, opts) {
+  function applyLabRoster(entries, opts) {
     const fromWorker = Boolean(opts && opts.fromWorker);
     const clean = [];
     const seen = new Set();
@@ -172,7 +172,7 @@
         if (m && typeof m === "object") raw.push(m);
       }
     }
-    if (raw.length > 0) applyUnifiedRoster(raw, { fromWorker: false });
+    if (raw.length > 0) applyLabRoster(raw, { fromWorker: false });
     return OFFICIAL_LAB_ROSTER;
   }
 
@@ -206,7 +206,7 @@
           memberLinkCache.loaded = true;
         }
         if (json && Array.isArray(json.roster) && json.roster.length > 0) {
-          applyUnifiedRoster(json.roster, { fromWorker: true });
+          applyLabRoster(json.roster, { fromWorker: true });
         }
       }
     } catch (_) {}
@@ -232,7 +232,7 @@
         if (json.byMember) memberLinkCache.byMember = json.byMember;
         memberLinkCache.loaded = true;
         if (Array.isArray(json.roster) && json.roster.length > 0) {
-          applyUnifiedRoster(json.roster, { fromWorker: true });
+          applyLabRoster(json.roster, { fromWorker: true });
         }
         return { ok: true, data: json };
       }

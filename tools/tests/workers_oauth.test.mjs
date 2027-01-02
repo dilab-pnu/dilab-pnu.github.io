@@ -825,7 +825,7 @@ test("Persistent auto-login: 180d D1 session lifecycle, GitHub 5xx->503 resilien
   }
 });
 
-test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &world=, booths 413, ICS noon, SW origin, authGen, YHIH & race", async () => {
+test("OAuth, Worker, and client security hardening: /likes delta, /ws-race Origin/guards, &world=, booths 413, ICS noon, SW origin, authGen, YHIH & race", async () => {
   const oauthSrc = readWorkerSources("workers/dilab-oauth/src");
   const yhihSrc = readWorkerSources("workers/yhih-multiplayer/src", ["workers/shared/world-layout.js"]);
   const calSrc = readRepoFile("js/calendar.js");
@@ -1017,7 +1017,7 @@ test("2026-12-23 full audit hardening: /likes delta, /ws-race Origin/guards, &wo
   assert.doesNotMatch(readRepoFile("tools/README.md"), /js\/metalab_objects\.js/);
 });
 
-test("Phase 1 S3: D1 schema.sql completeness, legacy lab_sessions migration, isOwner separation & 7d role expiry", async () => {
+test("D1 schema.sql completeness, legacy lab_sessions migration, isOwner separation & 7d role expiry", async () => {
   const { DatabaseSync } = await import("node:sqlite");
   const schemaSql = readRepoFile("workers/dilab-oauth/schema.sql");
   const db = new DatabaseSync(":memory:");

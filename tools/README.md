@@ -7,10 +7,10 @@
 ```text
 tools/
 ├── figures/                    # 홈 Hero·Research·Software·행사 사진 생성/동기화 스크립트
-│   ├── build_abs_hero_examples.py  # Atomic Blender Studio 예제 3종 빌드·렌더 (assets/home_*.webp + examples/atomic_blender_studio/*.zip)
-│   ├── render_research_3d.py       # Research 탭 및 서브피규어용 3D 서브렌더 일괄 생성
-│   ├── compose_research_figures.py # Matplotlib + 3D 합성 (research_p1..p4.webp, research_sub1..3.webp)
-│   ├── build_software_assets.py    # Atomic Blender Studio 에셋 변환 (assets/abs_*.webp)
+│   ├── build_atmos_hero_examples.py  # ATMOS 예제 3종 빌드·렌더 (assets/home_*.webp + examples/atmos/*.zip)
+│   ├── render_research_3d.py         # Research 탭 및 서브피규어용 3D 서브렌더 일괄 생성
+│   ├── compose_research_figures.py   # Matplotlib + 3D 합성 (research_p1..p4.webp, research_sub1..3.webp)
+│   ├── build_software_assets.py      # ATMOS 에셋 변환 (assets/atmos_*.webp)
 │   └── sync_event_photos.py        # Google Sites #photo 32개 행사 · 95장 전체 슬라이드 동기화
 ├── portraits/                  # 구성원 증명사진 · 3D 얼굴 UV 생성기
 │   ├── unify_backgrounds.py        # 연구실 구성원 직급별 스튜디오 배경 톤 통일

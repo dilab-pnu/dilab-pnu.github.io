@@ -896,7 +896,7 @@ test("YHIH worker & client: all 14 new modern props are accepted and writable wh
   assert.equal(wbBuilt.group.userData.screenMeta.screenTitle, "Updated");
 });
 
-test("Phase 1 S3: YHIH strict isOwner admin mapping, WS yourIsAdmin, freeze & NDJSON export/import round-trip", async () => {
+test("YHIH strict isOwner admin mapping, WS yourIsAdmin, freeze & NDJSON export/import round-trip", async () => {
   const { room: srcRoom, act: srcAct, query: srcQuery, acceptedSockets } = await openWorldRoom(null, {
     MIGRATION_TOKEN: "secret_mig_tok_987",
     ADMIN_LOGINS: ""
@@ -1298,7 +1298,7 @@ test("Phase 1 S3: YHIH strict isOwner admin mapping, WS yourIsAdmin, freeze & ND
   assert.ok(dstAlarms.length > prevAlarmLen && typeof dstAlarms.at(-1) === "number", "Import with timed guest block must schedule expiry alarm");
 });
 
-test("Phase 2 Step 2C: YHIH single roster SSOT — zero constructor fetch, lazy single-flight fetch, POST /api/roster-refresh, race/503/TOCTOU, rename re-link & ordering", async () => {
+test("YHIH single roster SSOT — zero constructor fetch, lazy single-flight fetch, POST /api/roster-refresh, race/503/TOCTOU, rename re-link & ordering", async () => {
   // Frozen 12-active fixture so normal #admin edits to live content/people.json never break CI count assertions.
   const realPeople = {
     pi: { id: "joonhee-kang", nameKo: "강준희", nameEn: "Joonhee Kang", faceUv: "assets/face_uv_01.jpg", boothIds: ["pi"], active: true },

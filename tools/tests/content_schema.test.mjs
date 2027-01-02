@@ -311,9 +311,9 @@ test("Playground games registry & Software tabs: escapes attributes, handles ord
   assert.match(pgSrc, /data-launch-game="\$\{escapeHtml\(g\.id\)\}"/);
   assert.match(pgSrc, /<img src="\$\{escapeHtml\(g\.thumb\)\}"/);
   assert.match(swSrc, /data-sw-tab="\$\{escapeHtml\(key\)\}"/);
-  assert.match(swSrc, /data-kd-tab="\$\{escapeHtml\(key\)\}"/);
+  assert.match(swSrc, /data-kangd3-tab="\$\{escapeHtml\(key\)\}"/);
   assert.match(swSrc, /Object\.prototype\.hasOwnProperty\.call\(tabData,\s*state\.swTab\)/);
-  assert.match(swSrc, /Object\.prototype\.hasOwnProperty\.call\(kdTabData,\s*state\.kdTab\)/);
+  assert.match(swSrc, /Object\.prototype\.hasOwnProperty\.call\(kangd3TabData,\s*state\.kangd3Tab\)/);
 
   // 3) Behavioral test of safeLocalEntryPath & parseGameOrder & getPlaygroundGames via direct Native ESM import
   const prevWin = globalThis.window;

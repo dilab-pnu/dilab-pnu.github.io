@@ -258,7 +258,7 @@ test("Playground history, like label, viewport-fit, mobile CTA and calendar PWA 
   assert.match(calSrc, /if \(activeRoot && activeRoot\.isConnected\) \{/);
 });
 
-test("Site batch 2: board photo opens as Blob URL, race viewport-fit, admin keep-all, mobile layout fixes", () => {
+test("Board photo Blob URL, race viewport-fit, admin keep-all, and mobile layout fixes", () => {
   const boardSrc = readRepoFile("js/board.js");
   const raceSrc = readRaceSources();
   const cssSrc = readAllSiteCss();
@@ -384,7 +384,7 @@ test("MetaLab & site backlog: arm speed toggles, partition clamp, i18n, stamp to
   assert.match(appSrc, /state\.lang === "ko" \? "조건에 맞는 논문이 없습니다\." : "No publications matched your filter\."/);
 });
 
-test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async () => {
+test("Repo security, media, ICS, and identity hardening regressions", async () => {
   const yhihWorker = readWorkerSources("workers/yhih-multiplayer/src", ["workers/shared/world-layout.js"]);
   const oauthWorker = readWorkerSources("workers/dilab-oauth/src");
   const adminSrc = readAdminSources();
@@ -399,7 +399,7 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   const gameSrc = readYhihClientSources();
   const raceSrc = readRaceSources();
   const orbitSrc = readRepoFile("js/orbit3d.js");
-  const faceCropSrc = readRepoFile("js/face_crop.js");
+  const faceCropSrc = readRepoFile("js/face-crop.js");
   const manifest = JSON.parse(readRepoFile("your-home-is-here/manifest.webmanifest"));
 
   // #1: DO trusts only internal X-YHIH-DO-World header; default.fetch strips client copy
@@ -552,7 +552,7 @@ test("Full repo audit hardening regressions (#1-#20 + Naming Cleanup)", async ()
   assert.equal(normIp("1.2.3.4"), "1.2.3.4");
 });
 
-test("Phase 2 Step 2D: lazy CSS getRouteStyles(), loadStyleOnce() retry/DOM cleanup, reduced-motion cascade, and disabled game immersive guard", async () => {
+test("Lazy CSS getRouteStyles(), loadStyleOnce() retry/DOM cleanup, reduced-motion cascade, and disabled game immersive guard", async () => {
   const appSrc = readSiteSources();
   const siteCss = readRepoFile("css/site.css");
   const pgCss = readRepoFile("css/playground.css");
@@ -646,7 +646,7 @@ test("Phase 2 Step 2D: lazy CSS getRouteStyles(), loadStyleOnce() retry/DOM clea
   assert.match(appSrc, /const isImmersivePg =\s*\r?\n\s*!needLazyDomain &&\s*\r?\n\s*missingStyles\.length === 0 &&/);
 });
 
-test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live content/*.json in EN and KO", async () => {
+test("All 9 Native ESM site routes render cleanly against live content/*.json in EN and KO", async () => {
   const stateMod = await import(pathToFileURL(path.join(ROOT, "src/site/state.js")).href);
   const pgMod = await import(pathToFileURL(path.join(ROOT, "src/site/routes/playground.js")).href);
   const routeModules = {
@@ -733,9 +733,9 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
     assert.doesNotMatch(atmosBadgeRow, /<span class="sw-badge[^"]*">\s*<\/span>/, "ATMOS must not render empty sw-badge spans");
     assert.doesNotMatch(atmosBadgeRow, /Claude Code/, "ATMOS badge row must not duplicate Works With tools");
     stateMod.state.swTool = "kangd3";
-    const kdHtml = routeModules.software();
-    const kdBadgeRow = kdHtml.match(/<div class="sw-badge-row">([\s\S]*?)<\/div>/)?.[1] || "";
-    assert.match(kdBadgeRow, /Zenodo DOI/, "KANG-D3 badge row must retain Zenodo DOI");
+    const kangd3Html = routeModules.software();
+    const kangd3BadgeRow = kangd3Html.match(/<div class="sw-badge-row">([\s\S]*?)<\/div>/)?.[1] || "";
+    assert.match(kangd3BadgeRow, /Zenodo DOI/, "KANG-D3 badge row must retain Zenodo DOI");
 
     // Theme-color & journal CSS regression guards
     const indexHtml = readRepoFile("index.html");
@@ -746,27 +746,27 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
     assert.doesNotMatch(siteIndexSrc, /themeMeta\.setAttribute\("content",[^)]*#0b111a/, "src/site/index.js must not revert theme-color to #0b111a");
     assert.doesNotMatch(siteCss, /\.hero-obsidian\b|\.flagship-pub/, "css/site.css must not retain dead pre-journal rules");
     assert.doesNotMatch(siteCss, /\.hero-software-link:hover\s*\{[^}]*(?:#f1f5f9|#7dd3fc)/, "hero-software-link hover must not use dark-theme light colors");
-    assert.match(siteCss, /\.jn figcaption \.hero-software-link\s*\{\s*display:\s*flex;/, "hero-software-link must sit on its own row below caption text");
-    assert.match(siteCss, /\.jn figcaption \.hero-software-link:hover\s*\{[^}]*color:\s*var\(--accent-hover\);/, "hero-software-link hover must enforce high-contrast var(--accent-hover)");
-    assert.match(siteCss, /\.jn figcaption \.hero-sw-mini-icon\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/, "ATMOS mini icon must stay constrained to 18x18");
-    assert.match(siteCss, /@media \(max-width:\s*900px\)[\s\S]*?\.jn figcaption \.hero-software-link\s*\{[^}]*min-height:\s*44px;/, "mobile hero-software-link must preserve 44px tap target");
+    assert.match(siteCss, /\.journal figcaption \.hero-software-link\s*\{\s*display:\s*flex;/, "hero-software-link must sit on its own row below caption text");
+    assert.match(siteCss, /\.journal figcaption \.hero-software-link:hover\s*\{[^}]*color:\s*var\(--accent-hover\);/, "hero-software-link hover must enforce high-contrast var(--accent-hover)");
+    assert.match(siteCss, /\.journal figcaption \.hero-sw-mini-icon\s*\{[^}]*width:\s*18px;[^}]*height:\s*18px;/, "ATMOS mini icon must stay constrained to 18x18");
+    assert.match(siteCss, /@media \(max-width:\s*900px\)[\s\S]*?\.journal figcaption \.hero-software-link\s*\{[^}]*min-height:\s*44px;/, "mobile hero-software-link must preserve 44px tap target");
     assert.match(homeSrc, /class="hero-software-link"[^>]*><img src="assets\/atmos_logo\.webp\?v=\$\{ASSET_VER\}"/, "Home caption link must include ATMOS mini icon");
-    assert.match(siteCss, /\.jn-page \.sw-title-row\s*\{\s*align-items:\s*flex-start;\s*\}/, "css/site.css must top-align .sw-title-row icons");
-    assert.match(siteCss, /@media \(max-width:\s*600px\)[\s\S]*?\.jn-page \.sw-badge:not\(:last-child\)::after\s*\{\s*display:\s*none;\s*\}/, "mobile badge rule must match :not(:last-child) specificity");
+    assert.match(siteCss, /\.journal-page \.sw-title-row\s*\{\s*align-items:\s*flex-start;\s*\}/, "css/site.css must top-align .sw-title-row icons");
+    assert.match(siteCss, /@media \(max-width:\s*600px\)[\s\S]*?\.journal-page \.sw-badge:not\(:last-child\)::after\s*\{\s*display:\s*none;\s*\}/, "mobile badge rule must match :not(:last-child) specificity");
 
     // Journal Dossier Modal style guards (no legacy dark gradient header or rounded cyan pills)
     assert.match(siteCss, /\.dossier-head\s*\{[^}]*background:\s*#ffffff;/, "dossier header must use light journal white background");
     assert.doesNotMatch(siteCss, /\.dossier-head\s*\{[^}]*linear-gradient\(/, "dossier header must not use legacy dark navy gradient");
-    assert.match(siteCss, /\.dossier-dialog\s*\{[^}]*--jserif:/, "dossier dialog must bind journal serif font token");
+    assert.match(siteCss, /\.dossier-dialog\s*\{[^}]*--journal-serif:/, "dossier dialog must bind journal serif font token");
     assert.match(siteCss, /\.dossier-sec-title\s*\{[^}]*border-top:\s*2px solid #1a1f27;/, "dossier sections must use 2px top editorial rule");
     assert.match(siteCss, /\.dossier-pub-meta \.pub-if-badge[\s\S]*?\.dossier-pub-meta \.pub-link\s*\{[^}]*border:\s*0;/, "dossier pub badges and DOI link must be flat inline links");
     assert.doesNotMatch(siteCss, /\.dossier-pub-meta \.pub-if-badge,\s*\r?\n\.dossier-pub-meta \.dossier-role-pill,\s*\r?\n\.dossier-pub-meta \.pub-link\s*\{[^}]*display:\s*inline;/, "dossier .pub-link must not override mobile inline-flex 44px touch target");
     assert.match(siteCss, /@media \(max-height:\s*600px\)[\s\S]*?\.dossier-dialog\s*\{[^}]*overflow-y:\s*auto;/, "short/landscape viewports must scroll full dossier dialog");
-    assert.match(siteCss, /\.jn-page \.search-input:focus-visible\s*\{[^}]*outline:\s*2px solid transparent;/, "search input focus must preserve forced-colors transparent outline");
-    assert.match(siteCss, /\.jn-page \.pub-suggest-list\s*\{[^}]*position:\s*absolute;/, "pub-suggest-list must be positioned below search wrap");
-    assert.match(siteCss, /\.jn-page \.pub-suggest-list\[hidden\]\s*\{\s*display:\s*none;\s*\}/, "hidden pub-suggest-list must stay hidden");
-    assert.match(siteCss, /@media \(forced-colors:\s*active\)[\s\S]*?\.jn-page \.pub-suggest-item\.active\s*\{[^}]*Highlight/, "forced-colors active option must use Highlight system colors");
-    assert.match(siteCss, /@media \(max-width:\s*600px\)[\s\S]*?\.jn-page \.pub-suggest-item\s*\{[^}]*min-height:\s*44px;/, "mobile pub-suggest-item must meet 44px touch target");
+    assert.match(siteCss, /\.journal-page \.search-input:focus-visible\s*\{[^}]*outline:\s*2px solid transparent;/, "search input focus must preserve forced-colors transparent outline");
+    assert.match(siteCss, /\.journal-page \.pub-suggest-list\s*\{[^}]*position:\s*absolute;/, "pub-suggest-list must be positioned below search wrap");
+    assert.match(siteCss, /\.journal-page \.pub-suggest-list\[hidden\]\s*\{\s*display:\s*none;\s*\}/, "hidden pub-suggest-list must stay hidden");
+    assert.match(siteCss, /@media \(forced-colors:\s*active\)[\s\S]*?\.journal-page \.pub-suggest-item\.active\s*\{[^}]*Highlight/, "forced-colors active option must use Highlight system colors");
+    assert.match(siteCss, /@media \(max-width:\s*600px\)[\s\S]*?\.journal-page \.pub-suggest-item\s*\{[^}]*min-height:\s*44px;/, "mobile pub-suggest-item must meet 44px touch target");
 
     // Publications search autocomplete behavior: authors (EN + KO + alias), co-authors, title keywords, journals, count parity, XSS, and combobox DOM lifecycle
     const pubMod = await import(pathToFileURL(path.join(ROOT, "src/site/routes/publications.js")).href);
@@ -894,40 +894,40 @@ test("Phase 3 Step 3C: all 9 Native ESM site routes render cleanly against live 
     const prevCitations = stateMod.state.scholarMetrics.citations;
     const prevHIndex = stateMod.state.scholarMetrics.hIndex;
     const prevFetchLocal = globalThis.fetch;
-    assert.equal(stateMod.OPENALEX_CACHE_KEY, "dilab_openalex_metrics_v2", "Cache key must be bumped to v2 to clear stale lower OpenAlex caches");
+    assert.equal(stateMod.SCHOLAR_METRICS_CACHE_KEY, "dilab_openalex_metrics_v2", "Cache key must be bumped to v2 to clear stale lower OpenAlex caches");
     assert.ok(prevCitations >= 3792, `Default citations (${prevCitations}) must meet Google Scholar baseline`);
     assert.ok(prevHIndex >= 32, `Default hIndex (${prevHIndex}) must meet Google Scholar baseline`);
     try {
       let fetchCalls = 0;
       globalThis.fetch = async () => { fetchCalls++; return { ok: true, status: 200, json: async () => ({ cited_by_count: 2934, summary_stats: { h_index: 31 } }) }; };
       // 1) Cache hit with lower / invalid entries must hold floor without calling fetch
-      storeMap.set(stateMod.OPENALEX_CACHE_KEY, JSON.stringify({ ts: Date.now(), citations: 2934, hIndex: 31 }));
+      storeMap.set(stateMod.SCHOLAR_METRICS_CACHE_KEY, JSON.stringify({ ts: Date.now(), citations: 2934, hIndex: 31 }));
       stateMod.state.scholarMetrics.citations = 3792;
       stateMod.state.scholarMetrics.hIndex = 32;
-      await utilMod.fetchOpenAlexMetrics();
+      await utilMod.fetchScholarMetrics();
       assert.equal(fetchCalls, 0, "Fresh localStorage cache must skip OpenAlex fetch");
       assert.equal(stateMod.state.scholarMetrics.citations, 3792, "Lower cached citations must not downgrade Google Scholar floor");
       assert.equal(stateMod.state.scholarMetrics.hIndex, 32, "Lower cached h-index must not downgrade Google Scholar floor");
-      storeMap.set(stateMod.OPENALEX_CACHE_KEY, JSON.stringify({ ts: Date.now(), citations: "9999", hIndex: null }));
-      await utilMod.fetchOpenAlexMetrics();
+      storeMap.set(stateMod.SCHOLAR_METRICS_CACHE_KEY, JSON.stringify({ ts: Date.now(), citations: "9999", hIndex: null }));
+      await utilMod.fetchScholarMetrics();
       assert.equal(fetchCalls, 0);
       assert.equal(stateMod.state.scholarMetrics.citations, 3792, "Non-numeric cached citations must be ignored");
       assert.equal(stateMod.state.scholarMetrics.hIndex, 32, "Null cached h-index must be ignored");
       // 2) Live lower fetch & non-finite payload must preserve floor
       storeMap.clear();
-      await utilMod.fetchOpenAlexMetrics();
+      await utilMod.fetchScholarMetrics();
       assert.equal(fetchCalls, 1);
       assert.equal(stateMod.state.scholarMetrics.citations, 3792, "Lower OpenAlex citations must not downgrade Google Scholar floor");
       assert.equal(stateMod.state.scholarMetrics.hIndex, 32, "Lower OpenAlex h-index must not downgrade Google Scholar floor");
       storeMap.clear();
       globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ cited_by_count: NaN, summary_stats: { h_index: Infinity } }) });
-      await utilMod.fetchOpenAlexMetrics();
+      await utilMod.fetchScholarMetrics();
       assert.equal(stateMod.state.scholarMetrics.citations, 3792, "NaN citations must not corrupt scholarMetrics");
       assert.equal(stateMod.state.scholarMetrics.hIndex, 32, "Infinity h-index must not corrupt scholarMetrics");
       // 3) Higher live OpenAlex fetch upgrades monotonically
       storeMap.clear();
       globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ cited_by_count: 4200, summary_stats: { h_index: 35 } }) });
-      await utilMod.fetchOpenAlexMetrics();
+      await utilMod.fetchScholarMetrics();
       assert.equal(stateMod.state.scholarMetrics.citations, 4200, "Higher OpenAlex citations must monotonically upgrade metrics");
       assert.equal(stateMod.state.scholarMetrics.hIndex, 35, "Higher OpenAlex h-index must monotonically upgrade metrics");
     } finally {

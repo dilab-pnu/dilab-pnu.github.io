@@ -87,19 +87,19 @@ export function renderHome() {
       tabLabel: "Li₂MnO₃",
       img: `assets/home_q3.webp?v=${ASSET_VER}`,
       alt: "Monoclinic Li2MnO3 layered cathode crystal structure",
-      coverTitle: "Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)"
+      lightboxTitle: "Monoclinic Li2MnO3 Layered Cathode (C2/m) — Chem. Mater. 2024 (Fig. 1a)"
     },
     {
       tabLabel: "Li₆PS₅Cl",
       img: `assets/home_argyrodite.webp?v=${ASSET_VER}`,
       alt: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Electrolyte (Chem. Eng. J. 2026)",
-      coverTitle: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026"
+      lightboxTitle: "MLIP Synthesis Molecular Dynamics of Lithium Thiophosphate Solid Electrolyte — Chem. Eng. J. 2026"
     },
     {
       tabLabel: "Co–N₄",
       img: `assets/home_sac.webp?v=${ASSET_VER}`,
       alt: "Planar Co-N4 Single-Atom Catalyst on Graphene (Nanoscale 2026)",
-      coverTitle: "Planar Co–N₄ Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025"
+      lightboxTitle: "Planar Co–N₄ Single-Atom Catalyst — Nanoscale 2026 · Adv. Sci. 2025"
     }
   ];
   const sc = getSiteCopy();
@@ -132,80 +132,80 @@ export function renderHome() {
   }));
   const firstImg = (news.find((n) => n.img) || {}).img || "";
   return `
-  <div class="jn">
-    <section class="container jn-hero">
-      <div class="jn-hero-copy">
-        <p class="jn-dept">${escapeHtml(heroEyebrow)}</p>
+  <div class="journal">
+    <section class="container journal-hero">
+      <div class="journal-hero-copy">
+        <p class="journal-dept">${escapeHtml(heroEyebrow)}</p>
         <h1>${heroTitleHtml}</h1>
-        <p class="jn-lead">${escapeHtml(ko ? D.home.introKo : D.home.introEn)}</p>
-        <p class="jn-links"><a href="#research">Our research</a><a href="#publications">Publications</a><a href="#members">People</a><a href="#location">Visit &amp; join us</a></p>
+        <p class="journal-lead">${escapeHtml(ko ? D.home.introKo : D.home.introEn)}</p>
+        <p class="journal-links"><a href="#research">Our research</a><a href="#publications">Publications</a><a href="#members">People</a><a href="#location">Visit &amp; join us</a></p>
       </div>
-      <figure class="jn-fig">
-        <div class="jn-tabs" role="group" aria-label="${t("원자구조 선택", "Choose a structure")}">
-          ${heroSpecimens.map((s, i) => `<button type="button" aria-pressed="${i === 0}" data-jn-spec="${i}">${escapeHtml(s.tabLabel)}</button>`).join("")}
+      <figure class="journal-fig">
+        <div class="journal-tabs" role="group" aria-label="${t("원자구조 선택", "Choose a structure")}">
+          ${heroSpecimens.map((s, i) => `<button type="button" aria-pressed="${i === 0}" data-journal-spec="${i}">${escapeHtml(s.tabLabel)}</button>`).join("")}
         </div>
-        <div class="jn-stage">${heroSpecimens.map((x, i) => `<img class="${i === (state.heroSpecimen || 0) ? "on" : ""}" src="${x.img}" alt="${escapeHtml(x.alt)}" data-cover-img="${x.img}" data-cover-title="${escapeHtml(x.coverTitle)}" role="button" tabindex="0">`).join("")}</div>
-        <figcaption id="jn-cap"></figcaption>
+        <div class="journal-stage">${heroSpecimens.map((x, i) => `<img class="${i === (state.heroSpecimen || 0) ? "on" : ""}" src="${x.img}" alt="${escapeHtml(x.alt)}" data-lightbox-img="${x.img}" data-lightbox-title="${escapeHtml(x.lightboxTitle)}" role="button" tabindex="0">`).join("")}</div>
+        <figcaption id="journal-cap"></figcaption>
       </figure>
     </section>
 
-    <section class="container jn-stats">
+    <section class="container journal-stats">
       <div><b>${state.scholarMetrics.works}</b>peer-reviewed papers</div>
       <div><b data-metric="citations">${state.scholarMetrics.citations.toLocaleString()}+</b>citations</div>
       <div><b data-metric="hindex">${state.scholarMetrics.hIndex}</b>h-index</div>
       <div><b>${escapeHtml(awardVal)}</b>${escapeHtml(awardLabel)}</div>
     </section>
 
-    <section class="container jn-sec reveal-on-scroll">
+    <section class="container journal-sec reveal-on-scroll">
       <header><h2>Research</h2><a href="#research">See all research</a></header>
-      <div class="jn-areas">
-        <div class="jn-area-list">
+      <div class="journal-areas">
+        <div class="journal-area-list">
           ${areas.map((r, i) => `
-          <div class="jn-area ${i === 0 ? "on" : ""}">
-            <button type="button" data-jn-area="${i}" aria-expanded="${i === 0}">${escapeHtml(r.t)}</button>
-            <div class="jn-area-body"><div><p>${escapeHtml(r.d)}</p><img src="${escapeHtml(r.img)}" alt="" loading="lazy"></div></div>
+          <div class="journal-area ${i === 0 ? "on" : ""}">
+            <button type="button" data-journal-area="${i}" aria-expanded="${i === 0}">${escapeHtml(r.t)}</button>
+            <div class="journal-area-body"><div><p>${escapeHtml(r.d)}</p><img src="${escapeHtml(r.img)}" alt="" loading="lazy"></div></div>
           </div>`).join("")}
         </div>
-        <div class="jn-area-fig">${areas.map((r, i) => `<img class="${i === 0 ? "on" : ""}" src="${escapeHtml(r.img)}" alt="${escapeHtml(r.t)}" data-cover-img="${escapeHtml(r.img)}" data-cover-title="${escapeHtml(r.t)}" role="button" tabindex="0">`).join("")}</div>
+        <div class="journal-area-fig">${areas.map((r, i) => `<img class="${i === 0 ? "on" : ""}" src="${escapeHtml(r.img)}" alt="${escapeHtml(r.t)}" data-lightbox-img="${escapeHtml(r.img)}" data-lightbox-title="${escapeHtml(r.t)}" role="button" tabindex="0">`).join("")}</div>
       </div>
     </section>
 
-    <section class="container jn-sec reveal-on-scroll">
+    <section class="container journal-sec reveal-on-scroll">
       <header><h2>Publications</h2><a href="#publications">All ${D.publications.length} papers</a></header>
-      <div class="jn-bars" role="group" aria-label="${t("연도별 논문 수", "Papers per year")}">
-        ${yKeys.map((y) => `<button type="button" data-jn-year="${y}" aria-pressed="false" aria-label="${y}: ${years[y]}"><span>${years[y]}</span><i style="height:${Math.round((years[y] / yMax) * 92)}px"></i><em data-s="’${y.slice(2)}">${y}</em></button>`).join("")}
+      <div class="journal-bars" role="group" aria-label="${t("연도별 논문 수", "Papers per year")}">
+        ${yKeys.map((y) => `<button type="button" data-journal-year="${y}" aria-pressed="false" aria-label="${y}: ${years[y]}"><span>${years[y]}</span><i style="height:${Math.round((years[y] / yMax) * 92)}px"></i><em data-s="’${y.slice(2)}">${y}</em></button>`).join("")}
       </div>
-      <div id="jn-papers" aria-live="polite"></div>
+      <div id="journal-papers" aria-live="polite"></div>
     </section>
 
-    <section class="container jn-sec jn-covers reveal-on-scroll">
+    <section class="container journal-sec journal-covers reveal-on-scroll">
       <header><h2>Journal covers</h2></header>
       ${renderCoverCarouselHtml(false)}
     </section>
 
-    <section class="container jn-sec reveal-on-scroll">
+    <section class="container journal-sec reveal-on-scroll">
       <header><h2>News</h2><a href="#news">All news</a></header>
-      <div class="jn-news">
+      <div class="journal-news">
         <div>
-          ${news.map((n) => `<a href="#news" data-jn-img="${escapeHtml(n.img)}"><time>${escapeHtml(String(n.date || "").split(" ~ ")[0])}</time><strong>${escapeHtml(n.t)}</strong><span>${escapeHtml(n.a)}</span></a>`).join("")}
+          ${news.map((n) => `<a href="#news" data-journal-img="${escapeHtml(n.img)}"><time>${escapeHtml(String(n.date || "").split(" ~ ")[0])}</time><strong>${escapeHtml(n.t)}</strong><span>${escapeHtml(n.a)}</span></a>`).join("")}
         </div>
-        ${firstImg ? `<div class="jn-news-img"><img id="jn-news-img" src="${escapeHtml(firstImg)}" alt=""></div>` : ""}
+        ${firstImg ? `<div class="journal-news-img"><img id="journal-news-img" src="${escapeHtml(firstImg)}" alt=""></div>` : ""}
       </div>
     </section>
 
-    <section class="container jn-sec jn-three reveal-on-scroll">
+    <section class="container journal-sec journal-three reveal-on-scroll">
       <div><h3><a href="#research">Research Chronicle Orbit</a></h3><p>${t("2014년 DFT에서 지금의 범용 MLIP까지, 연구 흐름을 3D 궤도로 살펴보세요.", "Trace our work from DFT in 2014 to today's universal MLIPs in a 3D orbit.")}</p></div>
       <div><h3><a href="#playground">Superliminal Meta Laboratory</a></h3><p>${t("연구실 디지털 트윈을 직접 걸어 다니며 체험존을 둘러보세요.", "Walk through a digital twin of the lab and try its research stations.")}</p></div>
       <div><h3><a href="#location">Open positions</a></h3><p>${escapeHtml(ko ? D.home.openPositionsKo : D.home.openPositionsEn)}</p></div>
     </section>
 
-    <blockquote class="container jn-quote">${escapeHtml(ko ? curQuote.ko : curQuote.en)}<cite>${escapeHtml(curQuote.author)}</cite></blockquote>
+    <blockquote class="container journal-quote">${escapeHtml(ko ? curQuote.ko : curQuote.en)}<cite>${escapeHtml(curQuote.author)}</cite></blockquote>
   </div>
   `;
 }
 
 export function initHeroInteractiveShowcase() {
-  const cap = document.getElementById("jn-cap");
+  const cap = document.getElementById("journal-cap");
   if (!cap) return;
   const ko = state.lang === "ko";
   const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -216,37 +216,37 @@ export function initHeroInteractiveShowcase() {
   ];
   const pick = (i) => {
     state.heroSpecimen = i;
-    $$("[data-jn-spec]").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
-    $$(".jn-stage img").forEach((x, k) => x.classList.toggle("on", k === i));
+    $$("[data-journal-spec]").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
+    $$(".journal-stage img").forEach((x, k) => x.classList.toggle("on", k === i));
     cap.innerHTML = `<b>${escapeHtml(caps[i][0])}.</b> <em>${escapeHtml(caps[i][1])}</em>.<a class="hero-software-link" href="#software"><img src="assets/atmos_logo.webp?v=${ASSET_VER}" alt="" class="hero-sw-mini-icon" aria-hidden="true"><span>Rendered with ATMOS</span></a>`;
   };
-  $$("[data-jn-spec]").forEach((b, i) => b.addEventListener("click", () => pick(i)));
+  $$("[data-journal-spec]").forEach((b, i) => b.addEventListener("click", () => pick(i)));
   pick(state.heroSpecimen || 0);
 
-  $$("[data-jn-area]").forEach((b, i) => {
+  $$("[data-journal-area]").forEach((b, i) => {
     const on = () => {
-      $$(".jn-area").forEach((x, k) => { x.classList.toggle("on", k === i); x.firstElementChild.setAttribute("aria-expanded", String(k === i)); });
-      $$(".jn-area-fig img").forEach((x, k) => x.classList.toggle("on", k === i));
+      $$(".journal-area").forEach((x, k) => { x.classList.toggle("on", k === i); x.firstElementChild.setAttribute("aria-expanded", String(k === i)); });
+      $$(".journal-area-fig img").forEach((x, k) => x.classList.toggle("on", k === i));
     };
     b.addEventListener("click", on);
   });
 
-  const papers = document.getElementById("jn-papers");
+  const papers = document.getElementById("journal-papers");
   const showYear = (y) => {
-    $$("[data-jn-year]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.jnYear === y)));
+    $$("[data-journal-year]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.journalYear === y)));
     const list = getLabData().publications.filter((p) => String(p.year) === y);
     papers.innerHTML = list.slice(0, 5).map((p) => {
       const url = p.link ? safeUrl(p.link) : "#";
       const title = escapeHtml(p.title);
-      return `<article class="jn-paper"><h3>${url !== "#" ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${title}</a>` : title}</h3><p>${formatAuthorsHtml(p.authors)}</p><p class="jn-src"><em>${escapeHtml(p.journal)}</em> (${p.year})${p.status ? ` · ${escapeHtml(p.status)}` : ""}</p></article>`;
-    }).join("") + (list.length > 5 ? `<p class="jn-more"><a href="#publications">${list.length - 5} more from ${y}</a></p>` : "");
+      return `<article class="journal-paper"><h3>${url !== "#" ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${title}</a>` : title}</h3><p>${formatAuthorsHtml(p.authors)}</p><p class="journal-src"><em>${escapeHtml(p.journal)}</em> (${p.year})${p.status ? ` · ${escapeHtml(p.status)}` : ""}</p></article>`;
+    }).join("") + (list.length > 5 ? `<p class="journal-more"><a href="#publications">${list.length - 5} more from ${y}</a></p>` : "");
   };
-  $$("[data-jn-year]").forEach((b) => b.addEventListener("click", () => showYear(b.dataset.jnYear)));
-  const ys = $$("[data-jn-year]");
-  if (ys.length) showYear(ys[ys.length - 1].dataset.jnYear);
+  $$("[data-journal-year]").forEach((b) => b.addEventListener("click", () => showYear(b.dataset.journalYear)));
+  const ys = $$("[data-journal-year]");
+  if (ys.length) showYear(ys[ys.length - 1].dataset.journalYear);
 
-  const nimg = document.getElementById("jn-news-img");
-  $$("[data-jn-img]").forEach((a) => ["pointerenter", "focus"].forEach((ev) => a.addEventListener(ev, () => {
-    if (nimg && a.dataset.jnImg) nimg.src = a.dataset.jnImg;
+  const nimg = document.getElementById("journal-news-img");
+  $$("[data-journal-img]").forEach((a) => ["pointerenter", "focus"].forEach((ev) => a.addEventListener(ev, () => {
+    if (nimg && a.dataset.journalImg) nimg.src = a.dataset.journalImg;
   })));
 }

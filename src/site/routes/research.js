@@ -98,7 +98,7 @@ function renderOrbitSection() {
       <i class="orbit-dot s${shell}" aria-hidden="true"></i><span>${escapeHtml(title)}<small>${escapeHtml(sub)}</small></span>
     </button>`;
   return `
-    <section class="container jn jn-page orbit-section" id="orbital-chronicle">
+    <section class="container journal journal-page orbit-section" id="orbital-chronicle">
       <div class="orbit-head">
         <h2 class="group-heading">Research Chronicle Orbit</h2>
         <p>${
@@ -204,8 +204,8 @@ export async function initResearchOrbit() {
 export function renderResearch() {
   const ko = state.lang === "ko";
   return `
-    <div class="container jn jn-page jn-page-top">
-      <div class="jn-pagehead">
+    <div class="container journal journal-page journal-page-top">
+      <div class="journal-pagehead">
         <h1>Research Areas</h1>
         <p>${escapeHtml(
           getPageDesc(
@@ -220,7 +220,7 @@ export function renderResearch() {
 
     ${renderOrbitSection()}
 
-    <div class="container jn jn-page">
+    <div class="container journal journal-page">
       <div class="research-list">
         ${getLabData().researchAreas
           .map((r) => {
@@ -240,8 +240,8 @@ export function renderResearch() {
                 ${
                   hasMedia
                     ? videoSrc
-                      ? `<div class="research-fig" data-cover-img="${escapeHtml(posterSrc)}" data-cover-video="${escapeHtml(videoSrc)}" data-cover-title="Research Area ${escapeHtml(r.num)} · ${escapeHtml(rTitle)}" role="button" tabindex="0"><video src="${escapeHtml(videoSrc)}" poster="${escapeHtml(posterSrc)}" autoplay loop muted playsinline preload="auto" aria-label="${escapeHtml(rTitle)}"></video></div>`
-                      : `<div class="research-fig" data-cover-img="${escapeHtml(posterSrc)}" data-cover-title="Research Area ${escapeHtml(r.num)} · ${escapeHtml(rTitle)}" role="button" tabindex="0"><img src="${escapeHtml(posterSrc)}" alt="${escapeHtml(rTitle)}" referrerpolicy="no-referrer" loading="lazy" decoding="async"></div>`
+                      ? `<div class="research-fig" data-lightbox-img="${escapeHtml(posterSrc)}" data-lightbox-video="${escapeHtml(videoSrc)}" data-lightbox-title="Research Area ${escapeHtml(r.num)} · ${escapeHtml(rTitle)}" role="button" tabindex="0"><video src="${escapeHtml(videoSrc)}" poster="${escapeHtml(posterSrc)}" autoplay loop muted playsinline preload="auto" aria-label="${escapeHtml(rTitle)}"></video></div>`
+                      : `<div class="research-fig" data-lightbox-img="${escapeHtml(posterSrc)}" data-lightbox-title="Research Area ${escapeHtml(r.num)} · ${escapeHtml(rTitle)}" role="button" tabindex="0"><img src="${escapeHtml(posterSrc)}" alt="${escapeHtml(rTitle)}" referrerpolicy="no-referrer" loading="lazy" decoding="async"></div>`
                     : ""
                 }
               </div>
@@ -254,7 +254,7 @@ export function renderResearch() {
                       (sf) => {
                         const sfCap = ko ? sf.captionKo || sf.caption : sf.caption;
                         return `
-                    <div class="subfig-card" data-cover-img="${escapeHtml(resolveAsset(sf.image))}" data-cover-title="${escapeHtml(sfCap)}" role="button" tabindex="0">
+                    <div class="subfig-card" data-lightbox-img="${escapeHtml(resolveAsset(sf.image))}" data-lightbox-title="${escapeHtml(sfCap)}" role="button" tabindex="0">
                       <img src="${escapeHtml(resolveAsset(sf.image))}" alt="${escapeHtml(sfCap)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
                       <div class="subfig-caption">${escapeHtml(sfCap)}</div>
                     </div>

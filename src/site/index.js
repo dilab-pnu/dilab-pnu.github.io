@@ -24,7 +24,7 @@ import {
   closeLightbox,
   fetchGameLikes,
   toggleGameLike,
-  fetchOpenAlexMetrics,
+  fetchScholarMetrics,
   hasMembersHubBottomNav,
   mountDILabUtil
 } from "./util.js";
@@ -76,21 +76,21 @@ export function bindDynamicEvents() {
     });
   });
 
-  // Cover cards, Hero quad tiles, and Research figures (multi-image/video gallery enabled)
-  const coverEls = Array.from(document.querySelectorAll("[data-cover-img]"));
-  const coverGallery = coverEls.map((el) => ({
-    src: el.getAttribute("data-cover-img"),
-    video: el.getAttribute("data-cover-video") || "",
-    title: el.getAttribute("data-cover-title") || "",
+  // Lightbox-enabled figures (Hero specimens, Research figures, and Software showcases)
+  const lightboxEls = Array.from(document.querySelectorAll("[data-lightbox-img]"));
+  const lightboxGallery = lightboxEls.map((el) => ({
+    src: el.getAttribute("data-lightbox-img"),
+    video: el.getAttribute("data-lightbox-video") || "",
+    title: el.getAttribute("data-lightbox-title") || "",
     date: ""
   }));
-  coverEls.forEach((el, idx) => {
+  lightboxEls.forEach((el, idx) => {
     const openItem = () => {
-      const curSrc = el.getAttribute("data-cover-img");
-      const curVideo = el.getAttribute("data-cover-video") || "";
-      const curTitle = el.getAttribute("data-cover-title") || "";
-      coverGallery[idx] = { src: curSrc, video: curVideo, title: curTitle, date: "" };
-      openLightbox(curSrc, curTitle, "", coverGallery, idx);
+      const curSrc = el.getAttribute("data-lightbox-img");
+      const curVideo = el.getAttribute("data-lightbox-video") || "";
+      const curTitle = el.getAttribute("data-lightbox-title") || "";
+      lightboxGallery[idx] = { src: curSrc, video: curVideo, title: curTitle, date: "" };
+      openLightbox(curSrc, curTitle, "", lightboxGallery, idx);
     };
     el.addEventListener("click", openItem);
     el.addEventListener("keydown", (e) => {
@@ -215,9 +215,9 @@ export function bindDynamicEvents() {
       window.scrollTo(0, keepY);
     });
   });
-  document.querySelectorAll("[data-kd-tab]").forEach((btn) => {
+  document.querySelectorAll("[data-kangd3-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.kdTab = btn.getAttribute("data-kd-tab");
+      state.kangd3Tab = btn.getAttribute("data-kangd3-tab");
       const keepY = window.scrollY;
       render();
       window.scrollTo(0, keepY);
@@ -493,13 +493,13 @@ export function bindDynamicEvents() {
     initResearchOrbit();
   } else if (state.route === "playground" && state.pgActiveGame === "proctor_race") {
     runtime.pgCleanupFn = () => {
-      if (typeof window.disposeDILabProctorRace === "function") {
-        window.disposeDILabProctorRace();
+      if (typeof window.disposeDILabGrandPrix === "function") {
+        window.disposeDILabGrandPrix();
       }
     };
     window.__dilabExitPlaygroundGame = () => {
-      if (typeof window.disposeDILabProctorRace === "function") {
-        window.disposeDILabProctorRace();
+      if (typeof window.disposeDILabGrandPrix === "function") {
+        window.disposeDILabGrandPrix();
       }
       leavePlaygroundGame();
     };
@@ -511,9 +511,9 @@ export function bindDynamicEvents() {
           state.route === "playground" &&
           state.pgActiveGame === "proctor_race" &&
           curRoot &&
-          typeof window.initDILabProctorRace === "function"
+          typeof window.initDILabGrandPrix === "function"
         ) {
-          window.initDILabProctorRace(curRoot, { npcs: buildActivePlaygroundNpcs() });
+          window.initDILabGrandPrix(curRoot, { npcs: buildActivePlaygroundNpcs() });
         }
       };
       const depsReady =
@@ -522,7 +522,7 @@ export function bindDynamicEvents() {
         typeof window.YHIHCore === "object" &&
         typeof window.YHIHAvatar === "object" &&
         typeof window.YHIHLabObjects === "object" &&
-        typeof window.initDILabProctorRace === "function";
+        typeof window.initDILabGrandPrix === "function";
 
       if (depsReady) {
         if (window.YHIHCore) window.YHIHCore.configure({ assetBase: "assets/" });
@@ -531,7 +531,7 @@ export function bindDynamicEvents() {
         const tokenAtStart = runtime.asyncMountToken;
         (async () => {
           await ensureYHIHEngineLoaded();
-          if (typeof window.initDILabProctorRace !== "function") {
+          if (typeof window.initDILabGrandPrix !== "function") {
             await import("../games/race/index.js");
           }
         })()
@@ -541,7 +541,7 @@ export function bindDynamicEvents() {
           })
           .catch((err) => {
             if (tokenAtStart !== runtime.asyncMountToken || state.route !== "playground") return;
-            dom.getMain().innerHTML = `<div class="container admin-shell"><div class="admin-gate-card"><div class="admin-gate-badge">ERROR</div><p style="margin:0 0 14px;color:var(--ink-secondary);">${escapeHtml(err && err.message ? err.message : "Failed to load Proctor Sprint.")}</p><button type="button" class="sim-btn" id="race-retry-load">Retry</button></div></div>`;
+            dom.getMain().innerHTML = `<div class="container admin-shell"><div class="admin-gate-card"><div class="admin-gate-badge">ERROR</div><p style="margin:0 0 14px;color:var(--ink-secondary);">${escapeHtml(err && err.message ? err.message : "Failed to load 311 Grand Prix.")}</p><button type="button" class="sim-btn" id="race-retry-load">Retry</button></div></div>`;
             const retry = document.getElementById("race-retry-load");
             if (retry) retry.addEventListener("click", render);
           });
@@ -567,7 +567,7 @@ export function bindDynamicEvents() {
     } else {
       const tokenAtStart = runtime.asyncMountToken;
       Promise.all([
-        loadScriptOnce(`js/face_crop.js?v=${ASSET_VER}`),
+        loadScriptOnce(`js/face-crop.js?v=${ASSET_VER}`),
         import("../admin/index.js")
       ])
         .then(() => {
@@ -680,7 +680,7 @@ export function bindDynamicEvents() {
   const backToHubBtn = document.getElementById("pg-back-to-hub");
   if (backToHubBtn) {
     backToHubBtn.addEventListener("click", () => {
-      // Defer to Proctor Race's cleanup handler once mounted so history.back() runs only once.
+      // Defer to 311 Grand Prix's cleanup handler once mounted so history.back() runs only once.
       if (state.pgActiveGame === "proctor_race" && backToHubBtn.dataset.raceBound === "1") return;
       const leaveNow = () => leavePlaygroundGame();
       if (state.pgActiveGame === "superliminal" && typeof window.__pgRunExitTerminal === "function") {
@@ -1144,7 +1144,7 @@ export function bootSite() {
     if (Array.isArray(getLabData().publications) && getLabData().publications.length) {
       state.scholarMetrics.works = Math.max(Number(state.scholarMetrics.works) || 0, getLabData().publications.length);
     }
-    fetchOpenAlexMetrics();
+    fetchScholarMetrics();
     syncRouteFromHash();
     sendSiteVisitBeacon(initialSearchForBeacon);
   }
